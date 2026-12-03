@@ -67,4 +67,4 @@ No price, no yield, no "100x". A token launched on Qwoop can go to zero. Qwoop g
 
 ## Status
 
-Work in progress. `packages/curve` (the curve and the Window) and `BurnVault` are tested. `QwoopFactory` compiles but is being reworked for the Window and is **not tested yet**. Nothing is deployed on mainnet.
+Work in progress. `packages/curve` (the curve and the Window) and `BurnVault` are tested. `QwoopFactory` (curve phase and the Window) is tested offline on the algorand-typescript emulator, against `packages/curve`, with property tests and a money invariant checked after every call. Integration and attack tests on LocalNet come next; graduation to Tinyman v2 and the $QWOOP buyback are not written yet. Nothing is deployed on mainnet.

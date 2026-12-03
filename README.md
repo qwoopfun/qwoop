@@ -26,7 +26,7 @@ The full rules are in [docs/RULES.md](docs/RULES.md).
 | Path | What |
 |---|---|
 | `packages/curve` | The curve math and the Qwoop Window in TypeScript `bigint`. The single source of truth, with property-based tests (fast-check). |
-| `contracts` | Smart contracts in Algorand TypeScript (puya-ts): `BurnVault` (tested) and `QwoopFactory` (in progress). Compiled TEAL and ARC-56 specs are in `contracts/smart_contracts/artifacts`. |
+| `contracts` | Smart contracts in Algorand TypeScript (puya-ts): `BurnVault` and `QwoopFactory` (curve phase and the Window, tested offline; graduation in progress). Compiled TEAL and ARC-56 specs are in `contracts/smart_contracts/artifacts`. |
 | `apps/teaser` | The static page at qwoop.fun. No scripts. |
 
 ## Develop
