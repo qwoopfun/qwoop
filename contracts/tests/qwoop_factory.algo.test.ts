@@ -2,6 +2,8 @@ import { Global, TransactionType, Uint64 } from '@algorandfoundation/algorand-ty
 import type { Account, Application, Asset } from '@algorandfoundation/algorand-typescript'
 import { TestExecutionContext } from '@algorandfoundation/algorand-typescript-testing'
 import * as C from '@qwoop/curve'
+import * as M from '@qwoop/market'
+import { readFileSync } from 'node:fs'
 import fc from 'fast-check'
 import { afterEach, describe, expect, it } from 'vitest'
 import { QwoopFactory } from '../smart_contracts/qwoop_factory/contract.algo'
@@ -457,5 +459,33 @@ describe('properties (random windows and trades, checked against packages/curve)
       ),
       { numRuns: 40 },
     )
+  })
+})
+
+// -------------------------------------------------------------------------------------------- events -> @qwoop/market
+
+describe('events, decoded with @qwoop/market', () => {
+  it('match the ARC-56 spec of the compiled contract', () => {
+    const arc56 = JSON.parse(
+      readFileSync(new URL('../smart_contracts/artifacts/qwoop_factory/QwoopFactory.arc56.json', import.meta.url), 'utf8'),
+    ) as { events: { name: string; args: { name: string; type: string }[] }[] }
+    const fromArc56 = Object.fromEntries(arc56.events.map((e) => [e.name, e.args.map((a) => [a.name, a.type])]))
+    const fromMarket = Object.fromEntries(
+      Object.entries(M.FACTORY_EVENT_SPECS).map(([name, args]) => [name, args.map(([f, t]) => [f, t])]),
+    )
+    expect(fromMarket).toEqual(fromArc56)
+  })
+
+  it('use the selectors the compiled TEAL logs (the emulator encodes events differently, so bytes are checked here and on LocalNet)', () => {
+    const teal = readFileSync(
+      new URL('../smart_contracts/artifacts/qwoop_factory/QwoopFactory.approval.teal', import.meta.url),
+      'utf8',
+    )
+    for (const name of Object.keys(M.FACTORY_EVENT_SPECS) as M.FactoryEventName[]) {
+      const selector = Buffer.from(M.eventSelector(name, M.FACTORY_EVENT_SPECS[name].map(([, t]) => t))).toString('hex')
+      // pushbytes, or a bytecblock constant when the event is emitted from more than one place
+      expect(teal).toContain(`0x${selector}`)
+      expect(teal).toContain(`// method "${M.eventSignature(name)}"`)
+    }
   })
 })
