@@ -1,0 +1,15 @@
+node_modules/
+.next/
+dist/
+out/
+coverage/
+.env
+.env.*
+!.env.example
+*.mnemonic
+*.key
+*.pem
+.algokit/
+.vercel/
+.DS_Store
+Thumbs.db

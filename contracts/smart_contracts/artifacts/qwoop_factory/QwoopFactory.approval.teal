@@ -1,0 +1,2193 @@
+#pragma version 11
+#pragma typetrack false
+
+// @algorandfoundation/algorand-typescript/arc4/index.d.ts::Contract.approvalProgram() -> uint64:
+main:
+    intcblock 0 1 8 32 1000000000000000 22100 285714285714286 10038500 10000000 20000000000000 16000000000
+    bytecblock "l" "pf" 0x151f7c75 "c" 0x01 0x00 "n" 0x2710 "p" "b" 0xf61a3fa9 0x0103db0a81db6e
+    txn ApplicationID
+    bnz main_after_if_else@2
+    // smart_contracts/qwoop_factory/contract.algo.ts:135
+    // platformFees = GlobalState<uint64>({ key: 'pf', initialValue: 0 })
+    bytec_1 // "pf"
+    intc_0 // 0
+    app_global_put
+    // smart_contracts/qwoop_factory/contract.algo.ts:137
+    // liabilities = GlobalState<uint64>({ key: 'l', initialValue: 0 })
+    bytec_0 // "l"
+    intc_0 // 0
+    app_global_put
+    // smart_contracts/qwoop_factory/contract.algo.ts:138
+    // launches = GlobalState<uint64>({ key: 'n', initialValue: 0 })
+    bytec 6 // "n"
+    intc_0 // 0
+    app_global_put
+
+main_after_if_else@2:
+    // smart_contracts/qwoop_factory/contract.algo.ts:129
+    // export class QwoopFactory extends Contract {
+    txn OnCompletion
+    !
+    assert
+    txn ApplicationID
+    bz main_create_NoOp@16
+    pushbytess 0x6f144211 0xb94ed3ec 0xb151f38f 0x9d7f28b6 0x1fae2d1c 0x106f99b5 0xd79eb0eb 0x15f7437c 0x13d38aac 0xcdc4df39 // method "curveBoxMbr()uint64", method "holderBoxMbr()uint64", method "launchCost(uint64)uint64", method "getCurve(uint64)(address,uint64,uint64,uint64,uint64,uint64,uint64,bool)", method "balanceOf(uint64,address)uint64", method "launch(pay,string,string,string,byte[32],uint64)uint64", method "buy(pay,uint64,uint64)uint64", method "sell(uint64,uint64,uint64)uint64", method "claimCreatorFees(uint64)uint64", method "sweepPlatformFees()uint64"
+    txna ApplicationArgs 0
+    match main_curveBoxMbr_route@5 main_holderBoxMbr_route@6 launchCost getCurve balanceOf launch buy sell claimCreatorFees sweepPlatformFees
+    err
+
+main_holderBoxMbr_route@6:
+    // smart_contracts/qwoop_factory/contract.algo.ts:158-159
+    // @readonly
+    // holderBoxMbr(): uint64 {
+    pushbytes 0x151f7c750000000000005654
+    log
+    intc_1 // 1
+    return
+
+main_curveBoxMbr_route@5:
+    // smart_contracts/qwoop_factory/contract.algo.ts:153-154
+    // @readonly
+    // curveBoxMbr(): uint64 {
+    pushbytes 0x151f7c750000000000009664
+    log
+    intc_1 // 1
+    return
+
+main_create_NoOp@16:
+    // smart_contracts/qwoop_factory/contract.algo.ts:129
+    // export class QwoopFactory extends Contract {
+    pushbytes 0xcd19f1a6 // method "createApplication(address,uint64)void"
+    txna ApplicationArgs 0
+    match createApplication
+    err
+
+
+// smart_contracts/qwoop_factory/contract.algo.ts::bpsCeil(amount: uint64, bps: uint64) -> uint64:
+bpsCeil:
+    // smart_contracts/qwoop_factory/contract.algo.ts:116
+    // function bpsCeil(amount: uint64, bps: uint64): uint64 {
+    proto 2 1
+    // smart_contracts/qwoop_factory/contract.algo.ts:117
+    // return toU64(ceilDivBig(BigUint(amount) * BigUint(bps), BigUint(BPS)))
+    frame_dig -2
+    itob
+    frame_dig -1
+    itob
+    b*
+    bytec 7 // 0x2710
+    // smart_contracts/qwoop_factory/contract.algo.ts:113
+    // return (a + b - BigUint(1)) / b
+    b+
+    bytec 4 // 0x01
+    b-
+    // smart_contracts/qwoop_factory/contract.algo.ts:117
+    // return toU64(ceilDivBig(BigUint(amount) * BigUint(bps), BigUint(BPS)))
+    bytec 7 // 0x2710
+    // smart_contracts/qwoop_factory/contract.algo.ts:113
+    // return (a + b - BigUint(1)) / b
+    b/
+    // smart_contracts/qwoop_factory/contract.algo.ts:109
+    // return op.btoi(Bytes(v))
+    btoi
+    // smart_contracts/qwoop_factory/contract.algo.ts:117
+    // return toU64(ceilDivBig(BigUint(amount) * BigUint(bps), BigUint(BPS)))
+    retsub
+
+
+// smart_contracts/qwoop_factory/contract.algo.ts::QwoopFactory.createApplication[routing]() -> void:
+createApplication:
+    // smart_contracts/qwoop_factory/contract.algo.ts:144
+    // @abimethod({ onCreate: 'require' })
+    txna ApplicationArgs 1
+    dup
+    len
+    intc_3 // 32
+    ==
+    assert // invalid number of bytes for arc4.static_array<arc4.uint8, 32>
+    txna ApplicationArgs 2
+    dup
+    len
+    intc_2 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    // smart_contracts/qwoop_factory/contract.algo.ts:146
+    // assert(platform !== Global.zeroAddress, 'platform required')
+    dig 1
+    global ZeroAddress
+    !=
+    assert // platform required
+    // smart_contracts/qwoop_factory/contract.algo.ts:131
+    // platform = GlobalState<Account>({ key: 'p' })
+    bytec 8 // "p"
+    // smart_contracts/qwoop_factory/contract.algo.ts:147
+    // this.platform.value = platform
+    uncover 2
+    app_global_put
+    // smart_contracts/qwoop_factory/contract.algo.ts:133
+    // burnVault = GlobalState<Application>({ key: 'v' })
+    pushbytes "v"
+    // smart_contracts/qwoop_factory/contract.algo.ts:148
+    // this.burnVault.value = burnVault
+    swap
+    app_global_put
+    // smart_contracts/qwoop_factory/contract.algo.ts:144
+    // @abimethod({ onCreate: 'require' })
+    intc_1 // 1
+    return
+
+
+// smart_contracts/qwoop_factory/contract.algo.ts::QwoopFactory.launchCost[routing]() -> void:
+launchCost:
+    // smart_contracts/qwoop_factory/contract.algo.ts:164-165
+    // @readonly
+    // launchCost(creatorBuyAlgo: uint64): uint64 {
+    txna ApplicationArgs 1
+    dup
+    len
+    intc_2 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    // smart_contracts/qwoop_factory/contract.algo.ts:166
+    // return LAUNCH_FEE + Global.assetCreateMinBalance + this.curveBoxMbr() + creatorBuyAlgo
+    global AssetCreateMinBalance
+    intc 7 // 10038500
+    +
+    +
+    // smart_contracts/qwoop_factory/contract.algo.ts:164-165
+    // @readonly
+    // launchCost(creatorBuyAlgo: uint64): uint64 {
+    itob
+    bytec_2 // 0x151f7c75
+    swap
+    concat
+    log
+    intc_1 // 1
+    return
+
+
+// smart_contracts/qwoop_factory/contract.algo.ts::QwoopFactory.getCurve[routing]() -> void:
+getCurve:
+    // smart_contracts/qwoop_factory/contract.algo.ts:169-170
+    // @readonly
+    // getCurve(asset: Asset): CurveData {
+    txna ApplicationArgs 1
+    dup
+    len
+    intc_2 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    // smart_contracts/qwoop_factory/contract.algo.ts:171
+    // assert(this.curves(asset.id).exists, 'unknown token')
+    itob
+    // smart_contracts/qwoop_factory/contract.algo.ts:140
+    // curves = BoxMap<uint64, CurveData>({ keyPrefix: 'c' })
+    bytec_3 // "c"
+    swap
+    concat
+    // smart_contracts/qwoop_factory/contract.algo.ts:171
+    // assert(this.curves(asset.id).exists, 'unknown token')
+    dup
+    box_len
+    bury 1
+    assert // unknown token
+    // smart_contracts/qwoop_factory/contract.algo.ts:172
+    // return this.curves(asset.id).value
+    box_get
+    pop
+    // smart_contracts/qwoop_factory/contract.algo.ts:169-170
+    // @readonly
+    // getCurve(asset: Asset): CurveData {
+    bytec_2 // 0x151f7c75
+    swap
+    concat
+    log
+    intc_1 // 1
+    return
+
+
+// smart_contracts/qwoop_factory/contract.algo.ts::QwoopFactory.balanceOf[routing]() -> void:
+balanceOf:
+    // smart_contracts/qwoop_factory/contract.algo.ts:175-176
+    // @readonly
+    // balanceOf(asset: Asset, holder: Account): uint64 {
+    txna ApplicationArgs 1
+    dup
+    len
+    intc_2 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    txna ApplicationArgs 2
+    dup
+    len
+    intc_3 // 32
+    ==
+    assert // invalid number of bytes for arc4.static_array<arc4.uint8, 32>
+    // smart_contracts/qwoop_factory/contract.algo.ts:393
+    // return op.itob(asset.id).concat(holder.bytes)
+    swap
+    itob
+    swap
+    concat
+    // smart_contracts/qwoop_factory/contract.algo.ts:142
+    // balances = BoxMap<bytes, uint64>({ keyPrefix: 'b' })
+    bytec 9 // "b"
+    swap
+    concat
+    // smart_contracts/qwoop_factory/contract.algo.ts:177
+    // return this.balances(this.holderKey(asset, holder)).get({ default: 0 })
+    box_get
+    swap
+    btoi
+    intc_0 // 0
+    swap
+    uncover 2
+    select
+    // smart_contracts/qwoop_factory/contract.algo.ts:175-176
+    // @readonly
+    // balanceOf(asset: Asset, holder: Account): uint64 {
+    itob
+    bytec_2 // 0x151f7c75
+    swap
+    concat
+    log
+    intc_1 // 1
+    return
+
+
+// smart_contracts/qwoop_factory/contract.algo.ts::QwoopFactory.launch[routing]() -> void:
+launch:
+    // smart_contracts/qwoop_factory/contract.algo.ts:187-194
+    // launch(
+    //   pay: gtxn.PaymentTxn,
+    //   name: string,
+    //   unitName: string,
+    //   url: string,
+    //   metadataHash: bytes<32>,
+    //   creatorBuyAlgo: uint64,
+    // ): uint64 {
+    txn GroupIndex
+    intc_1 // 1
+    -
+    dup
+    gtxns TypeEnum
+    intc_1 // pay
+    ==
+    assert // transaction type is pay
+    txna ApplicationArgs 1
+    dup
+    intc_0 // 0
+    extract_uint16 // on error: invalid array length header
+    pushint 2
+    +
+    dig 1
+    len
+    ==
+    assert // invalid number of bytes for arc4.dynamic_array<arc4.uint8>
+    extract 2 0
+    txna ApplicationArgs 2
+    dup
+    intc_0 // 0
+    extract_uint16 // on error: invalid array length header
+    pushint 2
+    +
+    dig 1
+    len
+    ==
+    assert // invalid number of bytes for arc4.dynamic_array<arc4.uint8>
+    extract 2 0
+    txna ApplicationArgs 3
+    dup
+    intc_0 // 0
+    extract_uint16 // on error: invalid array length header
+    pushint 2
+    +
+    dig 1
+    len
+    ==
+    assert // invalid number of bytes for arc4.dynamic_array<arc4.uint8>
+    extract 2 0
+    txna ApplicationArgs 4
+    dup
+    len
+    intc_3 // 32
+    ==
+    assert // invalid number of bytes for arc4.static_array<arc4.uint8, 32>
+    txna ApplicationArgs 5
+    dup
+    len
+    intc_2 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    dup
+    cover 6
+    // smart_contracts/qwoop_factory/contract.algo.ts:195
+    // this.checkPayment(pay)
+    dig 5
+    callsub checkPayment
+    // smart_contracts/qwoop_factory/contract.algo.ts:196
+    // assert(pay.amount === this.launchCost(creatorBuyAlgo), 'wrong launch payment')
+    uncover 5
+    gtxns Amount
+    // smart_contracts/qwoop_factory/contract.algo.ts:166
+    // return LAUNCH_FEE + Global.assetCreateMinBalance + this.curveBoxMbr() + creatorBuyAlgo
+    global AssetCreateMinBalance
+    intc 7 // 10038500
+    +
+    dig 2
+    +
+    // smart_contracts/qwoop_factory/contract.algo.ts:196
+    // assert(pay.amount === this.launchCost(creatorBuyAlgo), 'wrong launch payment')
+    ==
+    assert // wrong launch payment
+    // smart_contracts/qwoop_factory/contract.algo.ts:198-213
+    // const created = itxn
+    //   .assetConfig({
+    //     total: SUPPLY,
+    //     decimals: DECIMALS,
+    //     assetName: name,
+    //     unitName: unitName,
+    //     url: url,
+    //     metadataHash: metadataHash,
+    //     defaultFrozen: false,
+    //     manager: Global.zeroAddress,
+    //     reserve: Global.zeroAddress,
+    //     freeze: Global.zeroAddress,
+    //     clawback: Global.zeroAddress,
+    //     fee: 0,
+    //   })
+    //   .submit().createdAsset
+    itxn_begin
+    // smart_contracts/qwoop_factory/contract.algo.ts:207
+    // manager: Global.zeroAddress,
+    global ZeroAddress
+    // smart_contracts/qwoop_factory/contract.algo.ts:208-210
+    // reserve: Global.zeroAddress,
+    // freeze: Global.zeroAddress,
+    // clawback: Global.zeroAddress,
+    dupn 3
+    itxn_field ConfigAssetClawback
+    itxn_field ConfigAssetFreeze
+    itxn_field ConfigAssetReserve
+    itxn_field ConfigAssetManager
+    // smart_contracts/qwoop_factory/contract.algo.ts:206
+    // defaultFrozen: false,
+    intc_0 // 0
+    itxn_field ConfigAssetDefaultFrozen
+    swap
+    itxn_field ConfigAssetMetadataHash
+    swap
+    itxn_field ConfigAssetURL
+    swap
+    itxn_field ConfigAssetUnitName
+    swap
+    itxn_field ConfigAssetName
+    // smart_contracts/qwoop_factory/contract.algo.ts:201
+    // decimals: DECIMALS,
+    pushint 6
+    itxn_field ConfigAssetDecimals
+    // smart_contracts/qwoop_factory/contract.algo.ts:200
+    // total: SUPPLY,
+    intc 4 // 1000000000000000
+    itxn_field ConfigAssetTotal
+    // smart_contracts/qwoop_factory/contract.algo.ts:198-212
+    // const created = itxn
+    //   .assetConfig({
+    //     total: SUPPLY,
+    //     decimals: DECIMALS,
+    //     assetName: name,
+    //     unitName: unitName,
+    //     url: url,
+    //     metadataHash: metadataHash,
+    //     defaultFrozen: false,
+    //     manager: Global.zeroAddress,
+    //     reserve: Global.zeroAddress,
+    //     freeze: Global.zeroAddress,
+    //     clawback: Global.zeroAddress,
+    //     fee: 0,
+    //   })
+    pushint 3
+    itxn_field TypeEnum
+    // smart_contracts/qwoop_factory/contract.algo.ts:211
+    // fee: 0,
+    intc_0 // 0
+    itxn_field Fee
+    // smart_contracts/qwoop_factory/contract.algo.ts:198-213
+    // const created = itxn
+    //   .assetConfig({
+    //     total: SUPPLY,
+    //     decimals: DECIMALS,
+    //     assetName: name,
+    //     unitName: unitName,
+    //     url: url,
+    //     metadataHash: metadataHash,
+    //     defaultFrozen: false,
+    //     manager: Global.zeroAddress,
+    //     reserve: Global.zeroAddress,
+    //     freeze: Global.zeroAddress,
+    //     clawback: Global.zeroAddress,
+    //     fee: 0,
+    //   })
+    //   .submit().createdAsset
+    itxn_submit
+    itxn CreatedAssetID
+    swap
+    // smart_contracts/qwoop_factory/contract.algo.ts:216
+    // creator: Txn.sender,
+    txn Sender
+    // smart_contracts/qwoop_factory/contract.algo.ts:217
+    // launchRound: Global.round,
+    global Round
+    // smart_contracts/qwoop_factory/contract.algo.ts:215-224
+    // let curve: CurveData = {
+    //   creator: Txn.sender,
+    //   launchRound: Global.round,
+    //   realAlgo: 0,
+    //   tokenReserve: SUPPLY,
+    //   creatorFees: 0,
+    //   liquidityFund: 0,
+    //   creatorLocked: 0,
+    //   completed: false,
+    // }
+    itob
+    concat
+    // smart_contracts/qwoop_factory/contract.algo.ts:218
+    // realAlgo: 0,
+    intc_0 // 0
+    // smart_contracts/qwoop_factory/contract.algo.ts:215-224
+    // let curve: CurveData = {
+    //   creator: Txn.sender,
+    //   launchRound: Global.round,
+    //   realAlgo: 0,
+    //   tokenReserve: SUPPLY,
+    //   creatorFees: 0,
+    //   liquidityFund: 0,
+    //   creatorLocked: 0,
+    //   completed: false,
+    // }
+    itob
+    swap
+    dig 1
+    concat
+    // smart_contracts/qwoop_factory/contract.algo.ts:219
+    // tokenReserve: SUPPLY,
+    intc 4 // 1000000000000000
+    // smart_contracts/qwoop_factory/contract.algo.ts:215-224
+    // let curve: CurveData = {
+    //   creator: Txn.sender,
+    //   launchRound: Global.round,
+    //   realAlgo: 0,
+    //   tokenReserve: SUPPLY,
+    //   creatorFees: 0,
+    //   liquidityFund: 0,
+    //   creatorLocked: 0,
+    //   completed: false,
+    // }
+    itob
+    concat
+    dig 1
+    concat
+    dig 1
+    concat
+    swap
+    concat
+    bytec 5 // 0x00
+    concat
+    swap
+    // smart_contracts/qwoop_factory/contract.algo.ts:225
+    // this.platformFees.value += LAUNCH_FEE
+    intc_0 // 0
+    // smart_contracts/qwoop_factory/contract.algo.ts:135
+    // platformFees = GlobalState<uint64>({ key: 'pf', initialValue: 0 })
+    bytec_1 // "pf"
+    // smart_contracts/qwoop_factory/contract.algo.ts:225
+    // this.platformFees.value += LAUNCH_FEE
+    app_global_get_ex
+    assert // check GlobalState exists
+    intc 8 // 10000000
+    +
+    // smart_contracts/qwoop_factory/contract.algo.ts:135
+    // platformFees = GlobalState<uint64>({ key: 'pf', initialValue: 0 })
+    bytec_1 // "pf"
+    // smart_contracts/qwoop_factory/contract.algo.ts:225
+    // this.platformFees.value += LAUNCH_FEE
+    swap
+    app_global_put
+    // smart_contracts/qwoop_factory/contract.algo.ts:226
+    // this.liabilities.value += LAUNCH_FEE
+    intc_0 // 0
+    // smart_contracts/qwoop_factory/contract.algo.ts:137
+    // liabilities = GlobalState<uint64>({ key: 'l', initialValue: 0 })
+    bytec_0 // "l"
+    // smart_contracts/qwoop_factory/contract.algo.ts:226
+    // this.liabilities.value += LAUNCH_FEE
+    app_global_get_ex
+    assert // check GlobalState exists
+    intc 8 // 10000000
+    +
+    // smart_contracts/qwoop_factory/contract.algo.ts:137
+    // liabilities = GlobalState<uint64>({ key: 'l', initialValue: 0 })
+    bytec_0 // "l"
+    // smart_contracts/qwoop_factory/contract.algo.ts:226
+    // this.liabilities.value += LAUNCH_FEE
+    swap
+    app_global_put
+    // smart_contracts/qwoop_factory/contract.algo.ts:228
+    // if (creatorBuyAlgo > 0) {
+    bz launch_after_if_else@4
+    // smart_contracts/qwoop_factory/contract.algo.ts:229
+    // const q = this.quoteBuyInternal(curve, creatorBuyAlgo, 0)
+    dig 2
+    intc_0 // 0
+    callsub quoteBuyInternal
+    // smart_contracts/qwoop_factory/contract.algo.ts:230
+    // assert(q.refund === 0, 'creator buy too large')
+    dig 1
+    pushint 16
+    extract_uint64
+    !
+    assert // creator buy too large
+    // smart_contracts/qwoop_factory/contract.algo.ts:231
+    // assert(q.tokensOut <= CREATOR_BUY_CAP, 'creator buy above 2% of supply')
+    dig 1
+    intc_0 // 0
+    extract_uint64
+    intc 9 // 20000000000000
+    <=
+    assert // creator buy above 2% of supply
+    // smart_contracts/qwoop_factory/contract.algo.ts:232
+    // curve = this.applyBuy(curve, q)
+    swap
+    callsub applyBuy
+    cover 2
+    pop
+    swap
+    // smart_contracts/qwoop_factory/contract.algo.ts:233
+    // curve.creatorLocked = q.tokensOut
+    dup
+    extract 0 8
+    dig 1
+    intc_0 // 0
+    extract_uint64
+    uncover 3
+    uncover 2
+    replace2 72
+    // smart_contracts/qwoop_factory/contract.algo.ts:234
+    // this.emitTraded(created, Txn.sender, true, q.algoSpent, q.tokensOut, q, curve)
+    txn Sender
+    dig 3
+    intc_2 // 8
+    extract_uint64
+    dig 5
+    uncover 2
+    intc_1 // 1
+    uncover 3
+    uncover 5
+    uncover 6
+    uncover 6
+    callsub emitTraded
+    bury 1
+
+launch_after_if_else@4:
+    // smart_contracts/qwoop_factory/contract.algo.ts:237
+    // this.curves(created.id).value = clone(curve)
+    swap
+    itob
+    // smart_contracts/qwoop_factory/contract.algo.ts:140
+    // curves = BoxMap<uint64, CurveData>({ keyPrefix: 'c' })
+    bytec_3 // "c"
+    dig 1
+    concat
+    // smart_contracts/qwoop_factory/contract.algo.ts:237
+    // this.curves(created.id).value = clone(curve)
+    uncover 2
+    dup
+    cover 2
+    box_put
+    // smart_contracts/qwoop_factory/contract.algo.ts:238
+    // this.launches.value += 1
+    intc_0 // 0
+    // smart_contracts/qwoop_factory/contract.algo.ts:138
+    // launches = GlobalState<uint64>({ key: 'n', initialValue: 0 })
+    bytec 6 // "n"
+    // smart_contracts/qwoop_factory/contract.algo.ts:238
+    // this.launches.value += 1
+    app_global_get_ex
+    assert // check GlobalState exists
+    intc_1 // 1
+    +
+    // smart_contracts/qwoop_factory/contract.algo.ts:138
+    // launches = GlobalState<uint64>({ key: 'n', initialValue: 0 })
+    bytec 6 // "n"
+    // smart_contracts/qwoop_factory/contract.algo.ts:238
+    // this.launches.value += 1
+    swap
+    app_global_put
+    // smart_contracts/qwoop_factory/contract.algo.ts:239
+    // emit<Launched>({ asset: created.id, creator: Txn.sender, creatorTokens: curve.creatorLocked, round: Global.round })
+    txn Sender
+    swap
+    extract 72 8
+    global Round
+    dig 3
+    uncover 3
+    concat
+    uncover 2
+    concat
+    swap
+    itob
+    concat
+    pushbytes 0x4134276c // method "Launched(uint64,address,uint64,uint64)"
+    swap
+    concat
+    log
+    // smart_contracts/qwoop_factory/contract.algo.ts:240
+    // this.checkSolvency()
+    callsub checkSolvency
+    // smart_contracts/qwoop_factory/contract.algo.ts:187-194
+    // launch(
+    //   pay: gtxn.PaymentTxn,
+    //   name: string,
+    //   unitName: string,
+    //   url: string,
+    //   metadataHash: bytes<32>,
+    //   creatorBuyAlgo: uint64,
+    // ): uint64 {
+    bytec_2 // 0x151f7c75
+    swap
+    concat
+    log
+    intc_1 // 1
+    return
+
+
+// smart_contracts/qwoop_factory/contract.algo.ts::QwoopFactory.buy[routing]() -> void:
+buy:
+    pushbytes ""
+    // smart_contracts/qwoop_factory/contract.algo.ts:250
+    // buy(pay: gtxn.PaymentTxn, asset: Asset, minTokensOut: uint64): uint64 {
+    txn GroupIndex
+    intc_1 // 1
+    -
+    dup
+    gtxns TypeEnum
+    intc_1 // pay
+    ==
+    assert // transaction type is pay
+    txna ApplicationArgs 1
+    dup
+    len
+    intc_2 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    dup
+    cover 2
+    txna ApplicationArgs 2
+    dup
+    len
+    intc_2 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    cover 2
+    // smart_contracts/qwoop_factory/contract.algo.ts:251
+    // this.checkPayment(pay)
+    dig 1
+    callsub checkPayment
+    // smart_contracts/qwoop_factory/contract.algo.ts:252
+    // let curve = this.loadOpenCurve(asset)
+    dup
+    callsub loadOpenCurve
+    cover 2
+    // smart_contracts/qwoop_factory/contract.algo.ts:253
+    // const key = this.holderKey(asset, Txn.sender)
+    txn Sender
+    // smart_contracts/qwoop_factory/contract.algo.ts:393
+    // return op.itob(asset.id).concat(holder.bytes)
+    swap
+    itob
+    dup
+    cover 4
+    swap
+    concat
+    // smart_contracts/qwoop_factory/contract.algo.ts:142
+    // balances = BoxMap<bytes, uint64>({ keyPrefix: 'b' })
+    bytec 9 // "b"
+    swap
+    concat
+    dup
+    cover 4
+    // smart_contracts/qwoop_factory/contract.algo.ts:256
+    // let algoIn: uint64 = pay.amount
+    swap
+    gtxns Amount
+    swap
+    // smart_contracts/qwoop_factory/contract.algo.ts:257
+    // let balance: uint64 = 0
+    intc_0 // 0
+    cover 7
+    // smart_contracts/qwoop_factory/contract.algo.ts:258
+    // if (box.exists) {
+    box_len
+    bury 1
+    bz buy_else_body@3
+    // smart_contracts/qwoop_factory/contract.algo.ts:259
+    // balance = box.value
+    dig 3
+    box_get
+    assert // Box must have value
+    btoi
+    bury 7
+
+buy_after_if_else@4:
+    // smart_contracts/qwoop_factory/contract.algo.ts:265
+    // const elapsed: uint64 = Global.round - curve.launchRound
+    global Round
+    dig 2
+    intc_3 // 32
+    extract_uint64
+    -
+    dup
+    cover 4
+    // smart_contracts/qwoop_factory/contract.algo.ts:121
+    // if (roundsSinceLaunch <= 1) return SNIPE_START_BPS
+    intc_1 // 1
+    <=
+    bz buy_after_if_else@13
+    pushint 9000
+
+buy_after_inlined_smart_contracts/qwoop_factory/contract.algo.ts::snipeBps@16:
+    // smart_contracts/qwoop_factory/contract.algo.ts:266
+    // const q = this.quoteBuyInternal(curve, algoIn, snipeBps(elapsed))
+    callsub quoteBuyInternal
+    swap
+    dup
+    // smart_contracts/qwoop_factory/contract.algo.ts:267
+    // assert(q.tokensOut >= minTokensOut, 'slippage')
+    intc_0 // 0
+    extract_uint64
+    dup
+    uncover 7
+    >=
+    assert // slippage
+    // smart_contracts/qwoop_factory/contract.algo.ts:269
+    // balance = balance + q.tokensOut
+    dig 7
+    +
+    bury 7
+    // smart_contracts/qwoop_factory/contract.algo.ts:270
+    // if (elapsed < EARLY_ROUNDS) assert(balance <= EARLY_WALLET_CAP, 'early wallet cap')
+    uncover 3
+    pushint 30
+    <
+    bz buy_after_if_else@6
+    dig 5
+    intc 9 // 20000000000000
+    <=
+    assert // early wallet cap
+
+buy_after_if_else@6:
+    // smart_contracts/qwoop_factory/contract.algo.ts:272
+    // curve = this.applyBuy(curve, q)
+    callsub applyBuy
+    cover 2
+    pop
+    swap
+    // smart_contracts/qwoop_factory/contract.algo.ts:273
+    // box.value = balance
+    dig 5
+    itob
+    uncover 4
+    swap
+    box_put
+    // smart_contracts/qwoop_factory/contract.algo.ts:274
+    // this.emitTraded(asset, Txn.sender, true, q.algoSpent, q.tokensOut, q, curve)
+    txn Sender
+    dig 1
+    intc_2 // 8
+    extract_uint64
+    dig 2
+    intc_0 // 0
+    extract_uint64
+    uncover 6
+    uncover 3
+    intc_1 // 1
+    uncover 4
+    uncover 4
+    uncover 5
+    uncover 6
+    callsub emitTraded
+    swap
+    dup
+    // smart_contracts/qwoop_factory/contract.algo.ts:276
+    // if (q.completesCurve) {
+    pushint 448
+    getbit
+    bz buy_after_if_else@8
+    // smart_contracts/qwoop_factory/contract.algo.ts:277
+    // curve.completed = true
+    swap
+    pushint 640
+    intc_1 // 1
+    setbit
+    dup
+    cover 2
+    // smart_contracts/qwoop_factory/contract.algo.ts:280
+    // realAlgo: curve.realAlgo,
+    dup
+    extract 40 8
+    // smart_contracts/qwoop_factory/contract.algo.ts:281
+    // tokenReserve: curve.tokenReserve,
+    dig 1
+    extract 48 8
+    // smart_contracts/qwoop_factory/contract.algo.ts:282
+    // liquidityFund: curve.liquidityFund,
+    uncover 2
+    extract 64 8
+    // smart_contracts/qwoop_factory/contract.algo.ts:278-283
+    // emit<CurveCompleted>({
+    //   asset: asset.id,
+    //   realAlgo: curve.realAlgo,
+    //   tokenReserve: curve.tokenReserve,
+    //   liquidityFund: curve.liquidityFund,
+    // })
+    dig 5
+    uncover 3
+    concat
+    uncover 2
+    concat
+    swap
+    concat
+    pushbytes 0x1317896c // method "CurveCompleted(uint64,uint64,uint64,uint64)"
+    swap
+    concat
+    log
+
+buy_after_if_else@8:
+    // smart_contracts/qwoop_factory/contract.algo.ts:140
+    // curves = BoxMap<uint64, CurveData>({ keyPrefix: 'c' })
+    bytec_3 // "c"
+    uncover 3
+    concat
+    // smart_contracts/qwoop_factory/contract.algo.ts:285
+    // this.curves(asset.id).value = clone(curve)
+    uncover 2
+    box_put
+    // smart_contracts/qwoop_factory/contract.algo.ts:287
+    // if (q.refund > 0) this.payTo(Txn.sender, q.refund)
+    dup
+    pushint 16
+    extract_uint64
+    dup
+    bury 4
+    bz buy_after_if_else@10
+    txn Sender
+    dig 3
+    callsub payTo
+
+buy_after_if_else@10:
+    // smart_contracts/qwoop_factory/contract.algo.ts:288
+    // this.checkSolvency()
+    callsub checkSolvency
+    // smart_contracts/qwoop_factory/contract.algo.ts:289
+    // return q.tokensOut
+    extract 0 8
+    // smart_contracts/qwoop_factory/contract.algo.ts:250
+    // buy(pay: gtxn.PaymentTxn, asset: Asset, minTokensOut: uint64): uint64 {
+    bytec_2 // 0x151f7c75
+    swap
+    concat
+    log
+    intc_1 // 1
+    return
+
+buy_after_if_else@13:
+    // smart_contracts/qwoop_factory/contract.algo.ts:122
+    // const decayed: uint64 = roundsSinceLaunch - 1
+    dig 3
+    intc_1 // 1
+    -
+    dup
+    // smart_contracts/qwoop_factory/contract.algo.ts:123
+    // if (decayed >= SNIPE_DECAY_ROUNDS) return 0
+    pushint 10
+    >=
+    bz buy_after_if_else@15
+    pop
+    intc_0 // 0
+    // smart_contracts/qwoop_factory/contract.algo.ts:266
+    // const q = this.quoteBuyInternal(curve, algoIn, snipeBps(elapsed))
+    b buy_after_inlined_smart_contracts/qwoop_factory/contract.algo.ts::snipeBps@16
+
+buy_after_if_else@15:
+    // smart_contracts/qwoop_factory/contract.algo.ts:124
+    // return (SNIPE_START_BPS * (SNIPE_DECAY_ROUNDS - decayed)) / SNIPE_DECAY_ROUNDS
+    pushint 10
+    swap
+    -
+    pushint 9000
+    *
+    pushint 10
+    /
+    // smart_contracts/qwoop_factory/contract.algo.ts:266
+    // const q = this.quoteBuyInternal(curve, algoIn, snipeBps(elapsed))
+    b buy_after_inlined_smart_contracts/qwoop_factory/contract.algo.ts::snipeBps@16
+
+buy_else_body@3:
+    // smart_contracts/qwoop_factory/contract.algo.ts:261
+    // assert(algoIn > this.holderBoxMbr(), 'payment must cover the balance box')
+    dup
+    // smart_contracts/qwoop_factory/contract.algo.ts:160
+    // return BOX_FLAT_MBR + BOX_BYTE_MBR * (1 + 8 + 32 + 8)
+    intc 5 // 22100
+    // smart_contracts/qwoop_factory/contract.algo.ts:261
+    // assert(algoIn > this.holderBoxMbr(), 'payment must cover the balance box')
+    >
+    assert // payment must cover the balance box
+    // smart_contracts/qwoop_factory/contract.algo.ts:160
+    // return BOX_FLAT_MBR + BOX_BYTE_MBR * (1 + 8 + 32 + 8)
+    intc 5 // 22100
+    // smart_contracts/qwoop_factory/contract.algo.ts:262
+    // algoIn = algoIn - this.holderBoxMbr()
+    -
+    b buy_after_if_else@4
+
+
+// smart_contracts/qwoop_factory/contract.algo.ts::QwoopFactory.sell[routing]() -> void:
+sell:
+    // smart_contracts/qwoop_factory/contract.algo.ts:293
+    // sell(asset: Asset, tokensIn: uint64, minAlgoOut: uint64): uint64 {
+    txna ApplicationArgs 1
+    dup
+    len
+    intc_2 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    txna ApplicationArgs 2
+    dup
+    len
+    intc_2 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    dup
+    cover 2
+    txna ApplicationArgs 3
+    dup
+    len
+    intc_2 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    // smart_contracts/qwoop_factory/contract.algo.ts:294
+    // let curve = this.loadOpenCurve(asset)
+    dig 2
+    callsub loadOpenCurve
+    // smart_contracts/qwoop_factory/contract.algo.ts:295
+    // assert(tokensIn > 0, 'zero amount')
+    dig 2
+    assert // zero amount
+    // smart_contracts/qwoop_factory/contract.algo.ts:296
+    // const key = this.holderKey(asset, Txn.sender)
+    txn Sender
+    // smart_contracts/qwoop_factory/contract.algo.ts:393
+    // return op.itob(asset.id).concat(holder.bytes)
+    uncover 4
+    itob
+    dup
+    cover 5
+    swap
+    concat
+    // smart_contracts/qwoop_factory/contract.algo.ts:142
+    // balances = BoxMap<bytes, uint64>({ keyPrefix: 'b' })
+    bytec 9 // "b"
+    swap
+    concat
+    dup
+    cover 4
+    // smart_contracts/qwoop_factory/contract.algo.ts:298
+    // assert(box.exists, 'no balance')
+    dup
+    box_len
+    bury 1
+    assert // no balance
+    // smart_contracts/qwoop_factory/contract.algo.ts:299
+    // const balance = box.value
+    box_get
+    pop
+    btoi
+    dup
+    cover 4
+    // smart_contracts/qwoop_factory/contract.algo.ts:300
+    // assert(tokensIn <= balance, 'insufficient balance')
+    dig 3
+    dig 1
+    <=
+    assert // insufficient balance
+    // smart_contracts/qwoop_factory/contract.algo.ts:302
+    // const newY: uint64 = curve.tokenReserve + tokensIn
+    dig 1
+    pushint 48
+    extract_uint64
+    dup
+    dig 5
+    +
+    // smart_contracts/qwoop_factory/contract.algo.ts:303
+    // assert(newY <= SUPPLY, 'sell exceeds circulating')
+    dup
+    intc 4 // 1000000000000000
+    <=
+    assert // sell exceeds circulating
+    // smart_contracts/qwoop_factory/contract.algo.ts:304
+    // const x: uint64 = VIRTUAL_ALGO + curve.realAlgo
+    dig 3
+    pushint 40
+    extract_uint64
+    intc 10 // 16000000000
+    dig 1
+    +
+    // smart_contracts/qwoop_factory/contract.algo.ts:305
+    // const k: biguint = BigUint(x) * BigUint(curve.tokenReserve)
+    dup
+    itob
+    uncover 4
+    itob
+    b*
+    // smart_contracts/qwoop_factory/contract.algo.ts:306
+    // const newX = toU64(ceilDivBig(k, BigUint(newY)))
+    uncover 3
+    itob
+    // smart_contracts/qwoop_factory/contract.algo.ts:113
+    // return (a + b - BigUint(1)) / b
+    swap
+    dig 1
+    b+
+    bytec 4 // 0x01
+    b-
+    dig 1
+    b/
+    // smart_contracts/qwoop_factory/contract.algo.ts:109
+    // return op.btoi(Bytes(v))
+    btoi
+    // smart_contracts/qwoop_factory/contract.algo.ts:307
+    // const gross: uint64 = x - newX
+    uncover 2
+    swap
+    -
+    // smart_contracts/qwoop_factory/contract.algo.ts:308
+    // assert(gross > 0, 'amount too small')
+    dup
+    assert // amount too small
+    // smart_contracts/qwoop_factory/contract.algo.ts:309
+    // assert(gross <= curve.realAlgo, 'reserve underflow')
+    dup
+    dig 3
+    <=
+    assert // reserve underflow
+    // smart_contracts/qwoop_factory/contract.algo.ts:311
+    // const fee = bpsCeil(gross, FEE_BPS)
+    dup
+    pushint 100
+    callsub bpsCeil
+    // smart_contracts/qwoop_factory/contract.algo.ts:312
+    // const algoOut: uint64 = gross - fee
+    dup2
+    -
+    dup
+    cover 9
+    // smart_contracts/qwoop_factory/contract.algo.ts:313
+    // assert(algoOut >= minAlgoOut, 'slippage')
+    dup
+    uncover 8
+    >=
+    assert // slippage
+    // smart_contracts/qwoop_factory/contract.algo.ts:314
+    // const split = this.splitFee(fee)
+    swap
+    callsub splitFee
+    // smart_contracts/qwoop_factory/contract.algo.ts:316
+    // curve.realAlgo = curve.realAlgo - gross
+    uncover 4
+    uncover 3
+    -
+    itob
+    uncover 5
+    swap
+    replace2 40
+    // smart_contracts/qwoop_factory/contract.algo.ts:317
+    // curve.tokenReserve = newY
+    uncover 3
+    replace2 48
+    // smart_contracts/qwoop_factory/contract.algo.ts:318
+    // curve.creatorFees += split.creator
+    dup
+    pushint 56
+    extract_uint64
+    dig 2
+    intc_0 // 0
+    extract_uint64
+    dup
+    cover 10
+    +
+    itob
+    replace2 56
+    // smart_contracts/qwoop_factory/contract.algo.ts:319
+    // curve.liquidityFund += split.liquidity
+    dup
+    pushint 64
+    extract_uint64
+    dig 2
+    pushint 16
+    extract_uint64
+    dup
+    cover 12
+    +
+    itob
+    replace2 64
+    cover 4
+    // smart_contracts/qwoop_factory/contract.algo.ts:320
+    // this.platformFees.value += split.platform
+    intc_0 // 0
+    // smart_contracts/qwoop_factory/contract.algo.ts:135
+    // platformFees = GlobalState<uint64>({ key: 'pf', initialValue: 0 })
+    bytec_1 // "pf"
+    // smart_contracts/qwoop_factory/contract.algo.ts:320
+    // this.platformFees.value += split.platform
+    app_global_get_ex
+    assert // check GlobalState exists
+    swap
+    intc_2 // 8
+    extract_uint64
+    dup
+    cover 6
+    +
+    // smart_contracts/qwoop_factory/contract.algo.ts:135
+    // platformFees = GlobalState<uint64>({ key: 'pf', initialValue: 0 })
+    bytec_1 // "pf"
+    // smart_contracts/qwoop_factory/contract.algo.ts:320
+    // this.platformFees.value += split.platform
+    swap
+    app_global_put
+    // smart_contracts/qwoop_factory/contract.algo.ts:322
+    // this.liabilities.value = this.liabilities.value - algoOut
+    intc_0 // 0
+    // smart_contracts/qwoop_factory/contract.algo.ts:137
+    // liabilities = GlobalState<uint64>({ key: 'l', initialValue: 0 })
+    bytec_0 // "l"
+    // smart_contracts/qwoop_factory/contract.algo.ts:322
+    // this.liabilities.value = this.liabilities.value - algoOut
+    app_global_get_ex
+    assert // check GlobalState exists
+    swap
+    -
+    // smart_contracts/qwoop_factory/contract.algo.ts:137
+    // liabilities = GlobalState<uint64>({ key: 'l', initialValue: 0 })
+    bytec_0 // "l"
+    // smart_contracts/qwoop_factory/contract.algo.ts:322
+    // this.liabilities.value = this.liabilities.value - algoOut
+    swap
+    app_global_put
+    // smart_contracts/qwoop_factory/contract.algo.ts:325
+    // if (tokensIn === balance) {
+    ==
+    bz sell_else_body@3
+    uncover 3
+    pop
+    // smart_contracts/qwoop_factory/contract.algo.ts:326
+    // box.delete()
+    uncover 3
+    box_del
+    pop
+    // smart_contracts/qwoop_factory/contract.algo.ts:327
+    // payout += this.holderBoxMbr()
+    dig 2
+    // smart_contracts/qwoop_factory/contract.algo.ts:160
+    // return BOX_FLAT_MBR + BOX_BYTE_MBR * (1 + 8 + 32 + 8)
+    intc 5 // 22100
+    // smart_contracts/qwoop_factory/contract.algo.ts:327
+    // payout += this.holderBoxMbr()
+    +
+
+sell_after_if_else@4:
+    // smart_contracts/qwoop_factory/contract.algo.ts:140
+    // curves = BoxMap<uint64, CurveData>({ keyPrefix: 'c' })
+    bytec_3 // "c"
+    uncover 6
+    dup
+    cover 2
+    concat
+    // smart_contracts/qwoop_factory/contract.algo.ts:332
+    // this.curves(asset.id).value = clone(curve)
+    uncover 3
+    dup
+    cover 2
+    box_put
+    // smart_contracts/qwoop_factory/contract.algo.ts:335
+    // trader: Txn.sender,
+    txn Sender
+    // smart_contracts/qwoop_factory/contract.algo.ts:343
+    // realAlgo: curve.realAlgo,
+    dig 1
+    extract 40 8
+    // smart_contracts/qwoop_factory/contract.algo.ts:344
+    // tokenReserve: curve.tokenReserve,
+    uncover 2
+    extract 48 8
+    // smart_contracts/qwoop_factory/contract.algo.ts:333-345
+    // emit<Traded>({
+    //   asset: asset.id,
+    //   trader: Txn.sender,
+    //   isBuy: false,
+    //   algo: algoOut,
+    //   tokens: tokensIn,
+    //   feeCreator: split.creator,
+    //   feePlatform: split.platform,
+    //   feeLiquidity: split.liquidity,
+    //   snipeFee: 0,
+    //   realAlgo: curve.realAlgo,
+    //   tokenReserve: curve.tokenReserve,
+    // })
+    uncover 3
+    uncover 3
+    concat
+    bytec 5 // 0x00
+    concat
+    uncover 5
+    itob
+    swap
+    dig 1
+    concat
+    uncover 8
+    itob
+    concat
+    uncover 6
+    itob
+    concat
+    uncover 5
+    itob
+    concat
+    uncover 5
+    itob
+    concat
+    // smart_contracts/qwoop_factory/contract.algo.ts:342
+    // snipeFee: 0,
+    intc_0 // 0
+    // smart_contracts/qwoop_factory/contract.algo.ts:333-345
+    // emit<Traded>({
+    //   asset: asset.id,
+    //   trader: Txn.sender,
+    //   isBuy: false,
+    //   algo: algoOut,
+    //   tokens: tokensIn,
+    //   feeCreator: split.creator,
+    //   feePlatform: split.platform,
+    //   feeLiquidity: split.liquidity,
+    //   snipeFee: 0,
+    //   realAlgo: curve.realAlgo,
+    //   tokenReserve: curve.tokenReserve,
+    // })
+    itob
+    concat
+    uncover 3
+    concat
+    uncover 2
+    concat
+    bytec 10 // method "Traded(uint64,address,bool,uint64,uint64,uint64,uint64,uint64,uint64,uint64,uint64)"
+    swap
+    concat
+    log
+    // smart_contracts/qwoop_factory/contract.algo.ts:346
+    // this.payTo(Txn.sender, payout)
+    txn Sender
+    uncover 2
+    callsub payTo
+    // smart_contracts/qwoop_factory/contract.algo.ts:347
+    // this.checkSolvency()
+    callsub checkSolvency
+    // smart_contracts/qwoop_factory/contract.algo.ts:293
+    // sell(asset: Asset, tokensIn: uint64, minAlgoOut: uint64): uint64 {
+    bytec_2 // 0x151f7c75
+    swap
+    concat
+    log
+    intc_1 // 1
+    return
+
+sell_else_body@3:
+    // smart_contracts/qwoop_factory/contract.algo.ts:329
+    // box.value = balance - tokensIn
+    uncover 3
+    dig 8
+    -
+    itob
+    uncover 4
+    swap
+    box_put
+    dig 2
+    b sell_after_if_else@4
+
+
+// smart_contracts/qwoop_factory/contract.algo.ts::QwoopFactory.claimCreatorFees[routing]() -> void:
+claimCreatorFees:
+    // smart_contracts/qwoop_factory/contract.algo.ts:354
+    // claimCreatorFees(asset: Asset): uint64 {
+    txna ApplicationArgs 1
+    dup
+    len
+    intc_2 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    // smart_contracts/qwoop_factory/contract.algo.ts:355
+    // assert(this.curves(asset.id).exists, 'unknown token')
+    itob
+    // smart_contracts/qwoop_factory/contract.algo.ts:140
+    // curves = BoxMap<uint64, CurveData>({ keyPrefix: 'c' })
+    bytec_3 // "c"
+    dig 1
+    concat
+    // smart_contracts/qwoop_factory/contract.algo.ts:355
+    // assert(this.curves(asset.id).exists, 'unknown token')
+    dup
+    box_len
+    bury 1
+    assert // unknown token
+    // smart_contracts/qwoop_factory/contract.algo.ts:356
+    // const curve = clone(this.curves(asset.id).value)
+    dup
+    box_get
+    pop
+    // smart_contracts/qwoop_factory/contract.algo.ts:357
+    // const amount = curve.creatorFees
+    dup
+    extract 56 8
+    dig 1
+    pushint 56
+    extract_uint64
+    // smart_contracts/qwoop_factory/contract.algo.ts:358
+    // assert(amount > 0, 'nothing to claim')
+    dup
+    assert // nothing to claim
+    // smart_contracts/qwoop_factory/contract.algo.ts:359
+    // curve.creatorFees = 0
+    intc_0 // 0
+    itob
+    uncover 3
+    dig 1
+    replace2 56
+    // smart_contracts/qwoop_factory/contract.algo.ts:359-360
+    // curve.creatorFees = 0
+    // this.curves(asset.id).value = clone(curve)
+    uncover 4
+    pushint 56
+    uncover 3
+    box_replace // on error: index out of bounds
+    // smart_contracts/qwoop_factory/contract.algo.ts:361
+    // this.liabilities.value = this.liabilities.value - amount
+    intc_0 // 0
+    // smart_contracts/qwoop_factory/contract.algo.ts:137
+    // liabilities = GlobalState<uint64>({ key: 'l', initialValue: 0 })
+    bytec_0 // "l"
+    // smart_contracts/qwoop_factory/contract.algo.ts:361
+    // this.liabilities.value = this.liabilities.value - amount
+    app_global_get_ex
+    assert // check GlobalState exists
+    dig 2
+    -
+    // smart_contracts/qwoop_factory/contract.algo.ts:137
+    // liabilities = GlobalState<uint64>({ key: 'l', initialValue: 0 })
+    bytec_0 // "l"
+    // smart_contracts/qwoop_factory/contract.algo.ts:361
+    // this.liabilities.value = this.liabilities.value - amount
+    swap
+    app_global_put
+    // smart_contracts/qwoop_factory/contract.algo.ts:362
+    // this.payTo(curve.creator, amount)
+    extract 0 32
+    dup
+    dig 2
+    callsub payTo
+    // smart_contracts/qwoop_factory/contract.algo.ts:363
+    // emit<CreatorClaimed>({ asset: asset.id, creator: curve.creator, amount: amount })
+    uncover 3
+    swap
+    concat
+    swap
+    itob
+    concat
+    pushbytes 0xf274cf81 // method "CreatorClaimed(uint64,address,uint64)"
+    swap
+    concat
+    log
+    // smart_contracts/qwoop_factory/contract.algo.ts:364
+    // this.checkSolvency()
+    callsub checkSolvency
+    // smart_contracts/qwoop_factory/contract.algo.ts:354
+    // claimCreatorFees(asset: Asset): uint64 {
+    bytec_2 // 0x151f7c75
+    swap
+    concat
+    log
+    intc_1 // 1
+    return
+
+
+// smart_contracts/qwoop_factory/contract.algo.ts::QwoopFactory.sweepPlatformFees[routing]() -> void:
+sweepPlatformFees:
+    // smart_contracts/qwoop_factory/contract.algo.ts:373
+    // const amount = this.platformFees.value
+    intc_0 // 0
+    // smart_contracts/qwoop_factory/contract.algo.ts:135
+    // platformFees = GlobalState<uint64>({ key: 'pf', initialValue: 0 })
+    bytec_1 // "pf"
+    // smart_contracts/qwoop_factory/contract.algo.ts:373
+    // const amount = this.platformFees.value
+    app_global_get_ex
+    assert // check GlobalState exists
+    // smart_contracts/qwoop_factory/contract.algo.ts:374
+    // assert(amount > 0, 'nothing to sweep')
+    dup
+    assert // nothing to sweep
+    // smart_contracts/qwoop_factory/contract.algo.ts:135
+    // platformFees = GlobalState<uint64>({ key: 'pf', initialValue: 0 })
+    bytec_1 // "pf"
+    // smart_contracts/qwoop_factory/contract.algo.ts:375
+    // this.platformFees.value = 0
+    intc_0 // 0
+    app_global_put
+    // smart_contracts/qwoop_factory/contract.algo.ts:376
+    // this.liabilities.value = this.liabilities.value - amount
+    intc_0 // 0
+    // smart_contracts/qwoop_factory/contract.algo.ts:137
+    // liabilities = GlobalState<uint64>({ key: 'l', initialValue: 0 })
+    bytec_0 // "l"
+    // smart_contracts/qwoop_factory/contract.algo.ts:376
+    // this.liabilities.value = this.liabilities.value - amount
+    app_global_get_ex
+    assert // check GlobalState exists
+    dig 1
+    -
+    // smart_contracts/qwoop_factory/contract.algo.ts:137
+    // liabilities = GlobalState<uint64>({ key: 'l', initialValue: 0 })
+    bytec_0 // "l"
+    // smart_contracts/qwoop_factory/contract.algo.ts:376
+    // this.liabilities.value = this.liabilities.value - amount
+    swap
+    app_global_put
+    // smart_contracts/qwoop_factory/contract.algo.ts:377
+    // this.payTo(this.platform.value, amount)
+    intc_0 // 0
+    // smart_contracts/qwoop_factory/contract.algo.ts:131
+    // platform = GlobalState<Account>({ key: 'p' })
+    bytec 8 // "p"
+    // smart_contracts/qwoop_factory/contract.algo.ts:377
+    // this.payTo(this.platform.value, amount)
+    app_global_get_ex
+    assert // check GlobalState exists
+    dig 1
+    callsub payTo
+    // smart_contracts/qwoop_factory/contract.algo.ts:378
+    // emit<PlatformSwept>({ platform: this.platform.value, amount: amount })
+    intc_0 // 0
+    // smart_contracts/qwoop_factory/contract.algo.ts:131
+    // platform = GlobalState<Account>({ key: 'p' })
+    bytec 8 // "p"
+    // smart_contracts/qwoop_factory/contract.algo.ts:378
+    // emit<PlatformSwept>({ platform: this.platform.value, amount: amount })
+    app_global_get_ex
+    assert // check GlobalState exists
+    swap
+    itob
+    swap
+    dig 1
+    concat
+    pushbytes 0x44247b4a // method "PlatformSwept(address,uint64)"
+    swap
+    concat
+    log
+    // smart_contracts/qwoop_factory/contract.algo.ts:379
+    // this.checkSolvency()
+    callsub checkSolvency
+    // smart_contracts/qwoop_factory/contract.algo.ts:372
+    // sweepPlatformFees(): uint64 {
+    bytec_2 // 0x151f7c75
+    swap
+    concat
+    log
+    intc_1 // 1
+    return
+
+
+// smart_contracts/qwoop_factory/contract.algo.ts::QwoopFactory.checkPayment(pay: uint64) -> void:
+checkPayment:
+    // smart_contracts/qwoop_factory/contract.algo.ts:385
+    // private checkPayment(pay: gtxn.PaymentTxn): void {
+    proto 1 0
+    // smart_contracts/qwoop_factory/contract.algo.ts:386
+    // assert(pay.receiver === Global.currentApplicationAddress, 'payment must go to the factory')
+    frame_dig -1
+    gtxns Receiver
+    global CurrentApplicationAddress
+    ==
+    assert // payment must go to the factory
+    // smart_contracts/qwoop_factory/contract.algo.ts:387
+    // assert(pay.sender === Txn.sender, 'payment must come from the caller')
+    frame_dig -1
+    gtxns Sender
+    txn Sender
+    ==
+    assert // payment must come from the caller
+    // smart_contracts/qwoop_factory/contract.algo.ts:388
+    // assert(pay.rekeyTo === Global.zeroAddress, 'no rekey')
+    frame_dig -1
+    gtxns RekeyTo
+    global ZeroAddress
+    ==
+    assert // no rekey
+    // smart_contracts/qwoop_factory/contract.algo.ts:389
+    // assert(pay.closeRemainderTo === Global.zeroAddress, 'no close')
+    frame_dig -1
+    gtxns CloseRemainderTo
+    global ZeroAddress
+    ==
+    assert // no close
+    retsub
+
+
+// smart_contracts/qwoop_factory/contract.algo.ts::QwoopFactory.loadOpenCurve(asset: uint64) -> bytes:
+loadOpenCurve:
+    // smart_contracts/qwoop_factory/contract.algo.ts:396
+    // private loadOpenCurve(asset: Asset): CurveData {
+    proto 1 1
+    // smart_contracts/qwoop_factory/contract.algo.ts:397
+    // assert(this.curves(asset.id).exists, 'unknown token')
+    frame_dig -1
+    itob
+    // smart_contracts/qwoop_factory/contract.algo.ts:140
+    // curves = BoxMap<uint64, CurveData>({ keyPrefix: 'c' })
+    bytec_3 // "c"
+    swap
+    concat
+    // smart_contracts/qwoop_factory/contract.algo.ts:397
+    // assert(this.curves(asset.id).exists, 'unknown token')
+    dup
+    box_len
+    bury 1
+    assert // unknown token
+    // smart_contracts/qwoop_factory/contract.algo.ts:398
+    // const curve = clone(this.curves(asset.id).value)
+    box_get
+    pop
+    // smart_contracts/qwoop_factory/contract.algo.ts:399
+    // assert(!curve.completed, 'curve complete')
+    dup
+    pushint 640
+    getbit
+    !
+    assert // curve complete
+    // smart_contracts/qwoop_factory/contract.algo.ts:400
+    // return curve
+    retsub
+
+
+// smart_contracts/qwoop_factory/contract.algo.ts::QwoopFactory.splitFee(fee: uint64) -> bytes:
+splitFee:
+    // smart_contracts/qwoop_factory/contract.algo.ts:403
+    // private splitFee(fee: uint64): { creator: uint64; platform: uint64; liquidity: uint64 } {
+    proto 1 1
+    // smart_contracts/qwoop_factory/contract.algo.ts:404
+    // const creator: uint64 = (fee * CREATOR_SHARE_BPS) / BPS
+    frame_dig -1
+    pushint 6000
+    *
+    pushint 10000
+    /
+    // smart_contracts/qwoop_factory/contract.algo.ts:405
+    // const platform: uint64 = (fee * PLATFORM_SHARE_BPS) / BPS
+    frame_dig -1
+    pushint 3000
+    *
+    pushint 10000
+    /
+    // smart_contracts/qwoop_factory/contract.algo.ts:406
+    // return { creator: creator, platform: platform, liquidity: fee - creator - platform }
+    frame_dig -1
+    dig 2
+    -
+    dig 1
+    -
+    uncover 2
+    itob
+    uncover 2
+    itob
+    concat
+    swap
+    itob
+    concat
+    retsub
+
+
+// smart_contracts/qwoop_factory/contract.algo.ts::QwoopFactory.quoteBuyInternal(curve: bytes, algoIn: uint64, snipe: uint64) -> bytes, bytes:
+quoteBuyInternal:
+    // smart_contracts/qwoop_factory/contract.algo.ts:409
+    // private quoteBuyInternal(curve: CurveData, algoIn: uint64, snipe: uint64): BuyQuote {
+    proto 3 2
+    // smart_contracts/qwoop_factory/contract.algo.ts:410
+    // assert(algoIn > 0, 'zero amount')
+    frame_dig -2
+    assert // zero amount
+    // smart_contracts/qwoop_factory/contract.algo.ts:411
+    // assert(curve.tokenReserve > GRADUATION_RESERVE, 'curve complete')
+    frame_dig -3
+    pushint 48
+    extract_uint64
+    dupn 2
+    intc 6 // 285714285714286
+    >
+    assert // curve complete
+    // smart_contracts/qwoop_factory/contract.algo.ts:412
+    // const x: uint64 = VIRTUAL_ALGO + curve.realAlgo
+    frame_dig -3
+    pushint 40
+    extract_uint64
+    intc 10 // 16000000000
+    +
+    dup
+    cover 2
+    // smart_contracts/qwoop_factory/contract.algo.ts:413
+    // const k: biguint = BigUint(x) * BigUint(curve.tokenReserve)
+    dup
+    itob
+    uncover 2
+    itob
+    b*
+    dup
+    cover 2
+    // smart_contracts/qwoop_factory/contract.algo.ts:416
+    // let fee = bpsCeil(gross, FEE_BPS)
+    frame_dig -2
+    pushint 100
+    callsub bpsCeil
+    dup
+    cover 4
+    // smart_contracts/qwoop_factory/contract.algo.ts:417
+    // let snipeFee = bpsCeil(gross, snipe)
+    frame_dig -2
+    frame_dig -1
+    callsub bpsCeil
+    dup
+    cover 5
+    // smart_contracts/qwoop_factory/contract.algo.ts:418
+    // assert(fee + snipeFee < gross, 'amount too small to cover fees')
+    dup2
+    +
+    frame_dig -2
+    <
+    assert // amount too small to cover fees
+    // smart_contracts/qwoop_factory/contract.algo.ts:419
+    // let net: uint64 = gross - fee - snipeFee
+    frame_dig -2
+    uncover 2
+    -
+    swap
+    -
+    dup
+    cover 3
+    // smart_contracts/qwoop_factory/contract.algo.ts:421
+    // let newY = toU64(ceilDivBig(k, BigUint(x + net)))
+    uncover 2
+    +
+    itob
+    // smart_contracts/qwoop_factory/contract.algo.ts:113
+    // return (a + b - BigUint(1)) / b
+    swap
+    dig 1
+    b+
+    bytec 4 // 0x01
+    b-
+    swap
+    b/
+    // smart_contracts/qwoop_factory/contract.algo.ts:109
+    // return op.btoi(Bytes(v))
+    btoi
+    dup
+    cover 6
+    // smart_contracts/qwoop_factory/contract.algo.ts:422
+    // let completes = false
+    intc_0 // 0
+    cover 6
+    // smart_contracts/qwoop_factory/contract.algo.ts:423
+    // if (newY <= GRADUATION_RESERVE) {
+    intc 6 // 285714285714286
+    <=
+    bnz quoteBuyInternal_if_body@1
+    bury 1
+    uncover 3
+    pop
+    frame_dig -2
+
+quoteBuyInternal_after_if_else@5:
+    // smart_contracts/qwoop_factory/contract.algo.ts:438
+    // const tokensOut: uint64 = curve.tokenReserve - newY
+    frame_dig 0
+    frame_dig 1
+    dup
+    cover 2
+    -
+    // smart_contracts/qwoop_factory/contract.algo.ts:439
+    // assert(tokensOut > 0, 'amount too small')
+    dup
+    assert // amount too small
+    // smart_contracts/qwoop_factory/contract.algo.ts:443
+    // refund: algoIn - gross,
+    frame_dig -2
+    uncover 3
+    dup
+    cover 3
+    -
+    // smart_contracts/qwoop_factory/contract.algo.ts:440-449
+    // return {
+    //   tokensOut: tokensOut,
+    //   algoSpent: gross,
+    //   refund: algoIn - gross,
+    //   netAlgo: net,
+    //   fee: fee,
+    //   snipeFee: snipeFee,
+    //   newReserve: newY,
+    //   completesCurve: completes,
+    // }
+    swap
+    itob
+    uncover 2
+    itob
+    concat
+    swap
+    itob
+    concat
+    uncover 2
+    itob
+    concat
+    uncover 3
+    itob
+    concat
+    uncover 2
+    itob
+    concat
+    swap
+    itob
+    concat
+    bytec 5 // 0x00
+    intc_0 // 0
+    frame_dig 2
+    setbit
+    concat
+    frame_dig -3
+    frame_bury 1
+    frame_bury 0
+    retsub
+
+quoteBuyInternal_if_body@1:
+    pop
+    bury 1
+    bury 1
+    // smart_contracts/qwoop_factory/contract.algo.ts:424
+    // completes = true
+    intc_1 // 1
+    frame_bury 2
+    // smart_contracts/qwoop_factory/contract.algo.ts:425
+    // newY = GRADUATION_RESERVE
+    intc 6 // 285714285714286
+    frame_bury 1
+    // smart_contracts/qwoop_factory/contract.algo.ts:426
+    // const netNeeded: uint64 = toU64(ceilDivBig(k, BigUint(GRADUATION_RESERVE))) - x
+    bytec 11 // 0x0103db0a81db6e
+    // smart_contracts/qwoop_factory/contract.algo.ts:113
+    // return (a + b - BigUint(1)) / b
+    b+
+    bytec 4 // 0x01
+    b-
+    // smart_contracts/qwoop_factory/contract.algo.ts:426
+    // const netNeeded: uint64 = toU64(ceilDivBig(k, BigUint(GRADUATION_RESERVE))) - x
+    bytec 11 // 0x0103db0a81db6e
+    // smart_contracts/qwoop_factory/contract.algo.ts:113
+    // return (a + b - BigUint(1)) / b
+    b/
+    // smart_contracts/qwoop_factory/contract.algo.ts:109
+    // return op.btoi(Bytes(v))
+    btoi
+    // smart_contracts/qwoop_factory/contract.algo.ts:426
+    // const netNeeded: uint64 = toU64(ceilDivBig(k, BigUint(GRADUATION_RESERVE))) - x
+    swap
+    -
+    dup
+    // smart_contracts/qwoop_factory/contract.algo.ts:427
+    // const keep: uint64 = BPS - FEE_BPS - snipe
+    pushint 9900
+    frame_dig -1
+    -
+    // smart_contracts/qwoop_factory/contract.algo.ts:428
+    // gross = toU64(ceilDivBig(BigUint(netNeeded) * BigUint(BPS), BigUint(keep)))
+    swap
+    itob
+    bytec 7 // 0x2710
+    b*
+    swap
+    itob
+    // smart_contracts/qwoop_factory/contract.algo.ts:113
+    // return (a + b - BigUint(1)) / b
+    swap
+    dig 1
+    b+
+    bytec 4 // 0x01
+    b-
+    swap
+    b/
+    // smart_contracts/qwoop_factory/contract.algo.ts:109
+    // return op.btoi(Bytes(v))
+    btoi
+
+quoteBuyInternal_while_top@2:
+    // smart_contracts/qwoop_factory/contract.algo.ts:429
+    // while (gross - bpsCeil(gross, FEE_BPS) - bpsCeil(gross, snipe) < netNeeded) {
+    dupn 2
+    pushint 100
+    callsub bpsCeil
+    dig 1
+    swap
+    -
+    swap
+    frame_dig -1
+    callsub bpsCeil
+    -
+    dig 2
+    <
+    // smart_contracts/qwoop_factory/contract.algo.ts:429-431
+    // while (gross - bpsCeil(gross, FEE_BPS) - bpsCeil(gross, snipe) < netNeeded) {
+    //   gross += 1
+    // }
+    bz quoteBuyInternal_after_while@4
+    // smart_contracts/qwoop_factory/contract.algo.ts:430
+    // gross += 1
+    intc_1 // 1
+    +
+    b quoteBuyInternal_while_top@2
+
+quoteBuyInternal_after_while@4:
+    bury 1
+    // smart_contracts/qwoop_factory/contract.algo.ts:432
+    // assert(gross <= algoIn, 'internal: gross above input')
+    dupn 2
+    frame_dig -2
+    <=
+    assert // internal: gross above input
+    // smart_contracts/qwoop_factory/contract.algo.ts:433
+    // fee = bpsCeil(gross, FEE_BPS)
+    dup
+    pushint 100
+    callsub bpsCeil
+    dup
+    cover 2
+    cover 3
+    // smart_contracts/qwoop_factory/contract.algo.ts:434
+    // snipeFee = bpsCeil(gross, snipe)
+    dup
+    frame_dig -1
+    callsub bpsCeil
+    dup
+    cover 3
+    cover 4
+    // smart_contracts/qwoop_factory/contract.algo.ts:435
+    // net = gross - fee - snipeFee
+    swap
+    -
+    swap
+    -
+    swap
+    b quoteBuyInternal_after_if_else@5
+
+
+// smart_contracts/qwoop_factory/contract.algo.ts::QwoopFactory.applyBuy(curve: bytes, q: bytes) -> bytes, bytes, bytes:
+applyBuy:
+    // smart_contracts/qwoop_factory/contract.algo.ts:452
+    // private applyBuy(curve: CurveData, q: BuyQuote): CurveData {
+    proto 2 3
+    // smart_contracts/qwoop_factory/contract.algo.ts:453
+    // const split = this.splitFee(q.fee)
+    frame_dig -1
+    intc_3 // 32
+    extract_uint64
+    callsub splitFee
+    // smart_contracts/qwoop_factory/contract.algo.ts:454
+    // curve.realAlgo += q.netAlgo
+    frame_dig -2
+    pushint 40
+    extract_uint64
+    frame_dig -1
+    pushint 24
+    extract_uint64
+    +
+    itob
+    frame_dig -2
+    swap
+    replace2 40
+    frame_bury -2
+    // smart_contracts/qwoop_factory/contract.algo.ts:455
+    // curve.tokenReserve = q.newReserve
+    frame_dig -1
+    extract 48 8
+    frame_dig -2
+    swap
+    replace2 48
+    dup
+    frame_bury -2
+    // smart_contracts/qwoop_factory/contract.algo.ts:456
+    // curve.creatorFees += split.creator
+    pushint 56
+    extract_uint64
+    dig 1
+    intc_0 // 0
+    extract_uint64
+    +
+    itob
+    frame_dig -2
+    swap
+    replace2 56
+    dup
+    frame_bury -2
+    // smart_contracts/qwoop_factory/contract.algo.ts:457
+    // curve.liquidityFund += split.liquidity + q.snipeFee
+    pushint 64
+    extract_uint64
+    dig 1
+    pushint 16
+    extract_uint64
+    frame_dig -1
+    pushint 40
+    extract_uint64
+    +
+    +
+    itob
+    frame_dig -2
+    swap
+    replace2 64
+    frame_bury -2
+    // smart_contracts/qwoop_factory/contract.algo.ts:458
+    // this.platformFees.value += split.platform
+    intc_0 // 0
+    // smart_contracts/qwoop_factory/contract.algo.ts:135
+    // platformFees = GlobalState<uint64>({ key: 'pf', initialValue: 0 })
+    bytec_1 // "pf"
+    // smart_contracts/qwoop_factory/contract.algo.ts:458
+    // this.platformFees.value += split.platform
+    app_global_get_ex
+    assert // check GlobalState exists
+    swap
+    intc_2 // 8
+    extract_uint64
+    +
+    // smart_contracts/qwoop_factory/contract.algo.ts:135
+    // platformFees = GlobalState<uint64>({ key: 'pf', initialValue: 0 })
+    bytec_1 // "pf"
+    // smart_contracts/qwoop_factory/contract.algo.ts:458
+    // this.platformFees.value += split.platform
+    swap
+    app_global_put
+    // smart_contracts/qwoop_factory/contract.algo.ts:459
+    // this.liabilities.value += q.algoSpent
+    intc_0 // 0
+    // smart_contracts/qwoop_factory/contract.algo.ts:137
+    // liabilities = GlobalState<uint64>({ key: 'l', initialValue: 0 })
+    bytec_0 // "l"
+    // smart_contracts/qwoop_factory/contract.algo.ts:459
+    // this.liabilities.value += q.algoSpent
+    app_global_get_ex
+    assert // check GlobalState exists
+    frame_dig -1
+    intc_2 // 8
+    extract_uint64
+    +
+    // smart_contracts/qwoop_factory/contract.algo.ts:137
+    // liabilities = GlobalState<uint64>({ key: 'l', initialValue: 0 })
+    bytec_0 // "l"
+    // smart_contracts/qwoop_factory/contract.algo.ts:459
+    // this.liabilities.value += q.algoSpent
+    swap
+    app_global_put
+    // smart_contracts/qwoop_factory/contract.algo.ts:460
+    // return curve
+    frame_dig -2
+    dup
+    frame_dig -1
+    retsub
+
+
+// smart_contracts/qwoop_factory/contract.algo.ts::QwoopFactory.emitTraded(asset: uint64, trader: bytes, isBuy: uint64, algo: uint64, tokens: uint64, q: bytes, curve: bytes) -> bytes, bytes:
+emitTraded:
+    // smart_contracts/qwoop_factory/contract.algo.ts:463
+    // private emitTraded(asset: Asset, trader: Account, isBuy: boolean, algo: uint64, tokens: uint64, q: BuyQuote, curve: CurveData): void {
+    proto 7 2
+    // smart_contracts/qwoop_factory/contract.algo.ts:464
+    // const split = this.splitFee(q.fee)
+    frame_dig -2
+    intc_3 // 32
+    extract_uint64
+    callsub splitFee
+    // smart_contracts/qwoop_factory/contract.algo.ts:471
+    // feeCreator: split.creator,
+    dup
+    extract 0 8
+    // smart_contracts/qwoop_factory/contract.algo.ts:472
+    // feePlatform: split.platform,
+    dig 1
+    extract 8 8
+    // smart_contracts/qwoop_factory/contract.algo.ts:473
+    // feeLiquidity: split.liquidity,
+    uncover 2
+    extract 16 8
+    // smart_contracts/qwoop_factory/contract.algo.ts:474
+    // snipeFee: q.snipeFee,
+    frame_dig -2
+    extract 40 8
+    // smart_contracts/qwoop_factory/contract.algo.ts:475
+    // realAlgo: curve.realAlgo,
+    frame_dig -1
+    extract 40 8
+    // smart_contracts/qwoop_factory/contract.algo.ts:476
+    // tokenReserve: curve.tokenReserve,
+    frame_dig -1
+    extract 48 8
+    // smart_contracts/qwoop_factory/contract.algo.ts:465-477
+    // emit<Traded>({
+    //   asset: asset.id,
+    //   trader: trader,
+    //   isBuy: isBuy,
+    //   algo: algo,
+    //   tokens: tokens,
+    //   feeCreator: split.creator,
+    //   feePlatform: split.platform,
+    //   feeLiquidity: split.liquidity,
+    //   snipeFee: q.snipeFee,
+    //   realAlgo: curve.realAlgo,
+    //   tokenReserve: curve.tokenReserve,
+    // })
+    frame_dig -7
+    itob
+    frame_dig -6
+    concat
+    bytec 5 // 0x00
+    intc_0 // 0
+    frame_dig -5
+    setbit
+    concat
+    frame_dig -4
+    itob
+    concat
+    frame_dig -3
+    itob
+    concat
+    uncover 6
+    concat
+    uncover 5
+    concat
+    uncover 4
+    concat
+    uncover 3
+    concat
+    uncover 2
+    concat
+    swap
+    concat
+    bytec 10 // method "Traded(uint64,address,bool,uint64,uint64,uint64,uint64,uint64,uint64,uint64,uint64)"
+    swap
+    concat
+    log
+    frame_dig -2
+    frame_dig -1
+    retsub
+
+
+// smart_contracts/qwoop_factory/contract.algo.ts::QwoopFactory.payTo(receiver: bytes, amount: uint64) -> void:
+payTo:
+    // smart_contracts/qwoop_factory/contract.algo.ts:480
+    // private payTo(receiver: Account, amount: uint64): void {
+    proto 2 0
+    // smart_contracts/qwoop_factory/contract.algo.ts:481-487
+    // itxn
+    //   .payment({
+    //     receiver: receiver,
+    //     amount: amount,
+    //     fee: 0,
+    //   })
+    //   .submit()
+    itxn_begin
+    frame_dig -1
+    itxn_field Amount
+    frame_dig -2
+    itxn_field Receiver
+    // smart_contracts/qwoop_factory/contract.algo.ts:481-486
+    // itxn
+    //   .payment({
+    //     receiver: receiver,
+    //     amount: amount,
+    //     fee: 0,
+    //   })
+    intc_1 // 1
+    itxn_field TypeEnum
+    // smart_contracts/qwoop_factory/contract.algo.ts:485
+    // fee: 0,
+    intc_0 // 0
+    itxn_field Fee
+    // smart_contracts/qwoop_factory/contract.algo.ts:481-487
+    // itxn
+    //   .payment({
+    //     receiver: receiver,
+    //     amount: amount,
+    //     fee: 0,
+    //   })
+    //   .submit()
+    itxn_submit
+    retsub
+
+
+// smart_contracts/qwoop_factory/contract.algo.ts::QwoopFactory.checkSolvency() -> void:
+checkSolvency:
+    // smart_contracts/qwoop_factory/contract.algo.ts:492
+    // const self = Global.currentApplicationAddress
+    global CurrentApplicationAddress
+    // smart_contracts/qwoop_factory/contract.algo.ts:493
+    // assert(self.balance >= self.minBalance, 'below minimum balance')
+    dup
+    acct_params_get AcctBalance
+    assert // account funded
+    dig 1
+    acct_params_get AcctMinBalance
+    assert // account funded
+    >=
+    assert // below minimum balance
+    // smart_contracts/qwoop_factory/contract.algo.ts:494
+    // assert(self.balance - self.minBalance >= this.liabilities.value, 'insolvent')
+    dup
+    acct_params_get AcctBalance
+    assert // account funded
+    swap
+    acct_params_get AcctMinBalance
+    assert // account funded
+    -
+    intc_0 // 0
+    // smart_contracts/qwoop_factory/contract.algo.ts:137
+    // liabilities = GlobalState<uint64>({ key: 'l', initialValue: 0 })
+    bytec_0 // "l"
+    // smart_contracts/qwoop_factory/contract.algo.ts:494
+    // assert(self.balance - self.minBalance >= this.liabilities.value, 'insolvent')
+    app_global_get_ex
+    assert // check GlobalState exists
+    >=
+    assert // insolvent
+    retsub

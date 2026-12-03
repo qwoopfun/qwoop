@@ -1,0 +1,25 @@
+{
+  "name": "@qwoop/curve",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Qwoop bonding curve math: pure TypeScript, bigint only. Single source of truth for contract, API and UI.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "fast-check": "4.11.0",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}

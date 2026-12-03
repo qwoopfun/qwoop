@@ -1,0 +1,19 @@
+{
+  "name": "qwoop",
+  "private": true,
+  "description": "Qwoop: fair token launchpad on Algorand",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "contracts"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "audit:prod": "npm audit --omit=dev"
+  }
+}

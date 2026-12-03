@@ -1,0 +1,154 @@
+{
+    "name": "BurnVault",
+    "structs": {},
+    "methods": [
+        {
+            "name": "optIn",
+            "args": [
+                {
+                    "type": "pay",
+                    "name": "mbrPayment"
+                },
+                {
+                    "type": "uint64",
+                    "name": "asset"
+                }
+            ],
+            "returns": {
+                "type": "void"
+            },
+            "actions": {
+                "create": [],
+                "call": [
+                    "NoOp"
+                ]
+            },
+            "readonly": false,
+            "desc": "Opt the vault into an ASA so it can receive it. Anyone can call it.\r\nThe caller pays the 0.1 ALGO minimum balance in the same group, and the inner fee\r\nthrough fee pooling (the inner transaction has fee 0).",
+            "events": [],
+            "recommendations": {}
+        },
+        {
+            "name": "burned",
+            "args": [
+                {
+                    "type": "uint64",
+                    "name": "asset"
+                }
+            ],
+            "returns": {
+                "type": "uint64"
+            },
+            "actions": {
+                "create": [],
+                "call": [
+                    "NoOp"
+                ]
+            },
+            "readonly": true,
+            "desc": "Read-only helper for the transparency page: how much of an ASA is locked here forever.",
+            "events": [],
+            "recommendations": {}
+        }
+    ],
+    "arcs": [
+        22,
+        28
+    ],
+    "desc": "BurnVault: the place where tokens go to die.\r\n\r\nASAs on Algorand have no burn opcode, so \"burned\" means \"sent here\". This application has\r\nno way out by construction:\r\n - no update, no delete (no allowActions anywhere), so the code below is final;\r\n - no admin, no owner, no stored address;\r\n - the only inner transaction it can ever send is a 0-amount opt-in to itself.\r\nAnyone can verify this by reading the approval program on chain.\r\n\r\n$QWOOP bought back with platform fees, and the tokens locked at graduation, are sent here.",
+    "networks": {},
+    "state": {
+        "schema": {
+            "global": {
+                "ints": 0,
+                "bytes": 0
+            },
+            "local": {
+                "ints": 0,
+                "bytes": 0
+            }
+        },
+        "keys": {
+            "global": {},
+            "local": {},
+            "box": {}
+        },
+        "maps": {
+            "global": {},
+            "local": {},
+            "box": {}
+        }
+    },
+    "bareActions": {
+        "create": [
+            "NoOp"
+        ],
+        "call": []
+    },
+    "sourceInfo": {
+        "approval": {
+            "sourceInfo": [
+                {
+                    "pc": [
+                        76
+                    ],
+                    "errorMessage": "MBR payment must go to the vault"
+                },
+                {
+                    "pc": [
+                        84
+                    ],
+                    "errorMessage": "MBR payment too small"
+                },
+                {
+                    "pc": [
+                        153
+                    ],
+                    "errorMessage": "account opted into asset"
+                },
+                {
+                    "pc": [
+                        93
+                    ],
+                    "errorMessage": "already opted in"
+                },
+                {
+                    "pc": [
+                        65,
+                        119
+                    ],
+                    "errorMessage": "invalid number of bytes for arc4.uint64"
+                },
+                {
+                    "pc": [
+                        57
+                    ],
+                    "errorMessage": "transaction type is pay"
+                }
+            ],
+            "pcOffsetMethod": "none"
+        },
+        "clear": {
+            "sourceInfo": [],
+            "pcOffsetMethod": "none"
+        }
+    },
+    "source": {
+        "approval": "I3ByYWdtYSB2ZXJzaW9uIDExCiNwcmFnbWEgdHlwZXRyYWNrIGZhbHNlCgovLyBAYWxnb3JhbmRmb3VuZGF0aW9uL2FsZ29yYW5kLXR5cGVzY3JpcHQvYXJjNC9pbmRleC5kLnRzOjpDb250cmFjdC5hcHByb3ZhbFByb2dyYW0oKSAtPiB1aW50NjQ6Cm1haW46CiAgICBpbnRjYmxvY2sgMSAwIDgKICAgIC8vIHNtYXJ0X2NvbnRyYWN0cy9idXJuX3ZhdWx0L2NvbnRyYWN0LmFsZ28udHM6MTYKICAgIC8vIGV4cG9ydCBjbGFzcyBCdXJuVmF1bHQgZXh0ZW5kcyBDb250cmFjdCB7CiAgICB0eG4gTnVtQXBwQXJncwogICAgYnogbWFpbl9fX2FsZ290c19fLmRlZmF1bHRDcmVhdGVAOQogICAgdHhuIE9uQ29tcGxldGlvbgogICAgIQogICAgYXNzZXJ0CiAgICB0eG4gQXBwbGljYXRpb25JRAogICAgYXNzZXJ0CiAgICBwdXNoYnl0ZXNzIDB4Mzk0ZWFlYjIgMHhkNzIzNmRiMCAvLyBtZXRob2QgIm9wdEluKHBheSx1aW50NjQpdm9pZCIsIG1ldGhvZCAiYnVybmVkKHVpbnQ2NCl1aW50NjQiCiAgICB0eG5hIEFwcGxpY2F0aW9uQXJncyAwCiAgICBtYXRjaCBvcHRJbiBidXJuZWQKICAgIGVycgoKbWFpbl9fX2FsZ290c19fLmRlZmF1bHRDcmVhdGVAOToKICAgIC8vIHNtYXJ0X2NvbnRyYWN0cy9idXJuX3ZhdWx0L2NvbnRyYWN0LmFsZ28udHM6MTYKICAgIC8vIGV4cG9ydCBjbGFzcyBCdXJuVmF1bHQgZXh0ZW5kcyBDb250cmFjdCB7CiAgICB0eG4gT25Db21wbGV0aW9uCiAgICAhCiAgICB0eG4gQXBwbGljYXRpb25JRAogICAgIQogICAgJiYKICAgIHJldHVybgoKCi8vIHNtYXJ0X2NvbnRyYWN0cy9idXJuX3ZhdWx0L2NvbnRyYWN0LmFsZ28udHM6OkJ1cm5WYXVsdC5vcHRJbltyb3V0aW5nXSgpIC0+IHZvaWQ6Cm9wdEluOgogICAgLy8gc21hcnRfY29udHJhY3RzL2J1cm5fdmF1bHQvY29udHJhY3QuYWxnby50czoyMgogICAgLy8gb3B0SW4obWJyUGF5bWVudDogZ3R4bi5QYXltZW50VHhuLCBhc3NldDogQXNzZXQpOiB2b2lkIHsKICAgIHR4biBHcm91cEluZGV4CiAgICBpbnRjXzAgLy8gMQogICAgLQogICAgZHVwCiAgICBndHhucyBUeXBlRW51bQogICAgaW50Y18wIC8vIHBheQogICAgPT0KICAgIGFzc2VydCAvLyB0cmFuc2FjdGlvbiB0eXBlIGlzIHBheQogICAgdHhuYSBBcHBsaWNhdGlvbkFyZ3MgMQogICAgZHVwCiAgICBsZW4KICAgIGludGNfMiAvLyA4CiAgICA9PQogICAgYXNzZXJ0IC8vIGludmFsaWQgbnVtYmVyIG9mIGJ5dGVzIGZvciBhcmM0LnVpbnQ2NAogICAgYnRvaQogICAgLy8gc21hcnRfY29udHJhY3RzL2J1cm5fdmF1bHQvY29udHJhY3QuYWxnby50czoyMwogICAgLy8gY29uc3Qgc2VsZiA9IEdsb2JhbC5jdXJyZW50QXBwbGljYXRpb25BZGRyZXNzCiAgICBnbG9iYWwgQ3VycmVudEFwcGxpY2F0aW9uQWRkcmVzcwogICAgLy8gc21hcnRfY29udHJhY3RzL2J1cm5fdmF1bHQvY29udHJhY3QuYWxnby50czoyNAogICAgLy8gYXNzZXJ0KG1iclBheW1lbnQucmVjZWl2ZXIgPT09IHNlbGYsICdNQlIgcGF5bWVudCBtdXN0IGdvIHRvIHRoZSB2YXVsdCcpCiAgICBkaWcgMgogICAgZ3R4bnMgUmVjZWl2ZXIKICAgIGRpZyAxCiAgICA9PQogICAgYXNzZXJ0IC8vIE1CUiBwYXltZW50IG11c3QgZ28gdG8gdGhlIHZhdWx0CiAgICAvLyBzbWFydF9jb250cmFjdHMvYnVybl92YXVsdC9jb250cmFjdC5hbGdvLnRzOjI1CiAgICAvLyBhc3NlcnQobWJyUGF5bWVudC5hbW91bnQgPj0gR2xvYmFsLmFzc2V0T3B0SW5NaW5CYWxhbmNlLCAnTUJSIHBheW1lbnQgdG9vIHNtYWxsJykKICAgIHVuY292ZXIgMgogICAgZ3R4bnMgQW1vdW50CiAgICBnbG9iYWwgQXNzZXRPcHRJbk1pbkJhbGFuY2UKICAgID49CiAgICBhc3NlcnQgLy8gTUJSIHBheW1lbnQgdG9vIHNtYWxsCiAgICAvLyBzbWFydF9jb250cmFjdHMvYnVybl92YXVsdC9jb250cmFjdC5hbGdvLnRzOjI2CiAgICAvLyBhc3NlcnQoIXNlbGYuaXNPcHRlZEluKGFzc2V0KSwgJ2FscmVhZHkgb3B0ZWQgaW4nKQogICAgZHVwCiAgICBkaWcgMgogICAgYXNzZXRfaG9sZGluZ19nZXQgQXNzZXRCYWxhbmNlCiAgICBidXJ5IDEKICAgICEKICAgIGFzc2VydCAvLyBhbHJlYWR5IG9wdGVkIGluCiAgICAvLyBzbWFydF9jb250cmFjdHMvYnVybl92YXVsdC9jb250cmFjdC5hbGdvLnRzOjI4LTM1CiAgICAvLyBpdHhuCiAgICAvLyAgIC5hc3NldFRyYW5zZmVyKHsKICAgIC8vICAgICB4ZmVyQXNzZXQ6IGFzc2V0LAogICAgLy8gICAgIGFzc2V0UmVjZWl2ZXI6IHNlbGYsCiAgICAvLyAgICAgYXNzZXRBbW91bnQ6IDAsCiAgICAvLyAgICAgZmVlOiAwLAogICAgLy8gICB9KQogICAgLy8gICAuc3VibWl0KCkKICAgIGl0eG5fYmVnaW4KICAgIC8vIHNtYXJ0X2NvbnRyYWN0cy9idXJuX3ZhdWx0L2NvbnRyYWN0LmFsZ28udHM6MzIKICAgIC8vIGFzc2V0QW1vdW50OiAwLAogICAgaW50Y18xIC8vIDAKICAgIGl0eG5fZmllbGQgQXNzZXRBbW91bnQKICAgIGl0eG5fZmllbGQgQXNzZXRSZWNlaXZlcgogICAgaXR4bl9maWVsZCBYZmVyQXNzZXQKICAgIC8vIHNtYXJ0X2NvbnRyYWN0cy9idXJuX3ZhdWx0L2NvbnRyYWN0LmFsZ28udHM6MjgtMzQKICAgIC8vIGl0eG4KICAgIC8vICAgLmFzc2V0VHJhbnNmZXIoewogICAgLy8gICAgIHhmZXJBc3NldDogYXNzZXQsCiAgICAvLyAgICAgYXNzZXRSZWNlaXZlcjogc2VsZiwKICAgIC8vICAgICBhc3NldEFtb3VudDogMCwKICAgIC8vICAgICBmZWU6IDAsCiAgICAvLyAgIH0pCiAgICBwdXNoaW50IDQKICAgIGl0eG5fZmllbGQgVHlwZUVudW0KICAgIC8vIHNtYXJ0X2NvbnRyYWN0cy9idXJuX3ZhdWx0L2NvbnRyYWN0LmFsZ28udHM6MzMKICAgIC8vIGZlZTogMCwKICAgIGludGNfMSAvLyAwCiAgICBpdHhuX2ZpZWxkIEZlZQogICAgLy8gc21hcnRfY29udHJhY3RzL2J1cm5fdmF1bHQvY29udHJhY3QuYWxnby50czoyOC0zNQogICAgLy8gaXR4bgogICAgLy8gICAuYXNzZXRUcmFuc2Zlcih7CiAgICAvLyAgICAgeGZlckFzc2V0OiBhc3NldCwKICAgIC8vICAgICBhc3NldFJlY2VpdmVyOiBzZWxmLAogICAgLy8gICAgIGFzc2V0QW1vdW50OiAwLAogICAgLy8gICAgIGZlZTogMCwKICAgIC8vICAgfSkKICAgIC8vICAgLnN1Ym1pdCgpCiAgICBpdHhuX3N1Ym1pdAogICAgLy8gc21hcnRfY29udHJhY3RzL2J1cm5fdmF1bHQvY29udHJhY3QuYWxnby50czoyMgogICAgLy8gb3B0SW4obWJyUGF5bWVudDogZ3R4bi5QYXltZW50VHhuLCBhc3NldDogQXNzZXQpOiB2b2lkIHsKICAgIGludGNfMCAvLyAxCiAgICByZXR1cm4KCgovLyBzbWFydF9jb250cmFjdHMvYnVybl92YXVsdC9jb250cmFjdC5hbGdvLnRzOjpCdXJuVmF1bHQuYnVybmVkW3JvdXRpbmddKCkgLT4gdm9pZDoKYnVybmVkOgogICAgLy8gc21hcnRfY29udHJhY3RzL2J1cm5fdmF1bHQvY29udHJhY3QuYWxnby50czozOS00MAogICAgLy8gQHJlYWRvbmx5CiAgICAvLyBidXJuZWQoYXNzZXQ6IEFzc2V0KTogdWludDY0IHsKICAgIHR4bmEgQXBwbGljYXRpb25BcmdzIDEKICAgIGR1cAogICAgbGVuCiAgICBpbnRjXzIgLy8gOAogICAgPT0KICAgIGFzc2VydCAvLyBpbnZhbGlkIG51bWJlciBvZiBieXRlcyBmb3IgYXJjNC51aW50NjQKICAgIGJ0b2kKICAgIGR1cAogICAgLy8gc21hcnRfY29udHJhY3RzL2J1cm5fdmF1bHQvY29udHJhY3QuYWxnby50czo0MQogICAgLy8gY29uc3Qgc2VsZiA9IEdsb2JhbC5jdXJyZW50QXBwbGljYXRpb25BZGRyZXNzCiAgICBnbG9iYWwgQ3VycmVudEFwcGxpY2F0aW9uQWRkcmVzcwogICAgZHVwCiAgICBjb3ZlciAyCiAgICAvLyBzbWFydF9jb250cmFjdHMvYnVybl92YXVsdC9jb250cmFjdC5hbGdvLnRzOjQyCiAgICAvLyBpZiAoIXNlbGYuaXNPcHRlZEluKGFzc2V0KSkgcmV0dXJuIDAKICAgIHN3YXAKICAgIGFzc2V0X2hvbGRpbmdfZ2V0IEFzc2V0QmFsYW5jZQogICAgYnVyeSAxCiAgICBibnogYnVybmVkX2FmdGVyX2lmX2Vsc2VAMwogICAgcG9wbiAyCiAgICBpbnRjXzEgLy8gMAoKYnVybmVkX2FmdGVyX2lubGluZWRfc21hcnRfY29udHJhY3RzL2J1cm5fdmF1bHQvY29udHJhY3QuYWxnby50czo6QnVyblZhdWx0LmJ1cm5lZEA0OgogICAgLy8gc21hcnRfY29udHJhY3RzL2J1cm5fdmF1bHQvY29udHJhY3QuYWxnby50czozOS00MAogICAgLy8gQHJlYWRvbmx5CiAgICAvLyBidXJuZWQoYXNzZXQ6IEFzc2V0KTogdWludDY0IHsKICAgIGl0b2IKICAgIHB1c2hieXRlcyAweDE1MWY3Yzc1CiAgICBzd2FwCiAgICBjb25jYXQKICAgIGxvZwogICAgaW50Y18wIC8vIDEKICAgIHJldHVybgoKYnVybmVkX2FmdGVyX2lmX2Vsc2VAMzoKICAgIC8vIHNtYXJ0X2NvbnRyYWN0cy9idXJuX3ZhdWx0L2NvbnRyYWN0LmFsZ28udHM6NDMKICAgIC8vIHJldHVybiBhc3NldC5iYWxhbmNlKHNlbGYpCiAgICBzd2FwCiAgICBhc3NldF9ob2xkaW5nX2dldCBBc3NldEJhbGFuY2UKICAgIGFzc2VydCAvLyBhY2NvdW50IG9wdGVkIGludG8gYXNzZXQKICAgIC8vIHNtYXJ0X2NvbnRyYWN0cy9idXJuX3ZhdWx0L2NvbnRyYWN0LmFsZ28udHM6MzktNDAKICAgIC8vIEByZWFkb25seQogICAgLy8gYnVybmVkKGFzc2V0OiBBc3NldCk6IHVpbnQ2NCB7CiAgICBiIGJ1cm5lZF9hZnRlcl9pbmxpbmVkX3NtYXJ0X2NvbnRyYWN0cy9idXJuX3ZhdWx0L2NvbnRyYWN0LmFsZ28udHM6OkJ1cm5WYXVsdC5idXJuZWRANAo=",
+        "clear": "I3ByYWdtYSB2ZXJzaW9uIDExCiNwcmFnbWEgdHlwZXRyYWNrIGZhbHNlCgovLyBAYWxnb3JhbmRmb3VuZGF0aW9uL2FsZ29yYW5kLXR5cGVzY3JpcHQvYmFzZS1jb250cmFjdC5kLnRzOjpCYXNlQ29udHJhY3QuY2xlYXJTdGF0ZVByb2dyYW0oKSAtPiB1aW50NjQ6Cm1haW46CiAgICBwdXNoaW50IDEKICAgIHJldHVybgo="
+    },
+    "byteCode": {
+        "approval": "CyADAQAIMRtBAB0xGRREMRhEggIEOU6usgTXI22wNhoAjgIACQBJADEZFDEYFBBDMRYiCUk4ECISRDYaAUkVJBJEFzIKSwI4B0sBEkRPAjgIMhAPRElLAnAARQEURLEjshKyFLIRgQSyECOyAbMiQzYaAUkVJBJEF0kyCklOAkxwAEUBQAAPRgIjFoAEFR98dUxQsCJDTHAAREL/7Q==",
+        "clear": "C4EBQw=="
+    },
+    "compilerInfo": {
+        "compiler": "puya",
+        "compilerVersion": {
+            "major": 5,
+            "minor": 10,
+            "patch": 1
+        }
+    },
+    "events": [],
+    "templateVariables": {}
+}

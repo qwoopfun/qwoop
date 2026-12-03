@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "exactOptionalPropertyTypes": false,
+    "noUncheckedIndexedAccess": false,
+    "experimentalDecorators": false
+  },
+  "include": ["smart_contracts", "tests", "vitest.config.ts", "vitest.setup.ts"]
+}
