@@ -10,6 +10,7 @@ import { type AbiType, type TsOf, decodeTuple, eventSelector } from './abi.js'
 
 export const FACTORY_EVENT_SPECS = {
   Launched: [
+    ['launchId', 'uint64'],
     ['asset', 'uint64'],
     ['creator', 'address'],
     ['creatorDeposit', 'uint64'],
@@ -60,6 +61,29 @@ export const FACTORY_EVENT_SPECS = {
     ['tokenReserve', 'uint64'],
     ['liquidityFund', 'uint64'],
   ],
+  Graduated: [
+    ['asset', 'uint64'],
+    ['pool', 'address'],
+    ['lpAsset', 'uint64'],
+    ['lpLocked', 'uint64'],
+    ['poolAlgo', 'uint64'],
+    ['poolTokens', 'uint64'],
+    ['lockedTokens', 'uint64'],
+    ['reward', 'uint64'],
+  ],
+  Harvested: [
+    ['asset', 'uint64'],
+    ['lpRemoved', 'uint64'],
+    ['algo', 'uint64'],
+    ['creator', 'uint64'],
+    ['platform', 'uint64'],
+    ['burned', 'uint64'],
+  ],
+  TokensClaimed: [
+    ['asset', 'uint64'],
+    ['holder', 'address'],
+    ['amount', 'uint64'],
+  ],
   CreatorClaimed: [
     ['asset', 'uint64'],
     ['creator', 'address'],
@@ -69,6 +93,16 @@ export const FACTORY_EVENT_SPECS = {
     ['platform', 'address'],
     ['amount', 'uint64'],
   ],
+  // the factory's own ALGO and its consensus keys (4 Dec): no token, no holder moves
+  SurplusSwept: [['amount', 'uint64'], ['to', 'address']],
+  NodeOnline: [
+    ['operator', 'address'],
+    ['voteFirst', 'uint64'],
+    ['voteLast', 'uint64'],
+    ['fee', 'uint64'],
+  ],
+  NodeOffline: [['operator', 'address']],
+  NodeOperatorSet: [['operator', 'address']],
 } as const satisfies Record<string, readonly (readonly [string, AbiType])[]>
 
 type Specs = typeof FACTORY_EVENT_SPECS
@@ -121,4 +155,40 @@ export function decodeFactoryLogs(logs: readonly Uint8Array[]): FactoryEvent[] {
     if (e !== null) out.push(e)
   }
   return out
+}
+
+/** QwoopBuyback ARC-28 events (contracts/smart_contracts/artifacts/qwoop_buyback/QwoopBuyback.arc56.json). */
+export const BUYBACK_EVENT_SPECS = {
+  Poked: [
+    ['round', 'uint64'],
+    ['treasuryCut', 'uint64'],
+    ['spent', 'uint64'],
+    ['onCurve', 'bool'],
+    ['burned', 'uint64'],
+    ['reward', 'uint64'],
+  ],
+} as const satisfies Record<string, readonly (readonly [string, AbiType])[]>
+
+type BuybackSpecs = typeof BUYBACK_EVENT_SPECS
+export type BuybackEventName = keyof BuybackSpecs
+export type BuybackEventOf<N extends BuybackEventName> = { readonly name: N } & {
+  readonly [P in BuybackSpecs[N][number] as P[0]]: TsOf<P[1]>
+}
+export type BuybackEvent = { [N in BuybackEventName]: BuybackEventOf<N> }[BuybackEventName]
+
+const POKED_SELECTOR = toHex(eventSelector('Poked', BUYBACK_EVENT_SPECS.Poked.map(([, t]) => t)))
+
+/** Decodes one QwoopBuyback log line; null for anything else. */
+export function decodeBuybackLog(log: Uint8Array): BuybackEvent | null {
+  if (log.length < 4 || toHex(log.subarray(0, 4)) !== POKED_SELECTOR) return null
+  const spec = BUYBACK_EVENT_SPECS.Poked
+  const values = decodeTuple(
+    spec.map(([, t]) => t),
+    log.subarray(4),
+  )
+  const event: Record<string, bigint | string | boolean> = { name: 'Poked' }
+  spec.forEach(([field], i) => {
+    event[field] = values[i] as bigint | string | boolean
+  })
+  return event as BuybackEvent
 }

@@ -2,6 +2,7 @@
   "name": "@qwoop/curve",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Qwoop bonding curve math: pure TypeScript, bigint only. Single source of truth for contract, API and UI.",
   "type": "module",
   "main": "./dist/index.js",

@@ -1,12 +1,15 @@
 import { Global, TransactionType, Uint64 } from '@algorandfoundation/algorand-typescript'
-import type { Account, Application, Asset } from '@algorandfoundation/algorand-typescript'
+import type { Account, Application, Asset, uint64 } from '@algorandfoundation/algorand-typescript'
 import { TestExecutionContext } from '@algorandfoundation/algorand-typescript-testing'
 import * as C from '@qwoop/curve'
 import * as M from '@qwoop/market'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import fc from 'fast-check'
 import { afterEach, describe, expect, it } from 'vitest'
+import { tinymanPoolAddress } from '../smart_contracts/lib/tinyman.algo'
 import { QwoopFactory } from '../smart_contracts/qwoop_factory/contract.algo'
+import { addressText, isqrt } from './helpers'
 
 /**
  * Offline tests for QwoopFactory (curve phase + Qwoop Window), on the algorand-typescript emulator.
@@ -50,16 +53,44 @@ class Harness {
   /** Accounts that may hold boxes, to count the MBR held. */
   readonly holders: Account[] = []
   asset!: Asset
+  /** The token's launch id: every method but launch takes it. */
+  lid!: uint64
   /** Inner payments of the last call made through `call`. */
   payouts: { receiver: Account; amount: bigint }[] = []
   /** Inner asset configs of the last call made through `call`. */
   configs: unknown[] = []
+  /** Inner asset transfers of the last call made through `call`. */
+  axfers: { asset: bigint; receiver: Account; amount: bigint }[] = []
+  /** Inner app calls of the last call made through `call`. */
+  appls: unknown[] = []
+  /** Size of each inner group of the last call. */
+  itxnGroupSizes: number[] = []
+  /** Tokens graduated by this harness (each holds one LP opt-in MBR). */
+  graduated = 0n
+  /** The token's pool account, once registered in the emulator. */
+  pool?: Account
 
-  constructor() {
+  /** Kinds of the inner txns of the last call, in order (the emulator records grouped inner txns one by one). */
+  get itxnKinds(): string[] {
+    const kind: Record<string, string> = {
+      [String(TransactionType.Payment)]: 'pay',
+      [String(TransactionType.AssetTransfer)]: 'axfer',
+      [String(TransactionType.ApplicationCall)]: 'appl',
+      [String(TransactionType.AssetConfig)]: 'acfg',
+    }
+    return ctx.txn.lastGroup.itxnGroups.flatMap((g) => g.itxns.map((t) => kind[String(t.type)] ?? 'other'))
+  }
+
+  readonly vault: Application
+  readonly tinyman: Application
+
+  constructor(tinymanId?: bigint) {
     this.platform = ctx.any.account()
     this.creator = ctx.any.account()
+    this.vault = ctx.any.application()
+    this.tinyman = tinymanId === undefined ? ctx.any.application() : ctx.any.application({ applicationId: Uint64(tinymanId) })
     this.f = ctx.contract.create(QwoopFactory)
-    this.f.createApplication(this.platform, ctx.any.application())
+    this.f.createApplication(this.platform, this.vault, this.tinyman, ctx.any.application(), ctx.any.account(), ctx.any.account())
     this.app = ctx.ledger.getApplicationForContract(this.f)
     ctx.ledger.patchAccountData(this.app.address, { account: { balance: Uint64(10n ** 18n), minBalance: Uint64(0) } })
     this.holders.push(this.creator)
@@ -88,13 +119,22 @@ class Harness {
     expect(ctx.txn.groups.length).toBe(groupsBefore + 1)
     this.payouts = []
     this.configs = []
+    this.axfers = []
+    this.appls = []
+    this.itxnGroupSizes = []
     for (const g of ctx.txn.lastGroup.itxnGroups) {
+      this.itxnGroupSizes.push(g.itxns.length)
       for (const t of g.itxns) {
         if (t.type === TransactionType.Payment) {
           const p = t as unknown as { receiver: Account; amount: unknown }
           this.payouts.push({ receiver: p.receiver, amount: n(p.amount) })
         } else if (t.type === TransactionType.AssetConfig) {
           this.configs.push(t)
+        } else if (t.type === TransactionType.AssetTransfer) {
+          const x = t as unknown as { xferAsset: Asset; assetReceiver: Account; assetAmount: unknown }
+          this.axfers.push({ asset: n(x.xferAsset.id), receiver: x.assetReceiver, amount: n(x.assetAmount) })
+        } else if (t.type === TransactionType.ApplicationCall) {
+          this.appls.push(t)
         }
       }
     }
@@ -109,6 +149,7 @@ class Harness {
 
   launch(creatorDeposit = 0n): Asset {
     this.round(LAUNCH_ROUND)
+    this.lid = Uint64(n(this.f.launches.value))
     const cost = n(this.f.launchCost(Uint64(creatorDeposit)))
     const id = this.call(this.creator, cost, () =>
       this.f.launch(this.pay(this.creator, cost), 'Test', 'TST', 'ipfs://x', ctx.any.bytes(32), Uint64(creatorDeposit)),
@@ -118,33 +159,78 @@ class Harness {
   }
 
   deposit(who: Account, amount: bigint): bigint {
-    const first = n(this.f.depositOf(this.asset, who)) === 0n
+    const first = n(this.f.depositOf(this.lid, who)) === 0n
     const paid = amount + (first ? this.boxMbr : 0n)
-    return n(this.call(who, paid, () => this.f.deposit(this.pay(who, paid), this.asset)))
+    return n(this.call(who, paid, () => this.f.deposit(this.pay(who, paid), this.lid)))
   }
 
   buy(who: Account, algoIn: bigint, minOut = 0n): bigint {
     // the box is charged on top only if no balance box exists after the window claim
     const willHaveBox =
-      n(this.f.balanceOf(this.asset, who)) > 0n || (n(this.f.depositOf(this.asset, who)) > 0n && who !== this.creator)
+      n(this.f.balanceOf(this.lid, who)) > 0n || (n(this.f.depositOf(this.lid, who)) > 0n && who !== this.creator)
     const paid = algoIn + (willHaveBox ? 0n : this.boxMbr)
-    return n(this.call(who, paid, () => this.f.buy(this.pay(who, paid), this.asset, Uint64(minOut))))
+    return n(this.call(who, paid, () => this.f.buy(this.pay(who, paid), this.lid, Uint64(minOut))))
   }
 
   sell(who: Account, tokens: bigint, minOut = 0n): bigint {
-    return n(this.call(who, 0n, () => this.f.sell(this.asset, Uint64(tokens), Uint64(minOut))))
+    return n(this.call(who, 0n, () => this.f.sell(this.lid, Uint64(tokens), Uint64(minOut))))
   }
 
   settle(by: Account): void {
-    this.call(by, 0n, () => this.f.settleWindow(this.asset))
+    this.call(by, 0n, () => this.f.settleWindow(this.lid))
   }
 
   claim(by: Account, holder: Account): bigint {
-    return n(this.call(by, 0n, () => this.f.claimWindow(this.asset, holder)))
+    return n(this.call(by, 0n, () => this.f.claimWindow(this.lid, holder)))
+  }
+
+  /** Fills the curve through the window: 130 full wallets overshoot it. Returns the wallets. */
+  fillByWindow(): Account[] {
+    this.launch()
+    const wallets = Array.from({ length: 130 }, () => this.account())
+    for (const w of wallets) this.deposit(w, CAP)
+    this.round(LAUNCH_ROUND + C.WINDOW_ROUNDS)
+    this.settle(wallets[0])
+    return wallets
+  }
+
+  /**
+   * What a bootstrap leaves on chain: the pool opted in to Tinyman, with its pair, an LP token and
+   * no liquidity yet. `issued` > 0 plays an attacker who seeded the pool first.
+   */
+  bootstrapPool(opts: { issued?: bigint; asset1?: bigint; asset2?: bigint } = {}): { pool: Account; lp: Asset } {
+    this.pool ??= ctx.any.account({ address: this.f.poolAddress(this.lid).bytes as never, optedApplications: [this.tinyman] })
+    const pool = this.pool
+    const lp = ctx.any.asset()
+    ctx.ledger.setLocalState(this.tinyman, pool, 'asset_1_id', Uint64(opts.asset1 ?? n(this.asset.id)))
+    ctx.ledger.setLocalState(this.tinyman, pool, 'asset_2_id', Uint64(opts.asset2 ?? 0n))
+    ctx.ledger.setLocalState(this.tinyman, pool, 'issued_pool_tokens', Uint64(opts.issued ?? 0n))
+    ctx.ledger.setLocalState(this.tinyman, pool, 'pool_token_asset_id', Uint64(n(lp.id)))
+    return { pool, lp }
+  }
+
+  /**
+   * Graduates as `by`, with Tinyman played by the ledger: the LP the real pool would mint
+   * (floor(sqrt(tokens * algo)) - 1000) is credited to the factory before the call.
+   */
+  graduate(by: Account, pool: Account, lp: Asset, lpOut: bigint, cost = n(this.f.graduationCost(this.lid))): bigint {
+    ctx.ledger.updateAssetHolding(this.app.address, lp, Uint64(lpOut))
+    const got = n(this.call(by, cost, () => this.f.graduate(this.pay(by, cost), this.lid, pool)))
+    this.graduated++
+    return got
+  }
+
+  /** Opts `who` in to the token, as a wallet must before claiming the ASA. */
+  optIn(who: Account): void {
+    ctx.ledger.updateAssetHolding(who, this.asset, Uint64(0))
+  }
+
+  claimTokens(by: Account, holder: Account): bigint {
+    return n(this.call(by, 0n, () => this.f.claimTokens(this.lid, holder)))
   }
 
   curve() {
-    const c = this.f.getCurve(this.asset)
+    const c = this.f.getCurve(this.lid)
     return {
       realAlgo: n(c.realAlgo),
       tokenReserve: n(c.tokenReserve),
@@ -157,6 +243,9 @@ class Harness {
       windowClaimed: n(c.windowClaimed),
       settled: Boolean(c.settled.valueOf()),
       completed: Boolean(c.completed.valueOf()),
+      graduated: Boolean(c.graduated.valueOf()),
+      lpAsset: n(c.lpAsset),
+      lpLocked: n(c.lpLocked),
     }
   }
 
@@ -164,11 +253,14 @@ class Harness {
   expectBalanced(): void {
     let boxes = 0n
     for (const h of this.holders) {
-      if (n(this.f.depositOf(this.asset, h)) > 0n) boxes++
-      if (n(this.f.balanceOf(this.asset, h)) > 0n) boxes++
+      if (n(this.f.depositOf(this.lid, h)) > 0n) boxes++
+      if (n(this.f.balanceOf(this.lid, h)) > 0n) boxes++
     }
     const launches = n(this.f.launches.value)
-    const mbr = launches * (n(Global.assetCreateMinBalance) + n(this.f.curveBoxMbr())) + boxes * this.boxMbr
+    const mbr =
+      launches * (n(Global.assetCreateMinBalance) + n(this.f.curveBoxMbr())) +
+      boxes * this.boxMbr +
+      this.graduated * n(Global.assetOptInMinBalance)
     expect(this.cash).toBe(n(this.f.liabilities.value) + mbr)
   }
 }
@@ -185,7 +277,7 @@ describe('launch', () => {
     expect(c.realAlgo).toBe(0n)
     expect(c.tokenReserve).toBe(P.supply)
     expect(c.settled).toBe(false)
-    expect(h.f.windowOpen(asset)).toBe(true)
+    expect(h.f.windowOpen(h.lid)).toBe(true)
     expect(n(h.f.platformFees.value)).toBe(LAUNCH_FEE)
 
     expect(h.configs).toHaveLength(1)
@@ -207,7 +299,7 @@ describe('launch', () => {
   it('takes the creator deposit into the window, with the same cap and minimum', () => {
     const h = new Harness()
     h.launch(CAP)
-    expect(n(h.f.depositOf(h.asset, h.creator))).toBe(CAP)
+    expect(n(h.f.depositOf(h.lid, h.creator))).toBe(CAP)
     expect(h.curve().windowDeposits).toBe(CAP)
     h.expectBalanced()
 
@@ -218,6 +310,22 @@ describe('launch', () => {
     rejects(() => h2.f.launch(h2.pay(h2.creator, over), 'T', 'T', '', ctx.any.bytes(32), Uint64(CAP + 1n)), /window wallet cap/)
     const under = n(h2.f.launchCost(Uint64(MIN - 1n)))
     rejects(() => h2.f.launch(h2.pay(h2.creator, under), 'T', 'T', '', ctx.any.bytes(32), Uint64(MIN - 1n)), /deposit below minimum/)
+  })
+
+  it('addresses each token by its launch id (0, 1, ...), which the caller knows before sending', () => {
+    // On a live chain the new ASA id is only known once the transaction is in a block, too late for
+    // the box references, so the boxes are keyed by the launch counter instead.
+    const h = new Harness()
+    const first = h.launch()
+    expect(n(h.lid)).toBe(0n)
+    const second = h.launch(CAP)
+    expect(n(h.lid)).toBe(1n)
+    expect(n(h.f.launches.value)).toBe(2n)
+    expect(n(h.f.getCurve(Uint64(0)).asset)).toBe(n(first.id))
+    expect(n(h.f.getCurve(Uint64(1)).asset)).toBe(n(second.id))
+    expect(n(h.f.depositOf(Uint64(0), h.creator))).toBe(0n)
+    expect(n(h.f.depositOf(Uint64(1), h.creator))).toBe(CAP)
+    rejects(() => h.f.getCurve(Uint64(2)), /unknown token/)
   })
 })
 
@@ -231,7 +339,7 @@ describe('the window', () => {
     h.round(LAUNCH_ROUND + C.WINDOW_ROUNDS - 1n)
     h.deposit(a, MIN)
     h.round(LAUNCH_ROUND + C.WINDOW_ROUNDS)
-    expect(h.f.windowOpen(h.asset)).toBe(false)
+    expect(h.f.windowOpen(h.lid)).toBe(false)
     rejects(() => h.deposit(a, MIN), /window closed/)
   })
 
@@ -251,7 +359,7 @@ describe('the window', () => {
     const a = h.account()
     rejects(() => h.deposit(a, MIN - 1n), /deposit below minimum/)
     ctx.defaultSender = a
-    rejects(() => h.f.deposit(h.pay(a, h.boxMbr), h.asset), /payment must cover the deposit box/)
+    rejects(() => h.f.deposit(h.pay(a, h.boxMbr), h.lid), /payment must cover the deposit box/)
   })
 
   it('blocks buy, sell and settle while the window is open', () => {
@@ -293,14 +401,14 @@ describe('the window', () => {
     wallets.forEach((w, i) => {
       const tokens = h.claim(keeper, w)
       expect(tokens).toBe(C.windowShare(q, total, amounts[i]).tokens)
-      expect(n(h.f.balanceOf(h.asset, w))).toBe(tokens)
+      expect(n(h.f.balanceOf(h.lid, w))).toBe(tokens)
       sum += tokens
       h.expectBalanced()
     })
     const creatorTokens = h.claim(keeper, h.creator)
     expect(creatorTokens).toBe(C.windowShare(q, total, 50_000_000n).tokens)
     expect(h.curve().creatorLocked).toBe(creatorTokens)
-    expect(n(h.f.balanceOf(h.asset, h.creator))).toBe(0n)
+    expect(n(h.f.balanceOf(h.lid, h.creator))).toBe(0n)
     // the creator's deposit box MBR goes back to the creator, not to the keeper
     expect(h.payouts).toEqual([{ receiver: h.creator, amount: h.boxMbr }])
     sum += creatorTokens
@@ -338,8 +446,8 @@ describe('the window', () => {
     const out = h.buy(a, 5_000_000n)
     const q = C.quoteBuy(P, F, settle.next, 5_000_000n)
     expect(out).toBe(q.tokensOut)
-    expect(n(h.f.balanceOf(h.asset, a))).toBe(shareA + q.tokensOut)
-    expect(n(h.f.depositOf(h.asset, a))).toBe(0n)
+    expect(n(h.f.balanceOf(h.lid, a))).toBe(shareA + q.tokensOut)
+    expect(n(h.f.depositOf(h.lid, a))).toBe(0n)
     h.expectBalanced()
 
     // b never claimed: selling claims first, then sells half the share
@@ -347,7 +455,7 @@ describe('the window', () => {
     const half = shareB / 2n
     const algoOut = h.sell(b, half)
     expect(algoOut).toBe(C.quoteSell(P, F, q.next, half).algoOut)
-    expect(n(h.f.balanceOf(h.asset, b))).toBe(shareB - half)
+    expect(n(h.f.balanceOf(h.lid, b))).toBe(shareB - half)
     h.expectBalanced()
   })
 
@@ -381,6 +489,424 @@ describe('the window', () => {
     // after the last claim the refund dust joins the liquidity fund
     expect(h.curve().liquidityFund).toBe(q.fee.liquidity + (q.refund - refunds))
     h.expectBalanced()
+  })
+})
+
+// -------------------------------------------------------------------------------------------- graduation
+
+const TINYMAN_MAINNET = 1_002_541_853n
+const REWARD = 2_000_000n
+
+const pkOf = (a: Account): Uint8Array => (a.bytes as unknown as { asUint8Array(): Uint8Array }).asUint8Array()
+
+/** The split the model expects for the harness's complete curve. */
+function expectedSplit(h: Harness, afterExit = false) {
+  const c = h.curve()
+  // the model takes the whole fund and pays the reward out of it first, as the contract does
+  const g = C.graduationSplit(P, { realAlgo: c.realAlgo, tokenReserve: c.tokenReserve }, c.liquidityFund, { afterExit })
+  expect(g.reward).toBe(c.liquidityFund < REWARD ? c.liquidityFund : REWARD)
+  return { ...g, lpOut: isqrt(g.poolTokens * g.poolAlgo) - 1000n }
+}
+
+describe('graduation on Tinyman v2', () => {
+  it('computes the same pool address as Tinyman (checked on mainnet: the USDC/ALGO pool)', () => {
+    // mainnet account 2PIFZW53… has local state in app 1002541853 with asset_1_id 31566704 and asset_2_id 0 (read on 3 Dec 2026)
+    const usdcPool = tinymanPoolAddress(Uint64(TINYMAN_MAINNET), Uint64(31_566_704n))
+    expect(addressText(pkOf(usdcPool))).toBe('2PIFZW53RHCSFSYMCFUBW4XOCXOMB7XOYQSQ6KGT3KVGJTL4HM6COZRNMM')
+  })
+
+  it('pools the real ALGO and the fund at the final curve price, locks the rest and keeps the LP', () => {
+    const h = new Harness()
+    const wallets = h.fillByWindow()
+    for (const w of wallets) h.claim(wallets[0], w)
+    const s = expectedSplit(h)
+    expect(s.poolAlgo).toBeGreaterThan(40_000_000_000n)
+    const liabilitiesBefore = n(h.f.liabilities.value)
+
+    const { pool, lp } = h.bootstrapPool()
+    const keeper = h.account()
+    expect(n(h.f.graduationCost(h.lid))).toBe(2n * n(Global.assetOptInMinBalance))
+    expect(h.graduate(keeper, pool, lp, s.lpOut)).toBe(s.lpOut)
+
+    // inner txns: LP opt-in; [tokens to pool, ALGO to pool, add_initial_liquidity]; [vault MBR, vault opt-in]; locked tokens to the vault; reward
+    // (the grouping itself, [axfer, pay, appl] and [pay, appl], is checked in the TEAL below and on LocalNet)
+    expect(h.itxnKinds).toEqual(['axfer', 'axfer', 'pay', 'appl', 'pay', 'appl', 'axfer', 'pay'])
+    const self = h.app.address
+    expect(h.axfers).toEqual([
+      { asset: n(lp.id), receiver: self, amount: 0n },
+      { asset: n(h.asset.id), receiver: pool, amount: s.poolTokens },
+      { asset: n(h.asset.id), receiver: h.vault.address, amount: s.lockedTokens },
+    ])
+    expect(h.payouts).toEqual([
+      { receiver: pool, amount: s.poolAlgo },
+      { receiver: h.vault.address, amount: n(Global.assetOptInMinBalance) },
+      { receiver: keeper, amount: s.reward },
+    ])
+    const [tm, vaultCall] = h.appls as { appId: Application; appArgs: (i: number) => unknown; numAppArgs: unknown; accounts: (i: number) => Account; assets: (i: number) => Asset }[]
+    expect(n(tm.appId.id)).toBe(n(h.tinyman.id))
+    expect(Buffer.from((tm.appArgs(0) as { asUint8Array(): Uint8Array }).asUint8Array()).toString()).toBe('add_initial_liquidity')
+    expect(tm.accounts(0)).toEqual(pool)
+    expect(n(tm.assets(0).id)).toBe(n(lp.id))
+    expect(n(vaultCall.appId.id)).toBe(n(h.vault.id))
+    expect(n(vaultCall.assets(0).id)).toBe(n(h.asset.id))
+    // the call must match BurnVault's real ABI (the emulator does not route inner calls by selector)
+    const vaultSpec = JSON.parse(readFileSync(new URL('../smart_contracts/artifacts/burn_vault/BurnVault.arc56.json', import.meta.url), 'utf8')) as {
+      methods: { name: string; args: { type: string }[]; returns: { type: string } }[]
+    }
+    const optIn = vaultSpec.methods.find((m) => m.name === 'optIn')!
+    const signature = `optIn(${optIn.args.map((a) => a.type).join(',')})${optIn.returns.type}`
+    const selector = createHash('sha512-256').update(signature).digest().subarray(0, 4)
+    const argBytes = (i: number) => Buffer.from((vaultCall.appArgs(i) as { asUint8Array(): Uint8Array }).asUint8Array())
+    expect(argBytes(0)).toEqual(selector)
+    expect(argBytes(1).toString('hex')).toBe(n(h.asset.id).toString(16).padStart(16, '0'))
+
+    // every token is accounted for: pool + vault + what holders are owed = supply
+    const owed = wallets.reduce((sum, w) => sum + n(h.f.balanceOf(h.lid, w)), 0n)
+    // the window's rounding dust (under one base unit per depositor) stays here, claimable by nobody (RULES §4.7)
+    const dust = P.supply - s.poolTokens - s.lockedTokens - owed
+    expect(dust >= 0n && dust < BigInt(wallets.length)).toBe(true)
+
+    const c = h.curve()
+    expect(c.graduated).toBe(true)
+    expect(c.lpAsset).toBe(n(lp.id))
+    expect(c.lpLocked).toBe(s.lpOut)
+    expect(c.realAlgo).toBe(0n)
+    expect(c.tokenReserve).toBe(0n)
+    expect(c.liquidityFund).toBe(0n)
+    expect(n(h.f.liabilities.value)).toBe(liabilitiesBefore - s.poolAlgo - s.reward)
+    h.expectBalanced()
+  })
+
+  it('lets anyone graduate, but only once, only a complete curve, and only into its own empty pool', () => {
+    const h = new Harness()
+    h.launch()
+    const a = h.account()
+    h.deposit(a, CAP)
+    h.round(LAUNCH_ROUND + C.WINDOW_ROUNDS)
+    h.settle(a)
+    ctx.defaultSender = a
+    rejects(() => h.f.graduate(h.pay(a, 200_000n), h.lid, h.f.poolAddress(h.lid)), /curve not complete/)
+
+    const h2 = new Harness()
+    h2.fillByWindow()
+    const keeper = h2.account()
+    const cost = n(h2.f.graduationCost(h2.lid))
+    const tryGraduate = (pool: Account, amount = cost) => {
+      ctx.defaultSender = keeper
+      rejects(() => h2.f.graduate(h2.pay(keeper, amount), h2.lid, pool))
+    }
+    // not bootstrapped yet (a token of its own, so its pool account can stay without Tinyman)
+    const h3 = new Harness()
+    h3.fillByWindow()
+    const bare = ctx.any.account({ address: h3.f.poolAddress(h3.lid).bytes as never })
+    ctx.defaultSender = keeper
+    rejects(() => h3.f.graduate(h3.pay(keeper, n(h3.f.graduationCost(h3.lid))), h3.lid, bare), /pool not bootstrapped/)
+    // any other address, even one opted in to Tinyman
+    const pool = h2.bootstrapPool().pool
+    ctx.defaultSender = keeper
+    const fake = ctx.any.account({ optedApplications: [h2.tinyman] })
+    rejects(() => h2.f.graduate(h2.pay(keeper, cost), h2.lid, fake), /not the pool of this token/)
+    // an attacker who already seeded the pool (impossible without tokens outside, but never trusted)
+    const seeded = h2.bootstrapPool({ issued: 5_000n })
+    rejects(() => h2.f.graduate(h2.pay(keeper, cost), h2.lid, seeded.pool), /pool already has liquidity/)
+    // a pool of another pair
+    h2.bootstrapPool({ asset2: 31_566_704n })
+    rejects(() => h2.f.graduate(h2.pay(keeper, cost), h2.lid, pool), /pool pair mismatch/)
+    // the right pool, too small a payment (more is refunded: see below)
+    const { lp } = h2.bootstrapPool()
+    tryGraduate(pool, cost - 1n)
+
+    const s = expectedSplit(h2)
+    h2.graduate(keeper, pool, lp, s.lpOut)
+    ctx.defaultSender = keeper
+    rejects(() => h2.f.graduate(h2.pay(keeper, n(Global.assetOptInMinBalance)), h2.lid, pool), /already graduated/)
+    h2.expectBalanced()
+  })
+
+  it('still graduates when someone opted the BurnVault in to the token first (griefing)', () => {
+    const h = new Harness()
+    h.fillByWindow()
+    ctx.ledger.updateAssetHolding(h.vault.address, h.asset, Uint64(0))
+    expect(n(h.f.graduationCost(h.lid))).toBe(n(Global.assetOptInMinBalance))
+    const { pool, lp } = h.bootstrapPool()
+    const s = expectedSplit(h)
+    h.graduate(h.account(), pool, lp, s.lpOut)
+    expect(h.itxnKinds).toEqual(['axfer', 'axfer', 'pay', 'appl', 'axfer', 'pay'])
+    expect(h.appls).toHaveLength(1)
+    expect(h.axfers.at(-1)).toEqual({ asset: n(h.asset.id), receiver: h.vault.address, amount: s.lockedTokens })
+    h.expectBalanced()
+  })
+
+  it('refunds a graduation payment above the opt-ins it used', () => {
+    const h = new Harness()
+    h.fillByWindow()
+    const { pool, lp } = h.bootstrapPool()
+    const s = expectedSplit(h)
+    const keeper = h.account()
+    const cost = n(h.f.graduationCost(h.lid))
+    h.graduate(keeper, pool, lp, s.lpOut, cost + 7_000n)
+    expect(h.payouts.at(-1)).toEqual({ receiver: keeper, amount: 7_000n })
+    h.expectBalanced()
+  })
+
+  it('refunds the BurnVault opt-in if someone made it between the quote and the graduation', () => {
+    const h = new Harness()
+    h.fillByWindow()
+    const { pool, lp } = h.bootstrapPool()
+    const s = expectedSplit(h)
+    const keeper = h.account()
+    const quoted = n(h.f.graduationCost(h.lid))
+    expect(quoted).toBe(2n * n(Global.assetOptInMinBalance))
+    // the griefer opts the vault in after the keeper read the cost
+    ctx.ledger.updateAssetHolding(h.vault.address, h.asset, Uint64(0))
+    h.graduate(keeper, pool, lp, s.lpOut, quoted)
+    expect(h.appls).toHaveLength(1)
+    expect(h.payouts.at(-1)).toEqual({ receiver: keeper, amount: n(Global.assetOptInMinBalance) })
+    h.expectBalanced()
+  })
+
+  it('rejects the graduation if Tinyman sends no LP', () => {
+    const h = new Harness()
+    h.fillByWindow()
+    const { pool, lp } = h.bootstrapPool()
+    const keeper = h.account()
+    ctx.ledger.updateAssetHolding(h.app.address, lp, Uint64(0))
+    const cost = n(h.f.graduationCost(h.lid))
+    ctx.defaultSender = keeper
+    rejects(() => h.f.graduate(h.pay(keeper, cost), h.lid, pool), /no LP received/)
+  })
+})
+
+describe('a shortfall from outside the contract', () => {
+  // e.g. a consensus change that raises minimum balances: the app owes more than it holds
+  it('stops new money coming in, but never locks the ways out', () => {
+    const h = new Harness()
+    h.launch()
+    const a = h.account()
+    const b = h.account()
+    h.deposit(a, CAP)
+    h.round(LAUNCH_ROUND + C.WINDOW_ROUNDS + 1n)
+    h.settle(a)
+    h.claim(a, a)
+    h.buy(b, 50_000_000n)
+    const short = n(h.f.liabilities.value) - 1n
+    ctx.ledger.patchAccountData(h.app.address, { account: { balance: Uint64(short), minBalance: Uint64(0) } })
+    expect(h.sell(a, n(h.f.balanceOf(h.lid, a)) / 2n)).toBeGreaterThan(0n)
+    expect(h.sell(b, n(h.f.balanceOf(h.lid, b)))).toBeGreaterThan(0n)
+    h.expectBalanced()
+    // last: the emulator keeps the state a failed call wrote (the chain reverts it)
+    ctx.ledger.patchAccountData(h.app.address, { account: { balance: Uint64(n(h.f.liabilities.value) - 1n), minBalance: Uint64(0) } })
+    rejects(() => h.buy(b, 10_000_000n), /insolvent/)
+    ctx.ledger.patchAccountData(h.app.address, { account: { balance: Uint64(10n ** 18n), minBalance: Uint64(0) } })
+  })
+})
+
+describe('the way out if graduation never comes', () => {
+  const EXIT = 2_592_000n // 30 days
+  const T0 = 1_800_000_000n
+  const at = (t: bigint) => ctx.ledger.patchGlobalData({ latestTimestamp: Uint64(t) })
+
+  /** A full curve (with a creator deposit) that nobody graduates. */
+  function stuck() {
+    const h = new Harness()
+    h.launch(CAP)
+    const wallets = Array.from({ length: 130 }, () => h.account())
+    for (const w of wallets) h.deposit(w, CAP)
+    h.round(LAUNCH_ROUND + C.WINDOW_ROUNDS)
+    at(T0)
+    h.settle(wallets[0])
+    return { h, wallets }
+  }
+
+  it('keeps a complete curve closed for 30 days, then reopens sells at the curve price, never buys', () => {
+    const { h, wallets } = stuck()
+    const [a, b] = wallets
+    expect(n(h.f.getCurve(h.lid).completedAt)).toBe(T0)
+    expect(n(h.f.exitOpensAt(h.lid))).toBe(T0 + EXIT)
+    h.claim(a, a)
+    const held = n(h.f.balanceOf(h.lid, a))
+
+    at(T0 + EXIT - 1n)
+    rejects(() => h.sell(a, held / 2n), /curve complete/)
+
+    at(T0 + EXIT)
+    const c = h.curve()
+    const want = C.quoteSell(P, F, { realAlgo: c.realAlgo, tokenReserve: c.tokenReserve }, held / 2n, { exitOpen: true })
+    expect(h.sell(a, held / 2n)).toBe(want.algoOut)
+    rejects(() => h.buy(b, 10_000_000n), /curve complete/)
+    // b sells the whole window share: the box goes, its MBR comes back
+    h.claim(b, b)
+    expect(h.sell(b, n(h.f.balanceOf(h.lid, b)))).toBeGreaterThan(0n)
+    expect(h.payouts.some((p) => p.receiver === b && p.amount > n(h.f.holderBoxMbr()))).toBe(true)
+    expect(n(h.f.balanceOf(h.lid, b))).toBe(0n)
+    h.expectBalanced()
+  })
+
+  it('lets the creator sell the locked window tokens too, but only once the exit is open', () => {
+    const { h } = stuck()
+    rejects(() => h.sell(h.creator, 1_000_000n), /curve complete/)
+    at(T0 + EXIT)
+    // the first sell claims the creator's window share into the locked bucket, then sells from it
+    h.claim(h.creator, h.creator)
+    const locked = h.curve().creatorLocked
+    expect(locked).toBeGreaterThan(0n)
+    expect(h.sell(h.creator, locked / 2n)).toBeGreaterThan(0n)
+    expect(h.curve().creatorLocked).toBe(locked - locked / 2n)
+    rejects(() => h.sell(h.creator, locked), /insufficient balance/)
+    expect(h.sell(h.creator, locked - locked / 2n)).toBeGreaterThan(0n)
+    expect(h.curve().creatorLocked).toBe(0n)
+    rejects(() => h.sell(h.creator, 1n), /no balance/)
+    h.expectBalanced()
+  })
+
+  it('still graduates after the exit opened, with what is left on the curve', () => {
+    const { h, wallets } = stuck()
+    at(T0 + EXIT)
+    h.claim(wallets[0], wallets[0])
+    h.sell(wallets[0], n(h.f.balanceOf(h.lid, wallets[0])))
+    const { pool, lp } = h.bootstrapPool()
+    const s = expectedSplit(h, true)
+    expect(h.graduate(wallets[1], pool, lp, s.lpOut)).toBe(s.lpOut)
+    expect(n(h.f.exitOpensAt(h.lid))).toBe(0n)
+    h.claim(wallets[1], wallets[1])
+    rejects(() => h.sell(wallets[1], 1n), /curve complete/)
+    h.expectBalanced()
+  })
+})
+
+describe('after graduation', () => {
+  function graduated() {
+    const h = new Harness()
+    h.launch(CAP)
+    const wallets = Array.from({ length: 130 }, () => h.account())
+    for (const w of wallets) h.deposit(w, CAP)
+    h.round(LAUNCH_ROUND + C.WINDOW_ROUNDS)
+    h.settle(wallets[0])
+    const { pool, lp } = h.bootstrapPool()
+    const s = expectedSplit(h)
+    h.graduate(wallets[0], pool, lp, s.lpOut)
+    return { h, wallets, s, lp }
+  }
+
+  it('sends every holder their tokens as the ASA, the creator included, and nothing more', () => {
+    const { h, wallets, s } = graduated()
+    let claimed = 0n
+    for (const w of [h.creator, ...wallets]) {
+      h.optIn(w)
+      const got = h.claimTokens(wallets[1], w)
+      expect(got).toBeGreaterThan(0n)
+      expect(h.axfers).toEqual([{ asset: n(h.asset.id), receiver: w, amount: got }])
+      expect(h.payouts.every((p) => p.receiver === w)).toBe(true)
+      claimed += got
+      rejects(() => h.claimTokens(wallets[1], w), /nothing to claim/)
+    }
+    const dust = P.supply - claimed - s.poolTokens - s.lockedTokens
+    expect(dust >= 0n && dust <= BigInt(wallets.length + 1)).toBe(true)
+    expect(h.curve().creatorLocked).toBe(0n)
+    h.expectBalanced()
+  })
+
+  it('books the refund dust as platform fees when the last window claim comes after graduation', () => {
+    const { h, wallets } = graduated()
+    expect(h.curve().liquidityFund).toBe(0n)
+    const feesBefore = n(h.f.platformFees.value)
+    for (const w of [h.creator, ...wallets]) {
+      h.optIn(w)
+      h.claimTokens(wallets[1], w)
+    }
+    const c = h.curve()
+    expect(c.windowClaimed).toBe(c.windowDeposits)
+    const dust = c.windowRefund - n(h.f.getCurve(h.lid).windowRefundPaid)
+    expect(dust).toBeGreaterThan(0n)
+    // the graduated curve's fund stays empty: nothing is owed to a pool that already exists
+    expect(c.liquidityFund).toBe(0n)
+    expect(n(h.f.platformFees.value) - feesBefore).toBe(dust)
+    h.expectBalanced()
+  })
+
+  it('needs the holder opted in, and is closed before graduation', () => {
+    const { h, wallets } = graduated()
+    rejects(() => h.claimTokens(wallets[1], wallets[2]), /holder not opted in/)
+
+    const h2 = new Harness()
+    h2.fillByWindow()
+    const w = h2.holders[1]
+    h2.optIn(w)
+    rejects(() => h2.claimTokens(w, w), /not graduated/)
+  })
+
+  it('never sends the LP token and never trades again', () => {
+    const { h, wallets, lp } = graduated()
+    ctx.defaultSender = wallets[1]
+    // claims only ever send the curve's own ASA; there is no launch id for the LP token
+    rejects(() => h.f.claimTokens(Uint64(n(h.lid) + 1n), wallets[1]), /unknown token/)
+    expect(n(h.f.getCurve(h.lid).asset)).not.toBe(n(lp.id))
+    rejects(() => h.buy(wallets[1], 1_000_000n), /curve complete/)
+    h.optIn(wallets[1])
+    h.claimTokens(wallets[1], wallets[1])
+    rejects(() => h.sell(wallets[1], 1n), /curve complete/)
+  })
+})
+
+describe('identity: the NFD link and the creator attestation (no funds, no state)', () => {
+  const lastInner = () => ctx.txn.lastGroup.itxnGroups.flatMap((g) => g.itxns) as unknown as {
+    type: unknown
+    receiver?: Account
+    amount?: unknown
+    note?: { toString(): string }
+    args?: unknown[]
+  }[]
+  const text = (b: unknown) => Buffer.from((b as { asUint8Array(): Uint8Array }).asUint8Array()).toString('utf8')
+
+  it('lets only the creator attest, with a 0 ALGO payment to itself and a note naming the launch', () => {
+    const h = new Harness()
+    h.launch()
+    const before = n(h.f.liabilities.value)
+    h.call(h.creator, 0n, () => h.f.attest(h.lid, 'https://gh.ali360.cloudns.ch/tinymanorg/asa-list/pull/1'))
+    const t = lastInner()
+    expect(t).toHaveLength(1)
+    expect(t[0].type).toBe(TransactionType.Payment)
+    expect(t[0].receiver).toEqual(h.app.address)
+    expect(n(t[0].amount)).toBe(0n)
+    expect(text(t[0].note)).toBe(`qwoop:attest:${h.lid}:https://gh.ali360.cloudns.ch/tinymanorg/asa-list/pull/1`)
+    expect(n(h.f.liabilities.value)).toBe(before)
+    ctx.defaultSender = h.account()
+    rejects(() => h.f.attest(h.lid, 'mine'), /only the creator/)
+  })
+
+  it('links only to qwoop.algo or its segments', () => {
+    const h = new Harness()
+    for (const name of ['qwoop.algo', 'launch.qwoop.algo']) {
+      h.call(h.account(), 0n, () => h.f.linkToNfd(123, name))
+      const t = lastInner()
+      expect(t).toHaveLength(1)
+      expect(t[0].type).toBe(TransactionType.ApplicationCall)
+      expect(text(t[0].args![0])).toBe('verify_nfd_addr')
+      expect(text(t[0].args![1])).toBe(name)
+    }
+    ctx.defaultSender = h.account()
+    for (const name of ['evil.algo', 'xqwoop.algo', 'qwoop.algo.evil', '.qwoop.algo', 'qwoop.alg']) {
+      rejects(() => h.f.linkToNfd(123, name), /only qwoop.algo or its segments/)
+    }
+  })
+})
+
+describe('immutability', () => {
+  it('names its version for indexers and wallets', () => {
+    expect(new Harness().f.version()).toBe('qwoop-factory/1')
+  })
+
+  it('has no update, no delete and no method that takes an LP or an arbitrary receiver', () => {
+    const arc56 = JSON.parse(
+      readFileSync(new URL('../smart_contracts/artifacts/qwoop_factory/QwoopFactory.arc56.json', import.meta.url), 'utf8'),
+    ) as { bareActions: { create: string[]; call: string[] }; methods: { name: string; actions: { create: string[]; call: string[] } }[] }
+    const actions = [...arc56.bareActions.create, ...arc56.bareActions.call, ...arc56.methods.flatMap((m) => [...m.actions.create, ...m.actions.call])]
+    expect(actions.filter((a) => a === 'UpdateApplication' || a === 'DeleteApplication')).toEqual([])
+    const teal = readFileSync(new URL('../smart_contracts/artifacts/qwoop_factory/QwoopFactory.approval.teal', import.meta.url), 'utf8')
+    for (const field of ['RekeyTo', 'CloseRemainderTo', 'AssetCloseTo']) expect(teal).not.toContain(`itxn_field ${field}`)
+    // grouped inner submissions: graduate's [axfer, pay, appl], the BurnVault opt-in [pay, appl] and
+    // harvest's remove_liquidity [axfer, appl] -> four itxn_next
+    expect((teal.match(/^\s*itxn_next\b/gm) ?? []).length).toBe(4)
   })
 })
 
@@ -448,10 +974,10 @@ describe('properties (random windows and trades, checked against packages/curve)
 
           // everyone still unclaimed can claim, and nobody gets more than the window bought
           for (let i = 0; i < deposits.length; i++) {
-            if (n(h.f.depositOf(h.asset, traders[i])) > 0n) h.claim(traders[0], traders[i])
-            expect(n(h.f.balanceOf(h.asset, traders[i]))).toBe(bal.get(i) ?? 0n)
+            if (n(h.f.depositOf(h.lid, traders[i])) > 0n) h.claim(traders[0], traders[i])
+            expect(n(h.f.balanceOf(h.lid, traders[i]))).toBe(bal.get(i) ?? 0n)
           }
-          if (creatorDeposit && n(h.f.depositOf(h.asset, h.creator)) > 0n) h.claim(traders[0], h.creator)
+          if (creatorDeposit && n(h.f.depositOf(h.lid, h.creator)) > 0n) h.claim(traders[0], h.creator)
           h.expectBalanced()
           const c = h.curve()
           expect(c.windowClaimed).toBe(c.windowDeposits)
@@ -474,6 +1000,20 @@ describe('events, decoded with @qwoop/market', () => {
       Object.entries(M.FACTORY_EVENT_SPECS).map(([name, args]) => [name, args.map(([f, t]) => [f, t])]),
     )
     expect(fromMarket).toEqual(fromArc56)
+  })
+
+  it('match the ARC-56 spec of the compiled QwoopBuyback, and its TEAL logs the Poked selector', () => {
+    const arc56 = JSON.parse(
+      readFileSync(new URL('../smart_contracts/artifacts/qwoop_buyback/QwoopBuyback.arc56.json', import.meta.url), 'utf8'),
+    ) as { events: { name: string; args: { name: string; type: string }[] }[] }
+    const fromArc56 = Object.fromEntries(arc56.events.map((e) => [e.name, e.args.map((a) => [a.name, a.type])]))
+    const fromMarket = Object.fromEntries(
+      Object.entries(M.BUYBACK_EVENT_SPECS).map(([name, args]) => [name, args.map(([f, t]) => [f, t])]),
+    )
+    expect(fromMarket).toEqual(fromArc56)
+    const teal = readFileSync(new URL('../smart_contracts/artifacts/qwoop_buyback/QwoopBuyback.approval.teal', import.meta.url), 'utf8')
+    const selector = Buffer.from(M.eventSelector('Poked', M.BUYBACK_EVENT_SPECS.Poked.map(([, t]) => t))).toString('hex')
+    expect(teal).toContain(`0x${selector}`)
   })
 
   it('use the selectors the compiled TEAL logs (the emulator encodes events differently, so bytes are checked here and on LocalNet)', () => {

@@ -1,0 +1,641 @@
+import { randomUUID } from 'node:crypto'
+import { type AlgorandClient, microAlgo, populateAppCallResources } from '@algorandfoundation/algokit-utils'
+import type { AppClient } from '@algorandfoundation/algokit-utils/types/app-client'
+import factorySpec from '@qwoop/contracts/artifacts/qwoop_factory/QwoopFactory.arc56.json' with { type: 'json' }
+import rewardsSpec from '@qwoop/contracts/artifacts/qwoop_rewards/QwoopRewards.arc56.json' with { type: 'json' }
+import { currentFactory } from '@qwoop/db'
+import { decodeFactoryLogs, parseThesis, poolProgram, thesisNote, type ThesisKind } from '@qwoop/market'
+import algosdk from 'algosdk'
+import type { FastifyPluginAsync, FastifyReply } from 'fastify'
+import { z } from 'zod'
+import { type LaunchRef, factoryField, resolveFactory } from '../launch.js'
+import { hashIp } from '../session.js'
+import { address } from './public.js'
+
+/** The methods a client can ask a group for. */
+export const TX_METHODS = ['launch', 'deposit', 'buy', 'sell', 'claimWindow', 'claimTokens', 'claimCreatorFees', 'claimRewards'] as const
+export type TxMethod = (typeof TX_METHODS)[number]
+
+/** A built group waits at most this long for the wallet's signature, and never past its validity. */
+const QUOTE_TTL_MS = 2 * 60_000
+/** The group is valid for this many rounds (~1 minute), so a stale signature cannot land later. */
+const VALIDITY_ROUNDS = 20n
+/** A round's shortest likely length, for turning the validity window into time (mainnet: ~2.8 s). */
+const MIN_ROUND_MS = 2_500
+/** Fee used only while simulating, before the real fee is known. */
+const SIM_FEE = 50_000n
+const MAX_QUOTES = 20_000
+/** Live quotes one IP and one sender may hold: building costs simulations, so it is capped before them. */
+const MAX_QUOTES_PER_IP = 20
+const MAX_QUOTES_PER_SENDER = 5
+const ABI_RETURN = Buffer.from('151f7c75', 'hex')
+const utf8 = (s: string) => new TextEncoder().encode(s)
+
+interface Quote {
+  id: string
+  method: TxMethod
+  address: string
+  ipHash: Buffer
+  /** Exact unsigned bytes of every transaction of the group, in order. */
+  unsigned: Uint8Array[]
+  txns: algosdk.Transaction[]
+  /** Indexes the user signs. */
+  userIdx: number[]
+  /** Index of the sponsor's fee carrier, or null when the user pays the fee. */
+  carrierIdx: number | null
+  /** The transaction whose logs and return value are the result. */
+  mainIdx: number
+  /** The launch the group trades or claims on (for the live channel), or null. */
+  launch: LaunchRef | null
+  feeMicro: bigint
+  /** The quote counted 2 more min fees per user transaction for a Falcon (logicsig) signature. */
+  falcon: boolean
+  expiresAt: number
+}
+
+/** A simulation the contract refused: the assertion's message when the ARC-56 source map has it. */
+class Refused extends Error {}
+
+/**
+ * At most `max` calls at once; up to `queue` more wait their turn, past that the request is
+ * answered 503 busy. Simulations are the dearest node calls the API makes for anyone who asks.
+ */
+export function concurrencyLimit(max: number, queue = max * 4): <T>(fn: () => Promise<T>) => Promise<T> {
+  let active = 0
+  const waiting: (() => void)[] = []
+  return async (fn) => {
+    if (active >= max) {
+      if (waiting.length >= queue) throw Object.assign(new Error('busy'), { statusCode: 503, publicError: 'busy' })
+      // the slot is handed over by the call that finishes, so `active` stays as it is
+      await new Promise<void>((resolve) => waiting.push(resolve))
+    } else active++
+    try {
+      return await fn()
+    } finally {
+      const next = waiting.shift()
+      if (next !== undefined) next()
+      else active--
+    }
+  }
+}
+
+type ErrorMap = Map<number, string>
+
+function errorMap(spec: unknown = factorySpec): ErrorMap {
+  const m: ErrorMap = new Map()
+  const info = (spec as { sourceInfo?: { approval?: { sourceInfo?: { pc: number[]; errorMessage?: string }[] } } }).sourceInfo?.approval?.sourceInfo ?? []
+  for (const s of info) if (s.errorMessage) for (const pc of s.pc) m.set(pc, s.errorMessage)
+  return m
+}
+
+/**
+ * The contract's message for an algod failure ("... assert failed pc=1234 ..."), or a short generic
+ * one. `others` maps the other apps a group may call (QwoopRewards) to their own messages.
+ */
+export function explain(failure: string, errors: ErrorMap, factoryAppId: bigint, others?: ReadonlyMap<bigint, ErrorMap>): string {
+  const app = /app=(\d+)/.exec(failure)
+  const pc = /pc=(\d+)/.exec(failure)
+  if (pc) {
+    const appId = app ? BigInt(app[1]!) : factoryAppId
+    const msg = (appId === factoryAppId ? errors : others?.get(appId))?.get(Number(pc[1]))
+    if (msg) return msg
+  }
+  if (/overspend/.test(failure)) return 'insufficient balance for this amount and the minimum balance'
+  if (/asset \d+ missing from|not opted in/.test(failure)) return 'account not opted in to the asset'
+  if (/below min/.test(failure)) return 'account would drop below its minimum balance'
+  return failure.replace(/\s+/g, ' ').slice(0, 300)
+}
+
+function innerCount(r: algosdk.modelsv2.PendingTransactionResponse): number {
+  let n = 0
+  for (const i of r.innerTxns ?? []) n += 1 + innerCount(i)
+  return n
+}
+
+function abiUint64(r: algosdk.modelsv2.PendingTransactionResponse): bigint | null {
+  const logs = r.logs ?? []
+  const last = logs[logs.length - 1]
+  if (last === undefined || last.length !== 12 || !Buffer.from(last.slice(0, 4)).equals(ABI_RETURN)) return null
+  return algosdk.bytesToBigInt(last.slice(4))
+}
+
+/** What the first inner transaction of a Tinyman swap pays out (the swap's output). */
+function swapOutput(r: algosdk.modelsv2.PendingTransactionResponse): bigint | null {
+  for (const i of r.innerTxns ?? []) {
+    const t = i.txn.txn
+    if (t.payment) return t.payment.amount
+    if (t.assetTransfer) return t.assetTransfer.amount
+  }
+  return null
+}
+
+/** One part of a group: built again for each pass, with the fee and the minimum output of that pass. */
+type Compose = (o: { minOut: bigint; mainFee: bigint; carrier: { sender: string; fee: bigint } | null }) => Promise<{ txns: algosdk.Transaction[]; mainIdx: number }>
+
+interface Plan {
+  compose: Compose
+  /** The ALGO the trade moves (for the "no sponsoring under 1 ALGO" rule), or null for claims and launches. */
+  trade: (simOut: bigint | null) => bigint | null
+  /** A cashback claim's payout (for the "no sponsoring under 0.25 ALGO" rule). */
+  claim?: bigint
+  /** Whether the result is an output that slippage protects. */
+  slippage: boolean
+  /** Reads the expected output from the simulation of the main transaction. */
+  output: (r: algosdk.modelsv2.PendingTransactionResponse) => bigint | null
+  launch: LaunchRef | null
+}
+
+/**
+ * Builds the groups users sign. The API composes every
+ * transaction, so a user cannot slip anything into a group the sponsor pays for:
+ *
+ * 1. simulate the group as asked (minimum output 0, a generous fee) to read the expected output,
+ *    the inner transactions it triggers and any refusal by the contract, with its message;
+ * 2. build it again with the real fee (min fee x every transaction, inner ones included) and the
+ *    minimum output under the slippage, references filled in by simulation;
+ * 3. keep the exact bytes under a quote id for two minutes; the user signs their part in the wallet;
+ * 4. at submit, every signed transaction must match the kept bytes exactly; only then does the
+ *    sponsor sign its 0 ALGO fee carrier (under the caps) and the group is sent.
+ *
+ * Signatures are checked by algod itself (ed25519, multisig, rekeyed and Falcon logicsig
+ * accounts alike): a bad one rejects the whole group, which costs nobody anything.
+ *
+ * Several factories: a launch lives on the factory that created it (each numbers its launches
+ * from 0), so a group for a launch calls that factory; the request names it with `factoryAppId`,
+ * or leaves it out for the current one. New launches always go to the current factory. Before a
+ * group is kept (and so before the sponsor can pay for it), every app it calls must be one this
+ * API serves: a configured factory, QwoopRewards or Tinyman.
+ */
+export const txRoutes: FastifyPluginAsync = async (app) => {
+  const { db, algorand, config, sponsor, rewards } = app.deps
+  const algod = algorand.client.algod
+  const factories = config.factoryAppIds
+  const current = currentFactory(factories)
+  // every version so far shares v1's ABI and source map; a version with another one gets its own spec here
+  const errors = errorMap()
+  const others = new Map<bigint, ErrorMap>([...factories.filter((f) => f !== current).map((f): [bigint, ErrorMap] => [f, errors]), ...(config.rewardsAppId !== undefined ? [[config.rewardsAppId, errorMap(rewardsSpec)] as [bigint, ErrorMap]] : [])])
+  const why = (failure: string) => explain(failure, errors, current, others)
+  const quotes = new Map<string, Quote>()
+  const sweep = setInterval(() => {
+    const now = Date.now()
+    for (const [id, q] of quotes) if (q.expiresAt < now) quotes.delete(id)
+  }, 30_000)
+  sweep.unref()
+  app.addHook('onClose', async () => clearInterval(sweep))
+
+  const factoryClients = new Map<bigint, AppClient>(factories.map((f) => [f, algorand.client.getAppClientById({ appSpec: JSON.stringify(factorySpec), appId: f })]))
+  const factoryOf = (f: bigint): AppClient => {
+    const c = factoryClients.get(f)
+    if (c === undefined) throw Object.assign(new Error('unknown_factory'), { statusCode: 400 })
+    return c
+  }
+  const rewardsApp: AppClient | null = config.rewardsAppId !== undefined ? algorand.client.getAppClientById({ appSpec: JSON.stringify(rewardsSpec), appId: config.rewardsAppId }) : null
+  /** The only apps a kept group may call. */
+  const servedApps = new Set<bigint>([...factories, config.tinymanAppId, ...(config.rewardsAppId !== undefined ? [config.rewardsAppId] : [])])
+  const boxMbr = new Map<bigint, bigint>()
+  const limited = concurrencyLimit(Math.max(1, config.simulateConcurrency ?? 8))
+
+  async function simulate(txns: algosdk.Transaction[]): Promise<algosdk.modelsv2.PendingTransactionResponse[]> {
+    for (const t of txns) Reflect.deleteProperty(t, 'group')
+    if (txns.length > 1) algosdk.assignGroupID(txns)
+    const req = new algosdk.modelsv2.SimulateRequest({
+      txnGroups: [new algosdk.modelsv2.SimulateRequestTransactionGroup({ txns: txns.map((t) => new algosdk.SignedTransaction({ txn: t })) })],
+      allowEmptySignatures: true,
+      allowUnnamedResources: true,
+    })
+    const r = await limited(() => algod.simulateTransactions(req).do())
+    const g = r.txnGroups[0]!
+    if (g.failureMessage) throw new Refused(why(g.failureMessage))
+    return g.txnResults.map((x) => x.txnResult)
+  }
+
+  /** A readonly factory method, through simulation (no signature, no fee paid). */
+  async function readonly(f: bigint, method: string, args: (bigint | string)[], sender: string): Promise<bigint> {
+    const { transactions } = await algorand.newGroup().addAppCallMethodCall(await factoryOf(f).params.call({ method, args, sender, staticFee: microAlgo(1_000) })).buildTransactions()
+    const r = await simulate(transactions)
+    const v = abiUint64(r[0]!)
+    if (v === null) throw new Error(`${method} returned nothing`)
+    return v
+  }
+
+  async function holderBoxMbr(f: bigint, sender: string): Promise<bigint> {
+    let v = boxMbr.get(f)
+    if (v === undefined) boxMbr.set(f, (v = await readonly(f, 'holderBoxMbr', [], sender)))
+    return v
+  }
+
+  async function boxExists(prefix: 'b' | 'd', k: LaunchRef, who: string): Promise<boolean> {
+    const name = Buffer.concat([Buffer.from(prefix), algosdk.bigIntToBytes(k.launchId, 8), Buffer.from(algosdk.decodeAddress(who).publicKey)])
+    try {
+      await algod.getApplicationBoxByName(k.factory, name).do()
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  async function optedIn(who: string, asset: bigint): Promise<boolean> {
+    try {
+      await algod.accountAssetInformation(who, asset).do()
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /** Puts the parts into one composer: the user's transactions (fee 0, or the whole fee on the main one) and the carrier. */
+  function composer() {
+    return algorand.newGroup()
+  }
+
+  function note(kind: ThesisKind, thesis: string | undefined): Uint8Array | undefined {
+    if (thesis === undefined || thesis.trim() === '') return undefined
+    const n = thesisNote(kind, thesis)
+    if (parseThesis(n) === null) throw Object.assign(new Error('thesis_invalid'), { statusCode: 400 })
+    return n
+  }
+
+  const fee = (v: bigint) => ({ staticFee: microAlgo(v), validityWindow: VALIDITY_ROUNDS })
+
+  // ------------------------------------------------------------ plans, one per method
+
+  const base = z.object({ sender: address })
+  const launchIdField = z.coerce.bigint().min(0n).max(2n ** 63n - 1n)
+  const amount = z.coerce.bigint().min(1n).max(10n ** 15n)
+  const slippage = z.coerce.number().int().min(1).max(5_000).default(100)
+  const thesisField = z.string().max(1_000).optional()
+
+  /** The launch a request names: `launchId` on the factory `factoryAppId` (by default the current one). */
+  const ref = (b: { launchId: bigint; factoryAppId?: bigint | undefined }): LaunchRef => ({ factory: resolveFactory(factories, b.factoryAppId), launchId: b.launchId })
+
+  async function launchRow(k: LaunchRef) {
+    const row = await db.selectFrom('launches').select(['launch_id', 'asset_id', 'status', 'creator', 'pool_address']).where('factory_app_id', '=', k.factory).where('launch_id', '=', k.launchId).executeTakeFirst()
+    if (row === undefined) throw Object.assign(new Error('launch_not_found'), { statusCode: 404 })
+    return row
+  }
+
+  async function poolSwap(sender: string, asset: bigint, side: 'buy' | 'sell', amountIn: bigint, n: Uint8Array | undefined): Promise<Compose> {
+    const pool = algorand.account.logicsig(poolProgram(config.tinymanAppId, asset)).addr.toString()
+    const needsOptIn = side === 'buy' && !(await optedIn(sender, asset))
+    return async ({ minOut, mainFee, carrier }) => {
+      const g = composer()
+      if (needsOptIn) g.addAssetOptIn({ sender, assetId: asset, ...fee(0n) })
+      if (side === 'buy') g.addPayment({ sender, receiver: pool, amount: microAlgo(amountIn), ...fee(0n) })
+      else g.addAssetTransfer({ sender, receiver: pool, assetId: asset, amount: amountIn, ...fee(0n) })
+      g.addAppCall({
+        sender,
+        appId: config.tinymanAppId,
+        args: [utf8('swap'), utf8('fixed-input'), algosdk.bigIntToBytes(minOut > 0n ? minOut : 1n, 8)],
+        accountReferences: [pool],
+        assetReferences: [asset, 0n],
+        note: n ?? utf8('qwoop/swap'),
+        ...fee(mainFee),
+      })
+      if (carrier) g.addPayment({ sender: carrier.sender, receiver: carrier.sender, amount: microAlgo(0), ...fee(carrier.fee) })
+      const { transactions } = await g.buildTransactions()
+      return { txns: transactions, mainIdx: needsOptIn ? 2 : 1 }
+    }
+  }
+
+  /** A factory method call with an optional payment before it and opt-in before that. */
+  function factoryCall(o: { factory: bigint; sender: string; method: string; args: (b: { minOut: bigint; pay?: algosdk.Transaction }) => unknown[]; pay?: bigint; optInAsset?: bigint; note?: Uint8Array | undefined }): Compose {
+    return async ({ minOut, mainFee, carrier }) => {
+      const g = composer()
+      let mainIdx = 0
+      if (o.optInAsset !== undefined) {
+        g.addAssetOptIn({ sender: o.sender, assetId: o.optInAsset, ...fee(0n) })
+        mainIdx++
+      }
+      let pay: algosdk.Transaction | undefined
+      if (o.pay !== undefined) {
+        pay = await algorand.createTransaction.payment({ sender: o.sender, receiver: factoryOf(o.factory).appAddress, amount: microAlgo(o.pay), ...fee(0n) })
+        mainIdx++
+      }
+      g.addAppCallMethodCall(await factoryOf(o.factory).params.call({ method: o.method, args: o.args({ minOut, ...(pay ? { pay } : {}) }) as never, sender: o.sender, ...fee(mainFee), ...(o.note ? { note: o.note } : {}) }))
+      if (carrier) g.addPayment({ sender: carrier.sender, receiver: carrier.sender, amount: microAlgo(0), ...fee(carrier.fee) })
+      const { transactions } = await g.buildTransactions()
+      return { txns: transactions, mainIdx }
+    }
+  }
+
+  async function plan(method: TxMethod, body: unknown): Promise<Plan> {
+    switch (method) {
+      case 'deposit': {
+        const b = base.extend({ launchId: launchIdField, factoryAppId: factoryField, amount, thesis: thesisField }).parse(body)
+        const k = ref(b)
+        await launchRow(k)
+        const extra = (await boxExists('d', k, b.sender)) ? 0n : await holderBoxMbr(k.factory, b.sender)
+        return {
+          compose: factoryCall({ factory: k.factory, sender: b.sender, method: 'deposit', pay: b.amount + extra, args: ({ pay }) => [pay, b.launchId], note: note('window', b.thesis) }),
+          trade: () => b.amount,
+          slippage: false,
+          output: abiUint64,
+          launch: k,
+        }
+      }
+      case 'buy': {
+        const b = base.extend({ launchId: launchIdField, factoryAppId: factoryField, algoIn: amount, slippageBps: slippage, minOut: z.coerce.bigint().min(1n).max(2n ** 64n - 1n).optional(), thesis: thesisField }).parse(body)
+        const k = ref(b)
+        const l = await launchRow(k)
+        const n = note('buy', b.thesis)
+        if (l.status === 'graduated') return { compose: await poolSwap(b.sender, l.asset_id, 'buy', b.algoIn, n), trade: () => b.algoIn, slippage: true, output: swapOutput, launch: k }
+        // a closed but unsettled window still reads 'window' here: the contract settles it on this
+        // trade, or refuses ("window open: use deposit", "curve complete") in the simulation
+        const hasBalance = await boxExists('b', k, b.sender)
+        const depositBecomesBalance = !hasBalance && b.sender !== l.creator && (await boxExists('d', k, b.sender))
+        const extra = hasBalance || depositBecomesBalance ? 0n : await holderBoxMbr(k.factory, b.sender)
+        return {
+          compose: factoryCall({ factory: k.factory, sender: b.sender, method: 'buy', pay: b.algoIn + extra, args: ({ pay, minOut }) => [pay, b.launchId, minOut], note: n }),
+          trade: () => b.algoIn,
+          slippage: true,
+          output: abiUint64,
+          launch: k,
+        }
+      }
+      case 'sell': {
+        const b = base.extend({ launchId: launchIdField, factoryAppId: factoryField, tokensIn: amount, slippageBps: slippage, minOut: z.coerce.bigint().min(1n).max(2n ** 64n - 1n).optional(), thesis: thesisField }).parse(body)
+        const k = ref(b)
+        const l = await launchRow(k)
+        const n = note('exit', b.thesis)
+        if (l.status === 'graduated') return { compose: await poolSwap(b.sender, l.asset_id, 'sell', b.tokensIn, n), trade: (out) => out, slippage: true, output: swapOutput, launch: k }
+        // a closed but unsettled window still reads 'window' here: the contract settles it on this
+        // trade, or refuses ("window open: use deposit", "curve complete") in the simulation
+        return {
+          compose: factoryCall({ factory: k.factory, sender: b.sender, method: 'sell', args: ({ minOut }) => [b.launchId, b.tokensIn, minOut], note: n }),
+          trade: (out) => out,
+          slippage: true,
+          output: abiUint64,
+          launch: k,
+        }
+      }
+      case 'claimWindow': {
+        const b = base.extend({ launchId: launchIdField, factoryAppId: factoryField }).parse(body)
+        const k = ref(b)
+        await launchRow(k)
+        return { compose: factoryCall({ factory: k.factory, sender: b.sender, method: 'claimWindow', args: () => [b.launchId, b.sender] }), trade: () => null, slippage: false, output: abiUint64, launch: k }
+      }
+      case 'claimTokens': {
+        const b = base.extend({ launchId: launchIdField, factoryAppId: factoryField }).parse(body)
+        const k = ref(b)
+        const l = await launchRow(k)
+        const optIn = (await optedIn(b.sender, l.asset_id)) ? undefined : l.asset_id
+        return { compose: factoryCall({ factory: k.factory, sender: b.sender, method: 'claimTokens', args: () => [b.launchId, b.sender], ...(optIn !== undefined ? { optInAsset: optIn } : {}) }), trade: () => null, slippage: false, output: abiUint64, launch: k }
+      }
+      case 'claimCreatorFees': {
+        const b = base.extend({ launchId: launchIdField, factoryAppId: factoryField }).parse(body)
+        const k = ref(b)
+        const l = await launchRow(k)
+        // the contract lets anyone push the creator's fees to the creator; through Qwoop (and on the
+        // sponsor's money) only the creator asks for them
+        if (l.creator !== b.sender) throw new Refused('Only the creator collects the creator fees.')
+        return { compose: factoryCall({ factory: k.factory, sender: b.sender, method: 'claimCreatorFees', args: () => [b.launchId] }), trade: () => null, slippage: false, output: abiUint64, launch: k }
+      }
+      case 'claimRewards': {
+        const b = base.parse(body)
+        if (rewards === undefined || rewardsApp === null) throw Object.assign(new Error('rewards_disabled'), { statusCode: 404 })
+        const c = await rewards.claimArgs(b.sender)
+        if (c === null) throw new Refused('Nothing to claim yet.')
+        // anyone may send a claim and the ALGO goes only to the account in it: here, the sender's own
+        const compose: Compose = async ({ mainFee, carrier }) => {
+          const g = composer()
+          g.addAppCallMethodCall(await rewardsApp.params.call({ method: 'claim', args: [b.sender, c.total, c.proof], sender: b.sender, ...fee(mainFee) }))
+          if (carrier) g.addPayment({ sender: carrier.sender, receiver: carrier.sender, amount: microAlgo(0), ...fee(carrier.fee) })
+          const { transactions } = await g.buildTransactions()
+          return { txns: transactions, mainIdx: 0 }
+        }
+        return { compose, trade: () => null, claim: c.payout, slippage: false, output: abiUint64, launch: null }
+      }
+      case 'launch': {
+        const b = base
+          .extend({
+            name: z.string().trim().min(1).max(32),
+            unitName: z.string().trim().min(1).max(8).regex(/^[A-Za-z0-9$]+$/, 'letters and digits'),
+            url: z.string().max(96).regex(/^(ipfs:\/\/|https:\/\/)/, 'ipfs:// or https://'),
+            metadataHash: z.string().refine((s) => Buffer.from(s, 'base64').length === 32, '32 bytes, base64'),
+            creatorDeposit: z.coerce.bigint().min(0n).max(10n ** 13n).default(0n),
+            thesis: thesisField,
+          })
+          .parse(body)
+        // new launches go to the current factory
+        const cost = await readonly(current, 'launchCost', [b.creatorDeposit], b.sender)
+        const hash = new Uint8Array(Buffer.from(b.metadataHash, 'base64'))
+        return {
+          compose: factoryCall({ factory: current, sender: b.sender, method: 'launch', pay: cost, args: ({ pay }) => [pay, b.name, b.unitName, b.url, hash, b.creatorDeposit], note: note('launch', b.thesis) }),
+          trade: () => null,
+          slippage: false,
+          output: abiUint64,
+          launch: null,
+        }
+      }
+    }
+  }
+
+  const PAUSED = 'Qwoop is paused for a moment. Your tokens and ALGO stay in the contracts, and you can still sell on chain.'
+  const fail = (reply: FastifyReply, code: number, error: string, message?: string) => reply.code(code).send({ error, ...(message ? { message } : {}) })
+
+  // ------------------------------------------------------------ routes
+
+  app.post('/submit', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const body = z.object({ quoteId: z.string().uuid(), signed: z.array(z.string().min(10).max(20_000)).min(1).max(16) }).parse(req.body)
+    const q = quotes.get(body.quoteId)
+    if (q === undefined || q.expiresAt < Date.now()) return fail(reply, 410, 'quote_expired', 'Build the transaction again.')
+    // a group built just before a pause is not sent either
+    if (config.pause?.methods.has(q.method)) return fail(reply, 503, 'paused', PAUSED)
+    if (body.signed.length !== q.userIdx.length) return fail(reply, 400, 'signed_count_mismatch')
+
+    const blobs: Uint8Array[] = new Array(q.txns.length)
+    for (let k = 0; k < q.userIdx.length; k++) {
+      const i = q.userIdx[k]!
+      let stxn: algosdk.SignedTransaction
+      try {
+        stxn = algosdk.decodeSignedTransaction(Buffer.from(body.signed[k]!, 'base64'))
+      } catch {
+        return fail(reply, 400, 'signed_txn_invalid')
+      }
+      // the wallet signed exactly what we built: nothing added, removed or changed
+      if (!Buffer.from(algosdk.encodeUnsignedTransaction(stxn.txn)).equals(Buffer.from(q.unsigned[i]!))) return fail(reply, 400, 'signed_txn_mismatch')
+      if (stxn.sig === undefined && stxn.msig === undefined && stxn.lsig === undefined) return fail(reply, 400, 'signature_missing')
+      // the Falcon surcharge is only for logicsig signatures: a plain key does not get the sponsor to burn it
+      if (q.falcon && q.carrierIdx !== null && stxn.lsig === undefined) return fail(reply, 400, 'not_falcon', 'This quote was built for a Falcon account. Build it again.')
+      blobs[i] = algosdk.encodeMsgpack(stxn)
+    }
+    // one use per quote, even under two concurrent submits
+    if (!quotes.delete(q.id)) return fail(reply, 410, 'quote_expired')
+
+    let reservedDay: string | null = null
+    if (q.carrierIdx !== null) {
+      if (!sponsor) return fail(reply, 503, 'sponsor_unavailable')
+      reservedDay = await sponsor.reserve(q.address, q.ipHash, q.feeMicro)
+      if (reservedDay === null) return fail(reply, 409, 'sponsor_limit', 'The free fee limit was reached since this quote. Build it again: you will pay the ~0.003 ALGO fee yourself.')
+      try {
+        blobs[q.carrierIdx] = sponsor.sign(q.txns[q.carrierIdx]!)
+      } catch (e) {
+        await sponsor.release(q.address, q.ipHash, q.feeMicro, reservedDay)
+        throw e
+      }
+    }
+
+    const txid = q.txns[q.mainIdx]!.txID()
+    try {
+      await algod.sendRawTransaction(blobs).do()
+    } catch (e) {
+      // only a clear refusal from the node frees the slot: after a timeout the group may have landed
+      const status = (e as { response?: { status?: number } }).response?.status
+      const refused = status !== undefined && status >= 400 && status < 500
+      if (reservedDay !== null && sponsor && refused) await sponsor.release(q.address, q.ipHash, q.feeMicro, reservedDay)
+      if (!refused) {
+        await markRequest(q, 'sent', txid)
+        return reply.code(202).send({ txid, state: 'sent' })
+      }
+      await markRequest(q, 'rejected', null)
+      const text = (e as { response?: { body?: { message?: string } } }).response?.body?.message ?? (e as Error).message
+      return fail(reply, 422, 'rejected', why(text))
+    }
+    await markRequest(q, 'sent', txid)
+
+    let confirmed: algosdk.modelsv2.PendingTransactionResponse
+    try {
+      confirmed = await algosdk.waitForConfirmation(algod, txid, Number(VALIDITY_ROUNDS))
+    } catch {
+      // sent, not seen yet: the client follows the txid; the indexer will pick it up if it lands
+      return reply.code(202).send({ txid, state: 'sent' })
+    }
+    await markRequest(q, 'confirmed', txid)
+    const events = decodeFactoryLogs(confirmed.logs ?? [])
+    const result = q.method === 'buy' || q.method === 'sell' ? (abiUint64(confirmed) ?? swapOutput(confirmed)) : abiUint64(confirmed)
+    if (q.launch !== null) app.hub.fast(q.launch, { txid, round: confirmed.confirmedRound, method: q.method, sender: q.address, events })
+    return { txid, state: 'confirmed', round: confirmed.confirmedRound, result, sponsored: q.carrierIdx !== null, events }
+  })
+
+  async function markRequest(q: Quote, state: 'sent' | 'confirmed' | 'rejected', txid: string | null): Promise<void> {
+    if (q.carrierIdx === null) return
+    await db.updateTable('sponsor_requests').set({ state, ...(txid ? { txid } : {}) }).where('quote_id', '=', q.id).execute()
+  }
+
+  app.post('/:method', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const { method } = z.object({ method: z.enum(TX_METHODS) }).parse(req.params)
+    if (config.pause?.methods.has(method)) return fail(reply, 503, 'paused', PAUSED)
+    const sender = base.parse(req.body).sender
+    const ipHash = hashIp(req.clientIp, config.ipSalt)
+    const slippageBps = BigInt(z.object({ slippageBps: slippage }).passthrough().parse(req.body ?? {}).slippageBps)
+    const explicitMin = z.object({ minOut: z.coerce.bigint().min(1n).optional() }).passthrough().parse(req.body ?? {}).minOut
+    // a Falcon (Pera Quantum) account signs with a logicsig: its transactions cost more to verify,
+    // so each one it signs carries 2 more min fees
+    const falcon = z.object({ falcon: z.boolean().default(false) }).passthrough().parse(req.body ?? {}).falcon
+
+    // building costs node calls: cap the live quotes per IP and per sender before any of them
+    let fromIp = 0
+    let fromSender = 0
+    const now = Date.now()
+    for (const [id, q] of quotes) {
+      if (q.expiresAt < now) {
+        quotes.delete(id)
+        continue
+      }
+      if (q.ipHash.equals(ipHash)) fromIp++
+      if (q.address === sender) fromSender++
+    }
+    if (fromIp >= MAX_QUOTES_PER_IP || fromSender >= MAX_QUOTES_PER_SENDER) return fail(reply, 429, 'rate_limited', 'Too many open quotes. Finish or wait for the last ones (about a minute).')
+    if (quotes.size >= MAX_QUOTES) return fail(reply, 503, 'busy')
+
+    // fresh params for this group: its validity window starts at the current round
+    const params = await algod.getTransactionParams().do()
+    algorand.setSuggestedParamsCache(params, new Date(Date.now() + 1_000))
+    const minFee = BigInt(params.minFee)
+
+    let p: Plan
+    try {
+      p = await plan(method, req.body)
+    } catch (e) {
+      if (e instanceof Refused) return fail(reply, 422, 'refused', e.message)
+      throw e
+    }
+    // pass 1: as asked, to read the output, the inner transactions and any refusal
+    const simCarrier = sponsor ? { sender: sponsor.address, fee: SIM_FEE } : null
+    let first: algosdk.modelsv2.PendingTransactionResponse[]
+    let firstBuilt: { txns: algosdk.Transaction[]; mainIdx: number }
+    try {
+      firstBuilt = await p.compose({ minOut: 0n, mainFee: simCarrier ? 0n : SIM_FEE, carrier: simCarrier })
+      first = await simulate(firstBuilt.txns)
+    } catch (e) {
+      if (e instanceof Refused) return fail(reply, 422, 'refused', e.message)
+      throw e
+    }
+    const out = p.output(first[firstBuilt.mainIdx]!)
+    const inner = first.reduce((s, r) => s + innerCount(r), 0)
+    const userCount = firstBuilt.txns.length - (simCarrier ? 1 : 0)
+    // one min fee per transaction, inner ones included, plus one for the opcode budget moving a little
+    const feeFor = (outer: number) => minFee * BigInt(outer + inner + 1 + (falcon ? 2 * userCount : 0))
+
+    let sponsored = false
+    let reason: string | undefined = !sponsor ? 'sponsor_not_configured' : config.pause?.sponsor ? 'sponsor_paused' : undefined
+    let feeMicro = feeFor(userCount)
+    if (sponsor && !config.pause?.sponsor) {
+      const withCarrier = feeFor(userCount + 1)
+      const d = await sponsor.decide({ address: sender, ipHash, method, tradeMicro: p.trade(out), feeMicro: withCarrier, ...(p.claim !== undefined ? { claimMicro: p.claim } : {}) })
+      if (d.sponsored) {
+        sponsored = true
+        feeMicro = withCarrier
+      } else reason = d.reason
+    }
+    const minOut = p.slippage ? (explicitMin ?? (out !== null ? (out * (10_000n - slippageBps)) / 10_000n : 0n)) : 0n
+    if (p.slippage && minOut === 0n) return fail(reply, 422, 'amount_too_small', 'This amount buys nothing after fees.')
+
+    // pass 2: the real group, references filled in by simulation, then the group id
+    const built = await p.compose({ minOut, mainFee: sponsored ? 0n : feeMicro, carrier: sponsored ? { sender: sponsor!.address, fee: feeMicro } : null })
+    const atc = new algosdk.AtomicTransactionComposer()
+    const empty = algosdk.makeEmptyTransactionSigner()
+    for (const t of built.txns) {
+      Reflect.deleteProperty(t, 'group')
+      atc.addTransaction({ txn: t, signer: empty })
+    }
+    let txns: algosdk.Transaction[]
+    try {
+      // filling the references is a simulation too
+      txns = (await limited(() => populateAppCallResources(atc, algod))).buildGroup().map((t) => t.txn)
+    } catch (e) {
+      if ((e as { publicError?: string }).publicError === 'busy') throw e
+      const msg = (e as Error).message
+      return fail(reply, 422, 'refused', why(msg))
+    }
+    // the API composed this group; still, nothing is kept (or paid for) that calls an app it does not serve
+    for (const t of txns) if (t.applicationCall !== undefined && !servedApps.has(t.applicationCall.appIndex)) throw new Error(`built a group calling app ${t.applicationCall.appIndex}`)
+    const carrierIdx = sponsored ? txns.length - 1 : null
+    const userIdx = txns.map((_, i) => i).filter((i) => i !== carrierIdx)
+
+    const q: Quote = {
+      id: randomUUID(),
+      method,
+      address: sender,
+      ipHash,
+      unsigned: txns.map((t) => algosdk.encodeUnsignedTransaction(t)),
+      txns,
+      userIdx,
+      carrierIdx,
+      mainIdx: built.mainIdx,
+      launch: p.launch,
+      feeMicro,
+      falcon,
+      // the wallet must sign while the group can still land: never past its last valid round
+      expiresAt: Date.now() + Math.min(QUOTE_TTL_MS, Math.max(0, Number(txns.reduce((m, t) => (t.lastValid < m ? t.lastValid : m), txns[0]!.lastValid) - BigInt(params.firstValid))) * MIN_ROUND_MS),
+    }
+    if (quotes.size >= MAX_QUOTES) return fail(reply, 503, 'busy')
+    quotes.set(q.id, q)
+    if (sponsored) await db.insertInto('sponsor_requests').values({ quote_id: q.id, address: sender, ip_hash: ipHash, method, fee_micro: feeMicro }).execute()
+
+    reply.header('cache-control', 'no-store')
+    return {
+      quoteId: q.id,
+      expiresAt: q.expiresAt,
+      lastValidRound: txns[0]!.lastValid,
+      txns: q.unsigned.map((b) => Buffer.from(b).toString('base64')),
+      signIndexes: userIdx,
+      sponsored,
+      ...(reason ? { reason } : {}),
+      feeMicro,
+      userFeeMicro: sponsored ? 0n : feeMicro,
+      expectedOut: out,
+      minOut: p.slippage ? minOut : null,
+    }
+  })
+}

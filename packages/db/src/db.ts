@@ -1,0 +1,40 @@
+import { Kysely, PostgresDialect } from 'kysely'
+import pg from 'pg'
+import type { Database } from './schema.js'
+
+const INT8_OID = 20
+
+/** int8 as bigint (the default is a string); numeric stays a decimal string, never a float. */
+const types = {
+  getTypeParser(oid: number, format?: 'text' | 'binary') {
+    if (oid === INT8_OID) return (v: string) => BigInt(v)
+    return pg.types.getTypeParser(oid, format)
+  },
+} as pg.CustomTypesConfig
+
+export interface PoolOptions {
+  /** postgres://... ; on Supabase, the Supavisor session pooler (port 5432, IPv4). */
+  connectionString: string
+  max?: number
+  /** Name shown in pg_stat_activity, e.g. qwoop-indexer. */
+  applicationName?: string
+}
+
+export function createPool(o: PoolOptions): pg.Pool {
+  return new pg.Pool({
+    connectionString: o.connectionString,
+    max: o.max ?? 5,
+    application_name: o.applicationName ?? 'qwoop',
+    types,
+    // a statement that hangs must not hold a round's transaction forever
+    statement_timeout: 15_000,
+    idle_in_transaction_session_timeout: 30_000,
+  })
+}
+
+export type QwoopDb = Kysely<Database>
+
+/** Kysely bound to schema qwoop. */
+export function createDb(pool: pg.Pool): QwoopDb {
+  return new Kysely<Database>({ dialect: new PostgresDialect({ pool }) }).withSchema('qwoop')
+}

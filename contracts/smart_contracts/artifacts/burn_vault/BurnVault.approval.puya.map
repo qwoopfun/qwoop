@@ -3,7 +3,7 @@
   "sources": [
     "../../burn_vault/contract.algo.ts"
   ],
-  "mappings": ";;;;;;AAeA;;AAAA;;;AAAA;;AAAA;AAAA;AAAA;;AAAA;AAAA;;;;;;;;;;;;AAAA;;;AAAA;;;;;;AAAA;AAAA;;AAAA;AAAA;;AAAA;AAAA;AAAA;AAME;;AAAA;AAAA;AAAA;AAAA;;AAAA;AAAA;AAAA;AAAA;;;AAAA;AAAA;AAAA;AAAA;AAAA;AAAA;AACe;;AACN;;AAAA;;AAAA;;AAAA;AAAP;AACO;;AAAA;;AAAqB;;AAArB;AAAP;AACQ;AAAA;;AAAA;;AAAA;;AAAD;AAAP;AAEA;AAIiB;;;;;;;AAJjB;;;;AAKS;;;AALT;AANF;AAAA;AAiBA;;;AAAA;AAAA;AAAA;AAAA;AAAA;AAAA;AAAA;AAEe;;AAAA;AAAA;;AACR;AAAA;;AAAA;;AAAD;;;;;AAA+B;AAHrC;AAAA;;;;;;AAAA;AAAA;AAAA;AAAA;AAAA;AAIS;AAAA;;AAAA;AAJT",
+  "mappings": ";;;;;;AAeA;;AAAA;;;AAAA;;AAAA;AAAA;AAAA;;AAAA;AAAA;;;;;;;;;;;;;;;;;AAAA;;;AAAA;;;;;;;;AAAA;AAuBE;;;;;;;;;;;;;;;;;;;;AAAA;AAAA;AAAA;AAvBF;;AAAA;AAAA;;AAAA;AAAA;AAAA;AAME;;AAAA;AAAA;AAAA;AAAA;;AAAA;AAAA;AAAA;AAAA;;;AAAA;AAAA;AAAA;AAAA;AAAA;AAAA;AACe;;AACN;;AAAA;;AAAA;;AAAA;AAAP;AACO;;AAAA;;AAAqB;;AAArB;AAAP;AACQ;AAAA;;AAAA;;AAAA;;AAAD;AAAP;AAEA;AAIiB;;;;;;;AAJjB;;;;AAKS;;;AALT;AANF;AAAA;AAuBA;;;AAAA;AAAA;AAAA;AAAA;AAAA;AAAA;AAAA;AAEe;;AAAA;AAAA;;AACR;AAAA;;AAAA;;AAAD;;;;;AAA+B;AAHrC;AAAA;;;;;;AAAA;AAAA;AAAA;AAAA;AAAA;AAIS;AAAA;;AAAA;AAJT",
   "op_pc_offset": 0,
   "pc_events": {
     "1": {
@@ -23,7 +23,7 @@
       ]
     },
     "8": {
-      "op": "bz main___algots__.defaultCreate@9",
+      "op": "bz main___algots__.defaultCreate@10",
       "stack_out": []
     },
     "11": {
@@ -62,38 +62,70 @@
       "stack_out": []
     },
     "18": {
-      "op": "pushbytess 0x394eaeb2 0xd7236db0 // method \"optIn(pay,uint64)void\", method \"burned(uint64)uint64\"",
+      "op": "pushbytess 0x394eaeb2 0xc88cbe85 0xd7236db0 // method \"optIn(pay,uint64)void\", method \"version()string\", method \"burned(uint64)uint64\"",
       "defined_out": [
         "Method(burned(uint64)uint64)",
-        "Method(optIn(pay,uint64)void)"
+        "Method(optIn(pay,uint64)void)",
+        "Method(version()string)"
       ],
       "stack_out": [
         "Method(optIn(pay,uint64)void)",
+        "Method(version()string)",
         "Method(burned(uint64)uint64)"
       ]
     },
-    "30": {
+    "35": {
       "op": "txna ApplicationArgs 0",
       "defined_out": [
         "Method(burned(uint64)uint64)",
         "Method(optIn(pay,uint64)void)",
+        "Method(version()string)",
         "tmp%6#0"
       ],
       "stack_out": [
         "Method(optIn(pay,uint64)void)",
+        "Method(version()string)",
         "Method(burned(uint64)uint64)",
         "tmp%6#0"
       ]
     },
-    "33": {
-      "op": "match optIn burned",
+    "38": {
+      "op": "match optIn main_version_route@5 burned",
       "stack_out": []
     },
-    "39": {
+    "46": {
       "op": "err"
     },
-    "40": {
-      "block": "main___algots__.defaultCreate@9",
+    "47": {
+      "block": "main_version_route@5",
+      "stack_in": [],
+      "op": "pushbytes 0x151f7c75000c6275726e2d7661756c742f31",
+      "defined_out": [
+        "0x151f7c75000c6275726e2d7661756c742f31"
+      ],
+      "stack_out": [
+        "0x151f7c75000c6275726e2d7661756c742f31"
+      ]
+    },
+    "67": {
+      "op": "log",
+      "stack_out": []
+    },
+    "68": {
+      "op": "intc_0 // 1",
+      "defined_out": [
+        "1"
+      ],
+      "stack_out": [
+        "1"
+      ]
+    },
+    "69": {
+      "op": "return",
+      "stack_out": []
+    },
+    "70": {
+      "block": "main___algots__.defaultCreate@10",
       "stack_in": [],
       "op": "txn OnCompletion",
       "defined_out": [
@@ -103,7 +135,7 @@
         "tmp%7#0"
       ]
     },
-    "42": {
+    "72": {
       "op": "!",
       "defined_out": [
         "tmp%8#0"
@@ -112,7 +144,7 @@
         "tmp%8#0"
       ]
     },
-    "43": {
+    "73": {
       "op": "txn ApplicationID",
       "defined_out": [
         "tmp%8#0",
@@ -123,7 +155,7 @@
         "tmp%9#0"
       ]
     },
-    "45": {
+    "75": {
       "op": "!",
       "defined_out": [
         "tmp%10#0",
@@ -134,7 +166,7 @@
         "tmp%10#0"
       ]
     },
-    "46": {
+    "76": {
       "op": "&&",
       "defined_out": [
         "tmp%11#0"
@@ -143,12 +175,12 @@
         "tmp%11#0"
       ]
     },
-    "47": {
+    "77": {
       "op": "return",
       "defined_out": [],
       "stack_out": []
     },
-    "48": {
+    "78": {
       "subroutine": "smart_contracts/burn_vault/contract.algo.ts::BurnVault.optIn[routing]",
       "params": {},
       "block": "optIn",
@@ -161,7 +193,7 @@
         "tmp%0#0"
       ]
     },
-    "50": {
+    "80": {
       "op": "intc_0 // 1",
       "defined_out": [
         "1",
@@ -172,7 +204,7 @@
         "1"
       ]
     },
-    "51": {
+    "81": {
       "op": "-",
       "defined_out": [
         "mbrPayment#0"
@@ -181,7 +213,7 @@
         "mbrPayment#0"
       ]
     },
-    "52": {
+    "82": {
       "op": "dup",
       "defined_out": [
         "mbrPayment#0",
@@ -192,7 +224,7 @@
         "mbrPayment#0 (copy)"
       ]
     },
-    "53": {
+    "83": {
       "op": "gtxns TypeEnum",
       "defined_out": [
         "gtxn_type%0#0",
@@ -203,7 +235,7 @@
         "gtxn_type%0#0"
       ]
     },
-    "55": {
+    "85": {
       "op": "intc_0 // pay",
       "defined_out": [
         "gtxn_type%0#0",
@@ -216,7 +248,7 @@
         "pay"
       ]
     },
-    "56": {
+    "86": {
       "op": "==",
       "defined_out": [
         "gtxn_type_matches%0#0",
@@ -227,14 +259,14 @@
         "gtxn_type_matches%0#0"
       ]
     },
-    "57": {
+    "87": {
       "error": "transaction type is pay",
       "op": "assert // transaction type is pay",
       "stack_out": [
         "mbrPayment#0"
       ]
     },
-    "58": {
+    "88": {
       "op": "txna ApplicationArgs 1",
       "defined_out": [
         "mbrPayment#0",
@@ -245,7 +277,7 @@
         "tmp%1#0"
       ]
     },
-    "61": {
+    "91": {
       "op": "dup",
       "defined_out": [
         "mbrPayment#0",
@@ -258,7 +290,7 @@
         "tmp%1#0 (copy)"
       ]
     },
-    "62": {
+    "92": {
       "op": "len",
       "defined_out": [
         "len%0#0",
@@ -271,7 +303,7 @@
         "len%0#0"
       ]
     },
-    "63": {
+    "93": {
       "op": "intc_2 // 8",
       "defined_out": [
         "8",
@@ -286,7 +318,7 @@
         "8"
       ]
     },
-    "64": {
+    "94": {
       "op": "==",
       "defined_out": [
         "eq%0#0",
@@ -299,7 +331,7 @@
         "eq%0#0"
       ]
     },
-    "65": {
+    "95": {
       "error": "invalid number of bytes for arc4.uint64",
       "op": "assert // invalid number of bytes for arc4.uint64",
       "stack_out": [
@@ -307,7 +339,7 @@
         "tmp%1#0"
       ]
     },
-    "66": {
+    "96": {
       "op": "btoi",
       "defined_out": [
         "asset#0",
@@ -318,7 +350,7 @@
         "asset#0"
       ]
     },
-    "67": {
+    "97": {
       "op": "global CurrentApplicationAddress",
       "defined_out": [
         "asset#0",
@@ -331,7 +363,7 @@
         "self#0"
       ]
     },
-    "69": {
+    "99": {
       "op": "dig 2",
       "stack_out": [
         "mbrPayment#0",
@@ -340,7 +372,7 @@
         "mbrPayment#0 (copy)"
       ]
     },
-    "71": {
+    "101": {
       "op": "gtxns Receiver",
       "defined_out": [
         "asset#0",
@@ -355,7 +387,7 @@
         "tmp%1#1"
       ]
     },
-    "73": {
+    "103": {
       "op": "dig 1",
       "defined_out": [
         "asset#0",
@@ -372,7 +404,7 @@
         "self#0 (copy)"
       ]
     },
-    "75": {
+    "105": {
       "op": "==",
       "defined_out": [
         "asset#0",
@@ -387,7 +419,7 @@
         "tmp%2#1"
       ]
     },
-    "76": {
+    "106": {
       "error": "MBR payment must go to the vault",
       "op": "assert // MBR payment must go to the vault",
       "stack_out": [
@@ -396,7 +428,7 @@
         "self#0"
       ]
     },
-    "77": {
+    "107": {
       "op": "uncover 2",
       "stack_out": [
         "asset#0",
@@ -404,7 +436,7 @@
         "mbrPayment#0"
       ]
     },
-    "79": {
+    "109": {
       "op": "gtxns Amount",
       "defined_out": [
         "asset#0",
@@ -417,7 +449,7 @@
         "tmp%3#0"
       ]
     },
-    "81": {
+    "111": {
       "op": "global AssetOptInMinBalance",
       "defined_out": [
         "asset#0",
@@ -432,7 +464,7 @@
         "tmp%4#0"
       ]
     },
-    "83": {
+    "113": {
       "op": ">=",
       "defined_out": [
         "asset#0",
@@ -445,7 +477,7 @@
         "tmp%5#0"
       ]
     },
-    "84": {
+    "114": {
       "error": "MBR payment too small",
       "op": "assert // MBR payment too small",
       "stack_out": [
@@ -453,7 +485,7 @@
         "self#0"
       ]
     },
-    "85": {
+    "115": {
       "op": "dup",
       "stack_out": [
         "asset#0",
@@ -461,7 +493,7 @@
         "self#0 (copy)"
       ]
     },
-    "86": {
+    "116": {
       "op": "dig 2",
       "defined_out": [
         "asset#0",
@@ -476,7 +508,7 @@
         "asset#0 (copy)"
       ]
     },
-    "88": {
+    "118": {
       "op": "asset_holding_get AssetBalance",
       "defined_out": [
         "asset#0",
@@ -491,7 +523,7 @@
         "tmp%7#0"
       ]
     },
-    "90": {
+    "120": {
       "op": "bury 1",
       "stack_out": [
         "asset#0",
@@ -499,7 +531,7 @@
         "tmp%7#0"
       ]
     },
-    "92": {
+    "122": {
       "op": "!",
       "defined_out": [
         "asset#0",
@@ -512,7 +544,7 @@
         "tmp%8#0"
       ]
     },
-    "93": {
+    "123": {
       "error": "already opted in",
       "op": "assert // already opted in",
       "stack_out": [
@@ -520,10 +552,10 @@
         "self#0"
       ]
     },
-    "94": {
+    "124": {
       "op": "itxn_begin"
     },
-    "95": {
+    "125": {
       "op": "intc_1 // 0",
       "defined_out": [
         "0",
@@ -536,24 +568,24 @@
         "0"
       ]
     },
-    "96": {
+    "126": {
       "op": "itxn_field AssetAmount",
       "stack_out": [
         "asset#0",
         "self#0"
       ]
     },
-    "98": {
+    "128": {
       "op": "itxn_field AssetReceiver",
       "stack_out": [
         "asset#0"
       ]
     },
-    "100": {
+    "130": {
       "op": "itxn_field XferAsset",
       "stack_out": []
     },
-    "102": {
+    "132": {
       "op": "pushint 4",
       "defined_out": [
         "4"
@@ -562,34 +594,34 @@
         "4"
       ]
     },
-    "104": {
+    "134": {
       "op": "itxn_field TypeEnum",
       "stack_out": []
     },
-    "106": {
+    "136": {
       "op": "intc_1 // 0",
       "stack_out": [
         "0"
       ]
     },
-    "107": {
+    "137": {
       "op": "itxn_field Fee",
       "stack_out": []
     },
-    "109": {
+    "139": {
       "op": "itxn_submit"
     },
-    "110": {
+    "140": {
       "op": "intc_0 // 1",
       "stack_out": [
         "1"
       ]
     },
-    "111": {
+    "141": {
       "op": "return",
       "stack_out": []
     },
-    "112": {
+    "142": {
       "subroutine": "smart_contracts/burn_vault/contract.algo.ts::BurnVault.burned[routing]",
       "params": {},
       "block": "burned",
@@ -602,7 +634,7 @@
         "tmp%0#0"
       ]
     },
-    "115": {
+    "145": {
       "op": "dup",
       "defined_out": [
         "tmp%0#0",
@@ -613,7 +645,7 @@
         "tmp%0#0 (copy)"
       ]
     },
-    "116": {
+    "146": {
       "op": "len",
       "defined_out": [
         "len%0#0",
@@ -624,7 +656,7 @@
         "len%0#0"
       ]
     },
-    "117": {
+    "147": {
       "op": "intc_2 // 8",
       "defined_out": [
         "8",
@@ -637,7 +669,7 @@
         "8"
       ]
     },
-    "118": {
+    "148": {
       "op": "==",
       "defined_out": [
         "eq%0#0",
@@ -648,14 +680,14 @@
         "eq%0#0"
       ]
     },
-    "119": {
+    "149": {
       "error": "invalid number of bytes for arc4.uint64",
       "op": "assert // invalid number of bytes for arc4.uint64",
       "stack_out": [
         "tmp%0#0"
       ]
     },
-    "120": {
+    "150": {
       "op": "btoi",
       "defined_out": [
         "asset#0"
@@ -664,7 +696,7 @@
         "asset#0"
       ]
     },
-    "121": {
+    "151": {
       "op": "dup",
       "defined_out": [
         "asset#0"
@@ -674,10 +706,10 @@
         "asset#0"
       ]
     },
-    "122": {
+    "152": {
       "op": "global CurrentApplicationAddress"
     },
-    "124": {
+    "154": {
       "op": "dup",
       "defined_out": [
         "asset#0",
@@ -690,7 +722,7 @@
         "self#0"
       ]
     },
-    "125": {
+    "155": {
       "op": "cover 2",
       "defined_out": [
         "asset#0",
@@ -703,7 +735,7 @@
         "self#0"
       ]
     },
-    "127": {
+    "157": {
       "op": "swap",
       "stack_out": [
         "asset#0",
@@ -712,7 +744,7 @@
         "asset#0"
       ]
     },
-    "128": {
+    "158": {
       "op": "asset_holding_get AssetBalance",
       "defined_out": [
         "asset#0",
@@ -727,7 +759,7 @@
         "tmp%2#1"
       ]
     },
-    "130": {
+    "160": {
       "op": "bury 1",
       "stack_out": [
         "asset#0",
@@ -735,18 +767,18 @@
         "tmp%2#1"
       ]
     },
-    "132": {
+    "162": {
       "op": "bnz burned_after_if_else@3",
       "stack_out": [
         "asset#0",
         "self#0"
       ]
     },
-    "135": {
+    "165": {
       "op": "popn 2",
       "stack_out": []
     },
-    "137": {
+    "167": {
       "op": "intc_1 // 0",
       "defined_out": [
         "tmp%2#0"
@@ -755,7 +787,7 @@
         "tmp%2#0"
       ]
     },
-    "138": {
+    "168": {
       "block": "burned_after_inlined_smart_contracts/burn_vault/contract.algo.ts::BurnVault.burned@4",
       "stack_in": [
         "tmp%2#0"
@@ -768,7 +800,7 @@
         "aggregate%val_as_bytes%0#0"
       ]
     },
-    "139": {
+    "169": {
       "op": "pushbytes 0x151f7c75",
       "defined_out": [
         "0x151f7c75",
@@ -779,14 +811,14 @@
         "0x151f7c75"
       ]
     },
-    "145": {
+    "175": {
       "op": "swap",
       "stack_out": [
         "0x151f7c75",
         "aggregate%val_as_bytes%0#0"
       ]
     },
-    "146": {
+    "176": {
       "op": "concat",
       "defined_out": [
         "tmp%4#0"
@@ -795,11 +827,11 @@
         "tmp%4#0"
       ]
     },
-    "147": {
+    "177": {
       "op": "log",
       "stack_out": []
     },
-    "148": {
+    "178": {
       "op": "intc_0 // 1",
       "defined_out": [
         "1"
@@ -808,11 +840,11 @@
         "1"
       ]
     },
-    "149": {
+    "179": {
       "op": "return",
       "stack_out": []
     },
-    "150": {
+    "180": {
       "block": "burned_after_if_else@3",
       "stack_in": [
         "asset#0",
@@ -828,7 +860,7 @@
         "asset#0"
       ]
     },
-    "151": {
+    "181": {
       "op": "asset_holding_get AssetBalance",
       "defined_out": [
         "check%0#0",
@@ -839,7 +871,7 @@
         "check%0#0"
       ]
     },
-    "153": {
+    "183": {
       "error": "account opted into asset",
       "op": "assert // account opted into asset",
       "defined_out": [
@@ -849,7 +881,7 @@
         "tmp%2#0"
       ]
     },
-    "154": {
+    "184": {
       "op": "b burned_after_inlined_smart_contracts/burn_vault/contract.algo.ts::BurnVault.burned@4"
     }
   }

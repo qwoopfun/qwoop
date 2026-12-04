@@ -1,0 +1,70 @@
+/** Display helpers. Money and percentages may have decimals; counts are whole numbers. */
+
+const ADJ = ['Slow', 'Quiet', 'Lucky', 'Brave', 'Sleepy', 'Rapid', 'Gentle', 'Wild', 'Shy', 'Bold', 'Calm', 'Tiny', 'Grand', 'Witty', 'Odd', 'Swift']
+const COL = ['Neon', 'Amber', 'Cobalt', 'Mint', 'Coral', 'Ivory', 'Indigo', 'Rust', 'Jade', 'Plum', 'Silver', 'Olive', 'Ruby', 'Teal', 'Onyx', 'Sky']
+const ANI = ['Thrush', 'Otter', 'Frog', 'Heron', 'Lynx', 'Panda', 'Gecko', 'Moth', 'Badger', 'Koi', 'Raven', 'Yak', 'Ibis', 'Mole', 'Wren', 'Hare']
+
+/** The colour behind each name's animal (the picture's background). */
+const COL_HEX = ['#7CFF6B', '#FFB938', '#3D5AFE', '#7BE8C0', '#FF7A6B', '#F3EBD3', '#5B4BDB', '#C8582E', '#2BB58A', '#8E4585', '#B9C2CC', '#8A9A3B', '#E0245E', '#1FA6A6', '#2A2F36', '#6EC6FF']
+
+function walletHash(address: string): number {
+  let h = 2166136261
+  for (let i = 0; i < 12; i++) h = Math.imul(h ^ address.charCodeAt(i), 16777619) >>> 0
+  return h
+}
+
+/** A stable, readable name for a wallet address (like Pons), from its first characters. */
+export function walletName(address: string): string {
+  const h = walletHash(address)
+  return `${ADJ[h & 15]}${COL[(h >>> 4) & 15]}${ANI[(h >>> 8) & 15]}`
+}
+
+/** The wallet's picture: the animal of its name on the colour of its name (/public/pfp). */
+export function walletPicture(address: string): { src: string; color: string } {
+  const h = walletHash(address)
+  return { src: `/pfp/${ANI[(h >>> 8) & 15]!.toLowerCase()}.webp`, color: COL_HEX[(h >>> 4) & 15]! }
+}
+
+export const shortAddress = (a: string) => `${a.slice(0, 5)}…${a.slice(-4)}`
+
+const nf = (d: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: d, minimumFractionDigits: 0 })
+
+/** ALGO amounts: no decimals from 1,000 up, two below. */
+export function fmtAlgo(v: number): string {
+  if (v >= 1_000) return nf(0).format(v)
+  return nf(2).format(v)
+}
+
+/** Compact ALGO for big numbers: 16.2K, 1.4M. */
+export function fmtCompact(v: number): string {
+  return new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(v)
+}
+
+/** Price in ALGO per token: tiny numbers, shown with 4 significant digits. */
+export function fmtPrice(v: number): string {
+  if (v === 0) return '0'
+  return new Intl.NumberFormat('en-US', { maximumSignificantDigits: 4 }).format(v)
+}
+
+export function fmtTokens(v: number): string {
+  return fmtCompact(Math.floor(v))
+}
+
+/** Basis points as a percentage with up to one decimal. */
+export const fmtBps = (bps: number) => `${nf(1).format(bps / 100)}%`
+
+/** "12s", "47m", "3h", "2d" ago. */
+export function fmtAge(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds))
+  if (s < 60) return `${s}s`
+  if (s < 3_600) return `${Math.floor(s / 60)}m`
+  if (s < 86_400) return `${Math.floor(s / 3_600)}h`
+  return `${Math.floor(s / 86_400)}d`
+}
+
+/** Signed percent change: one decimal under 10%, whole above. */
+export function fmtPct(v: number): string {
+  const sign = v > 0 ? '+' : v < 0 ? '-' : ''
+  const a = Math.abs(v)
+  return `${sign}${nf(a < 10 ? 1 : 0).format(a)}%`
+}

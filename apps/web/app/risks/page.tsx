@@ -1,0 +1,106 @@
+import type { Metadata } from 'next'
+import Link from 'next/link'
+
+export const metadata: Metadata = {
+  title: 'Risks',
+  description: 'What can go wrong when you launch or trade on Qwoop, in plain words.',
+}
+
+/** The risks, plainly. Every fact here comes from docs/RULES.md and the README. */
+export default function RisksPage() {
+  return (
+    <main className="wrap narrow doc">
+      <Link href="/" className="back">
+        ‹ Launches
+      </Link>
+      <header className="page-head">
+        <h1>Risks</h1>
+      </header>
+      <p className="lead">Read this before you launch or trade. Qwoop guarantees the rules written in its contracts, not the value of any token.</p>
+
+      <h2>Tokens can go to zero</h2>
+      <p>
+        Anyone can launch a token on Qwoop in one transaction, and nobody checks it first. Most tokens like these lose most or all of their value, often within hours. Only put in what you can afford to lose
+        completely. Prices, market caps, charts and leaderboard profits describe the past. They say nothing about what happens next.
+      </p>
+
+      <h2>Anyone can launch any name</h2>
+      <p>
+        Launching is permissionless: someone can launch a token called &quot;USDC&quot; or &quot;ALGO&quot; for a few ALGO, and the contracts cannot stop it. A token on Qwoop with a famous name is not that famous token.
+        The site marks tokens whose ticker or name copies a well-known Algorand token as &quot;Not the official …&quot;, but the list is short and a clever lookalike can get past it. Always check the asset ID.
+      </p>
+      <p>
+        The safety score counts a few facts read from the chain (bundled wallets, the top 10 holders, the creator&apos;s share, the creator&apos;s other launches). A high score is not a promise that a token is safe or
+        honest.
+      </p>
+
+      <h2>No external audit</h2>
+      <p>
+        The contracts are open source and tested: unit tests, property tests on the curve math, and attack simulations on a local Algorand network running Tinyman v2&apos;s real code. No outside firm has
+        audited them. Tests can miss bugs.
+      </p>
+
+      <h2>Immutable code: bugs cannot be patched</h2>
+      <p>
+        The contracts have no update, no delete and no admin key. That is what stops anyone, us included, from changing the rules or taking your funds. It also means a bug cannot be fixed in place. If one is
+        found, a new version is deployed, and the old one keeps running exactly as it was written. Funds in an affected version could be stuck or lost.
+      </p>
+
+      <h2>Smart contracts and wallets</h2>
+      <ul>
+        <li>
+          <b>Your wallet, your keys.</b> Qwoop never sees your keys or your recovery phrase and never asks for them. If they are stolen, nobody can reverse what the thief signs.
+        </li>
+        <li>
+          <b>Read what you sign.</b> Before your wallet opens, the site checks every transaction it asks you to sign: the sender is you, no rekey, no close-out, only Qwoop&apos;s own apps and the token&apos;s Tinyman
+          pool. Your wallet&apos;s screen is still the last word.
+        </li>
+        <li>
+          <b>Tinyman.</b> After graduation a token trades on its Tinyman v2 pool, a separate set of contracts that Qwoop does not control.
+        </li>
+        <li>
+          <b>Balances before graduation.</b> On the curve your tokens are a balance inside the Qwoop contract, not yet in your wallet. You move them to your wallet after the token graduates.
+        </li>
+      </ul>
+
+      <h2>How trades can surprise you</h2>
+      <ul>
+        <li>
+          <b>The Window.</b> In the first 10 blocks (~28 seconds) a buy is a deposit. Everyone gets the same price, but nobody knows that price until the Window closes. If deposits exceed what is left on the
+          curve, the excess comes back to you pro rata. You cannot sell during the Window.
+        </li>
+        <li>
+          <b>Slippage.</b> On the curve and on the pool, the price can move between the quote and the block. Your slippage limit caps how far; past it, the trade fails and nothing is spent.
+        </li>
+        <li>
+          <b>Graduation.</b> When the curve fills, curve trading stops until someone graduates the token to Tinyman v2. If that never happens within 30 days, sells open again on the curve (buys stay closed).
+        </li>
+        <li>
+          <b>The fee rebate is not yield.</b> It is paid only from the consensus rewards of the ALGO sitting in the curves. It depends on the network and can be zero. Each week&apos;s list goes live only after a 48 hour
+          challenge period.
+        </li>
+        <li>
+          <b>Network fees.</b> Qwoop pays the network fee of most trades, within daily caps. When the cap is reached you pay the fee yourself, a few thousandths of an ALGO.
+        </li>
+      </ul>
+
+      <h2>Algorand itself</h2>
+      <p>
+        Everything runs on Algorand. The network can slow down, stall, or change its rules (fees, minimum balances). The contracts are written so that a change from outside stops new money coming in but never
+        locks anyone&apos;s way out, but Qwoop cannot control the network.
+      </p>
+
+      <h2>The site can be down; the contracts keep working</h2>
+      <p>
+        This website and its API are ordinary servers. They can be slow, wrong for a few seconds (prices and balances come from our indexer and can lag the chain), or offline. The contracts do not depend on them:
+        they keep running on chain, and anyone can call them with other Algorand tools.
+      </p>
+
+      <h2>No advice, your laws</h2>
+      <p>
+        Nothing on this site is investment, financial, legal or tax advice, and no one at Qwoop will tell you what to buy. You are responsible for following the laws where you live, including taxes. Read the{' '}
+        <Link href="/terms">terms</Link> and the full <a href="https://github.com/qwoopfun/qwoop/blob/main/docs/RULES.md" rel="noreferrer">rules</a>.
+      </p>
+    </main>
+  )
+}

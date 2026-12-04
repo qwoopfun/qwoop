@@ -1,0 +1,431 @@
+import { AlgorandClient, Config, algo, microAlgo } from '@algorandfoundation/algokit-utils'
+import { nullLogger } from '@algorandfoundation/algokit-utils/types/logging'
+import * as C from '@qwoop/curve'
+import { type QwoopDb, createDb, createPool, loadMigrations, migrateUp } from '@qwoop/db'
+import algosdk from 'algosdk'
+import type { FastifyInstance } from 'fastify'
+import { sql } from 'kysely'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import WebSocket from 'ws'
+import { type Deployment, type Signer, deployQwoop, deployTinymanLocal, graduate } from '../../../contracts/deploy/deploy'
+import { QwoopIndexer } from '../../indexer/src/indexer.js'
+import { buildApp } from '../src/app.js'
+import { housekeeping } from '../src/housekeeping.js'
+import { Sponsor } from '../src/sponsor.js'
+
+/**
+ * The API against LocalNet and a throwaway Postgres (the same setup as the indexer's tests): every
+ * group is built by the API, signed here like a wallet would, and submitted through the API.
+ */
+const DB_URL = process.env.QWOOP_TEST_DATABASE_URL ?? 'postgres://postgres:qwoop_test@127.0.0.1:54329/qwoop'
+if (!/127\.0\.0\.1|localhost/.test(DB_URL)) throw new Error('QWOOP_TEST_DATABASE_URL must be a local database: the tests drop schema qwoop')
+
+Config.configure({ logger: nullLogger })
+const P = C.DEFAULT_PARAMS
+const F = C.DEFAULT_FEES
+const ORIGIN = 'http://localhost:3000'
+
+const algorand = AlgorandClient.defaultLocalNet()
+const algod = algorand.client.algod
+const pool = createPool({ connectionString: DB_URL, max: 6, applicationName: 'qwoop-api-test' })
+let db: QwoopDb
+let dispenser: Signer
+let d: Deployment
+let tinyman: bigint
+let qi: QwoopIndexer
+let app: FastifyInstance
+let sponsor: Sponsor
+let sponsorAcct: algosdk.Account
+
+type Json = Record<string, unknown>
+let tick = 0
+async function nextRound(): Promise<void> {
+  await algorand.send.payment({ sender: dispenser, receiver: dispenser, amount: microAlgo(0), note: `api tick ${tick++}` })
+}
+async function wallet(amount: bigint): Promise<algosdk.Account> {
+  const a = algosdk.generateAccount()
+  await algorand.send.payment({ sender: dispenser, receiver: a.addr, amount: microAlgo(amount) })
+  return a
+}
+async function syncToChain(): Promise<void> {
+  const target = BigInt((await algod.status().do()).lastRound)
+  for (let i = 0; i < 100; i++) {
+    await qi.syncOnce()
+    if ((await qi.watermark()) >= target) return
+    await new Promise((r) => setTimeout(r, 200))
+  }
+  throw new Error(`indexer did not reach round ${target}`)
+}
+const balance = async (a: algosdk.Account) => (await algod.accountInformation(a.addr).do()).amount
+
+async function post(url: string, payload: unknown, headers: Record<string, string> = {}): Promise<{ status: number; body: Json; headers: Record<string, unknown> }> {
+  const r = await app.inject({ method: 'POST', url, payload: payload as Json, headers: { origin: ORIGIN, ...headers } })
+  return { status: r.statusCode, body: r.json() as Json, headers: r.headers }
+}
+async function get(url: string, headers: Record<string, string> = {}): Promise<{ status: number; body: Json; headers: Record<string, unknown> }> {
+  const r = await app.inject({ method: 'GET', url, headers })
+  return { status: r.statusCode, body: r.json() as Json, headers: r.headers }
+}
+
+/** What a wallet does: signs the transactions at signIndexes, in order. */
+function sign(q: Json, who: algosdk.Account): string[] {
+  const txns = q.txns as string[]
+  return (q.signIndexes as number[]).map((i) => Buffer.from(algosdk.decodeUnsignedTransaction(Buffer.from(txns[i]!, 'base64')).signTxn(who.sk)).toString('base64'))
+}
+async function quote(method: string, body: Json): Promise<Json> {
+  const r = await post(`/v1/tx/${method}`, body)
+  if (r.status !== 200) throw new Error(`${method}: ${r.status} ${JSON.stringify(r.body)}`)
+  return r.body
+}
+async function run(method: string, body: Json, who: algosdk.Account): Promise<Json> {
+  const q = await quote(method, { sender: who.addr.toString(), ...body })
+  const r = await post('/v1/tx/submit', { quoteId: q.quoteId, signed: sign(q, who) })
+  if (r.status !== 200) throw new Error(`${method} submit: ${r.status} ${JSON.stringify(r.body)}`)
+  return { ...r.body, quote: q }
+}
+
+beforeAll(async () => {
+  await pool.query(`drop schema if exists qwoop cascade; drop schema if exists qwoop_meta cascade`)
+  const c = await pool.connect()
+  try {
+    await migrateUp(c, await loadMigrations())
+  } finally {
+    c.release()
+  }
+  db = createDb(pool)
+  dispenser = await algorand.account.localNetDispenser()
+  const deployer = algorand.account.random()
+  await algorand.send.payment({ sender: dispenser, receiver: deployer, amount: algo(100) })
+  const startRound = BigInt((await algod.status().do()).lastRound)
+  tinyman = (await deployTinymanLocal(algorand, deployer)).appId
+  const treasury = algorand.account.random()
+  await algorand.send.payment({ sender: dispenser, receiver: treasury, amount: algo(1) })
+  d = await deployQwoop(algorand, { deployer, treasury: treasury.toString(), treasuryBps: 2_000n, tinyman, nfdRegistry: 0n })
+  qi = new QwoopIndexer({ db, algod, indexer: algorand.client.indexer, apps: { factories: [d.factory.appId], buyback: d.buyback.appId, tinyman }, startRound, maxIndexerRoundsToSync: 1_000 })
+
+  sponsorAcct = await wallet(algo(10).microAlgo)
+  sponsor = new Sponsor(db, algorand, { addr: sponsorAcct.addr, sign: (t) => t.signTxn(sponsorAcct.sk) })
+  const genesisHash = Buffer.from((await algod.getTransactionParams().do()).genesisHash ?? new Uint8Array()).toString('base64')
+  app = await buildApp({
+    db,
+    algorand,
+    sponsor,
+    config: { origins: [ORIGIN], domain: 'qwoop.test', genesisHash, factoryAppIds: [d.factory.appId], buybackAppId: d.buyback.appId, tinymanAppId: tinyman, secureCookies: false, ipSalt: 'test-salt' },
+  })
+}, 300_000)
+
+afterAll(async () => {
+  await app?.close()
+  await pool.end()
+})
+
+describe('the API on LocalNet', () => {
+  let creator: algosdk.Account
+  let buyer: algosdk.Account
+  let launchId: bigint
+  let asset: bigint
+
+  it('answers with the security headers and the status', async () => {
+    const r = await get('/v1/status')
+    expect(r.status).toBe(200)
+    expect(r.headers['strict-transport-security']).toContain('max-age=31536000')
+    expect(r.headers['x-content-type-options']).toBe('nosniff')
+    expect(r.headers['content-security-policy']).toContain("frame-ancestors 'none'")
+    expect(r.headers['referrer-policy']).toBe('strict-origin-when-cross-origin')
+    expect(r.headers['permissions-policy']).toContain('camera=()')
+    expect((r.body.sponsor as Json).enabled).toBe(true)
+    // what an uptime monitor reads
+    expect(r.body).toHaveProperty('heartbeatAgeSeconds')
+    expect(r.body).toHaveProperty('lagRounds')
+  })
+
+  it('launches a token through a sponsored group: the creator pays the launch cost, not the network fee', async () => {
+    creator = await wallet(algo(100).microAlgo)
+    const before = await balance(creator)
+    launchId = (await d.factory.state.global.launches()) ?? 0n
+    const cost = (await d.factory.send.launchCost({ args: { creatorDeposit: 0n } })).return!
+    const r = await run('launch', { name: 'Api Test', unitName: 'APIT', url: 'ipfs://bafytest', metadataHash: Buffer.alloc(32).toString('base64'), creatorDeposit: '0', thesis: 'Built by the API.' }, creator)
+    expect(r.state).toBe('confirmed')
+    expect(r.sponsored).toBe(true)
+    asset = BigInt(r.result as string)
+    expect(asset).toBeGreaterThan(0n)
+    expect((r.events as Json[]).some((e) => e.name === 'Launched')).toBe(true)
+    // exactly the launch cost left the creator's account: the fee came from the sponsor
+    expect(before - (await balance(creator))).toBe(cost)
+    await syncToChain()
+    const l = await get(`/v1/launches/${launchId}`)
+    expect(l.status).toBe(200)
+    expect((l.body.launch as Json).ticker).toBe('APIT')
+    const theses = await get(`/v1/launches/${launchId}/theses?minAlgo=0`)
+    expect((theses.body.theses as Json[]).map((t) => t.body)).toContain('Built by the API.')
+  })
+
+  it('deposits into the Window, with the deposit box paid on the first deposit', async () => {
+    buyer = await wallet(algo(3_000).microAlgo)
+    const r = await run('deposit', { launchId: launchId.toString(), amount: algo(5).microAlgo.toString() }, buyer)
+    expect(r.state).toBe('confirmed')
+    expect(BigInt(r.result as string)).toBe(algo(5).microAlgo)
+    const second = await run('deposit', { launchId: launchId.toString(), amount: algo(2).microAlgo.toString() }, buyer)
+    expect(BigInt(second.result as string)).toBe(algo(7).microAlgo)
+  })
+
+  it('refuses a buy while the Window is open, with the contract message', async () => {
+    const r = await post('/v1/tx/buy', { sender: buyer.addr.toString(), launchId: launchId.toString(), algoIn: algo(5).microAlgo.toString() })
+    expect(r.status).toBe(422)
+    expect(r.body.message).toBe('window open: use deposit')
+  })
+
+  it('buys on the curve after the Window: exact quote, slippage floor, and the window share claimed on the way', async () => {
+    for (let i = 0; i < Number(C.WINDOW_ROUNDS) + 1; i++) await nextRound()
+    const q = await quote('buy', { sender: buyer.addr.toString(), launchId: launchId.toString(), algoIn: algo(10).microAlgo.toString(), slippageBps: 200 })
+    expect(q.sponsored).toBe(true)
+    expect(q.userFeeMicro).toBe('0')
+    const expected = BigInt(q.expectedOut as string)
+    expect(BigInt(q.minOut as string)).toBe((expected * 9_800n) / 10_000n)
+    const r = await post('/v1/tx/submit', { quoteId: q.quoteId, signed: sign(q, buyer) })
+    expect(r.status).toBe(200)
+    expect(BigInt(r.body.result as string)).toBe(expected)
+    // the window share was claimed by the same group
+    const names = (r.body.events as Json[]).map((e) => e.name)
+    expect(names).toContain('WindowClaimed')
+    expect(names).toContain('Traded')
+    // the public quote agrees with the builder once the indexer has the new state
+    await syncToChain()
+    const pq = await get(`/v1/quote?launchId=${launchId}&side=buy&amount=${algo(3).microAlgo}`)
+    const bq = await quote('buy', { sender: buyer.addr.toString(), launchId: launchId.toString(), algoIn: algo(3).microAlgo.toString() })
+    expect(pq.body.tokensOut).toBe(bq.expectedOut)
+  })
+
+  it('does not sponsor a trade under 1 ALGO: the user pays the fee on the same group', async () => {
+    const before = await balance(buyer)
+    const r = await run('buy', { launchId: launchId.toString(), algoIn: '500000' }, buyer)
+    const q = r.quote as Json
+    expect(q.sponsored).toBe(false)
+    expect(q.reason).toBe('trade_below_minimum')
+    expect(BigInt(q.userFeeMicro as string)).toBeGreaterThanOrEqual(2_000n)
+    expect(before - (await balance(buyer))).toBe(500_000n + BigInt(q.userFeeMicro as string))
+  })
+
+  it('refuses a group that was changed after it was built, and a quote used twice', async () => {
+    const q = await quote('buy', { sender: buyer.addr.toString(), launchId: launchId.toString(), algoIn: algo(2).microAlgo.toString() })
+    const txns = q.txns as string[]
+    const signIdx = q.signIndexes as number[]
+    // the "wallet" signs a payment of 1 microAlgo more than the API built
+    const forged = signIdx.map((i) => {
+      const t = algosdk.decodeUnsignedTransaction(Buffer.from(txns[i]!, 'base64'))
+      if (t.payment) {
+        const enc = t.toEncodingData()
+        enc.set('amt', t.payment.amount + 1n)
+        return Buffer.from(algosdk.Transaction.fromEncodingData(enc).signTxn(buyer.sk)).toString('base64')
+      }
+      return Buffer.from(t.signTxn(buyer.sk)).toString('base64')
+    })
+    expect((await post('/v1/tx/submit', { quoteId: q.quoteId, signed: forged })).body.error).toBe('signed_txn_mismatch')
+    // another account's signature over the right bytes is rejected by algod, and costs nothing
+    const other = algosdk.generateAccount()
+    const wrong = await post('/v1/tx/submit', { quoteId: q.quoteId, signed: sign(q, other) })
+    expect(wrong.status).toBe(422)
+    expect((await post('/v1/tx/submit', { quoteId: q.quoteId, signed: sign(q, buyer) })).body.error).toBe('quote_expired')
+  })
+
+  it('sells, and refuses a sell above the balance with the contract message', async () => {
+    const held = (await d.factory.send.balanceOf({ args: { launchId, holder: buyer.addr.toString() } })).return!
+    const tooMuch = await post('/v1/tx/sell', { sender: buyer.addr.toString(), launchId: launchId.toString(), tokensIn: (held + 1n).toString() })
+    expect(tooMuch.status).toBe(422)
+    expect(tooMuch.body.message).toBe('insufficient balance')
+    const r = await run('sell', { launchId: launchId.toString(), tokensIn: (held / 4n).toString(), thesis: 'Taking a quarter off.' }, buyer)
+    expect(r.state).toBe('confirmed')
+    expect(BigInt(r.result as string)).toBe(BigInt((r.quote as Json).expectedOut as string))
+  })
+
+  it('gives the feed the same safety score as the token page', async () => {
+    await syncToChain()
+    const detail = (await get(`/v1/launches/${launchId}`)).body.safety as Json
+    const row = ((await get('/v1/launches?sort=new')).body.launches as Json[]).find((l) => l.launchId === launchId.toString())!
+    expect(row.safety).toEqual({ score: detail.score, level: detail.level })
+    const byCap = await get('/v1/launches?sort=mcap')
+    expect(byCap.status).toBe(200)
+    expect((byCap.body.launches as Json[]).some((l) => l.launchId === launchId.toString())).toBe(true)
+  })
+
+  it('gives the coins table every interval: change, volume, traders and txns from the trades, the ATH from the candles', async () => {
+    await syncToChain()
+    const row = ((await get('/v1/launches?sort=last_trade&spark=5m')).body.launches as Json[])[0]!
+    // the launch with the latest trade comes first, and the spark covers the asked interval
+    expect(row.launchId).toBe(launchId.toString())
+    expect(row.sparkInterval).toBe('5m')
+    expect(((await get('/v1/launches?sort=new')).body.launches as Json[])[0]!.sparkInterval).toBe('24h')
+    expect((await get('/v1/launches?spark=2m')).status).toBe(400)
+    const stats = row.stats as Record<'5m' | '1h' | '6h' | '24h', { changeBps: number; volume: string; traders: number; txns: number }>
+    // the same numbers straight from the trades table
+    const truth = (await sql<{ v: string; n: number; w: number }>`
+      select coalesce(sum(algo_micro), 0)::text as v, count(*)::int as n, count(distinct trader)::int as w
+      from qwoop.trades where factory_app_id = ${d.factory.appId.toString()}::bigint and launch_id = ${launchId.toString()}::bigint and block_time >= now() - interval '24 hours'`.execute(db)).rows[0]!
+    expect(stats['24h']).toMatchObject({ volume: truth.v, txns: truth.n, traders: truth.w })
+    // the window settlement, two buys and a sell, by one wallet (the settlement has no trader)
+    expect(truth.n).toBe(4)
+    expect(truth.w).toBe(1)
+    expect(stats['24h'].changeBps).toBe(row.change24hBps)
+    const ivs = ['5m', '1h', '6h', '24h'] as const
+    for (let i = 1; i < ivs.length; i++) {
+      expect(BigInt(stats[ivs[i - 1]!].volume)).toBeLessThanOrEqual(BigInt(stats[ivs[i]!].volume))
+      expect(stats[ivs[i - 1]!].txns).toBeLessThanOrEqual(stats[ivs[i]!].txns)
+      expect(stats[ivs[i - 1]!].traders).toBeLessThanOrEqual(stats[ivs[i]!].traders)
+    }
+    // the ATH is the highest candle, never below the market cap now
+    const high = (await sql<{ h: string }>`select max(high)::text as h from qwoop.candles where factory_app_id = ${d.factory.appId.toString()}::bigint and launch_id = ${launchId.toString()}::bigint`.execute(db)).rows[0]!.h
+    const supply = Number(P.supply) / 1e6
+    expect(Number(row.athMarketCap)).toBeCloseTo(Math.max(Number(high) * supply, Number(row.marketCap)), 3)
+    expect(Number(row.athMarketCap)).toBeGreaterThanOrEqual(Number(row.marketCap))
+  })
+
+  it('trims the tables that only grow: expired nonces go, live ones stay', async () => {
+    const addr = algosdk.generateAccount().addr.toString()
+    await db.insertInto('auth_nonces').values([
+      { nonce: 'expired-nonce-0123456789abcdef', address: addr, domain: 'localhost', issued_at: new Date(Date.now() - 7_200_000), expires_at: new Date(Date.now() - 3_600_000) },
+      { nonce: 'live-nonce-0123456789abcdefghij', address: addr, domain: 'localhost', expires_at: new Date(Date.now() + 600_000) },
+    ]).execute()
+    const r = await housekeeping(db)
+    expect(r.nonces).toBeGreaterThanOrEqual(1n)
+    const left = await db.selectFrom('auth_nonces').select('nonce').where('address', '=', addr).execute()
+    expect(left.map((x) => x.nonce)).toEqual(['live-nonce-0123456789abcdefghij'])
+  })
+
+  it('graduates, then trades on Tinyman through the same endpoints and claims the tokens with the opt-in in the group', async () => {
+    const s = (await d.factory.send.getCurve({ args: { launchId } })).return!
+    const toComplete = C.grossForNet(P.targetAlgo - s.realAlgo, F.feeBps) + algo(10).microAlgo
+    const whale = await wallet(toComplete + algo(100).microAlgo)
+    // a group this large is above the sponsor's per-trade fee cap? no: fees do not grow with the amount
+    const big = await run('buy', { launchId: launchId.toString(), algoIn: toComplete.toString(), slippageBps: 5_000 }, whale)
+    expect((big.events as Json[]).map((e) => e.name)).toContain('CurveCompleted')
+    const keeper = algorand.account.random()
+    await algorand.send.payment({ sender: dispenser, receiver: keeper, amount: algo(20) })
+    await graduate(algorand, d.factory, keeper, launchId, tinyman)
+    await syncToChain()
+    expect(((await get(`/v1/launches/${launchId}`)).body.launch as Json).status).toBe('graduated')
+
+    // the buyer claims the curve tokens to the wallet: the API adds the ASA opt-in
+    const claim = await run('claimTokens', { launchId: launchId.toString() }, buyer)
+    expect(claim.state).toBe('confirmed')
+    expect((claim.quote as Json).signIndexes).toEqual([0, 1])
+    const inWallet = (await algod.accountAssetInformation(buyer.addr, asset).do()).assetHolding?.amount ?? 0n
+    expect(inWallet).toBe(BigInt(claim.result as string))
+
+    // a pool buy by a new wallet: opt-in + payment + swap, the output from the simulated swap
+    const fresh = await wallet(algo(50).microAlgo)
+    const pb = await run('buy', { launchId: launchId.toString(), algoIn: algo(5).microAlgo.toString(), thesis: 'Bought on the pool.' }, fresh)
+    expect(pb.state).toBe('confirmed')
+    expect((pb.quote as Json).signIndexes).toEqual([0, 1, 2])
+    const got = (await algod.accountAssetInformation(fresh.addr, asset).do()).assetHolding?.amount ?? 0n
+    expect(got).toBe(BigInt((pb.quote as Json).expectedOut as string))
+    // and a pool sell back
+    const ps = await run('sell', { launchId: launchId.toString(), tokensIn: (got / 2n).toString() }, fresh)
+    expect(ps.state).toBe('confirmed')
+    await syncToChain()
+    const trades = await get(`/v1/launches/${launchId}/trades?limit=5`)
+    const pool = (trades.body.trades as Json[]).filter((t) => t.phase === 'pool')
+    expect(pool.length).toBeGreaterThanOrEqual(2)
+    expect(pool.every((t) => t.via === 'qwoop')).toBe(true)
+  })
+
+  it('pays the creator fees through claimCreatorFees, and builds it for the creator only', async () => {
+    const other = await post('/v1/tx/claimCreatorFees', { sender: buyer.addr.toString(), launchId: launchId.toString() })
+    expect(other.status).toBe(422)
+    expect(other.body.message).toMatch(/only the creator/i)
+    const before = await balance(creator)
+    const r = await run('claimCreatorFees', { launchId: launchId.toString() }, creator)
+    expect(BigInt(r.result as string)).toBeGreaterThan(0n)
+    expect((await balance(creator)) - before).toBe(BigInt(r.result as string))
+  })
+
+  it('keeps the sponsor under its caps, atomically', async () => {
+    const tight = new Sponsor(db, algorand, { addr: sponsorAcct.addr, sign: (t) => t.signTxn(sponsorAcct.sk) }, { perAddressDaily: 2, dailyBudgetMicro: 1_000_000_000n })
+    const who = algosdk.generateAccount().addr.toString()
+    const ip = Buffer.alloc(32, 7)
+    const results = await Promise.all([1, 2, 3, 4].map(() => tight.reserve(who, ip, 3_000n)))
+    expect(results.filter(Boolean)).toHaveLength(2)
+    // the per-IP cap is reserved in the same transaction: parallel submits cannot pass it
+    const ipTight = new Sponsor(db, algorand, { addr: sponsorAcct.addr, sign: (t) => t.signTxn(sponsorAcct.sk) }, { perIpDaily: 3, dailyBudgetMicro: 1_000_000_000n })
+    const ip2 = Buffer.alloc(32, 9)
+    const many = await Promise.all([1, 2, 3, 4, 5, 6].map(() => ipTight.reserve(algosdk.generateAccount().addr.toString(), ip2, 3_000n)))
+    expect(many.filter(Boolean)).toHaveLength(3)
+    expect((await ipTight.decide({ address: who, ipHash: ip2, method: 'buy', tradeMicro: 5_000_000n, feeMicro: 3_000n })).sponsored).toBe(false)
+    expect((await tight.decide({ address: who, ipHash: ip, method: 'buy', tradeMicro: 5_000_000n, feeMicro: 3_000n })).sponsored).toBe(false)
+    const broke = new Sponsor(db, algorand, { addr: sponsorAcct.addr, sign: (t) => t.signTxn(sponsorAcct.sk) }, { dailyBudgetMicro: 1n })
+    expect(await broke.decide({ address: algosdk.generateAccount().addr.toString(), ipHash: ip, method: 'buy', tradeMicro: 5_000_000n, feeMicro: 3_000n })).toEqual({ sponsored: false, reason: 'daily_budget_spent' })
+    // the fee we pay never tops 0.15% of the trade, half of the platform's cut: a 1 ALGO buy earns 3,000 µALGO, so we pay at most 1,500
+    const fresh = algosdk.generateAccount().addr.toString()
+    expect(await sponsor.decide({ address: fresh, ipHash: Buffer.alloc(32, 11), method: 'buy', tradeMicro: 1_000_000n, feeMicro: 3_000n })).toEqual({ sponsored: false, reason: 'fee_above_trade_share' })
+    expect((await sponsor.decide({ address: fresh, ipHash: Buffer.alloc(32, 11), method: 'buy', tradeMicro: 2_000_000n, feeMicro: 3_000n })).sponsored).toBe(true)
+    // the sponsor signs nothing but its own fee carrier
+    const sp = await algod.getTransactionParams().do()
+    const pay = algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender: sponsorAcct.addr, receiver: creator.addr, amount: 1, suggestedParams: sp })
+    expect(() => sponsor.sign(pay)).toThrow(/refused/)
+  })
+
+  it('signs in with a 0 ALGO self-payment, keeps a watchlist, and refuses writes from other origins', async () => {
+    const n = await post('/v1/auth/nonce', { address: buyer.addr.toString() })
+    expect(n.status).toBe(200)
+    const txn = algosdk.decodeUnsignedTransaction(Buffer.from(n.body.txn as string, 'base64'))
+    expect(txn.fee).toBe(0n)
+    const v = await post('/v1/auth/verify', { nonce: n.body.nonce, signedTxn: Buffer.from(txn.signTxn(buyer.sk)).toString('base64') })
+    expect(v.status).toBe(200)
+    const setCookie = String(v.headers['set-cookie'])
+    expect(setCookie).toContain('HttpOnly')
+    const cookie = setCookie.split(';')[0]!
+    // the same nonce cannot be used twice
+    expect((await post('/v1/auth/verify', { nonce: n.body.nonce, signedTxn: Buffer.from(txn.signTxn(buyer.sk)).toString('base64') })).status).toBe(401)
+    // another key cannot sign in as the buyer
+    const n2 = await post('/v1/auth/nonce', { address: buyer.addr.toString() })
+    const t2 = algosdk.decodeUnsignedTransaction(Buffer.from(n2.body.txn as string, 'base64'))
+    expect((await post('/v1/auth/verify', { nonce: n2.body.nonce, signedTxn: Buffer.from(t2.signTxn(creator.sk)).toString('base64') })).body.error).toBe('signature_invalid')
+
+    expect((await get('/v1/me')).status).toBe(401)
+    expect((await get('/v1/me', { cookie })).body.address).toBe(buyer.addr.toString())
+    const put = await app.inject({ method: 'PUT', url: `/v1/me/watchlist/${launchId}`, headers: { cookie, origin: ORIGIN } })
+    expect(put.statusCode).toBe(200)
+    const evil = await app.inject({ method: 'PUT', url: `/v1/me/watchlist/${launchId}`, headers: { cookie, origin: 'https://evil.example' } })
+    expect(evil.statusCode).toBe(403)
+    const list = await get('/v1/me/watchlist', { cookie })
+    expect((list.body.launches as Json[]).map((l) => l.launchId)).toEqual([launchId.toString()])
+    await post('/v1/auth/logout', {}, { cookie })
+    expect((await get('/v1/me', { cookie })).status).toBe(401)
+  })
+
+  it('streams a snapshot and then the indexed events over the WebSocket, and refuses other origins', async () => {
+    await app.listen({ port: 0, host: '127.0.0.1' })
+    const port = (app.server.address() as { port: number }).port
+    const evil = new WebSocket(`ws://127.0.0.1:${port}/v1/ws`, { origin: 'https://evil.example' })
+    const code = await new Promise<number>((resolve) => evil.on('close', (c) => resolve(c)))
+    expect(code).toBe(1008)
+
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/v1/ws`, { origin: ORIGIN })
+    const messages: Json[] = []
+    ws.on('message', (m) => messages.push(JSON.parse(m.toString()) as Json))
+    await new Promise((r) => ws.on('open', r))
+    const waitFor = async (pred: (m: Json) => boolean) => {
+      for (let i = 0; i < 100; i++) {
+        const m = messages.find(pred)
+        if (m) return m
+        await new Promise((r) => setTimeout(r, 100))
+      }
+      throw new Error(`no such message in ${JSON.stringify(messages.map((m) => m.type))}`)
+    }
+    ws.send(JSON.stringify({ op: 'sub', ch: `launch:${launchId}` }))
+    const snap = await waitFor((m) => m.type === 'snapshot')
+    expect((snap.launch as Json).launchId).toBe(launchId.toString())
+    expect((snap.trades as Json[]).length).toBeGreaterThan(0)
+
+    // a trade: the fast path pushes "confirmed", then the indexed event follows from the outbox
+    const fresh = await wallet(algo(20).microAlgo)
+    await run('buy', { launchId: launchId.toString(), algoIn: algo(2).microAlgo.toString() }, fresh)
+    await waitFor((m) => m.type === 'confirmed')
+    await syncToChain()
+    await app.hub.poll()
+    const ev = await waitFor((m) => m.type === 'event')
+    expect(ev.ch).toBe(`launch:${launchId}`)
+    ws.send(JSON.stringify({ op: 'sub', ch: 'bad channel' }))
+    expect((await waitFor((m) => m.error === 'bad_channel')).type).toBe('error')
+    ws.close()
+  })
+})

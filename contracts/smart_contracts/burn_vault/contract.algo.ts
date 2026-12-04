@@ -35,6 +35,12 @@ export class BurnVault extends Contract {
       .submit()
   }
 
+  /** Contract name and version, for indexers and wallets. */
+  @readonly
+  version(): string {
+    return 'burn-vault/1'
+  }
+
   /** Read-only helper for the transparency page: how much of an ASA is locked here forever. */
   @readonly
   burned(asset: Asset): uint64 {

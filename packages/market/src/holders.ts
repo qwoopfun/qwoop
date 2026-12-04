@@ -26,6 +26,10 @@ export class HolderBook {
   sold = 0n
   settled = false
   completed = false
+  /** Liquidity is in the Tinyman v2 pool. */
+  graduated = false
+  /** The Tinyman v2 pool address, from the Graduated event. */
+  pool: string | null = null
   private readonly balances = new Map<string, bigint>()
   private readonly deposits = new Map<string, bigint>()
 
@@ -35,7 +39,7 @@ export class HolderBook {
 
   /** Applies one event; events of other tokens are ignored. Events must come in chain order. */
   apply(e: FactoryEvent, supply: bigint): void {
-    if (e.name === 'PlatformSwept' || e.asset !== this.asset) return
+    if (!('asset' in e) || e.asset !== this.asset) return
     switch (e.name) {
       case 'Launched':
         this.creator = e.creator
@@ -56,11 +60,29 @@ export class HolderBook {
       case 'Traded':
         this.sold = supply - e.tokenReserve
         if (e.isBuy) this.add(e.trader, e.tokens)
-        else this.add(e.trader, -e.tokens)
+        else if (this.completed && !this.graduated && e.trader === this.creator) {
+          // a sell on a complete curve means its exit is open: the factory takes the creator's
+          // locked window tokens first, then the balance
+          const fromLocked = e.tokens < this.creatorLocked ? e.tokens : this.creatorLocked
+          this.creatorLocked -= fromLocked
+          if (e.tokens > fromLocked) this.add(e.trader, -(e.tokens - fromLocked))
+        } else this.add(e.trader, -e.tokens)
         break
       case 'CurveCompleted':
         this.completed = true
         this.sold = supply - e.tokenReserve
+        break
+      case 'Graduated':
+        this.graduated = true
+        this.pool = e.pool
+        break
+      case 'TokensClaimed':
+        // The tokens move to the holder's wallet as the ASA: the balance stays theirs, and the
+        // creator's locked window tokens become free. After graduation the ASA holdings are the truth.
+        if (e.holder === this.creator && this.creatorLocked > 0n) {
+          this.add(e.holder, this.creatorLocked)
+          this.creatorLocked = 0n
+        }
         break
       case 'CreatorClaimed':
         break

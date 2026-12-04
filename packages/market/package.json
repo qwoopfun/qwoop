@@ -2,6 +2,7 @@
   "name": "@qwoop/market",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Qwoop Terminal data layer: ARC-28 event decoding, candles, holders and safety signals. Pure TypeScript, amounts in bigint, no I/O.",
   "type": "module",
   "main": "./dist/index.js",

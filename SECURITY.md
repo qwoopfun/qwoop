@@ -1,19 +1,58 @@
 # Security
 
-Qwoop contracts are immutable once deployed, so bugs matter before deployment more than ever.
+Qwoop's contracts are immutable once deployed: no update, no delete, no admin key that can move funds. A bug cannot be patched in place, only replaced by a new version, so we would much rather hear about it before mainnet.
 
 ## Reporting a vulnerability
 
-Please **do not open a public issue**. Use GitHub's private vulnerability reporting on this repository (Security tab → "Report a vulnerability"), or DM [@qwoopfun](https://x.com/qwoopfun) on X.
+Please **do not open a public issue**. Use GitHub's private vulnerability reporting on this repository (Security tab, "Report a vulnerability"), or DM [@qwoopfun](https://x.com/qwoopfun) on X.
 
-Include what you found, how to reproduce it, and what an attacker could do with it. We reply as fast as we can and credit you publicly if you want.
+Tell us what you found, how to reproduce it, and what an attacker could do with it. We reply as fast as we can and credit you publicly if you want.
+
+## Bounty
+
+We pay for private reports of vulnerabilities in the contracts and the services in scope below, from the treasury, in ALGO or USDC:
+
+| Severity | What it means | Reward, up to |
+|---|---|---|
+| Critical | funds can be stolen or locked for good (curves, LP, buyback, rewards, user balances) | 5,000 USD, or 10% of the funds at risk if that is less |
+| High | funds can be locked for a while, a payout can be skewed, or the API can be made to build a harmful transaction | 1,000 USD |
+| Medium and low | everything else with a real impact | a public thank-you, and a reward at our discretion |
+
+The critical cap goes up as the factory holds more liquidity; the current figure is always the one on this page.
+
+To qualify: report privately first, include a working proof (on LocalNet or testnet, never against mainnet funds), give us time to protect users before anything goes public, and don't take or keep any funds. Duplicates go to the first report. Issues already listed in this repository, problems in Algorand itself or in third-party apps (Tinyman, wallets, Nodely), phishing, and denial of service by volume are out of scope.
 
 ## Scope
 
-- `contracts/` (BurnVault, QwoopFactory)
-- `packages/curve/` (the curve and Window math)
-- the qwoop.fun site
+| Area | Path | What matters most |
+|---|---|---|
+| QwoopFactory | `contracts/smart_contracts/qwoop_factory/` | the curves, the Window, graduation to Tinyman v2, the locked LP and its harvest, the 30-day exit, solvency of the global ledger |
+| QwoopRewards | `contracts/smart_contracts/qwoop_rewards/` | weekly Merkle roots, the 48 h challenge, claims by proof, never paying out more than it holds |
+| QwoopBuyback | `contracts/smart_contracts/qwoop_buyback/` | the buy-and-burn of $QWOOP, its sandwich bounds |
+| BurnVault | `contracts/smart_contracts/burn_vault/` | tokens that go in never come out |
+| Tinyman glue | `contracts/smart_contracts/lib/tinyman.algo.ts` | pool address derivation, the pool reads |
+| Curve and Window math | `packages/curve/` | rounding always in the curve's favour; the contracts are tested against it |
+| Rewards tree | `packages/market/src/rewards.ts` | leaf and node encoding, the weekly allocation |
+| API | `apps/api/` | the transaction builder, the fee sponsor and its caps, sign-in, rate limits |
+| Indexer and keeper | `apps/indexer/` | event decoding, the keeper's calls, the weekly cashback post |
+| Web | `apps/web/` | the check of every group before the wallet signs it |
+
+Out of scope: Tinyman, Algorand itself, the wallets, and third-party hosting, unless Qwoop uses them in an unsafe way.
+
+## Roles that hold keys
+
+None of these can take user funds. They are listed so you can check that claim.
+
+| Role | Can | Cannot |
+|---|---|---|
+| Deployer | create the apps; point the buyback at the $QWOOP launch once (`setToken`) | anything after that: it has no other power |
+| Treasury | receive its fixed share of platform fees; act as rewards guardian and node operator by default | change the share, touch curves, LP or user balances |
+| Node operator | register the factory's participation keys (consensus) | move ALGO or tokens |
+| Rewards poster | post a weekly cashback root, which goes live only after 48 h | post a total larger than the rewards app holds; skip the 48 h |
+| Rewards guardian | cancel a pending root; retire the poster for good | post roots or move funds |
+| Keeper | call the permissionless methods (settle, graduate, poke, sweep) on time | anything a stranger could not also do |
+| Fee sponsor (API) | pay the network fee of groups the API built itself, within daily caps | sign for users; it only signs its own fee transaction |
 
 ## Status
 
-Nothing is deployed on mainnet yet. Anything found before mainnet is the best kind of bug.
+Nothing is deployed on mainnet yet.

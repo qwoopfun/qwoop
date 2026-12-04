@@ -1,0 +1,57 @@
+import type { FastifyPluginAsync } from 'fastify'
+import { ImageError, type ImageService, MAX_UPLOAD_BYTES, isCid } from '../images.js'
+import { sessionAddress } from '../session.js'
+
+/** Uploads per address per day: a launch needs one image, a few tries are plenty. */
+const UPLOADS_PER_DAY = 20
+
+/**
+ * GET  /img/:cid      the token image, 256 x 256 WebP, cached for a year (a CID never changes)
+ * GET  /images        whether uploads are on, and their limits (the launch form reads it)
+ * POST /me/image      the creator's image (raw PNG, JPEG, GIF or WebP body), pinned on IPFS; needs a session
+ */
+export function imagesRoutes(images: ImageService): FastifyPluginAsync {
+  return async (app) => {
+    const { db } = app.deps
+
+    app.get('/img/:cid', async (req, reply) => {
+      const { cid } = req.params as { cid: string }
+      if (!isCid(cid)) return reply.code(404).header('cache-control', 'public, max-age=3600').send({ error: 'not_found' })
+      try {
+        const thumb = await images.thumb(cid)
+        return reply.type('image/webp').header('cache-control', 'public, max-age=31536000, immutable').send(thumb)
+      } catch (e) {
+        const code = e instanceof ImageError ? e.code : 'gateway_failed'
+        // a short cache either way: a launch may point to it soon, a gateway may answer next time
+        return reply
+          .code(code === 'not_found' ? 404 : 502)
+          .header('cache-control', 'public, max-age=60')
+          .send({ error: code })
+      }
+    })
+
+    app.get('/images', async (_req, reply) => {
+      // the launch form asks whether to show the file picker
+      reply.header('cache-control', 'public, max-age=300')
+      return { uploads: images.uploadsOn, maxBytes: MAX_UPLOAD_BYTES, kinds: ['png', 'jpeg', 'gif', 'webp'] }
+    })
+
+    app.addContentTypeParser(['image/png', 'image/jpeg', 'image/gif', 'image/webp'], { parseAs: 'buffer', bodyLimit: MAX_UPLOAD_BYTES }, (_req, body, done) => done(null, body))
+
+    app.post('/me/image', { bodyLimit: MAX_UPLOAD_BYTES, config: { rateLimit: { max: 10, timeWindow: '1 hour' } } }, async (req, reply) => {
+      reply.header('cache-control', 'private, no-store')
+      const who = await sessionAddress(db, req)
+      if (who === null) return reply.code(401).send({ error: 'sign_in_required' })
+      if (!Buffer.isBuffer(req.body)) return reply.code(415).send({ error: 'not_an_image', message: 'send the image itself as the body (PNG, JPEG, GIF or WebP)' })
+      if ((await images.uploadsToday(who)) >= UPLOADS_PER_DAY) return reply.code(429).send({ error: 'too_many_uploads', message: `${UPLOADS_PER_DAY} images a day per wallet` })
+      try {
+        const { cid } = await images.upload(new Uint8Array(req.body), who)
+        return { cid, url: `ipfs://${cid}` }
+      } catch (e) {
+        if (!(e instanceof ImageError)) throw e
+        const status = e.code === 'upload_off' ? 503 : e.code === 'pin_failed' ? 502 : e.code === 'too_large' ? 413 : 400
+        return reply.code(status).send({ error: e.code, message: e.message })
+      }
+    })
+  }
+}

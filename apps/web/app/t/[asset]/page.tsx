@@ -1,0 +1,54 @@
+import type { Metadata } from 'next'
+import { notFound } from 'next/navigation'
+import { BuyPanel } from '@/components/BuyPanel'
+import { DemoCalls } from '@/components/DemoCalls'
+import { LiveToken } from '@/components/LiveToken'
+import { TokenPageView } from '@/components/TokenPageView'
+import { LIVE, api } from '@/lib/api'
+import { DEMO_NOW, demoToken } from '@/lib/demo'
+import { demoCallsFor } from '@/lib/demoSocial'
+import { tokenView } from '@/lib/view'
+
+type Params = { params: Promise<{ asset: string }> }
+
+const valid = (asset: string) => /^\d{1,20}$/.test(asset)
+
+function loadDemo(asset: string) {
+  if (!valid(asset)) return undefined
+  const t = demoToken(BigInt(asset))
+  return t ? tokenView(t) : undefined
+}
+
+export async function generateMetadata({ params }: Params): Promise<Metadata> {
+  const asset = (await params).asset
+  if (!valid(asset)) return {}
+  if (LIVE) {
+    try {
+      // cached for 5 minutes: a token's name and ticker never change
+      const ref = await api.launchOfAsset(asset, 300)
+      const d = await api.launch(ref, 300)
+      return { title: `${d.launch.name} ($${d.launch.ticker})` }
+    } catch {
+      return {}
+    }
+  }
+  const t = loadDemo(asset)
+  return t ? { title: `${t.name} ($${t.ticker})` } : {}
+}
+
+export default async function TokenPage({ params }: Params) {
+  const asset = (await params).asset
+  if (!valid(asset)) notFound()
+  if (LIVE) return <LiveToken asset={asset} />
+  const t = loadDemo(asset)
+  if (!t) notFound()
+  return (
+    <TokenPageView
+      t={t}
+      now={DEMO_NOW}
+      demo
+      panel={<BuyPanel ticker={t.ticker} stage={t.stage} realAlgo={t.curve.realAlgo} tokenReserve={t.curve.tokenReserve} />}
+      calls={<DemoCalls calls={demoCallsFor(t.asset)} hues={{ [t.asset]: t.hue }} now={DEMO_NOW} variant="page" ticker={t.ticker} />}
+    />
+  )
+}

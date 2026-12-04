@@ -79,8 +79,13 @@ export interface GraduationSplit {
   readonly poolTokens: bigint
   /** Tokens locked forever (sent to the burn vault). */
   readonly lockedTokens: bigint
-  /** Part of the liquidity fund that could not be paired without moving the price; stays in the fund. */
+  /**
+   * Part of the liquidity fund (after the reward) that could not be paired without moving the
+   * price; the factory books it as platform fees.
+   */
   readonly unusedLiquidityFund: bigint
+  /** Paid to whoever graduates the token, out of the liquidity fund first: min(reward, fund). */
+  readonly reward: bigint
 }
 
 export class CurveError extends Error {
@@ -214,9 +219,19 @@ export function quoteBuy(
   }
 }
 
-export function quoteSell(p: CurveParams, f: FeeConfig, s: CurveState, tokensIn: bigint): SellQuote {
+/**
+ * Seconds after a curve completes without graduating when sells on it open again (the factory's
+ * EXIT_DELAY_SECONDS: the way out if graduation never comes). 30 days.
+ */
+export const EXIT_DELAY_SECONDS = 2_592_000n
+
+/**
+ * `opts.exitOpen`: the curve completed, never graduated, and EXIT_DELAY_SECONDS have passed, so the
+ * factory takes sells again, with the same formula.
+ */
+export function quoteSell(p: CurveParams, f: FeeConfig, s: CurveState, tokensIn: bigint, opts: { exitOpen?: boolean } = {}): SellQuote {
   if (tokensIn <= 0n) throw new CurveError('ZERO_AMOUNT', 'tokensIn must be positive')
-  if (isComplete(p, s)) throw new CurveError('CURVE_COMPLETE', 'curve complete, trade on the pool')
+  if (isComplete(p, s) && !opts.exitOpen) throw new CurveError('CURVE_COMPLETE', 'curve complete, trade on the pool')
   const newY = s.tokenReserve + tokensIn
   if (newY > p.supply) throw new CurveError('SELL_EXCEEDS_CIRCULATING', 'cannot sell more than was bought')
 
@@ -236,24 +251,41 @@ export function quoteSell(p: CurveParams, f: FeeConfig, s: CurveState, tokensIn:
   }
 }
 
+/** Paid to whoever graduates a token, out of its liquidity fund (the factory's GRADUATION_REWARD). */
+export const GRADUATION_REWARD = 2_000_000n
+
 /**
- * Split at graduation. The pool gets all the real ALGO plus as much of the liquidity fund
- * as can be paired, and tokens at the curve's final price: poolTokens / poolAlgo = y / x.
+ * Split at graduation, exactly as the factory does it. `liquidityFund` is the curve's whole fund
+ * (as stored on chain): the graduation reward comes out of it first (`opts.reward`, default
+ * GRADUATION_REWARD, at most the fund). The pool gets all the real ALGO plus as much of the rest
+ * of the fund as can be paired, and tokens at the curve's final price: poolTokens / poolAlgo = y / x.
  * Everything else from the final reserve is locked forever.
  */
-export function graduationSplit(p: CurveParams, s: CurveState, liquidityFund: bigint): GraduationSplit {
-  if (!isComplete(p, s)) throw new CurveError('INVALID_STATE', 'curve not complete')
+export function graduationSplit(
+  p: CurveParams,
+  s: CurveState,
+  liquidityFund: bigint,
+  opts: { afterExit?: boolean; reward?: bigint } = {},
+): GraduationSplit {
+  // after the exit opened, sells may have taken the reserve back above the graduation reserve
+  if (!isComplete(p, s) && !opts.afterExit) throw new CurveError('INVALID_STATE', 'curve not complete')
+  if (liquidityFund < 0n) throw new CurveError('INVALID_STATE', 'negative liquidity fund')
+  const rewardCap = opts.reward ?? GRADUATION_REWARD
+  if (rewardCap < 0n) throw new CurveError('INVALID_PARAMS', 'negative graduation reward')
+  const reward = min(rewardCap, liquidityFund)
+  const fund = liquidityFund - reward
   const x = p.virtualAlgo + s.realAlgo
   const y = s.tokenReserve
   // poolTokens = floor((real + fund) * y / x) must stay <= y, so the usable fund is capped at virtualAlgo.
-  const usableFund = min(liquidityFund, p.virtualAlgo)
+  const usableFund = min(fund, p.virtualAlgo)
   const poolAlgo = s.realAlgo + usableFund
   const poolTokens = floorDiv(poolAlgo * y, x)
   return {
     poolAlgo,
     poolTokens,
     lockedTokens: y - poolTokens,
-    unusedLiquidityFund: liquidityFund - usableFund,
+    unusedLiquidityFund: fund - usableFund,
+    reward,
   }
 }
 

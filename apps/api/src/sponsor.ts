@@ -1,0 +1,188 @@
+import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
+import type { QwoopDb } from '@qwoop/db'
+import algosdk from 'algosdk'
+import { sql } from 'kysely'
+
+/** The sponsor's hot account: it holds only fee money and signs only 0 ALGO payments to itself. */
+export interface SponsorAccount {
+  addr: algosdk.Address
+  sign(txn: algosdk.Transaction): Uint8Array
+}
+
+/** A raw 64-byte Ed25519 secret key (seed + public key), base64: the format of QWOOP_SPONSOR_SK. */
+export function sponsorAccountFromSecret(base64: string): SponsorAccount {
+  const sk = new Uint8Array(Buffer.from(base64, 'base64'))
+  if (sk.length !== 64) throw new Error('QWOOP_SPONSOR_SK must be a 64-byte secret key, base64')
+  const addr = new algosdk.Address(sk.slice(32))
+  return { addr, sign: (txn) => txn.signTxn(sk) }
+}
+
+export interface SponsorLimits {
+  /** Sponsored transactions per address per UTC day (default 30). */
+  perAddressDaily: number
+  /** Sponsored transactions per IP per UTC day (default 100). */
+  perIpDaily: number
+  /** Total fees the sponsor pays per UTC day, microAlgo (default 10 ALGO). */
+  dailyBudgetMicro: bigint
+  /** The most it pays for one group, microAlgo (default 0.02 ALGO): dearer groups pay their own fee. */
+  maxGroupFeeMicro: bigint
+  /** Trades below this pay their own fee (default 1 ALGO): cheap spam is not worth sponsoring. */
+  minTradeMicro: bigint
+  /**
+   * The most the sponsor pays for a trade, in basis points of the trade (default 15 = 0.15%, half of
+   * the platform's 0.3% cut), so the fee we pay is always covered by what the trade earns us.
+   */
+  maxFeeBpsOfTrade: number
+  /** A cashback claim is sponsored only from this payout up (default 0.25 ALGO). */
+  minClaimMicro: bigint
+}
+
+export const DEFAULT_LIMITS: SponsorLimits = {
+  perAddressDaily: 30,
+  perIpDaily: 100,
+  dailyBudgetMicro: 10_000_000n,
+  maxGroupFeeMicro: 20_000n,
+  minTradeMicro: 1_000_000n,
+  maxFeeBpsOfTrade: 15,
+  minClaimMicro: 250_000n,
+}
+
+export type SponsorDecision = { sponsored: true } | { sponsored: false; reason: string }
+
+/** The row of the whole day's spend in qwoop.sponsor_ledger. */
+const ALL = 'ALL'
+
+function today(): string {
+  return new Date().toISOString().slice(0, 10)
+}
+
+/** The ledger key of an IP: its salted hash, never the IP itself. */
+const ipKey = (ipHash: Buffer) => `IP:${ipHash.toString('hex').padEnd(64, '0').slice(0, 64)}`
+
+/**
+ * Pays the network fee of eligible groups: the user's
+ * transactions carry fee 0 and the sponsor adds a 0 ALGO payment to itself that carries the fee of
+ * the whole group. The group is built by the API and checked byte for byte at submit, so the
+ * sponsor's signature is only ever valid inside a group we built; it never pays for MBR or any
+ * amount, only fees, under daily caps per address, per IP and in total.
+ */
+export class Sponsor {
+  readonly limits: SponsorLimits
+
+  constructor(
+    private readonly db: QwoopDb,
+    private readonly algorand: AlgorandClient,
+    readonly account: SponsorAccount,
+    limits: Partial<SponsorLimits> = {},
+  ) {
+    this.limits = { ...DEFAULT_LIMITS, ...limits }
+  }
+
+  get address(): string {
+    return this.account.addr.toString()
+  }
+
+  /** Whether a group would be sponsored now (checked again, atomically, at submit). */
+  async decide(o: { address: string; ipHash: Buffer; method: string; tradeMicro: bigint | null; feeMicro: bigint; claimMicro?: bigint }): Promise<SponsorDecision> {
+    if (o.claimMicro !== undefined && o.claimMicro < this.limits.minClaimMicro) return { sponsored: false, reason: 'claim_below_minimum' }
+    if (o.tradeMicro !== null && o.tradeMicro < this.limits.minTradeMicro) return { sponsored: false, reason: 'trade_below_minimum' }
+    if (o.feeMicro > this.limits.maxGroupFeeMicro) return { sponsored: false, reason: 'group_fee_above_cap' }
+    if (o.tradeMicro !== null && o.feeMicro * 10_000n > o.tradeMicro * BigInt(this.limits.maxFeeBpsOfTrade)) return { sponsored: false, reason: 'fee_above_trade_share' }
+    const day = today()
+    const ip = ipKey(o.ipHash)
+    const rows = await this.db.selectFrom('sponsor_ledger').select(['address', 'txns', 'fee_micro']).where('day', '=', sql<Date>`${day}::date`).where('address', 'in', [o.address, ALL, ip]).execute()
+    const mine = rows.find((r) => r.address === o.address)
+    const all = rows.find((r) => r.address === ALL)
+    const fromIp = rows.find((r) => r.address === ip)
+    if ((all?.fee_micro ?? 0n) + o.feeMicro > this.limits.dailyBudgetMicro) return { sponsored: false, reason: 'daily_budget_spent' }
+    if ((mine?.txns ?? 0) >= this.limits.perAddressDaily) return { sponsored: false, reason: 'address_daily_limit' }
+    if ((fromIp?.txns ?? 0) >= this.limits.perIpDaily) return { sponsored: false, reason: 'ip_daily_limit' }
+    return { sponsored: true }
+  }
+
+  /**
+   * Takes a slot under the caps (total budget, address, IP), atomically: two submits at once cannot
+   * both pass the last slot. Returns the day it was taken on (for release), or null when a cap was
+   * reached since the quote.
+   */
+  async reserve(address: string, ipHash: Buffer, feeMicro: bigint): Promise<string | null> {
+    const day = today()
+    const ip = ipKey(ipHash)
+    return this.db.transaction().execute(async (trx) => {
+      const all = await sql<{ fee_micro: bigint }>`
+        insert into qwoop.sponsor_ledger (address, day, txns, fee_micro) values (${ALL}, ${day}, 1, ${feeMicro})
+        on conflict (address, day) do update set txns = sponsor_ledger.txns + 1, fee_micro = sponsor_ledger.fee_micro + ${feeMicro}
+        where sponsor_ledger.fee_micro + ${feeMicro} <= ${this.limits.dailyBudgetMicro}
+        returning fee_micro`.execute(trx)
+      if (all.rows.length === 0 || feeMicro > this.limits.dailyBudgetMicro) throw new CapReached()
+      const mine = await sql<{ txns: number }>`
+        insert into qwoop.sponsor_ledger (address, day, txns, fee_micro) values (${address}, ${day}, 1, ${feeMicro})
+        on conflict (address, day) do update set txns = sponsor_ledger.txns + 1, fee_micro = sponsor_ledger.fee_micro + ${feeMicro}
+        where sponsor_ledger.txns < ${this.limits.perAddressDaily}
+        returning txns`.execute(trx)
+      if (mine.rows.length === 0) throw new CapReached()
+      const fromIp = await sql<{ txns: number }>`
+        insert into qwoop.sponsor_ledger (address, day, txns, fee_micro) values (${ip}, ${day}, 1, ${feeMicro})
+        on conflict (address, day) do update set txns = sponsor_ledger.txns + 1, fee_micro = sponsor_ledger.fee_micro + ${feeMicro}
+        where sponsor_ledger.txns < ${this.limits.perIpDaily}
+        returning txns`.execute(trx)
+      if (fromIp.rows.length === 0) throw new CapReached()
+      return day
+    }).catch((e: unknown) => {
+      if (e instanceof CapReached) return null
+      throw e
+    })
+  }
+
+  /** Gives a reserved slot back, on the day it was taken, when the group certainly did not land (it cost nothing). */
+  async release(address: string, ipHash: Buffer, feeMicro: bigint, day: string): Promise<void> {
+    await this.db
+      .updateTable('sponsor_ledger')
+      .set((eb) => ({ txns: sql`greatest(0, ${eb.ref('txns')} - 1)`, fee_micro: sql`greatest(0, ${eb.ref('fee_micro')} - ${feeMicro})` }))
+      .where('day', '=', sql<Date>`${day}::date`)
+      .where('address', 'in', [address, ALL, ipKey(ipHash)])
+      .execute()
+  }
+
+  /** The 0 ALGO self-payment that carries the group's fee. */
+  feeCarrier(sp: algosdk.SuggestedParams, feeMicro: bigint): algosdk.Transaction {
+    return algosdk.makePaymentTxnWithSuggestedParamsFromObject({
+      sender: this.account.addr,
+      receiver: this.account.addr,
+      amount: 0,
+      suggestedParams: { ...sp, fee: feeMicro, flatFee: true },
+    })
+  }
+
+  /** Signs the carrier, after checking it is exactly that: nothing else ever gets this signature. */
+  sign(txn: algosdk.Transaction): Uint8Array {
+    const pay = txn.payment
+    const ok =
+      txn.type === algosdk.TransactionType.pay &&
+      pay !== undefined &&
+      txn.sender.equals(this.account.addr) &&
+      pay.receiver.equals(this.account.addr) &&
+      pay.amount === 0n &&
+      pay.closeRemainderTo === undefined &&
+      txn.rekeyTo === undefined &&
+      txn.fee <= this.limits.maxGroupFeeMicro &&
+      txn.group !== undefined &&
+      txn.lastValid - txn.firstValid <= 1000n
+    if (!ok) throw new Error('sponsor refused to sign a transaction that is not its fee carrier')
+    return this.account.sign(txn)
+  }
+
+  async status(): Promise<{ enabled: boolean; address: string; spentTodayMicro: bigint; budgetMicro: bigint; balanceMicro: bigint | null }> {
+    const row = await this.db.selectFrom('sponsor_ledger').select('fee_micro').where('address', '=', ALL).where('day', '=', sql<Date>`${today()}::date`).executeTakeFirst()
+    let balance: bigint | null = null
+    try {
+      balance = (await this.algorand.client.algod.accountInformation(this.account.addr).do()).amount
+    } catch {
+      balance = null
+    }
+    const spent = row?.fee_micro ?? 0n
+    return { enabled: spent < this.limits.dailyBudgetMicro, address: this.address, spentTodayMicro: spent, budgetMicro: this.limits.dailyBudgetMicro, balanceMicro: balance }
+  }
+}
+
+class CapReached extends Error {}

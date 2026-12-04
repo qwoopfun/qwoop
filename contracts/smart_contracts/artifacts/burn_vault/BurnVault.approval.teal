@@ -7,18 +7,27 @@ main:
     // smart_contracts/burn_vault/contract.algo.ts:16
     // export class BurnVault extends Contract {
     txn NumAppArgs
-    bz main___algots__.defaultCreate@9
+    bz main___algots__.defaultCreate@10
     txn OnCompletion
     !
     assert
     txn ApplicationID
     assert
-    pushbytess 0x394eaeb2 0xd7236db0 // method "optIn(pay,uint64)void", method "burned(uint64)uint64"
+    pushbytess 0x394eaeb2 0xc88cbe85 0xd7236db0 // method "optIn(pay,uint64)void", method "version()string", method "burned(uint64)uint64"
     txna ApplicationArgs 0
-    match optIn burned
+    match optIn main_version_route@5 burned
     err
 
-main___algots__.defaultCreate@9:
+main_version_route@5:
+    // smart_contracts/burn_vault/contract.algo.ts:39-40
+    // @readonly
+    // version(): string {
+    pushbytes 0x151f7c75000c6275726e2d7661756c742f31
+    log
+    intc_0 // 1
+    return
+
+main___algots__.defaultCreate@10:
     // smart_contracts/burn_vault/contract.algo.ts:16
     // export class BurnVault extends Contract {
     txn OnCompletion
@@ -121,7 +130,7 @@ optIn:
 
 // smart_contracts/burn_vault/contract.algo.ts::BurnVault.burned[routing]() -> void:
 burned:
-    // smart_contracts/burn_vault/contract.algo.ts:39-40
+    // smart_contracts/burn_vault/contract.algo.ts:45-46
     // @readonly
     // burned(asset: Asset): uint64 {
     txna ApplicationArgs 1
@@ -132,12 +141,12 @@ burned:
     assert // invalid number of bytes for arc4.uint64
     btoi
     dup
-    // smart_contracts/burn_vault/contract.algo.ts:41
+    // smart_contracts/burn_vault/contract.algo.ts:47
     // const self = Global.currentApplicationAddress
     global CurrentApplicationAddress
     dup
     cover 2
-    // smart_contracts/burn_vault/contract.algo.ts:42
+    // smart_contracts/burn_vault/contract.algo.ts:48
     // if (!self.isOptedIn(asset)) return 0
     swap
     asset_holding_get AssetBalance
@@ -147,7 +156,7 @@ burned:
     intc_1 // 0
 
 burned_after_inlined_smart_contracts/burn_vault/contract.algo.ts::BurnVault.burned@4:
-    // smart_contracts/burn_vault/contract.algo.ts:39-40
+    // smart_contracts/burn_vault/contract.algo.ts:45-46
     // @readonly
     // burned(asset: Asset): uint64 {
     itob
@@ -159,12 +168,12 @@ burned_after_inlined_smart_contracts/burn_vault/contract.algo.ts::BurnVault.burn
     return
 
 burned_after_if_else@3:
-    // smart_contracts/burn_vault/contract.algo.ts:43
+    // smart_contracts/burn_vault/contract.algo.ts:49
     // return asset.balance(self)
     swap
     asset_holding_get AssetBalance
     assert // account opted into asset
-    // smart_contracts/burn_vault/contract.algo.ts:39-40
+    // smart_contracts/burn_vault/contract.algo.ts:45-46
     // @readonly
     // burned(asset: Asset): uint64 {
     b burned_after_inlined_smart_contracts/burn_vault/contract.algo.ts::BurnVault.burned@4

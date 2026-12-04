@@ -1,0 +1,13 @@
+/** The main navigation's entries (components/RailNav.tsx). */
+export type NavKey = 'home' | 'coins' | 'leaderboard' | 'stats' | 'launch' | 'me'
+
+/** Which entry the page belongs to. The leaderboard is a panel of the home page for now (/#leaderboard). */
+export function activeEntry(pathname: string, hash: string): NavKey | null {
+  if (pathname === '/') return hash === '#leaderboard' ? 'leaderboard' : 'home'
+  const under = (p: string) => pathname === p || pathname.startsWith(`${p}/`)
+  if (under('/coins')) return 'coins'
+  if (under('/stats')) return 'stats'
+  if (under('/launch')) return 'launch'
+  if (under('/me')) return 'me'
+  return null
+}

@@ -1,0 +1,140 @@
+'use client'
+
+import Link from 'next/link'
+import { useEffect, useState } from 'react'
+import { micro } from '@/lib/api'
+import { fmtAlgo } from '@/lib/format'
+import { hueOf } from '@/lib/live'
+import { type LeaderKind, type LeaderRow, type Period, social } from '@/lib/social'
+import { demoImage } from '@/lib/image'
+import { TokenImage, WalletDot } from './bits'
+import { Name } from './Name'
+
+export const PERIODS: { id: Period; label: string; long: string }[] = [
+  { id: '24h', label: '24h', long: 'the last 24 hours' },
+  { id: '1w', label: '1W', long: 'the last 7 days' },
+  { id: '1m', label: '1M', long: 'the last 30 days' },
+  { id: 'all', label: 'All', long: 'all time' },
+]
+
+const REFRESH_MS = 30_000
+/** One request per kind and period at a time, shared by the panel and the ticker band. */
+const inflight = new Map<string, { at: number; p: Promise<LeaderRow[]> }>()
+function fetchLeaders(kind: LeaderKind, period: Period): Promise<LeaderRow[]> {
+  const key = `${kind}:${period}`
+  const hit = inflight.get(key)
+  if (hit && Date.now() - hit.at < 10_000) return hit.p
+  const p = social.leaderboard(kind, period).then((r) => r.rows)
+  inflight.set(key, { at: Date.now(), p })
+  p.catch(() => inflight.delete(key))
+  return p
+}
+
+/** Live leaderboard rows, or the demo's when `demo` is given. null while loading; 'failed' when the API is down. */
+export function useLeaders(kind: LeaderKind, period: Period, demo?: Record<LeaderKind, Record<Period, LeaderRow[]>>): LeaderRow[] | null | 'failed' {
+  const [rows, setRows] = useState<LeaderRow[] | null | 'failed'>(demo ? demo[kind][period] : null)
+  useEffect(() => {
+    if (demo) {
+      setRows(demo[kind][period])
+      return
+    }
+    let alive = true
+    setRows(null)
+    const load = () => {
+      if (document.visibilityState !== 'visible') return
+      fetchLeaders(kind, period)
+        .then((r) => alive && setRows(r))
+        .catch(() => alive && setRows((x) => (Array.isArray(x) ? x : 'failed')))
+    }
+    load()
+    const t = setInterval(load, REFRESH_MS)
+    return () => {
+      alive = false
+      clearInterval(t)
+    }
+  }, [kind, period, demo])
+  return rows
+}
+
+export const signedAlgo = (m: string) => {
+  const v = micro(m)
+  return `${v > 0 ? '+' : v < 0 ? '-' : ''}${fmtAlgo(Math.abs(v))}`
+}
+
+interface Props {
+  readonly period: Period
+  readonly onPeriod: (p: Period) => void
+  readonly demo?: Record<LeaderKind, Record<Period, LeaderRow[]>> | undefined
+  readonly hues?: Record<string, readonly [number, number]> | undefined
+}
+
+/** Traders by profit, creators by fees, over a period. The header lives in the panel. */
+export function LeaderboardBody({ period, onPeriod, demo, hues }: Props) {
+  const [kind, setKind] = useState<LeaderKind>('traders')
+  const rows = useLeaders(kind, period, demo)
+  const long = PERIODS.find((p) => p.id === period)!.long
+  return (
+    <div className="lead">
+      <div className="lead-bar">
+        <div className="ptabs" role="group" aria-label="Leaderboard">
+          {(['traders', 'creators'] as const).map((k) => (
+            <button key={k} type="button" className={k === kind ? 'on' : ''} aria-pressed={k === kind} onClick={() => setKind(k)}>
+              {k === 'traders' ? 'Traders' : 'Creators'}
+            </button>
+          ))}
+        </div>
+        <div className="seg2 seg-sm" role="group" aria-label="Period">
+          {PERIODS.map((p) => (
+            <button key={p.id} type="button" className={p.id === period ? 'on' : ''} aria-pressed={p.id === period} onClick={() => onPeriod(p.id)} title={long === p.long ? undefined : p.long}>
+              {p.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {demo && <p className="demo-note">Demo leaderboard, computed from the simulated trades.</p>}
+      {rows === null && <p className="empty">Loading the leaderboard…</p>}
+      {rows === 'failed' && (
+        <p className="empty" role="alert">
+          Can&apos;t reach the Qwoop API right now. Retrying…
+        </p>
+      )}
+      {Array.isArray(rows) && rows.length === 0 && <p className="empty">{kind === 'traders' ? `Nobody traded in ${long}.` : `No creator earned fees in ${long}.`}</p>}
+      {Array.isArray(rows) && rows.length > 0 && (
+        <ol className="lead-list" aria-label={`${kind === 'traders' ? 'Traders by profit' : 'Creators by fees earned'}, ${long}`}>
+          {rows.map((r) => {
+            const v = micro(r.profit)
+            return (
+              <li key={r.address} className="lead-row">
+                <span className={`lead-rank tnum ${r.rank <= 3 ? 'top' : ''}`}>{r.rank}</span>
+                <span className="call-av">
+                  <WalletDot address={r.address} />
+                </span>
+                <span className="lead-who">
+                  <b title={r.address}>
+                    <Name address={r.address} />
+                  </b>
+                  <span className="lead-coins">
+                    {r.top.map((c) => (
+                      <Link key={c.assetId} href={`/t/${c.assetId}`} title={`${c.name} (${c.ticker})`} aria-label={`${c.name} (${c.ticker})`}>
+                        <TokenImage t={{ hue: hues?.[c.assetId] ?? hueOf(c.assetId), ticker: c.ticker, name: c.name, ...(hues?.[c.assetId] ? { image: demoImage(c.ticker) } : {}) }} size={18} />
+                      </Link>
+                    ))}
+                    <span className="fine">{kind === 'traders' ? `${r.trades} ${r.trades === 1 ? 'trade' : 'trades'}` : `${r.trades} ${r.trades === 1 ? 'coin' : 'coins'}`}</span>
+                  </span>
+                </span>
+                <span className={`lead-pnl tnum ${kind === 'creators' || v > 0 ? 'up' : v < 0 ? 'dn' : ''}`}>
+                  {kind === 'creators' ? `+${fmtAlgo(v)}` : signedAlgo(r.profit)} <span className="fine">ALGO</span>
+                </span>
+              </li>
+            )
+          })}
+        </ol>
+      )}
+      <p className="fine lead-foot">
+        {kind === 'traders'
+          ? 'Profit over the period from indexed trades: sells minus buys, plus what is still held at the last indexed price (est.). Past results say nothing about the future.'
+          : 'Creator fees earned by each creator’s launches over the period, from indexed trades and harvests.'}
+      </p>
+    </div>
+  )
+}

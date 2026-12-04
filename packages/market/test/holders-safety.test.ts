@@ -22,7 +22,7 @@ describe('HolderBook', () => {
   it('follows the window, the claims, the buys and the sells', () => {
     const book = new HolderBook(7n)
     const events: FactoryEvent[] = [
-      { name: 'Launched', asset: 7n, creator: 'CREATOR', creatorDeposit: 5n, round: 1n },
+      { name: 'Launched', launchId: 0n, asset: 7n, creator: 'CREATOR', creatorDeposit: 5n, round: 1n },
       { name: 'Deposited', asset: 7n, depositor: 'CREATOR', amount: 5n, walletTotal: 5n, windowTotal: 5n },
       { name: 'Deposited', asset: 7n, depositor: 'A', amount: 5n, walletTotal: 5n, windowTotal: 10n },
       { name: 'Deposited', asset: 7n, depositor: 'A', amount: 5n, walletTotal: 10n, windowTotal: 15n },
@@ -60,6 +60,19 @@ describe('HolderBook', () => {
     expect(book.sold).toBe(3n * PCT - PCT / 2n)
     expect(book.top()).toEqual([{ address: 'A', balance: 2n * PCT - PCT / 2n }])
     expect(book.balanceOf('Z')).toBe(0n)
+  })
+
+  it("takes the creator's locked window tokens first when the exit of a stuck curve opens", () => {
+    const book = new HolderBook(7n)
+    book.apply({ name: 'Launched', launchId: 0n, asset: 7n, creator: 'CREATOR', creatorDeposit: 5n, round: 1n }, SUPPLY)
+    book.apply({ name: 'Deposited', asset: 7n, depositor: 'CREATOR', amount: 5n, walletTotal: 5n, windowTotal: 5n }, SUPPLY)
+    book.apply({ name: 'WindowSettled', asset: 7n, deposits: 5n, algoSpent: 5n, tokens: PCT, refund: 0n, feeCreator: 0n, feePlatform: 0n, feeLiquidity: 0n, realAlgo: 5n, tokenReserve: SUPPLY - PCT }, SUPPLY)
+    book.apply({ name: 'WindowClaimed', asset: 7n, holder: 'CREATOR', deposit: 5n, tokens: PCT, refund: 0n, locked: true }, SUPPLY)
+    book.apply(traded('CREATOR', true, PCT, SUPPLY - 2n * PCT), SUPPLY)
+    book.apply({ name: 'CurveCompleted', asset: 7n, realAlgo: 5n, tokenReserve: SUPPLY - 2n * PCT, liquidityFund: 0n }, SUPPLY)
+    book.apply(traded('CREATOR', false, PCT + PCT / 2n, SUPPLY - PCT / 2n), SUPPLY)
+    expect(book.creatorLocked).toBe(0n)
+    expect(book.balanceOf('CREATOR')).toBe(PCT / 2n)
   })
 
   it('rejects impossible histories', () => {

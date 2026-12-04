@@ -22,6 +22,10 @@ describe('BurnVault', () => {
     expect(inner.fee).toEqual(0)
   })
 
+  it('names its version for indexers and wallets', () => {
+    expect(ctx.contract.create(BurnVault).version()).toBe('burn-vault/1')
+  })
+
   it('rejects an MBR payment sent elsewhere', () => {
     const vault = ctx.contract.create(BurnVault)
     const asset = ctx.any.asset({ total: 1_000 })

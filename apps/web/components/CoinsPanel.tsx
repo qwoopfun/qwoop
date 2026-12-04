@@ -1,0 +1,130 @@
+'use client'
+
+import Link from 'next/link'
+import { useEffect, useMemo, useState } from 'react'
+import { api } from '@/lib/api'
+import { type CoinRow, TABS, TAB_SOURCE, type Tab, liveCoinRow, tabRows } from '@/lib/coins'
+import { fmtAge, fmtCompact, fmtPct, fmtPrice } from '@/lib/format'
+import { NotOfficial } from './NotOfficial'
+import { ScoreBadge, TokenImage } from './bits'
+
+/** The /coins table's tabs, without "Last trade" (the panel is narrow); the rows and their order come from lib/coins. */
+const PANEL_TABS = (Object.keys(TABS) as Tab[]).filter((t) => t !== 'lasttrade')
+const REFRESH_MS = 5_000
+
+function Row({ r, now }: { r: CoinRow; now: number }) {
+  const t = r.t
+  const change = r.stats?.['24h'].changePct ?? t.change24h
+  return (
+    <Link href={`/t/${t.asset}`} className="cp-row">
+      <TokenImage t={t} size={36} />
+      <span className="cp-id">
+        <span className="cp-name">
+          <b>{t.ticker}</b> <span className="mut">{t.name}</span>
+        </span>
+        <span className="cp-meta">
+          <NotOfficial ticker={t.ticker} name={t.name} asset={t.asset} />
+          <span>{fmtAge(now - t.launchTime)}</span>
+          <span>
+            {t.holders} {t.holders === 1 ? 'holder' : 'holders'}
+          </span>
+          {r.status === 'window' && <span className="badge badge-window">Window · {t.windowSecondsLeft}s</span>}
+          {r.status === 'completed' && <span className="badge">Graduating</span>}
+          {r.status === 'graduated' && <span className="badge">Graduated</span>}
+          {r.status === 'curve' && t.progress >= 50 && <span className="badge">{t.progress}%</span>}
+          {r.status !== 'window' && <ScoreBadge score={t.safety.score} level={t.safety.level} />}
+        </span>
+      </span>
+      <span className="cp-num">
+        <b className="tnum">{fmtCompact(t.marketCap)}</b>
+        <span className="fine tnum">{fmtPrice(t.price)}</span>
+        <span className={`chg tnum ${change >= 0 ? 'up' : 'dn'}`}>{fmtPct(change)}</span>
+      </span>
+    </Link>
+  )
+}
+
+/** The home's Coins panel: compact rows of the coins table's data, its sorts as tabs. */
+export function CoinsBody({ demo, now: demoNow }: { demo?: readonly CoinRow[] | undefined; now?: number }) {
+  const [tab, setTab] = useState<Tab>('trending')
+  const [rows, setRows] = useState<CoinRow[] | null>(demo ? [...demo] : null)
+  const [failed, setFailed] = useState(false)
+  const [loadedAt, setLoadedAt] = useState(() => Date.now())
+  const [clock, setClock] = useState(() => Date.now())
+
+  useEffect(() => {
+    if (demo) return
+    let alive = true
+    const load = async () => {
+      if (document.visibilityState !== 'visible') return
+      try {
+        const [l, s] = await Promise.all([api.launches(TAB_SOURCE[tab], 50), api.status()])
+        if (!alive) return
+        const round = s.indexedRound !== null ? BigInt(s.indexedRound) : null
+        setRows(l.launches.map((x) => liveCoinRow(x, round)))
+        setLoadedAt(Date.now())
+        setClock(Date.now())
+        setFailed(false)
+      } catch {
+        if (alive) setFailed(true)
+      }
+    }
+    void load()
+    const t = setInterval(() => void load(), REFRESH_MS)
+    document.addEventListener('visibilitychange', load)
+    return () => {
+      alive = false
+      clearInterval(t)
+      document.removeEventListener('visibilitychange', load)
+    }
+  }, [demo, tab])
+
+  // the Window countdown moves every second between two reads
+  const anyWindow = (rows ?? []).some((r) => r.status === 'window' && r.t.windowSecondsLeft > 0)
+  useEffect(() => {
+    if (!anyWindow || demo) return
+    const t = setInterval(() => setClock(Date.now()), 1_000)
+    return () => clearInterval(t)
+  }, [anyWindow, demo])
+  const elapsed = Math.max(0, Math.floor((clock - loadedAt) / 1000))
+  const now = demoNow ?? Math.floor(clock / 1000)
+
+  const shown = useMemo(
+    () =>
+      tabRows(rows ?? [], tab, '24h').map((r) => (r.t.windowSecondsLeft > 0 && !demo ? { ...r, t: { ...r.t, windowSecondsLeft: Math.max(0, r.t.windowSecondsLeft - elapsed) } } : r)),
+    [rows, tab, elapsed, demo],
+  )
+
+  return (
+    <div className="cp">
+      <div className="ptabs scroll" role="group" aria-label="Sort coins">
+        {PANEL_TABS.map((t) => (
+          <button key={t} type="button" className={t === tab ? 'on' : ''} aria-pressed={t === tab} onClick={() => setTab(t)}>
+            {TABS[t]}
+          </button>
+        ))}
+      </div>
+      {demo && <p className="demo-note">Demo coins, simulated on the real curve.</p>}
+      {rows === null && (
+        <p className="empty" role={failed ? 'alert' : undefined}>
+          {failed ? "Can't reach the Qwoop API right now. Retrying…" : 'Loading coins…'}
+        </p>
+      )}
+      {rows !== null && shown.length === 0 && (
+        <p className="empty">{tab === 'window' ? 'No coin is in its Window right now.' : tab === 'graduated' ? 'No coin has graduated yet.' : 'No coins yet. Be the first to launch one.'}</p>
+      )}
+      {shown.length > 0 && (
+        <div className="cp-list">
+          <div className="cp-row cp-head" aria-hidden>
+            <span />
+            <span>Coin</span>
+            <span className="r">MC (ALGO)</span>
+          </div>
+          {shown.map((r) => (
+            <Row key={r.t.asset} r={r} now={now} />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

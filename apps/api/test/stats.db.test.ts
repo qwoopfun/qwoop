@@ -1,0 +1,210 @@
+import { AlgorandClient } from '@algorandfoundation/algokit-utils'
+import { type QwoopDb, createDb, createPool, loadMigrations, migrateUp } from '@qwoop/db'
+import type { FastifyInstance } from 'fastify'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { buildApp } from '../src/app.js'
+
+/**
+ * /v1/stats and /v1/stats/bucket against a throwaway Postgres, the chain tables seeded by hand:
+ * every total is checked against the seeded rows. A custom week (2-8 November 2026) keeps the
+ * numbers fixed whatever the clock says; the week before is the comparison.
+ */
+const DB_URL = process.env.QWOOP_TEST_DATABASE_URL ?? 'postgres://postgres:qwoop_test@127.0.0.1:54329/qwoop'
+if (!/127\.0\.0\.1|localhost/.test(DB_URL)) throw new Error('QWOOP_TEST_DATABASE_URL must be a local database: the tests drop schema qwoop')
+
+const F1 = 1n
+const F2 = 5n // a second factory: the numbers cover every factory
+const A = (c: string) => c.repeat(58)
+const CREATOR = A('C')
+const ALICE = A('A') // deposits in a Window
+const BOB = A('B') // buys and sells on the curve
+const CARL = A('K') // trades on the pool
+const FAY = A('F') // the week before
+const T = (s: string) => new Date(`2026-11-${s}Z`)
+
+const pool = createPool({ connectionString: DB_URL, max: 4, applicationName: 'qwoop-stats-test' })
+let db: QwoopDb
+let app: FastifyInstance
+
+type Json = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
+async function get(url: string) {
+  const r = await app.inject({ method: 'GET', url })
+  return { status: r.statusCode, body: r.json() as Json, headers: r.headers }
+}
+
+async function seed(): Promise<void> {
+  const launch = { creator: CREATOR, url: '', creator_deposit: 0n }
+  await db.insertInto('launches').values([
+    { ...launch, factory_app_id: F1, launch_id: 1n, asset_id: 1_001n, name: 'Slow Neon Frog', unit_name: 'FROG', launch_round: 100n, launch_txid: 'L1', launched_at: T('03T09:00:00'), status: 'graduated' },
+    { ...launch, factory_app_id: F2, launch_id: 1n, asset_id: 2_002n, name: 'Lucky Amber Koi', unit_name: 'KOI', launch_round: 200n, launch_txid: 'L2', launched_at: T('05T12:00:00'), status: 'curve' },
+    { ...launch, factory_app_id: F1, launch_id: 2n, asset_id: 3_003n, name: 'Quiet Blue Owl', unit_name: 'OWL', launch_round: 50n, launch_txid: 'L3', launched_at: new Date('2026-10-28T10:00:00Z'), status: 'curve' },
+  ]).execute()
+  const trade = { intra_round_offset: 0, price_after: '0.00002', via: 'qwoop' as const, tokens: 1n }
+  await db.insertInto('trades').values([
+    // the Window's settlement: one buy, no trader
+    { ...trade, factory_app_id: F1, launch_id: 1n, txid: 'S1', event_index: 0, round: 110n, trader: null, side: 'buy', algo_micro: 9_000_000n, fee_creator: 90_000n, phase: 'window', block_time: T('03T21:00:00') },
+    { ...trade, factory_app_id: F1, launch_id: 1n, txid: 'T1', event_index: 0, round: 120n, trader: BOB, side: 'buy', algo_micro: 20_000_000n, fee_creator: 200_000n, fee_platform: 100_000n, phase: 'curve', block_time: T('04T10:00:00') },
+    { ...trade, factory_app_id: F1, launch_id: 1n, txid: 'T2', event_index: 0, round: 130n, trader: BOB, side: 'sell', algo_micro: 9_000_000n, fee_creator: 90_000n, fee_platform: 45_000n, phase: 'curve', block_time: T('04T18:00:00') },
+    { ...trade, factory_app_id: F1, launch_id: 1n, txid: 'T3', event_index: 0, round: 140n, trader: CARL, side: 'buy', algo_micro: 3_000_000n, phase: 'pool', via: 'extern', signer: 'pqsig', block_time: T('07T08:00:00') },
+    { ...trade, factory_app_id: F2, launch_id: 1n, txid: 'T4', event_index: 0, round: 210n, trader: BOB, side: 'buy', algo_micro: 1_000_000n, fee_creator: 10_000n, fee_platform: 5_000n, phase: 'curve', block_time: T('08T23:59:59') },
+    // the week before
+    { ...trade, factory_app_id: F1, launch_id: 2n, txid: 'T0', event_index: 0, round: 60n, trader: FAY, side: 'buy', algo_micro: 5_000_000n, fee_creator: 50_000n, fee_platform: 25_000n, phase: 'curve', block_time: new Date('2026-10-29T10:00:00Z') },
+    // the week after: in no range
+    { ...trade, factory_app_id: F2, launch_id: 1n, txid: 'T9', event_index: 0, round: 300n, trader: FAY, side: 'buy', algo_micro: 77_000_000n, phase: 'curve', block_time: T('09T00:00:00') },
+  ]).execute()
+  await db.insertInto('window_deposits').values([
+    { txid: 'WD1', event_index: 0, factory_app_id: F1, launch_id: 1n, depositor: ALICE, amount: 10_000_000n, wallet_total: 10_000_000n, window_total: 10_000_000n, round: 101n, signer: 'pqsig', block_time: T('03T10:00:00') },
+    { txid: 'WD2', event_index: 0, factory_app_id: F1, launch_id: 1n, depositor: BOB, amount: 2_000_000n, wallet_total: 2_000_000n, window_total: 12_000_000n, round: 102n, signer: 'sig', block_time: T('03T11:00:00') },
+  ]).execute()
+  await db.insertInto('graduations').values({ factory_app_id: F1, launch_id: 1n, txid: 'G1', event_index: 0, caller: CARL, pool_address: A('P'), lp_asset_id: 9n, lp_locked: 1n, pool_algo: 1n, pool_tokens: 1n, locked_tokens: 1n, reward: 0n, round: 135n, block_time: T('06T12:00:00') }).execute()
+  await db.insertInto('harvests').values({ txid: 'H1', event_index: 0, factory_app_id: F1, launch_id: 1n, caller: CARL, lp_removed: 1n, algo: 3_000n, creator: 1_000n, platform: 500n, burned: 1n, round: 150n, block_time: T('07T12:00:00') }).execute()
+  await db.insertInto('platform_sweeps').values([
+    { txid: 'P1', event_index: 0, factory_app_id: F1, platform: A('Q'), amount: 2_000_000n, round: 151n, block_time: T('07T13:00:00') },
+    { txid: 'P0', event_index: 0, factory_app_id: F1, platform: A('Q'), amount: 7n, round: 61n, block_time: new Date('2026-10-30T13:00:00Z') },
+  ]).execute()
+  await db.insertInto('pokes').values({ txid: 'K1', event_index: 0, caller: CARL, treasury_cut: 100_000n, spent: 1_000_000n, on_curve: false, burned: 1_234_000n, reward: 0n, round: 160n, block_time: T('08T10:00:00') }).execute()
+  await db.insertInto('reward_claims').values({ txid: 'C1', event_index: 0, account: ALICE, amount: 300_000n, total: 300_000n, round: 161n, block_time: T('08T11:00:00') }).execute()
+  const epoch = { budget: 1n, to_buyback: 0n, total: 1n, list_json: '[]' }
+  await db.insertInto('reward_epochs').values([
+    { ...epoch, week_start: T('02'), window_start: new Date('2026-10-26T00:00:00Z'), week_end: T('02T00:00:01'), state: 'posted', allocated: 400_000n },
+    { ...epoch, week_start: T('03'), window_start: T('02'), week_end: T('05'), state: 'cancelled', allocated: 999n },
+    { ...epoch, week_start: new Date('2026-10-26T00:00:00Z'), window_start: new Date('2026-10-19T00:00:00Z'), week_end: new Date('2026-10-27T00:00:00Z'), state: 'live', allocated: 250_000n },
+  ]).execute()
+}
+
+beforeAll(async () => {
+  await pool.query(`drop schema if exists qwoop cascade; drop schema if exists qwoop_meta cascade`)
+  const c = await pool.connect()
+  try {
+    await migrateUp(c, await loadMigrations())
+  } finally {
+    c.release()
+  }
+  db = createDb(pool)
+  await seed()
+  app = await buildApp({
+    db,
+    algorand: AlgorandClient.defaultLocalNet(),
+    config: { origins: ['http://localhost:3000'], domain: 'qwoop.test', genesisHash: 'x', factoryAppIds: [F1, F2], buybackAppId: 2n, tinymanAppId: 3n, secureCookies: false, ipSalt: 'test-salt' },
+  })
+}, 60_000)
+
+afterAll(async () => {
+  await app?.close()
+  await pool.end()
+})
+
+describe('/v1/stats', () => {
+  it('adds up a custom week across factories, and the week before as the comparison', async () => {
+    const r = await get('/v1/stats?from=2026-11-02&to=2026-11-08')
+    expect(r.status).toBe(200)
+    expect(r.headers['cache-control']).toContain('s-maxage=60')
+    const { period, compare, totals } = r.body
+    expect(period).toMatchObject({ kind: 'custom', from: '2026-11-02T00:00:00.000Z', to: '2026-11-09T00:00:00.000Z', until: '2026-11-09T00:00:00.000Z', label: 'Nov 2 – Nov 8, 2026', unit: 'day' })
+    expect(compare).toMatchObject({ kind: 'previous', from: '2026-10-26T00:00:00.000Z', to: '2026-11-02T00:00:00.000Z', label: 'Oct 26 – Nov 1, 2026' })
+    expect(totals.current).toEqual({
+      launches: 2,
+      graduations: 1,
+      graduatedOfLaunchedBps: 5_000,
+      trades: 5,
+      traders: 3, // Bob, Carl, and Alice by her deposit
+      falconTraders: 2, // Carl (a pool buy) and Alice (her deposit) signed with Falcon-1024 accounts
+      volume: '42000000',
+      volumeWindow: '9000000',
+      volumeCurve: '30000000',
+      volumePool: '3000000',
+      feesToCreators: '391000', // 90k + 200k + 90k + 10k from trades, 1k from the harvest
+      feesToPlatform: '150500',
+      sweptToBuyback: '2000000',
+      buybackPokes: 1,
+      buybackSpent: '1000000',
+      qwoopBurned: '1234000',
+      cashbackPaid: '300000',
+      cashbackClaims: 1,
+      cashbackPosted: '400000', // the cancelled week is not counted
+      windowDeposits: '12000000',
+      windowDepositors: 2,
+    })
+    expect(totals.compare).toMatchObject({ launches: 1, graduations: 0, graduatedOfLaunchedBps: 0, trades: 1, traders: 1, volume: '5000000', feesToCreators: '50000', sweptToBuyback: '7', cashbackPosted: '250000', cashbackClaims: 0 })
+  })
+
+  it('gives the series by day, old to new, with the comparison aligned by index', async () => {
+    const { series } = (await get('/v1/stats?from=2026-11-02&to=2026-11-08')).body
+    expect(series.buckets).toHaveLength(7)
+    expect(series.buckets[0]).toEqual({ start: '2026-11-02T00:00:00.000Z', end: '2026-11-03T00:00:00.000Z' })
+    expect(series.current.volume).toEqual(['0', '9000000', '29000000', '0', '0', '3000000', '1000000'])
+    expect(series.current.trades).toEqual([0, 1, 2, 0, 0, 1, 1])
+    expect(series.current.launches).toEqual([0, 1, 0, 1, 0, 0, 0])
+    expect(series.current.graduations).toEqual([0, 0, 0, 0, 1, 0, 0])
+    expect(series.compareBuckets[0].start).toBe('2026-10-26T00:00:00.000Z')
+    expect(series.compare.volume).toEqual(['0', '0', '0', '5000000', '0', '0', '0'])
+    expect(series.compare.launches).toEqual([0, 0, 1, 0, 0, 0, 0])
+  })
+
+  it('leaves the days still to come empty, not zero', async () => {
+    const { series, period } = (await get('/v1/stats?period=month&compare=none')).body
+    const today = new Date().getUTCDate()
+    expect(period.kind).toBe('month')
+    expect(series.compare).toBeNull()
+    expect(series.current.trades.slice(0, today).every((v: unknown) => typeof v === 'number')).toBe(true)
+    expect(series.current.trades.slice(today).every((v: unknown) => v === null)).toBe(true)
+  })
+
+  it('starts "all time" at the first activity, with nothing to compare', async () => {
+    const r = (await get('/v1/stats?period=all')).body
+    expect(r.period.from).toBe('2026-10-01T00:00:00.000Z')
+    expect([r.compare, r.totals.compare, r.series.compare]).toEqual([null, null, null])
+    expect(r.totals.current.volume).toBe('124000000')
+    expect(r.series.buckets[0].start).toBe('2026-10-01T00:00:00.000Z')
+  })
+
+  it('names the apps, and the live balances or why they are missing', async () => {
+    const r = (await get('/v1/stats?from=2026-11-02&to=2026-11-08')).body
+    expect(r.apps).toEqual({ factories: ['1', '5'], buyback: '2', rewards: null, tinyman: '3' })
+    // app 2 is not a QwoopBuyback on a fresh LocalNet (or the node is not running): no facts, a reason
+    if (r.chain === null) expect(r.chainUnavailable).toMatch(/node/)
+    else expect(r.chain.factories.map((f: Json) => f.appId)).toEqual(['1', '5'])
+  })
+
+  it('refuses a bad query', async () => {
+    for (const q of ['period=decade', 'compare=last', 'from=2026-11-01', 'from=2026-11-10&to=2026-11-01', 'from=2026-02-30&to=2026-03-01', 'period=month&from=2026-11-01&to=2026-11-02', 'x=1']) {
+      const r = await get(`/v1/stats?${q}`)
+      expect(r.status, q).toBe(400)
+      expect(r.body.error).toBe('invalid_request')
+    }
+  })
+})
+
+describe('/v1/stats/bucket', () => {
+  it('lists what is behind one day: its launches and its largest trades first', async () => {
+    const r = await get('/v1/stats/bucket?from=2026-11-04T00:00:00Z&to=2026-11-05T00:00:00Z')
+    expect(r.status).toBe(200)
+    expect(r.body.launches).toEqual({ total: 0, items: [] })
+    expect(r.body.trades.total).toBe(2)
+    expect(r.body.trades.items.map((t: Json) => [t.txid, t.algo, t.side, t.ticker, t.factoryAppId])).toEqual([
+      ['T1', '20000000', 'buy', 'FROG', '1'],
+      ['T2', '9000000', 'sell', 'FROG', '1'],
+    ])
+  })
+
+  it('pages, one list at a time, and counts past the last page', async () => {
+    const week = 'from=2026-11-02T00:00:00Z&to=2026-11-09T00:00:00Z'
+    const first = (await get(`/v1/stats/bucket?${week}&list=trades&limit=2`)).body
+    expect(Object.keys(first).sort()).toEqual(['from', 'to', 'trades'])
+    expect(first.trades.total).toBe(5)
+    // S1 and T2 are both 9 ALGO: the later one first
+    expect(first.trades.items.map((t: Json) => t.txid)).toEqual(['T1', 'T2'])
+    const next = (await get(`/v1/stats/bucket?${week}&list=trades&limit=2&offset=2`)).body
+    expect(next.trades.items.map((t: Json) => t.txid)).toEqual(['S1', 'T3'])
+    expect(next.trades.items[0]).toMatchObject({ side: 'window', phase: 'window', trader: null })
+    expect((await get(`/v1/stats/bucket?${week}&list=trades&limit=2&offset=10`)).body.trades).toEqual({ total: 5, items: [] })
+    const grads = (await get(`/v1/stats/bucket?${week}&list=graduations`)).body
+    expect(grads.graduations.items).toEqual([{ factoryAppId: '1', launchId: '1', assetId: '1001', name: 'Slow Neon Frog', ticker: 'FROG', status: 'graduated', time: Date.UTC(2026, 10, 6, 12) / 1000 }])
+  })
+
+  it('refuses a bad range', async () => {
+    for (const q of ['from=2026-11-04&to=2026-11-05', 'from=2026-11-05T00:00:00Z&to=2026-11-04T00:00:00Z', 'from=2025-01-01T00:00:00Z&to=2026-11-04T00:00:00Z', 'from=2026-11-04T00:00:00Z&to=2026-11-05T00:00:00Z&limit=51', 'from=2026-11-04T00:00:00Z&to=2026-11-05T00:00:00Z&list=pokes']) {
+      expect((await get(`/v1/stats/bucket?${q}`)).status, q).toBe(400)
+    }
+  })
+})

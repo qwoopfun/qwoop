@@ -96,6 +96,18 @@ describe('rejections', () => {
     expect(() => quoteSell(P, F, end, 1n * TOKEN)).toThrow(/complete/)
   })
 
+  it('sells on a completed curve once the exit is open, with the same formula, and still splits for graduation', () => {
+    const end = quoteBuy(P, F, initialState(P), 1_000_000n * ALGO).next
+    const q = quoteSell(P, F, end, 1_000n * TOKEN, { exitOpen: true })
+    expect(q.algoOut).toBeGreaterThan(0n)
+    expect(q.next.tokenReserve).toBe(end.tokenReserve + 1_000n * TOKEN)
+    expect(product(P, q.next) >= product(P, end)).toBe(true)
+    expect(() => graduationSplit(P, q.next, 0n)).toThrow(/not complete/)
+    const g = graduationSplit(P, q.next, 0n, { afterExit: true })
+    expect(g.poolAlgo).toBe(q.next.realAlgo)
+    expect(g.poolTokens + g.lockedTokens).toBe(q.next.tokenReserve)
+  })
+
   it('keeps k after a full curve', () => {
     const s0 = initialState(P)
     const end = quoteBuy(P, F, s0, 1_000_000n * ALGO).next

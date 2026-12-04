@@ -17,6 +17,7 @@ import {
   DEFAULT_PARAMS,
   bpsOfCeil,
   graduationReserve,
+  GRADUATION_REWARD,
   graduationSplit,
   initialState,
   isComplete,
@@ -239,7 +240,9 @@ describe('curve properties', () => {
         // pool price (poolAlgo / poolTokens) >= curve end price (x / y)
         const x = p.virtualAlgo + end.realAlgo
         expect(g.poolAlgo * end.tokenReserve >= x * g.poolTokens).toBe(true)
-        expect(g.poolAlgo - end.realAlgo + g.unusedLiquidityFund).toBe(fund)
+        // the reward comes out of the fund first, the rest is pooled or left unused
+        expect(g.reward).toBe(fund < GRADUATION_REWARD ? fund : GRADUATION_REWARD)
+        expect(g.reward + g.poolAlgo - end.realAlgo + g.unusedLiquidityFund).toBe(fund)
       }),
       { numRuns: 2_000 },
     )

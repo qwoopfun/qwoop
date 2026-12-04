@@ -1,0 +1,194 @@
+import { ImageService } from './images.js'
+import { NameService } from './names.js'
+import { imagesRoutes } from './routes/images.js'
+import { namesRoutes } from './routes/names.js'
+import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
+import cookie from '@fastify/cookie'
+import cors from '@fastify/cors'
+import helmet from '@fastify/helmet'
+import rateLimit from '@fastify/rate-limit'
+import websocket from '@fastify/websocket'
+import { type QwoopDb, currentFactory } from '@qwoop/db'
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify'
+import { ZodError } from 'zod'
+import { clientIp, ipGroup } from './ip.js'
+import { toJson } from './json.js'
+import { authRoutes } from './routes/auth.js'
+import { callsMeRoutes, callsRoutes } from './routes/calls.js'
+import { leaderboardRoutes } from './routes/leaderboard.js'
+import { meRoutes } from './routes/me.js'
+import { publicRoutes } from './routes/public.js'
+import { rewardsRoutes } from './routes/rewards.js'
+import { statsRoutes } from './routes/stats.js'
+import { RewardsService } from './rewards.js'
+import { txRoutes } from './routes/tx.js'
+import type { Pause } from './pause.js'
+import type { Sponsor } from './sponsor.js'
+import { LiveHub } from './ws.js'
+
+export interface ApiConfig {
+  /** The incident switch (QWOOP_PAUSE, docs/INCIDENT.md): methods that build nothing, and the sponsor. */
+  pause?: Pause
+  /** Origins allowed to call the API with cookies and to open the WebSocket. */
+  origins: readonly string[]
+  /** The domain users sign in to (in the sign-in note). */
+  domain: string
+  /** Genesis hash of the network, base64: a sign-in or a transaction for another network is refused. */
+  genesisHash: string
+  /**
+   * Every QwoopFactory served, oldest first. The last one is the current factory: new launches go
+   * there, and a request that names a launch without its factory means one of the current factory.
+   * Old factories keep trading forever (the contracts are immutable), so they are never dropped.
+   */
+  factoryAppIds: readonly bigint[]
+  buybackAppId: bigint
+  tinymanAppId: bigint
+  /** QwoopRewards (the traders' cashback); unset: the rewards routes answer { enabled: false }. */
+  rewardsAppId?: bigint
+  /** Session cookie flags: Secure everywhere but local tests. */
+  secureCookies: boolean
+  /** Cookie domain (".qwoop.fun"), or undefined for the API host only. */
+  cookieDomain?: string
+  /** Salt for hashing IPs before they are stored (rate limits, sponsor caps); never logged. */
+  ipSalt: string
+  /** Global request ceiling per IP per minute (public reads). */
+  rateLimitPerMinute?: number
+  /**
+   * How many proxies sit in front of the API (Railway: 1). The client IP is read that many hops from
+   * the right of X-Forwarded-For; anything further left is written by the client and never trusted.
+   */
+  trustedProxyHops?: number
+  /**
+   * Behind Cloudflare: take the client IP from CF-Connecting-IP, but only on requests that carry
+   * `originSecret` in the x-qwoop-origin header (a Cloudflare transform rule adds it), so nobody
+   * reaching the origin directly can choose their IP. Off: trustedProxyHops decides.
+   */
+  trustCloudflare?: boolean
+  originSecret?: string
+  /** Simulations the transaction builder runs at once, all requests together (default 8). */
+  simulateConcurrency?: number
+  /** NFD API origin for name lookups (https://api.nf.domains on mainnet); unset: no names. */
+  nfdApi?: string
+  /** IPFS gateways for token images, tried in order (a dedicated one first); unset: ipfs.io, dweb.link. */
+  ipfsGateways?: string[]
+  /** Pinata JWT for the creator's image upload; unset: uploads are off, the creator pastes a link. */
+  pinataJwt?: string
+}
+
+export interface ApiDeps {
+  db: QwoopDb
+  algorand: AlgorandClient
+  config: ApiConfig
+  /** Pays the network fee of eligible groups; undefined: users pay their own fees. */
+  sponsor?: Sponsor
+  /** NFD names; built from config.nfdApi unless a test passes its own. */
+  names?: NameService
+  /** Token images; built from config unless a test passes its own. */
+  images?: ImageService
+  /** The cashback reader; built from config.rewardsAppId unless a test passes its own. */
+  rewards?: RewardsService
+  /** Live events; created here unless a test passes its own. */
+  hub?: LiveHub
+  logger?: boolean
+  /** Where the log goes when logger is on (default stdout); for tests. */
+  logStream?: { write(line: string): void }
+}
+
+export { toJson }
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    deps: ApiDeps
+    hub: LiveHub
+  }
+  interface FastifyRequest {
+    /** The client's IP as the config trusts it (ip.ts); use it, never req.ip. */
+    clientIp: string
+  }
+}
+
+/**
+ * What a request log line carries: method and path, no IP, no query string, no headers (cookies,
+ * the origin secret). IPs are only ever stored hashed (hashIp).
+ */
+export function requestLogFields(req: Pick<FastifyRequest, 'method' | 'url' | 'id'>): Record<string, unknown> {
+  return { method: req.method, url: req.url.split('?')[0], reqId: req.id }
+}
+
+export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
+  const hops = deps.config.trustedProxyHops ?? 1
+  // hop 0 is the socket peer (our proxy): trust exactly `hops` of them, never the client's own XFF entries
+  const ipConfig = { trustCloudflare: deps.config.trustCloudflare === true, ...(deps.config.originSecret ? { originSecret: deps.config.originSecret } : {}) }
+  const app = Fastify({
+    logger: deps.logger === true ? { serializers: { req: (req: FastifyRequest) => requestLogFields(req) }, ...(deps.logStream ? { stream: deps.logStream } : {}) } : false,
+    trustProxy: (_addr: string, hop: number) => hop < hops,
+    bodyLimit: 64 * 1024,
+  })
+  app.decorateRequest('clientIp', '')
+  app.addHook('onRequest', async (req) => {
+    req.clientIp = clientIp(req, ipConfig)
+  })
+  if (deps.rewards === undefined && deps.config.rewardsAppId !== undefined) deps.rewards = new RewardsService(deps.db, deps.algorand.client.algod, deps.config.rewardsAppId, deps.sponsor?.limits.minClaimMicro ?? null)
+  app.decorate('deps', deps)
+  if (deps.config.factoryAppIds.length === 0) throw new Error('config.factoryAppIds is empty')
+  const hub = deps.hub ?? new LiveHub(deps.db, deps.config.origins, undefined, currentFactory(deps.config.factoryAppIds))
+  app.decorate('hub', hub)
+
+  app.setReplySerializer((payload) => toJson(payload))
+  app.setErrorHandler((err, req, reply) => {
+    if (err instanceof ZodError) return reply.code(400).send({ error: 'invalid_request', issues: err.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) })
+    const status = (err as { statusCode?: number }).statusCode ?? 500
+    // an error that names itself for the client (busy, ...) is expected, not a bug
+    const named = (err as { publicError?: string }).publicError
+    if (status >= 500 && named === undefined) req.log.error(err)
+    return reply.code(status).send({ error: named ?? (status >= 500 ? 'internal_error' : (err as Error).message) })
+  })
+
+  await app.register(helmet, {
+    // a JSON API: no HTML, so the strictest policy costs nothing
+    contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } },
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+    hsts: { maxAge: 31_536_000, includeSubDomains: true, preload: true },
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+  })
+  app.addHook('onSend', async (_req, reply) => {
+    reply.header('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=()')
+  })
+  await app.register(cors, {
+    origin: (origin, cb) => cb(null, origin === undefined || deps.config.origins.includes(origin)),
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'DELETE'],
+    maxAge: 600,
+  })
+  await app.register(cookie)
+  // limits count an IPv6 client by its /64
+  await app.register(rateLimit, { max: deps.config.rateLimitPerMinute ?? 300, timeWindow: '1 minute', keyGenerator: (req) => ipGroup(clientIp(req, ipConfig)) })
+  await app.register(websocket, { options: { maxPayload: 4 * 1024 } })
+
+  // Writes that ride on the session cookie must come from our own site (CSRF).
+  app.addHook('preHandler', async (req, reply) => {
+    if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return
+    const origin = req.headers.origin
+    if (origin !== undefined && !deps.config.origins.includes(origin)) return reply.code(403).send({ error: 'origin_not_allowed' })
+  })
+
+  await app.register(publicRoutes, { prefix: '/v1' })
+  await app.register(authRoutes, { prefix: '/v1/auth' })
+  await app.register(meRoutes, { prefix: '/v1/me' })
+  await app.register(callsRoutes, { prefix: '/v1' })
+  await app.register(leaderboardRoutes, { prefix: '/v1' })
+  await app.register(statsRoutes, { prefix: '/v1' })
+  await app.register(callsMeRoutes, { prefix: '/v1/me' })
+  await app.register(txRoutes, { prefix: '/v1/tx' })
+  await app.register(rewardsRoutes(deps.rewards), { prefix: '/v1' })
+  await app.register(namesRoutes(deps.names ?? new NameService(deps.config.nfdApi)), { prefix: '/v1' })
+  await app.register(
+    imagesRoutes(deps.images ?? new ImageService(deps.db, { ...(deps.config.ipfsGateways ? { gateways: deps.config.ipfsGateways } : {}), ...(deps.config.pinataJwt ? { pinataJwt: deps.config.pinataJwt } : {}) })),
+    { prefix: '/v1' },
+  )
+  app.register(async (scope) => {
+    scope.get('/v1/ws', { websocket: true }, (socket, req) => hub.connect(socket, ipGroup(req.clientIp), req.headers.origin))
+  })
+  app.addHook('onClose', async () => hub.stop())
+  return app
+}

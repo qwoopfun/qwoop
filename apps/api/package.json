@@ -1,0 +1,38 @@
+{
+  "name": "@qwoop/api",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Qwoop API: public REST over the indexed data, a WebSocket of live events, wallet sign-in, and the transaction builder with the fee sponsor.",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@algorandfoundation/algokit-utils": "9.2.3",
+    "@fastify/cookie": "11.1.5",
+    "@fastify/cors": "11.4.3",
+    "@fastify/helmet": "13.2.0",
+    "@fastify/rate-limit": "11.3.0",
+    "@fastify/websocket": "11.3.8",
+    "@qwoop/contracts": "0.1.0",
+    "@qwoop/curve": "0.1.0",
+    "@qwoop/db": "0.1.0",
+    "@qwoop/market": "0.1.0",
+    "algosdk": "3.9.0",
+    "fastify": "5.12.8",
+    "kysely": "0.29.9",
+    "sharp": "0.35.6",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "@types/ws": "8.18.2",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2",
+    "ws": "8.23.1"
+  }
+}

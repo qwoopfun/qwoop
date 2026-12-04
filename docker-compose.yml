@@ -1,0 +1,11 @@
+# Local throwaway Postgres for the integration tests (the tests drop and recreate schema qwoop).
+# AlgoKit LocalNet runs separately: `algokit localnet start`.
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: qwoop-db-test
+    environment:
+      POSTGRES_PASSWORD: qwoop_test
+      POSTGRES_DB: qwoop
+    ports:
+      - "127.0.0.1:54329:5432"

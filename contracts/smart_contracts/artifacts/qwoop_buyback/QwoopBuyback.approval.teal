@@ -1,0 +1,1487 @@
+#pragma version 11
+#pragma typetrack false
+
+// @algorandfoundation/algorand-typescript/arc4/index.d.ts::Contract.approvalProgram() -> uint64:
+main:
+    intcblock 0 1 8 6 20000 10000 5000000
+    bytecblock "b" 0x151f7c75 "hb" "f" "ts" "v" "t" "lp" "sp" "br" "tr" "tb" 0xcec2c198 "li" 0x068101
+    txn ApplicationID
+    bnz main_after_if_else@2
+    // smart_contracts/qwoop_buyback/contract.algo.ts:97
+    // tokenSet = GlobalState<boolean>({ key: 'ts', initialValue: false })
+    bytec 4 // "ts"
+    intc_0 // 0
+    app_global_put
+    // smart_contracts/qwoop_buyback/contract.algo.ts:99
+    // budget = GlobalState<uint64>({ key: 'b', initialValue: 0 })
+    bytec_0 // "b"
+    intc_0 // 0
+    app_global_put
+    // smart_contracts/qwoop_buyback/contract.algo.ts:100
+    // lastPoke = GlobalState<uint64>({ key: 'lp', initialValue: 0 })
+    bytec 7 // "lp"
+    intc_0 // 0
+    app_global_put
+    // smart_contracts/qwoop_buyback/contract.algo.ts:102
+    // hasBox = GlobalState<boolean>({ key: 'hb', initialValue: false })
+    bytec_2 // "hb"
+    intc_0 // 0
+    app_global_put
+    // smart_contracts/qwoop_buyback/contract.algo.ts:103
+    // totalSpent = GlobalState<uint64>({ key: 'sp', initialValue: 0 })
+    bytec 8 // "sp"
+    intc_0 // 0
+    app_global_put
+    // smart_contracts/qwoop_buyback/contract.algo.ts:104
+    // totalBurned = GlobalState<uint64>({ key: 'br', initialValue: 0 })
+    bytec 9 // "br"
+    intc_0 // 0
+    app_global_put
+
+main_after_if_else@2:
+    // smart_contracts/qwoop_buyback/contract.algo.ts:88
+    // export class QwoopBuyback extends Contract {
+    txn OnCompletion
+    !
+    assert
+    txn ApplicationID
+    bz main_create_NoOp@11
+    pushbytess 0x6e98b50d 0x18d8be47 0xe5257bf7 0xc88cbe85 0x0d57997d // method "setFactory(uint64)void", method "setToken(uint64)void", method "spendable()uint64", method "version()string", method "poke()void"
+    txna ApplicationArgs 0
+    match setFactory setToken spendable main_version_route@8 poke
+    err
+
+main_version_route@8:
+    // smart_contracts/qwoop_buyback/contract.algo.ts:148-149
+    // @readonly
+    // version(): string {
+    pushbytes 0x151f7c75000f71776f6f702d6275796261636b2f31
+    log
+    intc_1 // 1
+    return
+
+main_create_NoOp@11:
+    // smart_contracts/qwoop_buyback/contract.algo.ts:88
+    // export class QwoopBuyback extends Contract {
+    pushbytes 0xb81e05da // method "createApplication(address,uint64,uint64,uint64)void"
+    txna ApplicationArgs 0
+    match createApplication
+    err
+
+
+// smart_contracts/qwoop_buyback/contract.algo.ts::QwoopBuyback.createApplication[routing]() -> void:
+createApplication:
+    // smart_contracts/qwoop_buyback/contract.algo.ts:106
+    // @abimethod({ onCreate: 'require' })
+    txna ApplicationArgs 1
+    dupn 2
+    len
+    pushint 32
+    ==
+    assert // invalid number of bytes for arc4.static_array<arc4.uint8, 32>
+    txna ApplicationArgs 2
+    dup
+    len
+    intc_2 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    dup
+    cover 2
+    txna ApplicationArgs 3
+    dup
+    len
+    intc_2 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    dup
+    cover 3
+    txna ApplicationArgs 4
+    dup
+    len
+    intc_2 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    cover 3
+    // smart_contracts/qwoop_buyback/contract.algo.ts:108
+    // assert(treasury !== Global.zeroAddress, 'treasury required')
+    global ZeroAddress
+    uncover 3
+    !=
+    assert // treasury required
+    // smart_contracts/qwoop_buyback/contract.algo.ts:109
+    // assert(treasuryBps <= MAX_TREASURY_BPS, 'treasury share above 50%')
+    swap
+    pushint 5000
+    <=
+    assert // treasury share above 50%
+    // smart_contracts/qwoop_buyback/contract.algo.ts:110
+    // assert(burnVault.id !== 0 && tinyman.id !== 0, 'apps required')
+    bz createApplication_bool_false@4
+    dup
+    bz createApplication_bool_false@4
+    intc_1 // 1
+
+createApplication_bool_merge@5:
+    // smart_contracts/qwoop_buyback/contract.algo.ts:110
+    // assert(burnVault.id !== 0 && tinyman.id !== 0, 'apps required')
+    assert // apps required
+    // smart_contracts/qwoop_buyback/contract.algo.ts:89
+    // treasury = GlobalState<Account>({ key: 'tr' })
+    bytec 10 // "tr"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:111
+    // this.treasury.value = treasury
+    uncover 4
+    app_global_put
+    // smart_contracts/qwoop_buyback/contract.algo.ts:90
+    // treasuryBps = GlobalState<uint64>({ key: 'tb' })
+    bytec 11 // "tb"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:112
+    // this.treasuryBps.value = treasuryBps
+    uncover 3
+    app_global_put
+    // smart_contracts/qwoop_buyback/contract.algo.ts:91
+    // burnVault = GlobalState<Application>({ key: 'v' })
+    bytec 5 // "v"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:113
+    // this.burnVault.value = burnVault
+    uncover 2
+    app_global_put
+    // smart_contracts/qwoop_buyback/contract.algo.ts:92
+    // tinyman = GlobalState<Application>({ key: 't' })
+    bytec 6 // "t"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:114
+    // this.tinyman.value = tinyman
+    swap
+    app_global_put
+    // smart_contracts/qwoop_buyback/contract.algo.ts:93
+    // factory = GlobalState<Application>({ key: 'f' })
+    bytec_3 // "f"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:115
+    // this.factory.value = Application(0)
+    intc_0 // 0
+    app_global_put
+    // smart_contracts/qwoop_buyback/contract.algo.ts:106
+    // @abimethod({ onCreate: 'require' })
+    intc_1 // 1
+    return
+
+createApplication_bool_false@4:
+    intc_0 // 0
+    b createApplication_bool_merge@5
+
+
+// smart_contracts/qwoop_buyback/contract.algo.ts::QwoopBuyback.setFactory[routing]() -> void:
+setFactory:
+    pushbytes ""
+    dupn 2
+    // smart_contracts/qwoop_buyback/contract.algo.ts:119
+    // setFactory(factory: Application): void {
+    txna ApplicationArgs 1
+    dup
+    len
+    intc_2 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    dup
+    // smart_contracts/qwoop_buyback/contract.algo.ts:120
+    // assert(Txn.sender === Global.creatorAddress, 'creator only')
+    txn Sender
+    global CreatorAddress
+    ==
+    assert // creator only
+    // smart_contracts/qwoop_buyback/contract.algo.ts:121
+    // assert(this.factory.value.id === 0, 'factory already set')
+    intc_0 // 0
+    // smart_contracts/qwoop_buyback/contract.algo.ts:93
+    // factory = GlobalState<Application>({ key: 'f' })
+    bytec_3 // "f"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:121
+    // assert(this.factory.value.id === 0, 'factory already set')
+    app_global_get_ex
+    assert // check GlobalState exists
+    !
+    assert // factory already set
+    // smart_contracts/qwoop_buyback/contract.algo.ts:122
+    // const [platform, hasP] = op.AppGlobal.getExBytes(factory, Bytes('p'))
+    pushbytes "p"
+    app_global_get_ex
+    swap
+    cover 2
+    // smart_contracts/qwoop_buyback/contract.algo.ts:123
+    // assert(hasP && platform === Global.currentApplicationAddress.bytes, 'factory platform is not this app')
+    bz setFactory_bool_false@4
+    dig 1
+    global CurrentApplicationAddress
+    ==
+    bz setFactory_bool_false@4
+    intc_1 // 1
+
+setFactory_bool_merge@5:
+    // smart_contracts/qwoop_buyback/contract.algo.ts:123
+    // assert(hasP && platform === Global.currentApplicationAddress.bytes, 'factory platform is not this app')
+    assert // factory platform is not this app
+    // smart_contracts/qwoop_buyback/contract.algo.ts:124
+    // const [vault, hasV] = op.AppGlobal.getExUint64(factory, Bytes('v'))
+    dupn 2
+    bytec 5 // "v"
+    app_global_get_ex
+    cover 2
+    bury 5
+    // smart_contracts/qwoop_buyback/contract.algo.ts:125
+    // const [tm, hasT] = op.AppGlobal.getExUint64(factory, Bytes('t'))
+    bytec 6 // "t"
+    app_global_get_ex
+    bury 7
+    bury 5
+    // smart_contracts/qwoop_buyback/contract.algo.ts:126
+    // assert(hasV && hasT && vault === this.burnVault.value.id && tm === this.tinyman.value.id, 'factory apps differ')
+    bz setFactory_bool_false@10
+    dig 4
+    bz setFactory_bool_false@10
+    intc_0 // 0
+    // smart_contracts/qwoop_buyback/contract.algo.ts:91
+    // burnVault = GlobalState<Application>({ key: 'v' })
+    bytec 5 // "v"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:126
+    // assert(hasV && hasT && vault === this.burnVault.value.id && tm === this.tinyman.value.id, 'factory apps differ')
+    app_global_get_ex
+    assert // check GlobalState exists
+    dig 3
+    ==
+    bz setFactory_bool_false@10
+    intc_0 // 0
+    // smart_contracts/qwoop_buyback/contract.algo.ts:92
+    // tinyman = GlobalState<Application>({ key: 't' })
+    bytec 6 // "t"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:126
+    // assert(hasV && hasT && vault === this.burnVault.value.id && tm === this.tinyman.value.id, 'factory apps differ')
+    app_global_get_ex
+    assert // check GlobalState exists
+    dig 4
+    ==
+    bz setFactory_bool_false@10
+    intc_1 // 1
+
+setFactory_bool_merge@11:
+    // smart_contracts/qwoop_buyback/contract.algo.ts:126
+    // assert(hasV && hasT && vault === this.burnVault.value.id && tm === this.tinyman.value.id, 'factory apps differ')
+    assert // factory apps differ
+    // smart_contracts/qwoop_buyback/contract.algo.ts:93
+    // factory = GlobalState<Application>({ key: 'f' })
+    bytec_3 // "f"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:127
+    // this.factory.value = factory
+    swap
+    app_global_put
+    // smart_contracts/qwoop_buyback/contract.algo.ts:119
+    // setFactory(factory: Application): void {
+    intc_1 // 1
+    return
+
+setFactory_bool_false@10:
+    intc_0 // 0
+    b setFactory_bool_merge@11
+
+setFactory_bool_false@4:
+    intc_0 // 0
+    b setFactory_bool_merge@5
+
+
+// smart_contracts/qwoop_buyback/contract.algo.ts::QwoopBuyback.setToken[routing]() -> void:
+setToken:
+    // smart_contracts/qwoop_buyback/contract.algo.ts:131
+    // setToken(launchId: uint64): void {
+    txna ApplicationArgs 1
+    dup
+    len
+    intc_2 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    dup
+    btoi
+    // smart_contracts/qwoop_buyback/contract.algo.ts:132
+    // assert(Txn.sender === Global.creatorAddress, 'creator only')
+    txn Sender
+    global CreatorAddress
+    ==
+    assert // creator only
+    // smart_contracts/qwoop_buyback/contract.algo.ts:133
+    // assert(this.factory.value.id !== 0, 'factory not set')
+    intc_0 // 0
+    // smart_contracts/qwoop_buyback/contract.algo.ts:93
+    // factory = GlobalState<Application>({ key: 'f' })
+    bytec_3 // "f"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:133
+    // assert(this.factory.value.id !== 0, 'factory not set')
+    app_global_get_ex
+    assert // check GlobalState exists
+    dup
+    assert // factory not set
+    // smart_contracts/qwoop_buyback/contract.algo.ts:134
+    // assert(!this.tokenSet.value, 'token already set')
+    intc_0 // 0
+    // smart_contracts/qwoop_buyback/contract.algo.ts:97
+    // tokenSet = GlobalState<boolean>({ key: 'ts', initialValue: false })
+    bytec 4 // "ts"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:134
+    // assert(!this.tokenSet.value, 'token already set')
+    app_global_get_ex
+    assert // check GlobalState exists
+    !
+    assert // token already set
+    // smart_contracts/qwoop_buyback/contract.algo.ts:135
+    // const curve = abiCall<typeof QwoopFactory.prototype.getCurve>({ appId: this.factory.value, args: [launchId], fee: 0 }).returnValue
+    itxn_begin
+    itxn_field ApplicationID
+    bytec 12 // method "getCurve(uint64)(uint64,address,uint64,bool,uint64,uint64,uint64,uint64,uint64,uint64,uint64,uint64,uint64,uint64,bool,uint64,uint64,uint64,uint64,uint64,bool)"
+    itxn_field ApplicationArgs
+    swap
+    itxn_field ApplicationArgs
+    intc_3 // appl
+    itxn_field TypeEnum
+    intc_0 // 0
+    itxn_field Fee
+    itxn_submit
+    itxn LastLog
+    dup
+    extract 4 0
+    dig 1
+    extract 0 4
+    bytec_1 // 0x151f7c75
+    ==
+    assert // Bytes has valid prefix
+    len
+    pushint 171
+    ==
+    assert // invalid number of bytes for smart_contracts/qwoop_factory/contract.algo.ts::CurveData
+    // smart_contracts/qwoop_buyback/contract.algo.ts:95
+    // launchId = GlobalState<uint64>({ key: 'li' })
+    bytec 13 // "li"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:136
+    // this.launchId.value = launchId
+    uncover 2
+    app_global_put
+    pushint 4
+    // smart_contracts/qwoop_buyback/contract.algo.ts:137
+    // this.asset.value = curve.asset
+    extract_uint64
+    // smart_contracts/qwoop_buyback/contract.algo.ts:96
+    // asset = GlobalState<uint64>({ key: 'a' })
+    pushbytes "a"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:137
+    // this.asset.value = curve.asset
+    swap
+    app_global_put
+    // smart_contracts/qwoop_buyback/contract.algo.ts:97
+    // tokenSet = GlobalState<boolean>({ key: 'ts', initialValue: false })
+    bytec 4 // "ts"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:138
+    // this.tokenSet.value = true
+    intc_1 // 1
+    app_global_put
+    // smart_contracts/qwoop_buyback/contract.algo.ts:131
+    // setToken(launchId: uint64): void {
+    intc_1 // 1
+    return
+
+
+// smart_contracts/qwoop_buyback/contract.algo.ts::QwoopBuyback.spendable[routing]() -> void:
+spendable:
+    // smart_contracts/qwoop_buyback/contract.algo.ts:144
+    // return this.free()
+    callsub free
+    // smart_contracts/qwoop_buyback/contract.algo.ts:142-143
+    // @readonly
+    // spendable(): uint64 {
+    itob
+    bytec_1 // 0x151f7c75
+    swap
+    concat
+    log
+    intc_1 // 1
+    return
+
+
+// smart_contracts/qwoop_buyback/contract.algo.ts::QwoopBuyback.poke[routing]() -> void:
+poke:
+    intc_0 // 0
+    dupn 2
+    pushbytes ""
+    dupn 12
+    // smart_contracts/qwoop_buyback/contract.algo.ts:155
+    // assert(this.tokenSet.value, 'token not set')
+    intc_0 // 0
+    // smart_contracts/qwoop_buyback/contract.algo.ts:97
+    // tokenSet = GlobalState<boolean>({ key: 'ts', initialValue: false })
+    bytec 4 // "ts"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:155
+    // assert(this.tokenSet.value, 'token not set')
+    app_global_get_ex
+    assert // check GlobalState exists
+    assert // token not set
+    // smart_contracts/qwoop_buyback/contract.algo.ts:156
+    // assert(Global.round >= this.lastPoke.value + POKE_INTERVAL, 'too soon')
+    global Round
+    intc_0 // 0
+    // smart_contracts/qwoop_buyback/contract.algo.ts:100
+    // lastPoke = GlobalState<uint64>({ key: 'lp', initialValue: 0 })
+    bytec 7 // "lp"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:156
+    // assert(Global.round >= this.lastPoke.value + POKE_INTERVAL, 'too soon')
+    app_global_get_ex
+    assert // check GlobalState exists
+    pushint 300
+    +
+    >=
+    assert // too soon
+    // smart_contracts/qwoop_buyback/contract.algo.ts:158
+    // assert(Global.callerApplicationId === 0, 'call it directly, not from an app')
+    global CallerApplicationID
+    !
+    assert // call it directly, not from an app
+    // smart_contracts/qwoop_buyback/contract.algo.ts:159
+    // for (let i: uint64 = 0; i < Global.groupSize; i++) {
+    intc_0 // 0
+
+poke_while_top@2:
+    // smart_contracts/qwoop_buyback/contract.algo.ts:159
+    // for (let i: uint64 = 0; i < Global.groupSize; i++) {
+    dup
+    global GroupSize
+    <
+    bz poke_while_top@58
+    // smart_contracts/qwoop_buyback/contract.algo.ts:160
+    // if (i !== Txn.groupIndex && op.GTxn.typeEnum(i) === TransactionType.ApplicationCall) {
+    dup
+    txn GroupIndex
+    !=
+    bz poke_after_if_else@6
+    dup
+    gtxns TypeEnum
+    intc_3 // 6
+    ==
+    bz poke_after_if_else@6
+    // smart_contracts/qwoop_buyback/contract.algo.ts:161
+    // assert(op.GTxn.applicationId(i) === Global.currentApplicationId, 'no other app call in the group')
+    dup
+    gtxns ApplicationID
+    global CurrentApplicationID
+    ==
+    assert // no other app call in the group
+
+poke_after_if_else@6:
+    // smart_contracts/qwoop_buyback/contract.algo.ts:159
+    // for (let i: uint64 = 0; i < Global.groupSize; i++) {
+    dup
+    intc_1 // 1
+    +
+    bury 1
+    b poke_while_top@2
+
+poke_while_top@58:
+    pushint 1410
+    global OpcodeBudget
+    >
+    bz poke_after_while@63
+    itxn_begin
+    intc_3 // appl
+    itxn_field TypeEnum
+    pushint 5 // DeleteApplication
+    itxn_field OnCompletion
+    bytec 14 // 0x068101
+    itxn_field ApprovalProgram
+    bytec 14 // 0x068101
+    itxn_field ClearStateProgram
+    intc_0 // 0
+    itxn_field Fee
+    itxn_submit
+    b poke_while_top@58
+
+poke_after_while@63:
+    // smart_contracts/qwoop_buyback/contract.algo.ts:165
+    // const factory = this.factory.value
+    intc_0 // 0
+    // smart_contracts/qwoop_buyback/contract.algo.ts:93
+    // factory = GlobalState<Application>({ key: 'f' })
+    bytec_3 // "f"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:165
+    // const factory = this.factory.value
+    app_global_get_ex
+    swap
+    dup
+    cover 2
+    bury 14
+    assert // check GlobalState exists
+    // smart_contracts/qwoop_buyback/contract.algo.ts:166
+    // const self = Global.currentApplicationAddress
+    global CurrentApplicationAddress
+    bury 16
+    // smart_contracts/qwoop_buyback/contract.algo.ts:169
+    // const [fees, hasFees] = op.AppGlobal.getExUint64(factory, Bytes('pf'))
+    pushbytes "pf"
+    app_global_get_ex
+    swap
+    bury 11
+    // smart_contracts/qwoop_buyback/contract.algo.ts:170
+    // if (hasFees && fees > 0) {
+    bz poke_after_if_else@11
+    dig 9
+    bz poke_after_if_else@11
+    // smart_contracts/qwoop_buyback/contract.algo.ts:171
+    // abiCall<typeof QwoopFactory.prototype.sweepPlatformFees>({ appId: factory, fee: 0 })
+    itxn_begin
+    dig 11
+    itxn_field ApplicationID
+    pushbytes 0xcdc4df39 // method "sweepPlatformFees()uint64"
+    itxn_field ApplicationArgs
+    intc_3 // appl
+    itxn_field TypeEnum
+    intc_0 // 0
+    itxn_field Fee
+    itxn_submit
+    itxn LastLog
+    dup
+    extract 4 0
+    swap
+    extract 0 4
+    bytec_1 // 0x151f7c75
+    ==
+    assert // Bytes has valid prefix
+    len
+    intc_2 // 8
+    ==
+    assert // invalid number of bytes for uint64
+
+poke_after_if_else@11:
+    // smart_contracts/qwoop_buyback/contract.algo.ts:173
+    // let treasuryCut: uint64 = 0
+    intc_0 // 0
+    bury 2
+    // smart_contracts/qwoop_buyback/contract.algo.ts:174
+    // const free = this.free()
+    callsub free
+    dup
+    bury 10
+    // smart_contracts/qwoop_buyback/contract.algo.ts:175
+    // if (free > this.budget.value) {
+    intc_0 // 0
+    // smart_contracts/qwoop_buyback/contract.algo.ts:99
+    // budget = GlobalState<uint64>({ key: 'b', initialValue: 0 })
+    bytec_0 // "b"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:175
+    // if (free > this.budget.value) {
+    app_global_get_ex
+    assert // check GlobalState exists
+    >
+    bz poke_after_if_else@16
+    // smart_contracts/qwoop_buyback/contract.algo.ts:176
+    // const fresh: uint64 = free - this.budget.value
+    intc_0 // 0
+    // smart_contracts/qwoop_buyback/contract.algo.ts:99
+    // budget = GlobalState<uint64>({ key: 'b', initialValue: 0 })
+    bytec_0 // "b"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:176
+    // const fresh: uint64 = free - this.budget.value
+    app_global_get_ex
+    assert // check GlobalState exists
+    dig 9
+    swap
+    -
+    dup
+    // smart_contracts/qwoop_buyback/contract.algo.ts:177
+    // treasuryCut = (fresh * this.treasuryBps.value) / BPS
+    intc_0 // 0
+    // smart_contracts/qwoop_buyback/contract.algo.ts:90
+    // treasuryBps = GlobalState<uint64>({ key: 'tb' })
+    bytec 11 // "tb"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:177
+    // treasuryCut = (fresh * this.treasuryBps.value) / BPS
+    app_global_get_ex
+    assert // check GlobalState exists
+    *
+    intc 5 // 10000
+    /
+    dup
+    bury 4
+    // smart_contracts/qwoop_buyback/contract.algo.ts:178
+    // if (treasuryCut > 0) itxn.payment({ receiver: this.treasury.value, amount: treasuryCut, fee: 0 }).submit()
+    bz poke_after_if_else@15
+    itxn_begin
+    intc_0 // 0
+    // smart_contracts/qwoop_buyback/contract.algo.ts:89
+    // treasury = GlobalState<Account>({ key: 'tr' })
+    bytec 10 // "tr"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:178
+    // if (treasuryCut > 0) itxn.payment({ receiver: this.treasury.value, amount: treasuryCut, fee: 0 }).submit()
+    app_global_get_ex
+    assert // check GlobalState exists
+    dig 3
+    itxn_field Amount
+    itxn_field Receiver
+    intc_1 // 1
+    itxn_field TypeEnum
+    intc_0 // 0
+    itxn_field Fee
+    itxn_submit
+
+poke_after_if_else@15:
+    // smart_contracts/qwoop_buyback/contract.algo.ts:179
+    // this.budget.value += fresh - treasuryCut
+    intc_0 // 0
+    // smart_contracts/qwoop_buyback/contract.algo.ts:99
+    // budget = GlobalState<uint64>({ key: 'b', initialValue: 0 })
+    bytec_0 // "b"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:179
+    // this.budget.value += fresh - treasuryCut
+    app_global_get_ex
+    assert // check GlobalState exists
+    swap
+    dig 3
+    -
+    +
+    // smart_contracts/qwoop_buyback/contract.algo.ts:99
+    // budget = GlobalState<uint64>({ key: 'b', initialValue: 0 })
+    bytec_0 // "b"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:179
+    // this.budget.value += fresh - treasuryCut
+    swap
+    app_global_put
+
+poke_after_if_else@16:
+    // smart_contracts/qwoop_buyback/contract.algo.ts:181
+    // assert(this.budget.value > POKE_REWARD, 'nothing to spend')
+    intc_0 // 0
+    // smart_contracts/qwoop_buyback/contract.algo.ts:99
+    // budget = GlobalState<uint64>({ key: 'b', initialValue: 0 })
+    bytec_0 // "b"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:181
+    // assert(this.budget.value > POKE_REWARD, 'nothing to spend')
+    app_global_get_ex
+    assert // check GlobalState exists
+    dup
+    intc 4 // 20000
+    >
+    assert // nothing to spend
+    // smart_contracts/qwoop_buyback/contract.algo.ts:182
+    // const available: uint64 = this.budget.value - POKE_REWARD
+    intc 4 // 20000
+    -
+    // smart_contracts/qwoop_buyback/contract.algo.ts:185
+    // const launchId = this.launchId.value
+    intc_0 // 0
+    // smart_contracts/qwoop_buyback/contract.algo.ts:95
+    // launchId = GlobalState<uint64>({ key: 'li' })
+    bytec 13 // "li"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:185
+    // const launchId = this.launchId.value
+    app_global_get_ex
+    assert // check GlobalState exists
+    // smart_contracts/qwoop_buyback/contract.algo.ts:186
+    // const token = Asset(this.asset.value)
+    intc_0 // 0
+    // smart_contracts/qwoop_buyback/contract.algo.ts:96
+    // asset = GlobalState<uint64>({ key: 'a' })
+    pushbytes "a"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:186
+    // const token = Asset(this.asset.value)
+    app_global_get_ex
+    swap
+    bury 7
+    assert // check GlobalState exists
+    // smart_contracts/qwoop_buyback/contract.algo.ts:187
+    // const curve = abiCall<typeof QwoopFactory.prototype.getCurve>({ appId: factory, args: [launchId], fee: 0 }).returnValue
+    itxn_begin
+    itob
+    dup
+    bury 19
+    dig 13
+    itxn_field ApplicationID
+    bytec 12 // method "getCurve(uint64)(uint64,address,uint64,bool,uint64,uint64,uint64,uint64,uint64,uint64,uint64,uint64,uint64,uint64,bool,uint64,uint64,uint64,uint64,uint64,bool)"
+    itxn_field ApplicationArgs
+    itxn_field ApplicationArgs
+    intc_3 // appl
+    itxn_field TypeEnum
+    intc_0 // 0
+    itxn_field Fee
+    itxn_submit
+    itxn LastLog
+    dup
+    cover 2
+    dup
+    extract 4 0
+    dup
+    uncover 2
+    extract 0 4
+    bytec_1 // 0x151f7c75
+    ==
+    assert // Bytes has valid prefix
+    dup
+    len
+    pushint 171
+    ==
+    assert // invalid number of bytes for smart_contracts/qwoop_factory/contract.algo.ts::CurveData
+    // smart_contracts/qwoop_buyback/contract.algo.ts:188
+    // const before = this.free()
+    callsub free
+    swap
+    // smart_contracts/qwoop_buyback/contract.algo.ts:189
+    // let spent: uint64 = 0
+    intc_0 // 0
+    bury 11
+    // smart_contracts/qwoop_buyback/contract.algo.ts:190
+    // let onCurve = false
+    intc_0 // 0
+    swap
+    // smart_contracts/qwoop_buyback/contract.algo.ts:191
+    // if (!curve.graduated) {
+    pushint 1360
+    getbit
+    bnz poke_else_body@25
+    pop
+    // smart_contracts/qwoop_buyback/contract.algo.ts:192
+    // assert(!curve.completed, 'waiting for graduation')
+    swap
+    pushint 1032
+    getbit
+    !
+    assert // waiting for graduation
+    // smart_contracts/qwoop_buyback/contract.algo.ts:193
+    // assert(Global.round - curve.launchRound >= WINDOW_ROUNDS, 'window open')
+    global Round
+    dig 3
+    pushint 44
+    extract_uint64
+    -
+    pushint 10
+    >=
+    assert // window open
+    // smart_contracts/qwoop_buyback/contract.algo.ts:195
+    // const boxCost: uint64 = this.hasBox.value
+    intc_0 // 0
+    // smart_contracts/qwoop_buyback/contract.algo.ts:102
+    // hasBox = GlobalState<boolean>({ key: 'hb', initialValue: false })
+    bytec_2 // "hb"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:195
+    // const boxCost: uint64 = this.hasBox.value
+    app_global_get_ex
+    assert // check GlobalState exists
+    // smart_contracts/qwoop_buyback/contract.algo.ts:195-197
+    // const boxCost: uint64 = this.hasBox.value
+    //   ? 0
+    //   : abiCall<typeof QwoopFactory.prototype.holderBoxMbr>({ appId: factory, fee: 0 }).returnValue
+    bz poke_ternary_false@20
+    // smart_contracts/qwoop_buyback/contract.algo.ts:196
+    // ? 0
+    intc_0 // 0
+
+poke_ternary_merge@22:
+    // smart_contracts/qwoop_buyback/contract.algo.ts:198
+    // assert(available > boxCost, 'nothing to spend')
+    uncover 2
+    dup
+    dig 2
+    >
+    assert // nothing to spend
+    // smart_contracts/qwoop_buyback/contract.algo.ts:199
+    // const spend = minU64(available - boxCost, (VIRTUAL_ALGO + curve.realAlgo) / CURVE_DIVISOR)
+    dig 1
+    -
+    uncover 3
+    pushint 53
+    extract_uint64
+    pushint 16000000000
+    +
+    pushint 200
+    /
+    // smart_contracts/qwoop_buyback/contract.algo.ts:85
+    // return a < b ? a : b
+    dup2
+    <
+    swap
+    cover 2
+    select
+    // smart_contracts/qwoop_buyback/contract.algo.ts:200
+    // assert(spend >= MIN_SPEND, 'below minimum buy')
+    dup
+    intc 6 // 5000000
+    >=
+    assert // below minimum buy
+    // smart_contracts/qwoop_buyback/contract.algo.ts:201-205
+    // abiCall<typeof QwoopFactory.prototype.buy>({
+    //   appId: factory,
+    //   args: [itxn.payment({ receiver: factory.address, amount: spend + boxCost, fee: 0 }), launchId, Uint64(0)],
+    //   fee: 0,
+    // })
+    itxn_begin
+    // smart_contracts/qwoop_buyback/contract.algo.ts:203
+    // args: [itxn.payment({ receiver: factory.address, amount: spend + boxCost, fee: 0 }), launchId, Uint64(0)],
+    dig 14
+    dup
+    cover 2
+    app_params_get AppAddress
+    assert // application exists
+    dig 1
+    uncover 4
+    +
+    itxn_field Amount
+    itxn_field Receiver
+    intc_1 // 1
+    itxn_field TypeEnum
+    intc_0 // 0
+    itxn_field Fee
+    // smart_contracts/qwoop_buyback/contract.algo.ts:201-205
+    // abiCall<typeof QwoopFactory.prototype.buy>({
+    //   appId: factory,
+    //   args: [itxn.payment({ receiver: factory.address, amount: spend + boxCost, fee: 0 }), launchId, Uint64(0)],
+    //   fee: 0,
+    // })
+    itxn_next
+    // smart_contracts/qwoop_buyback/contract.algo.ts:203
+    // args: [itxn.payment({ receiver: factory.address, amount: spend + boxCost, fee: 0 }), launchId, Uint64(0)],
+    intc_0 // 0
+    itob
+    uncover 2
+    itxn_field ApplicationID
+    // smart_contracts/qwoop_buyback/contract.algo.ts:201-205
+    // abiCall<typeof QwoopFactory.prototype.buy>({
+    //   appId: factory,
+    //   args: [itxn.payment({ receiver: factory.address, amount: spend + boxCost, fee: 0 }), launchId, Uint64(0)],
+    //   fee: 0,
+    // })
+    pushbytes 0xd79eb0eb // method "buy(pay,uint64,uint64)uint64"
+    itxn_field ApplicationArgs
+    dig 19
+    itxn_field ApplicationArgs
+    itxn_field ApplicationArgs
+    intc_3 // appl
+    itxn_field TypeEnum
+    // smart_contracts/qwoop_buyback/contract.algo.ts:204
+    // fee: 0,
+    intc_0 // 0
+    itxn_field Fee
+    // smart_contracts/qwoop_buyback/contract.algo.ts:201-205
+    // abiCall<typeof QwoopFactory.prototype.buy>({
+    //   appId: factory,
+    //   args: [itxn.payment({ receiver: factory.address, amount: spend + boxCost, fee: 0 }), launchId, Uint64(0)],
+    //   fee: 0,
+    // })
+    itxn_submit
+    itxn LastLog
+    dup
+    extract 4 0
+    swap
+    extract 0 4
+    bytec_1 // 0x151f7c75
+    ==
+    assert // Bytes has valid prefix
+    len
+    intc_2 // 8
+    ==
+    assert // invalid number of bytes for uint64
+    // smart_contracts/qwoop_buyback/contract.algo.ts:102
+    // hasBox = GlobalState<boolean>({ key: 'hb', initialValue: false })
+    bytec_2 // "hb"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:206
+    // this.hasBox.value = true
+    intc_1 // 1
+    app_global_put
+    // smart_contracts/qwoop_buyback/contract.algo.ts:208
+    // onCurve = true
+    intc_1 // 1
+    swap
+    bury 8
+
+poke_after_if_else@36:
+    // smart_contracts/qwoop_buyback/contract.algo.ts:251
+    // let burned: uint64 = 0
+    intc_0 // 0
+    bury 15
+    // smart_contracts/qwoop_buyback/contract.algo.ts:252
+    // if (self.isOptedIn(token)) {
+    dig 16
+    dig 6
+    asset_holding_get AssetBalance
+    bury 1
+    bz poke_after_if_else@41
+    // smart_contracts/qwoop_buyback/contract.algo.ts:253
+    // burned = token.balance(self)
+    dig 16
+    dig 6
+    asset_holding_get AssetBalance
+    swap
+    dup
+    cover 2
+    bury 17
+    assert // account opted into asset
+    // smart_contracts/qwoop_buyback/contract.algo.ts:254
+    // if (burned > 0) {
+    bz poke_after_if_else@41
+    // smart_contracts/qwoop_buyback/contract.algo.ts:255
+    // itxn.assetTransfer({ xferAsset: token, assetReceiver: this.burnVault.value.address, assetAmount: burned, fee: 0 }).submit()
+    itxn_begin
+    intc_0 // 0
+    // smart_contracts/qwoop_buyback/contract.algo.ts:91
+    // burnVault = GlobalState<Application>({ key: 'v' })
+    bytec 5 // "v"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:255
+    // itxn.assetTransfer({ xferAsset: token, assetReceiver: this.burnVault.value.address, assetAmount: burned, fee: 0 }).submit()
+    app_global_get_ex
+    assert // check GlobalState exists
+    app_params_get AppAddress
+    assert // application exists
+    dig 15
+    itxn_field AssetAmount
+    itxn_field AssetReceiver
+    dig 5
+    itxn_field XferAsset
+    pushint 4
+    itxn_field TypeEnum
+    intc_0 // 0
+    itxn_field Fee
+    itxn_submit
+
+poke_after_if_else@41:
+    // smart_contracts/qwoop_buyback/contract.algo.ts:258
+    // assert(spent > 0 || burned > 0, 'nothing to do')
+    dig 7
+    bnz poke_bool_true@43
+    dig 14
+    bz poke_bool_false@44
+
+poke_bool_true@43:
+    intc_1 // 1
+
+poke_bool_merge@45:
+    // smart_contracts/qwoop_buyback/contract.algo.ts:258
+    // assert(spent > 0 || burned > 0, 'nothing to do')
+    assert // nothing to do
+    // smart_contracts/qwoop_buyback/contract.algo.ts:262
+    // const reward: uint64 = spent > 0 ? POKE_REWARD : 0
+    intc_0 // 0
+    intc 4 // 20000
+    dig 9
+    select
+    // smart_contracts/qwoop_buyback/contract.algo.ts:263
+    // const after = this.free()
+    callsub free
+    dup
+    // smart_contracts/qwoop_buyback/contract.algo.ts:264
+    // const used: uint64 = before > after ? before - after : 0
+    dig 4
+    <
+    bz poke_ternary_false@47
+    uncover 3
+    swap
+    -
+
+poke_ternary_merge@48:
+    // smart_contracts/qwoop_buyback/contract.algo.ts:265
+    // this.budget.value = this.budget.value > used + reward ? this.budget.value - used - reward : 0
+    intc_0 // 0
+    // smart_contracts/qwoop_buyback/contract.algo.ts:99
+    // budget = GlobalState<uint64>({ key: 'b', initialValue: 0 })
+    bytec_0 // "b"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:265
+    // this.budget.value = this.budget.value > used + reward ? this.budget.value - used - reward : 0
+    app_global_get_ex
+    assert // check GlobalState exists
+    dig 1
+    dig 3
+    +
+    >
+    bz poke_ternary_false@50
+    intc_0 // 0
+    // smart_contracts/qwoop_buyback/contract.algo.ts:99
+    // budget = GlobalState<uint64>({ key: 'b', initialValue: 0 })
+    bytec_0 // "b"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:265
+    // this.budget.value = this.budget.value > used + reward ? this.budget.value - used - reward : 0
+    app_global_get_ex
+    assert // check GlobalState exists
+    swap
+    -
+    dig 1
+    -
+
+poke_ternary_merge@51:
+    // smart_contracts/qwoop_buyback/contract.algo.ts:99
+    // budget = GlobalState<uint64>({ key: 'b', initialValue: 0 })
+    bytec_0 // "b"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:265
+    // this.budget.value = this.budget.value > used + reward ? this.budget.value - used - reward : 0
+    swap
+    app_global_put
+    // smart_contracts/qwoop_buyback/contract.algo.ts:266
+    // if (reward > 0) itxn.payment({ receiver: Txn.sender, amount: reward, fee: 0 }).submit()
+    dup
+    bz poke_after_if_else@54
+    itxn_begin
+    txn Sender
+    dig 1
+    itxn_field Amount
+    itxn_field Receiver
+    intc_1 // 1
+    itxn_field TypeEnum
+    intc_0 // 0
+    itxn_field Fee
+    itxn_submit
+
+poke_after_if_else@54:
+    // smart_contracts/qwoop_buyback/contract.algo.ts:267
+    // this.totalSpent.value += spent
+    intc_0 // 0
+    // smart_contracts/qwoop_buyback/contract.algo.ts:103
+    // totalSpent = GlobalState<uint64>({ key: 'sp', initialValue: 0 })
+    bytec 8 // "sp"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:267
+    // this.totalSpent.value += spent
+    app_global_get_ex
+    assert // check GlobalState exists
+    dig 8
+    dup
+    cover 2
+    +
+    // smart_contracts/qwoop_buyback/contract.algo.ts:103
+    // totalSpent = GlobalState<uint64>({ key: 'sp', initialValue: 0 })
+    bytec 8 // "sp"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:267
+    // this.totalSpent.value += spent
+    swap
+    app_global_put
+    // smart_contracts/qwoop_buyback/contract.algo.ts:268
+    // this.totalBurned.value += burned
+    intc_0 // 0
+    // smart_contracts/qwoop_buyback/contract.algo.ts:104
+    // totalBurned = GlobalState<uint64>({ key: 'br', initialValue: 0 })
+    bytec 9 // "br"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:268
+    // this.totalBurned.value += burned
+    app_global_get_ex
+    assert // check GlobalState exists
+    dig 16
+    dup
+    cover 3
+    +
+    // smart_contracts/qwoop_buyback/contract.algo.ts:104
+    // totalBurned = GlobalState<uint64>({ key: 'br', initialValue: 0 })
+    bytec 9 // "br"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:268
+    // this.totalBurned.value += burned
+    swap
+    app_global_put
+    // smart_contracts/qwoop_buyback/contract.algo.ts:100
+    // lastPoke = GlobalState<uint64>({ key: 'lp', initialValue: 0 })
+    bytec 7 // "lp"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:269
+    // this.lastPoke.value = Global.round
+    global Round
+    app_global_put
+    // smart_contracts/qwoop_buyback/contract.algo.ts:270
+    // emit<Poked>({ round: Global.round, treasuryCut: treasuryCut, spent: spent, onCurve: onCurve, burned: burned, reward: reward })
+    global Round
+    itob
+    dig 6
+    itob
+    concat
+    swap
+    itob
+    concat
+    pushbytes 0x00
+    intc_0 // 0
+    uncover 5
+    setbit
+    concat
+    swap
+    itob
+    concat
+    swap
+    itob
+    concat
+    pushbytes 0xcd009c27 // method "Poked(uint64,uint64,uint64,bool,uint64,uint64)"
+    swap
+    concat
+    log
+    // smart_contracts/qwoop_buyback/contract.algo.ts:154
+    // poke(): void {
+    intc_1 // 1
+    return
+
+poke_ternary_false@50:
+    pop
+    // smart_contracts/qwoop_buyback/contract.algo.ts:265
+    // this.budget.value = this.budget.value > used + reward ? this.budget.value - used - reward : 0
+    intc_0 // 0
+    b poke_ternary_merge@51
+
+poke_ternary_false@47:
+    pop
+    uncover 2
+    pop
+    // smart_contracts/qwoop_buyback/contract.algo.ts:264
+    // const used: uint64 = before > after ? before - after : 0
+    intc_0 // 0
+    b poke_ternary_merge@48
+
+poke_bool_false@44:
+    intc_0 // 0
+    b poke_bool_merge@45
+
+poke_ternary_false@20:
+    // smart_contracts/qwoop_buyback/contract.algo.ts:197
+    // : abiCall<typeof QwoopFactory.prototype.holderBoxMbr>({ appId: factory, fee: 0 }).returnValue
+    itxn_begin
+    dig 14
+    itxn_field ApplicationID
+    pushbytes 0xb94ed3ec // method "holderBoxMbr()uint64"
+    itxn_field ApplicationArgs
+    intc_3 // appl
+    itxn_field TypeEnum
+    intc_0 // 0
+    itxn_field Fee
+    itxn_submit
+    itxn LastLog
+    dup
+    extract 4 0
+    swap
+    extract 0 4
+    bytec_1 // 0x151f7c75
+    ==
+    assert // Bytes has valid prefix
+    dup
+    len
+    intc_2 // 8
+    ==
+    assert // invalid number of bytes for uint64
+    btoi
+    b poke_ternary_merge@22
+
+poke_else_body@25:
+    uncover 2
+    pop
+    uncover 3
+    pop
+    // smart_contracts/qwoop_buyback/contract.algo.ts:212
+    // let optInCost: uint64 = 0
+    intc_0 // 0
+    bury 11
+    // smart_contracts/qwoop_buyback/contract.algo.ts:213
+    // if (!self.isOptedIn(token)) {
+    dig 17
+    dig 7
+    asset_holding_get AssetBalance
+    bury 1
+    bnz poke_after_if_else@28
+    // smart_contracts/qwoop_buyback/contract.algo.ts:214
+    // optInCost = Global.assetOptInMinBalance
+    global AssetOptInMinBalance
+    dup
+    bury 12
+    // smart_contracts/qwoop_buyback/contract.algo.ts:215
+    // assert(available > optInCost, 'nothing to spend')
+    dig 3
+    <
+    assert // nothing to spend
+    // smart_contracts/qwoop_buyback/contract.algo.ts:216
+    // itxn.assetTransfer({ xferAsset: token, assetReceiver: self, assetAmount: 0, fee: 0 }).submit()
+    itxn_begin
+    intc_0 // 0
+    itxn_field AssetAmount
+    dig 17
+    itxn_field AssetReceiver
+    dig 6
+    itxn_field XferAsset
+    pushint 4
+    itxn_field TypeEnum
+    intc_0 // 0
+    itxn_field Fee
+    itxn_submit
+
+poke_after_if_else@28:
+    // smart_contracts/qwoop_buyback/contract.algo.ts:218
+    // if (this.hasBox.value) {
+    intc_0 // 0
+    // smart_contracts/qwoop_buyback/contract.algo.ts:102
+    // hasBox = GlobalState<boolean>({ key: 'hb', initialValue: false })
+    bytec_2 // "hb"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:218
+    // if (this.hasBox.value) {
+    app_global_get_ex
+    assert // check GlobalState exists
+    bz poke_after_if_else@31
+    // smart_contracts/qwoop_buyback/contract.algo.ts:219
+    // abiCall<typeof QwoopFactory.prototype.claimTokens>({ appId: factory, args: [launchId, self], fee: 0 })
+    itxn_begin
+    dig 14
+    itxn_field ApplicationID
+    pushbytes 0x10967e82 // method "claimTokens(uint64,address)uint64"
+    itxn_field ApplicationArgs
+    dig 19
+    itxn_field ApplicationArgs
+    dig 17
+    itxn_field ApplicationArgs
+    intc_3 // appl
+    itxn_field TypeEnum
+    intc_0 // 0
+    itxn_field Fee
+    itxn_submit
+    itxn LastLog
+    dup
+    extract 4 0
+    swap
+    extract 0 4
+    bytec_1 // 0x151f7c75
+    ==
+    assert // Bytes has valid prefix
+    len
+    intc_2 // 8
+    ==
+    assert // invalid number of bytes for uint64
+    // smart_contracts/qwoop_buyback/contract.algo.ts:102
+    // hasBox = GlobalState<boolean>({ key: 'hb', initialValue: false })
+    bytec_2 // "hb"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:220
+    // this.hasBox.value = false
+    intc_0 // 0
+    app_global_put
+
+poke_after_if_else@31:
+    // smart_contracts/qwoop_buyback/contract.algo.ts:222
+    // const tm = this.tinyman.value
+    intc_0 // 0
+    // smart_contracts/qwoop_buyback/contract.algo.ts:92
+    // tinyman = GlobalState<Application>({ key: 't' })
+    bytec 6 // "t"
+    // smart_contracts/qwoop_buyback/contract.algo.ts:222
+    // const tm = this.tinyman.value
+    app_global_get_ex
+    swap
+    dup
+    cover 2
+    bury 10
+    assert // check GlobalState exists
+    // smart_contracts/lib/tinyman.algo.ts:14
+    // program = op.replace(program, 3, op.itob(tinymanApp))
+    dup
+    itob
+    // smart_contracts/lib/tinyman.algo.ts:13
+    // let program = Bytes.fromHex(TINYMAN_POOL_TEMPLATE)
+    pushbytes 0x06801800000000000000000000000000000000000000000000000081005b3500340031181244311981011244810143
+    // smart_contracts/lib/tinyman.algo.ts:14
+    // program = op.replace(program, 3, op.itob(tinymanApp))
+    swap
+    replace2 3
+    // smart_contracts/lib/tinyman.algo.ts:15
+    // program = op.replace(program, 11, op.itob(assetId))
+    dig 8
+    itob
+    replace2 11
+    // smart_contracts/lib/tinyman.algo.ts:16
+    // program = op.replace(program, 19, op.itob(0))
+    intc_0 // 0
+    itob
+    replace2 19
+    // smart_contracts/lib/tinyman.algo.ts:17
+    // return Account(op.sha512_256(Bytes('Program').concat(program)))
+    pushbytes "Program"
+    swap
+    concat
+    sha512_256
+    dup
+    bury 21
+    // smart_contracts/qwoop_buyback/contract.algo.ts:224
+    // const [algoReserve] = op.AppLocal.getExUint64(pool, tm, Bytes('asset_2_reserves'))
+    dup
+    dig 2
+    pushbytes "asset_2_reserves"
+    app_local_get_ex
+    pop
+    dup
+    cover 3
+    bury 20
+    // smart_contracts/qwoop_buyback/contract.algo.ts:225
+    // const [tokenReserve] = op.AppLocal.getExUint64(pool, tm, Bytes('asset_1_reserves'))
+    dup
+    dig 2
+    pushbytes "asset_1_reserves"
+    app_local_get_ex
+    pop
+    bury 9
+    // smart_contracts/qwoop_buyback/contract.algo.ts:226
+    // const [feeShare, hasFee] = op.AppLocal.getExUint64(pool, tm, Bytes('total_fee_share'))
+    swap
+    pushbytes "total_fee_share"
+    app_local_get_ex
+    // smart_contracts/qwoop_buyback/contract.algo.ts:227
+    // const feeBps: uint64 = hasFee ? feeShare : DEFAULT_POOL_FEE_BPS
+    pushint 30
+    cover 2
+    select
+    dup
+    bury 16
+    // smart_contracts/qwoop_buyback/contract.algo.ts:229
+    // const [capHi, capLo] = op.mulw(algoReserve, feeBps)
+    mulw
+    // smart_contracts/qwoop_buyback/contract.algo.ts:230
+    // const spend = minU64(available - optInCost, op.divw(capHi, capLo, 2 * BPS))
+    uncover 4
+    dig 12
+    -
+    cover 2
+    intc 4 // 20000
+    divw
+    // smart_contracts/qwoop_buyback/contract.algo.ts:85
+    // return a < b ? a : b
+    dup2
+    <
+    swap
+    cover 2
+    select
+    dup
+    bury 10
+    // smart_contracts/qwoop_buyback/contract.algo.ts:231
+    // if (spend >= MIN_SPEND) {
+    intc 6 // 5000000
+    >=
+    bz poke_after_if_else@36
+    // smart_contracts/qwoop_buyback/contract.algo.ts:232
+    // const net: uint64 = spend - (spend * feeBps) / BPS
+    dig 8
+    dup
+    dig 14
+    *
+    intc 5 // 10000
+    /
+    dig 1
+    swap
+    -
+    // smart_contracts/qwoop_buyback/contract.algo.ts:233
+    // const [hi, lo] = op.mulw(tokenReserve, net)
+    dig 6
+    dig 1
+    mulw
+    // smart_contracts/qwoop_buyback/contract.algo.ts:234
+    // const quoted = op.divw(hi, lo, algoReserve + net)
+    dig 19
+    uncover 3
+    +
+    divw
+    // smart_contracts/qwoop_buyback/contract.algo.ts:235
+    // const minOut: uint64 = (quoted / BPS) * POOL_MIN_OUT_BPS
+    intc 5 // 10000
+    /
+    pushint 9800
+    *
+    // smart_contracts/qwoop_buyback/contract.algo.ts:236-245
+    // itxn.submitGroup(
+    //   itxn.payment({ receiver: pool, amount: spend, fee: 0 }),
+    //   itxn.applicationCall({
+    //     appId: tm,
+    //     appArgs: [Bytes('swap'), Bytes('fixed-input'), op.itob(minOut)],
+    //     accounts: [pool],
+    //     assets: [token],
+    //     fee: 0,
+    //   }),
+    // )
+    itxn_begin
+    dig 1
+    itxn_field Amount
+    dig 19
+    dup
+    cover 2
+    itxn_field Receiver
+    // smart_contracts/qwoop_buyback/contract.algo.ts:237
+    // itxn.payment({ receiver: pool, amount: spend, fee: 0 }),
+    intc_1 // 1
+    itxn_field TypeEnum
+    intc_0 // 0
+    itxn_field Fee
+    // smart_contracts/qwoop_buyback/contract.algo.ts:238-244
+    // itxn.applicationCall({
+    //   appId: tm,
+    //   appArgs: [Bytes('swap'), Bytes('fixed-input'), op.itob(minOut)],
+    //   accounts: [pool],
+    //   assets: [token],
+    //   fee: 0,
+    // }),
+    itxn_next
+    // smart_contracts/qwoop_buyback/contract.algo.ts:240
+    // appArgs: [Bytes('swap'), Bytes('fixed-input'), op.itob(minOut)],
+    itob
+    dig 8
+    itxn_field Assets
+    swap
+    itxn_field Accounts
+    pushbytes "swap"
+    itxn_field ApplicationArgs
+    pushbytes "fixed-input"
+    itxn_field ApplicationArgs
+    itxn_field ApplicationArgs
+    dig 7
+    itxn_field ApplicationID
+    // smart_contracts/qwoop_buyback/contract.algo.ts:238-244
+    // itxn.applicationCall({
+    //   appId: tm,
+    //   appArgs: [Bytes('swap'), Bytes('fixed-input'), op.itob(minOut)],
+    //   accounts: [pool],
+    //   assets: [token],
+    //   fee: 0,
+    // }),
+    intc_3 // 6
+    itxn_field TypeEnum
+    // smart_contracts/qwoop_buyback/contract.algo.ts:243
+    // fee: 0,
+    intc_0 // 0
+    itxn_field Fee
+    // smart_contracts/qwoop_buyback/contract.algo.ts:236-245
+    // itxn.submitGroup(
+    //   itxn.payment({ receiver: pool, amount: spend, fee: 0 }),
+    //   itxn.applicationCall({
+    //     appId: tm,
+    //     appArgs: [Bytes('swap'), Bytes('fixed-input'), op.itob(minOut)],
+    //     accounts: [pool],
+    //     assets: [token],
+    //     fee: 0,
+    //   }),
+    // )
+    itxn_submit
+    bury 8
+    b poke_after_if_else@36
+
+
+// smart_contracts/qwoop_buyback/contract.algo.ts::QwoopBuyback.free() -> uint64:
+free:
+    // smart_contracts/qwoop_buyback/contract.algo.ts:274
+    // const self = Global.currentApplicationAddress
+    global CurrentApplicationAddress
+    // smart_contracts/qwoop_buyback/contract.algo.ts:274-275
+    // const self = Global.currentApplicationAddress
+    // return self.balance > self.minBalance ? self.balance - self.minBalance : 0
+    dupn 2
+    // smart_contracts/qwoop_buyback/contract.algo.ts:275
+    // return self.balance > self.minBalance ? self.balance - self.minBalance : 0
+    acct_params_get AcctBalance
+    assert // account funded
+    swap
+    acct_params_get AcctMinBalance
+    assert // account funded
+    >
+    bz free_ternary_false@2
+    dup
+    acct_params_get AcctBalance
+    assert // account funded
+    swap
+    acct_params_get AcctMinBalance
+    assert // account funded
+    -
+    retsub
+
+free_ternary_false@2:
+    pop
+    // smart_contracts/qwoop_buyback/contract.algo.ts:275
+    // return self.balance > self.minBalance ? self.balance - self.minBalance : 0
+    intc_0 // 0
+    retsub

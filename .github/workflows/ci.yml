@@ -8,10 +8,16 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  test:
+  # Typecheck, the offline tests (curve and Window math with property tests, the contracts in the
+  # emulator, market, web) and the dependency audit.
+  unit:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,3 +28,53 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm audit --omit=dev
+
+  # The contracts compiled from this commit must match the TEAL, ARC-56 specs and typed clients
+  # committed next to them: the deploy checks the code on chain against these same files.
+  reproducible-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build -w @qwoop/contracts
+      - name: Compiled output matches the commit
+        run: git diff --exit-code -- contracts/smart_contracts/artifacts contracts/clients
+
+  # The contracts on a real algod (AlgoKit LocalNet, with Tinyman v2's mainnet bytecode), the
+  # Postgres schema and RLS, the indexer, the keeper, the cashback job and the API end to end.
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: qwoop_test
+          POSTGRES_DB: qwoop
+        ports:
+          - 54329:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      QWOOP_TEST_DATABASE_URL: postgres://postgres:qwoop_test@127.0.0.1:54329/qwoop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pipx install algokit
+      - run: algokit localnet start
+      - run: npm ci
+      - run: npm run test:integration

@@ -1,0 +1,112 @@
+import { AlgorandClient } from '@algorandfoundation/algokit-utils'
+import { createDb, createPool } from '@qwoop/db'
+import { afterAll, describe, expect, it } from 'vitest'
+import { buildApp, requestLogFields } from '../src/app.js'
+import { ORIGIN_SECRET_HEADER, clientIp, ipGroup } from '../src/ip.js'
+import { concurrencyLimit } from '../src/routes/tx.js'
+import { hashIp } from '../src/session.js'
+
+const SECRET = 'a-long-origin-secret-for-the-tests-0123456789'
+const req = (ip: string, headers: Record<string, string> = {}) => ({ ip, headers })
+
+describe('the client IP', () => {
+  it('ignores CF-Connecting-IP unless Cloudflare trust is on and the origin secret matches', () => {
+    const cf = { 'cf-connecting-ip': '203.0.113.7' }
+    expect(clientIp(req('10.0.0.1', cf), {})).toBe('10.0.0.1')
+    expect(clientIp(req('10.0.0.1', cf), { trustCloudflare: true })).toBe('10.0.0.1') // no secret configured
+    expect(clientIp(req('10.0.0.1', cf), { trustCloudflare: true, originSecret: SECRET })).toBe('10.0.0.1') // no secret sent
+    expect(clientIp(req('10.0.0.1', { ...cf, [ORIGIN_SECRET_HEADER]: `${SECRET}x` }), { trustCloudflare: true, originSecret: SECRET })).toBe('10.0.0.1')
+    expect(clientIp(req('10.0.0.1', { ...cf, [ORIGIN_SECRET_HEADER]: SECRET }), { trustCloudflare: false, originSecret: SECRET })).toBe('10.0.0.1')
+    expect(clientIp(req('10.0.0.1', { ...cf, [ORIGIN_SECRET_HEADER]: SECRET }), { trustCloudflare: true, originSecret: SECRET })).toBe('203.0.113.7')
+    // a header that is not an IP falls back
+    expect(clientIp(req('10.0.0.1', { 'cf-connecting-ip': 'evil', [ORIGIN_SECRET_HEADER]: SECRET }), { trustCloudflare: true, originSecret: SECRET })).toBe('10.0.0.1')
+  })
+
+  it('groups IPv6 by its /64, keeps IPv4 as it is, and reads IPv4-mapped IPv6 as IPv4', () => {
+    expect(ipGroup('198.51.100.4')).toBe('198.51.100.4')
+    expect(ipGroup('2001:db8:1:2:aaaa:bbbb:cccc:dddd')).toBe('2001:db8:1:2::/64')
+    expect(ipGroup('2001:db8:1:2::1')).toBe('2001:db8:1:2::/64')
+    expect(ipGroup('2001:0DB8:0001:0002:0:0:0:ffff')).toBe('2001:db8:1:2::/64')
+    expect(ipGroup('2001:db8::1')).toBe('2001:db8:0:0::/64')
+    expect(ipGroup('::1')).toBe('0:0:0:0::/64')
+    expect(ipGroup('::ffff:198.51.100.4')).toBe('198.51.100.4')
+    expect(ipGroup('fe80::1%eth0')).toBe('fe80:0:0:0::/64')
+    expect(ipGroup('not an ip')).toBe('not an ip')
+  })
+
+  it('hashes every address of one IPv6 /64 the same, and different /64s apart', () => {
+    const a = hashIp('2001:db8:1:2::1', 's')
+    expect(hashIp('2001:db8:1:2:ffff::9', 's').equals(a)).toBe(true)
+    expect(hashIp('2001:db8:1:3::1', 's').equals(a)).toBe(false)
+    expect(hashIp('198.51.100.4', 's').equals(hashIp('198.51.100.5', 's'))).toBe(false)
+    expect(hashIp('::ffff:198.51.100.4', 's').equals(hashIp('198.51.100.4', 's'))).toBe(true)
+  })
+})
+
+
+describe('the simulation limit', () => {
+  it('runs at most max at once, queues a few more, and answers busy past that', async () => {
+    const limit = concurrencyLimit(2, 1)
+    let active = 0
+    let peak = 0
+    const release: (() => void)[] = []
+    const job = () =>
+      limit(async () => {
+        active++
+        peak = Math.max(peak, active)
+        await new Promise<void>((r) => release.push(r))
+        active--
+        return 'ok'
+      })
+    const a = job()
+    const b = job()
+    const c = job() // queued
+    await expect(job()).rejects.toMatchObject({ statusCode: 503, publicError: 'busy' })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(release).toHaveLength(2)
+    release.shift()!()
+    await a
+    await new Promise((r) => setTimeout(r, 0))
+    expect(release).toHaveLength(2) // c took a's slot
+    release.splice(0).forEach((r) => r())
+    expect(await Promise.all([b, c])).toEqual(['ok', 'ok'])
+    expect(peak).toBe(2)
+  })
+})
+
+describe('the app behind Cloudflare', () => {
+  // nothing here touches the database or the node: the pool and the client connect lazily
+  const pool = createPool({ connectionString: 'postgres://postgres:qwoop_test@127.0.0.1:54329/qwoop', max: 1 })
+  afterAll(async () => pool.end())
+  const config = { origins: ['http://localhost'], domain: 'qwoop.test', genesisHash: '', factoryAppIds: [1n], buybackAppId: 2n, tinymanAppId: 3n, secureCookies: false, ipSalt: 's' }
+
+  async function seen(trust: boolean, headers: Record<string, string>): Promise<string> {
+    const app = await buildApp({ db: createDb(pool), algorand: AlgorandClient.defaultLocalNet(), config: { ...config, trustCloudflare: trust, originSecret: SECRET } })
+    app.get('/test/ip', async (r) => ({ ip: r.clientIp }))
+    try {
+      const r = await app.inject({ method: 'GET', url: '/test/ip', remoteAddress: '10.1.1.1', headers })
+      return (r.json() as { ip: string }).ip
+    } finally {
+      await app.close()
+    }
+  }
+
+  it('logs requests without the IP, the query or the headers', async () => {
+    expect(requestLogFields({ method: 'GET', url: '/v1/launches?q=secret', id: 'req-1' })).toEqual({ method: 'GET', url: '/v1/launches', reqId: 'req-1' })
+    const lines: string[] = []
+    const app = await buildApp({ db: createDb(pool), algorand: AlgorandClient.defaultLocalNet(), config, logger: true, logStream: { write: (l) => void lines.push(l) } })
+    app.get('/test/ip', async () => ({ ok: true }))
+    await app.inject({ method: 'GET', url: '/test/ip?q=secret', remoteAddress: '10.1.1.1', headers: { 'x-forwarded-for': '198.51.100.9', [ORIGIN_SECRET_HEADER]: SECRET } })
+    await app.close()
+    const log = lines.join('')
+    expect(log).toContain('/test/ip')
+    for (const leak of ['10.1.1.1', '198.51.100.9', 'remoteAddress', 'q=secret', SECRET]) expect(log).not.toContain(leak)
+  })
+
+  it('takes CF-Connecting-IP only with the origin secret, else the proxy hops', async () => {
+    const xff = { 'x-forwarded-for': '198.51.100.9' }
+    expect(await seen(true, { ...xff, 'cf-connecting-ip': '203.0.113.7', [ORIGIN_SECRET_HEADER]: SECRET })).toBe('203.0.113.7')
+    expect(await seen(true, { ...xff, 'cf-connecting-ip': '203.0.113.7', [ORIGIN_SECRET_HEADER]: 'wrong' })).toBe('198.51.100.9')
+    expect(await seen(false, { ...xff, 'cf-connecting-ip': '203.0.113.7', [ORIGIN_SECRET_HEADER]: SECRET })).toBe('198.51.100.9')
+  })
+})

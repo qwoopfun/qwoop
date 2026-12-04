@@ -1,0 +1,386 @@
+import pg from 'pg'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import {
+  CANDLE_SPANS,
+  TABLE_WRITERS,
+  createDb,
+  createPool,
+  currentFactory,
+  loadMigrations,
+  parseFactoryAppIds,
+  migrateDown,
+  migrateUp,
+  priceDecimal,
+  recordTrade,
+  type Migration,
+  type QwoopDb,
+  type TradeRow,
+} from '../src/index.js'
+
+/**
+ * Runs against a throwaway Postgres 17 (the version Supabase runs), by default the local Docker one:
+ *   docker run -d --name qwoop-db-test -e POSTGRES_PASSWORD=qwoop_test -e POSTGRES_DB=qwoop -p 127.0.0.1:54329:5432 postgres:17-alpine
+ * The tests drop and recreate schema qwoop, so never point QWOOP_TEST_DATABASE_URL at a real database.
+ */
+const URL = process.env.QWOOP_TEST_DATABASE_URL ?? 'postgres://postgres:qwoop_test@127.0.0.1:54329/qwoop'
+if (!/127\.0\.0\.1|localhost/.test(URL)) throw new Error('QWOOP_TEST_DATABASE_URL must be a local database: the tests drop schema qwoop')
+
+const pool = createPool({ connectionString: URL, max: 3, applicationName: 'qwoop-db-test' })
+let migrations: Migration[]
+let db: QwoopDb
+
+const A = (c: string) => c.repeat(58) // a well-formed Algorand address (base32 alphabet, 58 chars)
+const CREATOR = A('C')
+const FACTORY = 1_001n
+const FACTORY_V2 = 2_002n
+const TRADER = A('T')
+
+async function reset(): Promise<void> {
+  await pool.query(`drop schema if exists qwoop cascade; drop schema if exists qwoop_meta cascade`)
+  await pool.query(`drop role if exists qwoop_indexer; drop role if exists qwoop_api`)
+  // Supabase's browser roles, so the revokes in the migration have something to act on
+  await pool.query(`do $$ begin
+    if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
+    if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
+  end $$`)
+}
+
+/** Runs `fn` as `role` (SET ROLE inside a transaction, rolled back). */
+async function as<T>(role: string, fn: (c: pg.PoolClient) => Promise<T>): Promise<T> {
+  const c = await pool.connect()
+  try {
+    await c.query('begin')
+    await c.query(`set local role ${role}`)
+    return await fn(c)
+  } finally {
+    await c.query('rollback')
+    c.release()
+  }
+}
+
+async function denied(role: string, query: string): Promise<string> {
+  return as(role, async (c) => {
+    try {
+      await c.query(query)
+      return 'allowed'
+    } catch (e) {
+      return (e as Error).message
+    }
+  })
+}
+
+beforeAll(async () => {
+  await reset()
+  migrations = await loadMigrations()
+  const c = await pool.connect()
+  try {
+    await migrateUp(c, migrations)
+  } finally {
+    c.release()
+  }
+  db = createDb(pool)
+})
+
+afterAll(async () => {
+  await pool.end()
+})
+
+async function seedLaunch(launchId: bigint, assetId: bigint, factory: bigint = FACTORY): Promise<void> {
+  await db
+    .insertInto('launches')
+    .values({
+      factory_app_id: factory,
+      launch_id: launchId,
+      asset_id: assetId,
+      creator: CREATOR,
+      creator_deposit: 0n,
+      launch_round: 100n,
+      launch_txid: `LAUNCH${factory}-${launchId}`,
+      launched_at: new Date('2026-12-16T12:00:00Z'),
+    })
+    .execute()
+}
+
+describe('migrations', () => {
+  it('apply once, revert cleanly and apply again', async () => {
+    const c = await pool.connect()
+    try {
+      expect(await migrateUp(c, migrations)).toEqual([])
+      const ids = migrations.map((m) => m.id)
+      expect(await migrateDown(c, migrations, ids.length)).toEqual([...ids].reverse())
+      expect((await c.query(`select 1 from pg_namespace where nspname = 'qwoop'`)).rowCount).toBe(0)
+      expect(await migrateUp(c, migrations)).toEqual(ids)
+      // each step back and forth: the latest migration's down undoes exactly its up
+      expect(await migrateDown(c, migrations, 1)).toEqual([ids.at(-1)])
+      expect(await migrateUp(c, migrations)).toEqual([ids.at(-1)])
+    } finally {
+      c.release()
+    }
+  })
+
+  it('refuse 0009 (several factories) while a launch is stored: there is no backfill path', async () => {
+    const c = await pool.connect()
+    try {
+      const ids = migrations.map((m) => m.id)
+      const from = ids.indexOf('0009_factories')
+      expect(from).toBeGreaterThan(0)
+      const after = ids.slice(from)
+      expect(await migrateDown(c, migrations, after.length)).toEqual([...after].reverse())
+      // the schema before 0009: launch_id alone is the key
+      await c.query(`insert into qwoop.launches (launch_id, asset_id, creator, creator_deposit, launch_round, launch_txid, launched_at)
+        values (0, 77, '${CREATOR}', 0, 1, 'OLD', now())`)
+      await expect(migrateUp(c, migrations)).rejects.toThrow(/0009_factories failed: .*needs an empty qwoop.launches/)
+      await c.query(`delete from qwoop.launches`)
+      expect(await migrateUp(c, migrations)).toEqual(after)
+    } finally {
+      c.release()
+    }
+  })
+
+  it('refuse a migration whose file changed after it ran', async () => {
+    const c = await pool.connect()
+    try {
+      const changed = migrations.map((m) => (m.id === '0001_init' ? { ...m, checksum: 'edited' } : m))
+      await expect(migrateUp(c, changed)).rejects.toThrow(/changed after it was applied/)
+    } finally {
+      c.release()
+    }
+  })
+})
+
+describe('the schema', () => {
+  it('matches the Kysely types: same tables, same columns', async () => {
+    const r = await pool.query<{ table_name: string; column_name: string }>(
+      `select table_name, column_name from information_schema.columns where table_schema = 'qwoop' order by 1, ordinal_position`,
+    )
+    const tables = [...new Set(r.rows.map((x) => x.table_name))].sort()
+    expect(tables).toEqual(Object.keys(TABLE_WRITERS).sort())
+    // spot-check that columns line up with the types on the tables the indexer writes most
+    const cols = (t: string) => r.rows.filter((x) => x.table_name === t).map((x) => x.column_name)
+    expect(cols('trades')).toEqual([
+      'txid', 'event_index', 'launch_id', 'round', 'intra_round_offset', 'trader', 'side', 'algo_micro', 'tokens',
+      'fee_creator', 'fee_platform', 'fee_liquidity', 'real_algo_after', 'token_reserve_after', 'price_after', 'phase', 'via', 'block_time', 'factory_app_id', 'signer',
+    ])
+    expect(cols('candles')).toEqual([
+      'launch_id', 'span', 'start_at', 'open', 'high', 'low', 'close', 'volume_micro', 'buys', 'sells',
+      'last_round', 'last_offset', 'last_event', 'phase', 'factory_app_id',
+    ])
+  })
+
+  it('has RLS on every table', async () => {
+    const r = await pool.query<{ relname: string; relrowsecurity: boolean }>(
+      `select c.relname, c.relrowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname = 'qwoop' and c.relkind = 'r'`,
+    )
+    expect(r.rows.length).toBe(Object.keys(TABLE_WRITERS).length)
+    expect(r.rows.filter((x) => !x.relrowsecurity).map((x) => x.relname)).toEqual([])
+  })
+
+  it('rejects malformed addresses and negative amounts', async () => {
+    await expect(seedBad({ creator: 'not-an-address' })).rejects.toThrow(/address_check|violates check/)
+    await expect(seedBad({ creator_deposit: -1n })).rejects.toThrow(/micro_check|violates check/)
+  })
+})
+
+async function seedBad(over: Record<string, unknown>): Promise<void> {
+  await db
+    .insertInto('launches')
+    .values({
+      factory_app_id: FACTORY,
+      launch_id: 900n,
+      asset_id: 900_000n,
+      creator: CREATOR,
+      creator_deposit: 0n,
+      launch_round: 1n,
+      launch_txid: 'X',
+      launched_at: new Date(),
+      ...over,
+    } as never)
+    .execute()
+}
+
+describe('who can do what', () => {
+  beforeAll(async () => {
+    await seedLaunch(1n, 1_001n)
+  })
+
+  it("gives Supabase's browser roles nothing, not even the schema", async () => {
+    for (const role of ['anon', 'authenticated']) {
+      expect(await denied(role, `select * from qwoop.launches`)).toMatch(/permission denied for schema qwoop/)
+      expect(await denied(role, `select * from qwoop.sessions`)).toMatch(/permission denied for schema qwoop/)
+    }
+  })
+
+  it('lets the indexer write the chain tables, and never touch people’s data', async () => {
+    expect(await denied('qwoop_indexer', `update qwoop.launches set name = 'x' where launch_id = 1`)).toBe('allowed')
+    expect(await denied('qwoop_indexer', `insert into qwoop.indexer_state (name, last_round) values ('test', 1)`)).toBe('allowed')
+    expect(await denied('qwoop_indexer', `insert into qwoop.accounts (address) values ('${TRADER}')`)).toMatch(/permission denied/)
+    expect(await denied('qwoop_indexer', `select * from qwoop.sessions`)).toMatch(/permission denied/)
+  })
+
+  it('lets the API read the chain and write people’s data, never the chain', async () => {
+    expect(await as('qwoop_api', async (c) => (await c.query(`select launch_id from qwoop.launches where launch_id = 1`)).rowCount)).toBe(1)
+    expect(await denied('qwoop_api', `update qwoop.launches set name = 'x' where launch_id = 1`)).toMatch(/permission denied/)
+    expect(await denied('qwoop_api', `insert into qwoop.trades (txid) values ('x')`)).toMatch(/permission denied/)
+    expect(await denied('qwoop_api', `insert into qwoop.accounts (address) values ('${TRADER}')`)).toBe('allowed')
+  })
+
+  it('lets the indexer write and prune the outbox, and the API only read it', async () => {
+    expect(await denied('qwoop_indexer', `insert into qwoop.outbox (topic, payload) values ('t', '{}')`)).toBe('allowed')
+    expect(await denied('qwoop_indexer', `delete from qwoop.outbox where created_at < now() - interval '1 day'`)).toBe('allowed')
+    expect(await denied('qwoop_api', `select id from qwoop.outbox limit 1`)).toBe('allowed')
+    expect(await denied('qwoop_api', `insert into qwoop.outbox (topic, payload) values ('t', '{}')`)).toMatch(/permission denied/)
+  })
+
+  it('lets the API keep follows, never following yourself, and keeps the indexer out', async () => {
+    const setup = `insert into qwoop.accounts (address) values ('${TRADER}');`
+    expect(await denied('qwoop_api', `${setup} insert into qwoop.follows (follower, followee) values ('${TRADER}', '${CREATOR}')`)).toBe('allowed')
+    expect(await denied('qwoop_api', `${setup} insert into qwoop.follows (follower, followee) values ('${TRADER}', '${TRADER}')`)).toMatch(/check constraint/)
+    expect(await denied('qwoop_indexer', `select * from qwoop.follows`)).toMatch(/permission denied/)
+    expect(await denied('anon', `select * from qwoop.follows`)).toMatch(/permission denied/)
+  })
+
+  it('keeps the sponsor ledger to known keys: ALL, an address, or a hashed IP', async () => {
+    const day = `'2026-12-04'`
+    expect(await denied('qwoop_api', `insert into qwoop.sponsor_ledger (address, day) values ('IP:${'a'.repeat(64)}', ${day})`)).toBe('allowed')
+    expect(await denied('qwoop_api', `insert into qwoop.sponsor_ledger (address, day) values ('10.0.0.1', ${day})`)).toMatch(/check constraint/)
+  })
+})
+
+describe('trades and candles', () => {
+  const LAUNCH = 2n
+  beforeAll(async () => {
+    await seedLaunch(LAUNCH, 2_002n)
+  })
+
+  const trade = (over: Partial<TradeRow>): TradeRow => ({
+    txid: 'T1',
+    event_index: 0,
+    factory_app_id: FACTORY,
+    launch_id: LAUNCH,
+    round: 1_000n,
+    intra_round_offset: 0,
+    trader: TRADER,
+    side: 'buy',
+    algo_micro: 10_000_000n,
+    tokens: 600_000_000_000n,
+    price_after: '0.000017',
+    phase: 'curve',
+    block_time: new Date('2026-12-16T12:00:30Z'),
+    ...over,
+  })
+
+  const candle = async (span: string, start: string) =>
+    db.selectFrom('candles').selectAll().where('factory_app_id', '=', FACTORY).where('launch_id', '=', LAUNCH).where('span', '=', span as never).where('start_at', '=', new Date(start)).executeTakeFirstOrThrow()
+
+  it('folds a new trade into all six spans, and a duplicate into none', async () => {
+    expect(await recordTrade(db, trade({}), '0.000016')).toBe(true)
+    expect(await recordTrade(db, trade({}), '0.000016')).toBe(false) // the same round processed twice
+    const rows = await db.selectFrom('candles').select(['span', 'volume_micro', 'buys']).where('launch_id', '=', LAUNCH).execute()
+    expect(rows.map((r) => r.span).sort()).toEqual(CANDLE_SPANS.map(([s]) => s).sort())
+    for (const r of rows) {
+      expect(r.volume_micro).toBe(10_000_000n)
+      expect(r.buys).toBe(1)
+    }
+    const m = await candle('1m', '2026-12-16T12:00:00Z')
+    expect([m.open, m.high, m.low, m.close].map(Number)).toEqual([0.000016, 0.000017, 0.000016, 0.000017])
+  })
+
+  it('keeps close on the latest trade by chain order, even when trades arrive out of order', async () => {
+    // a later trade first, then an earlier one in the same minute
+    await recordTrade(db, trade({ txid: 'T3', round: 1_002n, side: 'sell', algo_micro: 1_000_000n, price_after: '0.0000165' }), '0.000017')
+    await recordTrade(db, trade({ txid: 'T2', round: 1_001n, algo_micro: 2_000_000n, price_after: '0.000019' }), '0.000017')
+    const m = await candle('1m', '2026-12-16T12:00:00Z')
+    expect(Number(m.close)).toBe(0.0000165)
+    expect(Number(m.high)).toBe(0.000019)
+    expect(m.volume_micro).toBe(13_000_000n)
+    expect([m.buys, m.sells]).toEqual([2, 1])
+    expect(m.last_round).toBe(1_002n)
+  })
+
+  it('opens a new candle at the previous close', async () => {
+    await recordTrade(db, trade({ txid: 'T4', round: 1_030n, price_after: '0.00002', block_time: new Date('2026-12-16T12:01:10Z') }), '0.0000165')
+    const m = await candle('1m', '2026-12-16T12:01:00Z')
+    expect(Number(m.open)).toBe(0.0000165)
+    expect(Number(m.low)).toBe(0.0000165)
+    const h = await candle('1h', '2026-12-16T12:00:00Z')
+    expect(h.volume_micro).toBe(23_000_000n)
+  })
+
+  it('stores the window settlement as one trade with no trader, and nothing else without one', async () => {
+    expect(await recordTrade(db, trade({ txid: 'W', trader: null, phase: 'window' }), '0.000016')).toBe(true)
+    await expect(recordTrade(db, trade({ txid: 'X', trader: null, phase: 'curve' }), '0.000016')).rejects.toThrow(/check/)
+  })
+})
+
+describe('several factories', () => {
+  // launch 0 on both: each factory numbers its launches from 0
+  beforeAll(async () => {
+    await seedLaunch(0n, 10_001n, FACTORY)
+    await seedLaunch(0n, 20_001n, FACTORY_V2)
+  })
+
+  it('key a launch on (factory, launch id), with the asset unique across all of them', async () => {
+    const rows = await db.selectFrom('launches').select(['factory_app_id', 'asset_id']).where('launch_id', '=', 0n).orderBy('factory_app_id').execute()
+    expect(rows).toEqual([{ factory_app_id: FACTORY, asset_id: 10_001n }, { factory_app_id: FACTORY_V2, asset_id: 20_001n }])
+    await expect(seedLaunch(0n, 30_001n, FACTORY_V2)).rejects.toThrow(/launches_pkey/)
+    await expect(seedLaunch(1n, 10_001n, FACTORY_V2)).rejects.toThrow(/launches_asset_id_key/)
+    await expect(seedLaunch(5n, 40_001n, 0n)).rejects.toThrow(/check/)
+  })
+
+  it('keep the trades, candles and holders of the two launch 0s apart', async () => {
+    const t = (factory: bigint, txid: string, algo: bigint): TradeRow => ({
+      txid, event_index: 0, factory_app_id: factory, launch_id: 0n, round: 2_000n, intra_round_offset: 0, trader: TRADER, side: 'buy',
+      algo_micro: algo, tokens: 1_000n, price_after: '0.00002', phase: 'curve', block_time: new Date('2026-12-20T10:00:10Z'),
+    })
+    expect(await recordTrade(db, t(FACTORY, 'F1', 3_000_000n), '0.00001')).toBe(true)
+    expect(await recordTrade(db, t(FACTORY_V2, 'F2', 5_000_000n), '0.00001')).toBe(true)
+    const day = await db.selectFrom('candles').select(['factory_app_id', 'volume_micro']).where('launch_id', '=', 0n).where('span', '=', '1d').orderBy('factory_app_id').execute()
+    expect(day).toEqual([{ factory_app_id: FACTORY, volume_micro: 3_000_000n }, { factory_app_id: FACTORY_V2, volume_micro: 5_000_000n }])
+    // a trade must point at a launch of its own factory
+    await expect(recordTrade(db, { ...t(3_003n, 'F3', 1n) }, '0.00001')).rejects.toThrow(/foreign key/)
+    for (const f of [FACTORY, FACTORY_V2]) {
+      await db.insertInto('holders').values({ factory_app_id: f, launch_id: 0n, address: TRADER, balance: f, first_round: 1n, last_round: 1n }).execute()
+    }
+    const h = await db.selectFrom('holders').select(['factory_app_id', 'balance']).where('launch_id', '=', 0n).where('address', '=', TRADER).orderBy('factory_app_id').execute()
+    expect(h).toEqual([{ factory_app_id: FACTORY, balance: FACTORY }, { factory_app_id: FACTORY_V2, balance: FACTORY_V2 }])
+  })
+
+  it('key keeper jobs on the factory too, the poke (a buyback job) on factory 0 only', async () => {
+    const job = (kind: string, factory: bigint, launch: bigint) => db.insertInto('keeper_jobs').values({ kind: kind as never, factory_app_id: factory, launch_id: launch, due_round: 10n }).execute()
+    await job('settle', FACTORY, 0n)
+    await job('settle', FACTORY_V2, 0n)
+    await job('poke', 0n, -1n)
+    await expect(job('poke', FACTORY, -1n)).rejects.toThrow(/keeper_jobs_poke_factory/)
+    await expect(job('settle', 0n, 0n)).rejects.toThrow(/keeper_jobs_poke_factory/)
+    expect((await db.selectFrom('keeper_jobs').select('factory_app_id').where('kind', '=', 'settle').execute()).length).toBe(2)
+  })
+})
+
+describe('the configured factories', () => {
+  it('read a list oldest first, or the single id as a list of one', () => {
+    expect(parseFactoryAppIds('1001, 2002', undefined)).toEqual([1_001n, 2_002n])
+    expect(parseFactoryAppIds(undefined, '1001')).toEqual([1_001n])
+    expect(parseFactoryAppIds('', '1001')).toEqual([1_001n])
+    expect(parseFactoryAppIds('1001,2002', '2002')).toEqual([1_001n, 2_002n])
+    expect(currentFactory([1_001n, 2_002n])).toBe(2_002n)
+  })
+
+  it('refuse nothing set, junk, duplicates, and a single id that is not the current factory', () => {
+    expect(() => parseFactoryAppIds(undefined, undefined)).toThrow(/not set/)
+    expect(() => parseFactoryAppIds('1001,x', undefined)).toThrow(/not an app id/)
+    expect(() => parseFactoryAppIds('0', undefined)).toThrow(/not an app id/)
+    expect(() => parseFactoryAppIds('1001,1001', undefined)).toThrow(/twice/)
+    expect(() => parseFactoryAppIds('1001,2002', '1001')).toThrow(/not the last/)
+  })
+})
+
+describe('priceDecimal', () => {
+  it('divides exactly to 18 digits, rounding half up', () => {
+    expect(priceDecimal(16_000_000_000n, 1_000_000_000_000_000n)).toBe('0.000016')
+    expect(priceDecimal(1n, 3n)).toBe('0.333333333333333333')
+    expect(priceDecimal(2n, 3n)).toBe('0.666666666666666667')
+    expect(priceDecimal(10n, 2n)).toBe('5')
+    expect(() => priceDecimal(1n, 0n)).toThrow()
+  })
+})

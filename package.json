@@ -8,12 +8,21 @@
   },
   "workspaces": [
     "packages/*",
-    "contracts"
+    "contracts",
+    "apps/web",
+    "apps/indexer",
+    "apps/api"
   ],
   "scripts": {
     "build": "npm run build --workspaces --if-present",
-    "test": "npm run build -w @qwoop/curve -w @qwoop/market && npm run test --workspaces --if-present",
-    "typecheck": "npm run build -w @qwoop/curve -w @qwoop/market && npm run typecheck --workspaces --if-present",
-    "audit:prod": "npm audit --omit=dev"
+    "test": "npm run build -w @qwoop/curve -w @qwoop/market -w @qwoop/db && npm test -w @qwoop/curve -w @qwoop/market -w @qwoop/contracts -w @qwoop/web && npm test -w @qwoop/api -- --exclude \"**/*.localnet.test.ts\" --exclude \"**/*.db.test.ts\"",
+    "test:integration": "npm run build -w @qwoop/curve -w @qwoop/market -w @qwoop/db && npm test -w @qwoop/db && npm run test:localnet -w @qwoop/contracts && npm test -w @qwoop/indexer && npm test -w @qwoop/api",
+    "typecheck": "npm run build -w @qwoop/curve -w @qwoop/market -w @qwoop/db && npm run typecheck --workspaces --if-present",
+    "audit:prod": "npm audit --omit=dev",
+    "db:up": "docker compose up -d postgres"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.2",
+    "tar": "8.1.2"
   }
 }

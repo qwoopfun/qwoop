@@ -1,0 +1,1451 @@
+#pragma version 11
+#pragma typetrack false
+
+// @algorandfoundation/algorand-typescript/arc4/index.d.ts::Contract.approvalProgram() -> uint64:
+main:
+    intcblock 0 1 32 2 172800
+    bytecblock "pa" "ps" "e" "lt" "pt" "ct" "bt" "gd" "ls" "lr" "pr" 0x151f7c75 "bb"
+    txn ApplicationID
+    bnz main_after_if_else@2
+    // smart_contracts/qwoop_rewards/contract.algo.ts:56
+    // epoch = GlobalState<uint64>({ key: 'e', initialValue: 0 })
+    bytec_2 // "e"
+    intc_0 // 0
+    app_global_put
+    // smart_contracts/qwoop_rewards/contract.algo.ts:59
+    // liveTotal = GlobalState<uint64>({ key: 'lt', initialValue: 0 })
+    bytec_3 // "lt"
+    intc_0 // 0
+    app_global_put
+    // smart_contracts/qwoop_rewards/contract.algo.ts:61
+    // liveSince = GlobalState<uint64>({ key: 'ls', initialValue: 0 })
+    bytec 8 // "ls"
+    intc_0 // 0
+    app_global_put
+    // smart_contracts/qwoop_rewards/contract.algo.ts:63
+    // pendingTotal = GlobalState<uint64>({ key: 'pt', initialValue: 0 })
+    bytec 4 // "pt"
+    intc_0 // 0
+    app_global_put
+    // smart_contracts/qwoop_rewards/contract.algo.ts:65
+    // pendingAt = GlobalState<uint64>({ key: 'pa', initialValue: 0 })
+    bytec_0 // "pa"
+    intc_0 // 0
+    app_global_put
+    // smart_contracts/qwoop_rewards/contract.algo.ts:67
+    // claimedTotal = GlobalState<uint64>({ key: 'ct', initialValue: 0 })
+    bytec 5 // "ct"
+    intc_0 // 0
+    app_global_put
+    // smart_contracts/qwoop_rewards/contract.algo.ts:69
+    // toBuybackTotal = GlobalState<uint64>({ key: 'bt', initialValue: 0 })
+    bytec 6 // "bt"
+    intc_0 // 0
+    app_global_put
+
+main_after_if_else@2:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:48
+    // export class QwoopRewards extends Contract {
+    txn OnCompletion
+    !
+    assert
+    txn ApplicationID
+    bz main_create_NoOp@17
+    pushbytess 0x0165a168 0xc88cbe85 0xc0a95474 0xe9c2a666 0x3832274f 0xf88ba0a6 0x635d14af 0xad269eca 0x1fab0972 0xc035dfd0 0x0c0771a4 // method "unallocated()uint64", method "version()string", method "claimedBy(address)uint64", method "postRoot(byte[],uint64,uint64,byte[])void", method "cancelRoot()void", method "activate()void", method "setPoster(address)void", method "retirePoster()void", method "setGuardian(address)void", method "claim(address,uint64,byte[])uint64", method "flush()uint64"
+    txna ApplicationArgs 0
+    match unallocated main_version_route@6 claimedBy postRoot cancelRoot activate setPoster retirePoster setGuardian claim flush
+    err
+
+main_version_route@6:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:94-95
+    // @readonly
+    // version(): string {
+    pushbytes 0x151f7c75000f71776f6f702d726577617264732f31
+    log
+    intc_1 // 1
+    return
+
+main_create_NoOp@17:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:48
+    // export class QwoopRewards extends Contract {
+    pushbytes 0x35e44c1f // method "createApplication(address,address,address)void"
+    txna ApplicationArgs 0
+    match createApplication
+    err
+
+
+// smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.createApplication[routing]() -> void:
+createApplication:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:74
+    // @abimethod({ onCreate: 'require' })
+    txna ApplicationArgs 1
+    dupn 2
+    len
+    intc_2 // 32
+    ==
+    assert // invalid number of bytes for arc4.static_array<arc4.uint8, 32>
+    txna ApplicationArgs 2
+    dup
+    cover 2
+    len
+    intc_2 // 32
+    ==
+    assert // invalid number of bytes for arc4.static_array<arc4.uint8, 32>
+    txna ApplicationArgs 3
+    dup
+    cover 2
+    len
+    intc_2 // 32
+    ==
+    assert // invalid number of bytes for arc4.static_array<arc4.uint8, 32>
+    // smart_contracts/qwoop_rewards/contract.algo.ts:76
+    // assert(buyback !== Global.zeroAddress && poster !== Global.zeroAddress && guardian !== Global.zeroAddress, 'accounts required')
+    global ZeroAddress
+    !=
+    bz createApplication_bool_false@5
+    dig 1
+    global ZeroAddress
+    !=
+    bz createApplication_bool_false@5
+    dup
+    global ZeroAddress
+    !=
+    bz createApplication_bool_false@5
+    intc_1 // 1
+
+createApplication_bool_merge@6:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:76
+    // assert(buyback !== Global.zeroAddress && poster !== Global.zeroAddress && guardian !== Global.zeroAddress, 'accounts required')
+    assert // accounts required
+    // smart_contracts/qwoop_rewards/contract.algo.ts:50
+    // buyback = GlobalState<Account>({ key: 'bb' })
+    bytec 12 // "bb"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:77
+    // this.buyback.value = buyback
+    uncover 3
+    app_global_put
+    // smart_contracts/qwoop_rewards/contract.algo.ts:52
+    // poster = GlobalState<Account>({ key: 'ps' })
+    bytec_1 // "ps"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:78
+    // this.poster.value = poster
+    uncover 2
+    app_global_put
+    // smart_contracts/qwoop_rewards/contract.algo.ts:54
+    // guardian = GlobalState<Account>({ key: 'gd' })
+    bytec 7 // "gd"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:79
+    // this.guardian.value = guardian
+    swap
+    app_global_put
+    // smart_contracts/qwoop_rewards/contract.algo.ts:80
+    // this.liveRoot.value = op.bzero(32)
+    intc_2 // 32
+    bzero
+    // smart_contracts/qwoop_rewards/contract.algo.ts:57
+    // liveRoot = GlobalState<bytes>({ key: 'lr' })
+    bytec 9 // "lr"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:80
+    // this.liveRoot.value = op.bzero(32)
+    dig 1
+    app_global_put
+    // smart_contracts/qwoop_rewards/contract.algo.ts:62
+    // pendingRoot = GlobalState<bytes>({ key: 'pr' })
+    bytec 10 // "pr"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:81
+    // this.pendingRoot.value = op.bzero(32)
+    swap
+    app_global_put
+    // smart_contracts/qwoop_rewards/contract.algo.ts:61
+    // liveSince = GlobalState<uint64>({ key: 'ls', initialValue: 0 })
+    bytec 8 // "ls"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:82
+    // this.liveSince.value = Global.latestTimestamp
+    global LatestTimestamp
+    app_global_put
+    // smart_contracts/qwoop_rewards/contract.algo.ts:74
+    // @abimethod({ onCreate: 'require' })
+    intc_1 // 1
+    return
+
+createApplication_bool_false@5:
+    intc_0 // 0
+    b createApplication_bool_merge@6
+
+
+// smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.unallocated[routing]() -> void:
+unallocated:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:90
+    // return this.unallocatedNow()
+    callsub unallocatedNow
+    // smart_contracts/qwoop_rewards/contract.algo.ts:88-89
+    // @readonly
+    // unallocated(): uint64 {
+    itob
+    bytec 11 // 0x151f7c75
+    swap
+    concat
+    log
+    intc_1 // 1
+    return
+
+
+// smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.claimedBy[routing]() -> void:
+claimedBy:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:100-101
+    // @readonly
+    // claimedBy(account: Account): uint64 {
+    txna ApplicationArgs 1
+    dup
+    len
+    intc_2 // 32
+    ==
+    assert // invalid number of bytes for arc4.static_array<arc4.uint8, 32>
+    // smart_contracts/qwoop_rewards/contract.algo.ts:72
+    // claimed = BoxMap<Account, uint64>({ keyPrefix: 'c' })
+    pushbytes "c"
+    swap
+    concat
+    dup
+    // smart_contracts/qwoop_rewards/contract.algo.ts:102
+    // return this.claimed(account).exists ? this.claimed(account).value : 0
+    box_len
+    bury 1
+    bz claimedBy_ternary_false@3
+    box_get
+    assert // Box must have value
+    btoi
+
+claimedBy_ternary_merge@4:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:100-101
+    // @readonly
+    // claimedBy(account: Account): uint64 {
+    itob
+    bytec 11 // 0x151f7c75
+    swap
+    concat
+    log
+    intc_1 // 1
+    return
+
+claimedBy_ternary_false@3:
+    pop
+    // smart_contracts/qwoop_rewards/contract.algo.ts:102
+    // return this.claimed(account).exists ? this.claimed(account).value : 0
+    intc_0 // 0
+    b claimedBy_ternary_merge@4
+
+
+// smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.postRoot[routing]() -> void:
+postRoot:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:112
+    // postRoot(root: bytes, total: uint64, toBuyback: uint64, dataHash: bytes): void {
+    txna ApplicationArgs 1
+    dup
+    intc_0 // 0
+    extract_uint16 // on error: invalid array length header
+    intc_3 // 2
+    +
+    dig 1
+    len
+    ==
+    assert // invalid number of bytes for arc4.dynamic_array<arc4.uint8>
+    extract 2 0
+    dup
+    txna ApplicationArgs 2
+    dup
+    len
+    pushint 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    swap
+    txna ApplicationArgs 3
+    dup
+    len
+    pushint 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    cover 2
+    txna ApplicationArgs 4
+    dup
+    intc_0 // 0
+    extract_uint16 // on error: invalid array length header
+    intc_3 // 2
+    +
+    dig 1
+    len
+    ==
+    assert // invalid number of bytes for arc4.dynamic_array<arc4.uint8>
+    extract 2 0
+    swap
+    // smart_contracts/qwoop_rewards/contract.algo.ts:113
+    // this.promote()
+    callsub promote
+    // smart_contracts/qwoop_rewards/contract.algo.ts:114
+    // assert(this.poster.value !== Global.zeroAddress, 'poster retired')
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:52
+    // poster = GlobalState<Account>({ key: 'ps' })
+    bytec_1 // "ps"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:114
+    // assert(this.poster.value !== Global.zeroAddress, 'poster retired')
+    app_global_get_ex
+    assert // check GlobalState exists
+    dup
+    global ZeroAddress
+    !=
+    assert // poster retired
+    // smart_contracts/qwoop_rewards/contract.algo.ts:115
+    // assert(Txn.sender === this.poster.value, 'only the poster')
+    txn Sender
+    ==
+    assert // only the poster
+    // smart_contracts/qwoop_rewards/contract.algo.ts:116
+    // assert(root.length === 32 && dataHash.length === 32, 'hashes are 32 bytes')
+    len
+    dup
+    intc_2 // 32
+    ==
+    bz postRoot_bool_false@4
+    dig 1
+    len
+    intc_2 // 32
+    ==
+    bz postRoot_bool_false@4
+    intc_1 // 1
+
+postRoot_bool_merge@5:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:116
+    // assert(root.length === 32 && dataHash.length === 32, 'hashes are 32 bytes')
+    assert // hashes are 32 bytes
+    // smart_contracts/qwoop_rewards/contract.algo.ts:117
+    // assert(this.pendingAt.value === 0, 'a root is already waiting')
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:65
+    // pendingAt = GlobalState<uint64>({ key: 'pa', initialValue: 0 })
+    bytec_0 // "pa"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:117
+    // assert(this.pendingAt.value === 0, 'a root is already waiting')
+    app_global_get_ex
+    assert // check GlobalState exists
+    !
+    assert // a root is already waiting
+    // smart_contracts/qwoop_rewards/contract.algo.ts:118
+    // assert(total >= this.liveTotal.value, 'total below the live total')
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:59
+    // liveTotal = GlobalState<uint64>({ key: 'lt', initialValue: 0 })
+    bytec_3 // "lt"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:118
+    // assert(total >= this.liveTotal.value, 'total below the live total')
+    app_global_get_ex
+    assert // check GlobalState exists
+    dig 3
+    dup
+    cover 2
+    dig 1
+    >=
+    assert // total below the live total
+    // smart_contracts/qwoop_rewards/contract.algo.ts:119
+    // const fresh: uint64 = total - this.liveTotal.value
+    -
+    // smart_contracts/qwoop_rewards/contract.algo.ts:120
+    // assert(fresh + toBuyback <= this.unallocatedNow(), 'more than this app holds')
+    dig 4
+    dup
+    cover 2
+    +
+    callsub unallocatedNow
+    <=
+    assert // more than this app holds
+    // smart_contracts/qwoop_rewards/contract.algo.ts:121
+    // if (toBuyback > 0) {
+    bz postRoot_after_if_else@8
+    // smart_contracts/qwoop_rewards/contract.algo.ts:122
+    // itxn.payment({ receiver: this.buyback.value, amount: toBuyback, fee: 0 }).submit()
+    itxn_begin
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:50
+    // buyback = GlobalState<Account>({ key: 'bb' })
+    bytec 12 // "bb"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:122
+    // itxn.payment({ receiver: this.buyback.value, amount: toBuyback, fee: 0 }).submit()
+    app_global_get_ex
+    assert // check GlobalState exists
+    dig 4
+    dup
+    cover 2
+    itxn_field Amount
+    itxn_field Receiver
+    intc_1 // 1
+    itxn_field TypeEnum
+    intc_0 // 0
+    itxn_field Fee
+    itxn_submit
+    // smart_contracts/qwoop_rewards/contract.algo.ts:123
+    // this.toBuybackTotal.value += toBuyback
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:69
+    // toBuybackTotal = GlobalState<uint64>({ key: 'bt', initialValue: 0 })
+    bytec 6 // "bt"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:123
+    // this.toBuybackTotal.value += toBuyback
+    app_global_get_ex
+    assert // check GlobalState exists
+    +
+    // smart_contracts/qwoop_rewards/contract.algo.ts:69
+    // toBuybackTotal = GlobalState<uint64>({ key: 'bt', initialValue: 0 })
+    bytec 6 // "bt"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:123
+    // this.toBuybackTotal.value += toBuyback
+    swap
+    app_global_put
+
+postRoot_after_if_else@8:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:125
+    // this.epoch.value += 1
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:56
+    // epoch = GlobalState<uint64>({ key: 'e', initialValue: 0 })
+    bytec_2 // "e"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:125
+    // this.epoch.value += 1
+    app_global_get_ex
+    assert // check GlobalState exists
+    intc_1 // 1
+    +
+    // smart_contracts/qwoop_rewards/contract.algo.ts:56
+    // epoch = GlobalState<uint64>({ key: 'e', initialValue: 0 })
+    bytec_2 // "e"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:125
+    // this.epoch.value += 1
+    swap
+    app_global_put
+    // smart_contracts/qwoop_rewards/contract.algo.ts:62
+    // pendingRoot = GlobalState<bytes>({ key: 'pr' })
+    bytec 10 // "pr"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:126
+    // this.pendingRoot.value = root
+    uncover 5
+    dup
+    cover 2
+    app_global_put
+    // smart_contracts/qwoop_rewards/contract.algo.ts:63
+    // pendingTotal = GlobalState<uint64>({ key: 'pt', initialValue: 0 })
+    bytec 4 // "pt"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:127
+    // this.pendingTotal.value = total
+    uncover 4
+    dup
+    cover 3
+    app_global_put
+    // smart_contracts/qwoop_rewards/contract.algo.ts:65
+    // pendingAt = GlobalState<uint64>({ key: 'pa', initialValue: 0 })
+    bytec_0 // "pa"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:128
+    // this.pendingAt.value = Global.latestTimestamp
+    global LatestTimestamp
+    app_global_put
+    // smart_contracts/qwoop_rewards/contract.algo.ts:130
+    // epoch: this.epoch.value,
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:56
+    // epoch = GlobalState<uint64>({ key: 'e', initialValue: 0 })
+    bytec_2 // "e"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:130
+    // epoch: this.epoch.value,
+    app_global_get_ex
+    assert // check GlobalState exists
+    // smart_contracts/qwoop_rewards/contract.algo.ts:135
+    // liveAt: Global.latestTimestamp + CHALLENGE_SECONDS,
+    global LatestTimestamp
+    intc 4 // 172800
+    +
+    // smart_contracts/qwoop_rewards/contract.algo.ts:129-136
+    // emit<RootPosted>({
+    //   epoch: this.epoch.value,
+    //   root: root,
+    //   total: total,
+    //   toBuyback: toBuyback,
+    //   dataHash: dataHash,
+    //   liveAt: Global.latestTimestamp + CHALLENGE_SECONDS,
+    // })
+    swap
+    itob
+    uncover 4
+    itob
+    extract 6 2
+    uncover 3
+    concat
+    swap
+    pushbytes 0x0024
+    concat
+    dig 1
+    len
+    pushint 36
+    +
+    uncover 4
+    itob
+    uncover 2
+    swap
+    concat
+    uncover 5
+    itob
+    concat
+    uncover 4
+    dup
+    len
+    itob
+    extract 6 2
+    swap
+    concat
+    uncover 2
+    itob
+    extract 6 2
+    uncover 2
+    swap
+    concat
+    uncover 3
+    itob
+    concat
+    uncover 2
+    concat
+    swap
+    concat
+    pushbytes 0x09b1a72d // method "RootPosted(uint64,byte[],uint64,uint64,byte[],uint64)"
+    swap
+    concat
+    log
+    // smart_contracts/qwoop_rewards/contract.algo.ts:137
+    // this.checkSolvent()
+    callsub checkSolvent
+    // smart_contracts/qwoop_rewards/contract.algo.ts:112
+    // postRoot(root: bytes, total: uint64, toBuyback: uint64, dataHash: bytes): void {
+    intc_1 // 1
+    return
+
+postRoot_bool_false@4:
+    intc_0 // 0
+    b postRoot_bool_merge@5
+
+
+// smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.cancelRoot[routing]() -> void:
+cancelRoot:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:142
+    // this.promote()
+    callsub promote
+    // smart_contracts/qwoop_rewards/contract.algo.ts:143
+    // assert(Txn.sender === this.guardian.value || Txn.sender === this.poster.value, 'only the guardian or the poster')
+    txn Sender
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:54
+    // guardian = GlobalState<Account>({ key: 'gd' })
+    bytec 7 // "gd"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:143
+    // assert(Txn.sender === this.guardian.value || Txn.sender === this.poster.value, 'only the guardian or the poster')
+    app_global_get_ex
+    assert // check GlobalState exists
+    ==
+    bnz cancelRoot_bool_true@3
+    txn Sender
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:52
+    // poster = GlobalState<Account>({ key: 'ps' })
+    bytec_1 // "ps"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:143
+    // assert(Txn.sender === this.guardian.value || Txn.sender === this.poster.value, 'only the guardian or the poster')
+    app_global_get_ex
+    assert // check GlobalState exists
+    ==
+    bz cancelRoot_bool_false@4
+
+cancelRoot_bool_true@3:
+    intc_1 // 1
+
+cancelRoot_bool_merge@5:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:143
+    // assert(Txn.sender === this.guardian.value || Txn.sender === this.poster.value, 'only the guardian or the poster')
+    assert // only the guardian or the poster
+    // smart_contracts/qwoop_rewards/contract.algo.ts:144
+    // assert(this.pendingAt.value !== 0, 'no root waiting')
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:65
+    // pendingAt = GlobalState<uint64>({ key: 'pa', initialValue: 0 })
+    bytec_0 // "pa"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:144
+    // assert(this.pendingAt.value !== 0, 'no root waiting')
+    app_global_get_ex
+    assert // check GlobalState exists
+    assert // no root waiting
+    // smart_contracts/qwoop_rewards/contract.algo.ts:145
+    // this.clearPending()
+    callsub clearPending
+    // smart_contracts/qwoop_rewards/contract.algo.ts:146
+    // emit<RootCancelled>({ epoch: this.epoch.value, by: Txn.sender })
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:56
+    // epoch = GlobalState<uint64>({ key: 'e', initialValue: 0 })
+    bytec_2 // "e"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:146
+    // emit<RootCancelled>({ epoch: this.epoch.value, by: Txn.sender })
+    app_global_get_ex
+    assert // check GlobalState exists
+    txn Sender
+    swap
+    itob
+    swap
+    concat
+    pushbytes 0xc55c1657 // method "RootCancelled(uint64,address)"
+    swap
+    concat
+    log
+    // smart_contracts/qwoop_rewards/contract.algo.ts:141
+    // cancelRoot(): void {
+    intc_1 // 1
+    return
+
+cancelRoot_bool_false@4:
+    intc_0 // 0
+    b cancelRoot_bool_merge@5
+
+
+// smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.activate[routing]() -> void:
+activate:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:151
+    // assert(this.pendingAt.value !== 0 && Global.latestTimestamp >= this.pendingAt.value + CHALLENGE_SECONDS, 'nothing to activate')
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:65
+    // pendingAt = GlobalState<uint64>({ key: 'pa', initialValue: 0 })
+    bytec_0 // "pa"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:151
+    // assert(this.pendingAt.value !== 0 && Global.latestTimestamp >= this.pendingAt.value + CHALLENGE_SECONDS, 'nothing to activate')
+    app_global_get_ex
+    assert // check GlobalState exists
+    bz activate_bool_false@4
+    global LatestTimestamp
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:65
+    // pendingAt = GlobalState<uint64>({ key: 'pa', initialValue: 0 })
+    bytec_0 // "pa"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:151
+    // assert(this.pendingAt.value !== 0 && Global.latestTimestamp >= this.pendingAt.value + CHALLENGE_SECONDS, 'nothing to activate')
+    app_global_get_ex
+    assert // check GlobalState exists
+    intc 4 // 172800
+    +
+    >=
+    bz activate_bool_false@4
+    intc_1 // 1
+
+activate_bool_merge@5:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:151
+    // assert(this.pendingAt.value !== 0 && Global.latestTimestamp >= this.pendingAt.value + CHALLENGE_SECONDS, 'nothing to activate')
+    assert // nothing to activate
+    // smart_contracts/qwoop_rewards/contract.algo.ts:152
+    // this.promote()
+    callsub promote
+    // smart_contracts/qwoop_rewards/contract.algo.ts:150
+    // activate(): void {
+    intc_1 // 1
+    return
+
+activate_bool_false@4:
+    intc_0 // 0
+    b activate_bool_merge@5
+
+
+// smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.setPoster[routing]() -> void:
+setPoster:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:156
+    // setPoster(next: Account): void {
+    txna ApplicationArgs 1
+    dup
+    len
+    intc_2 // 32
+    ==
+    assert // invalid number of bytes for arc4.static_array<arc4.uint8, 32>
+    // smart_contracts/qwoop_rewards/contract.algo.ts:157
+    // assert(Txn.sender === this.poster.value, 'only the poster')
+    txn Sender
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:52
+    // poster = GlobalState<Account>({ key: 'ps' })
+    bytec_1 // "ps"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:157
+    // assert(Txn.sender === this.poster.value, 'only the poster')
+    app_global_get_ex
+    assert // check GlobalState exists
+    ==
+    assert // only the poster
+    // smart_contracts/qwoop_rewards/contract.algo.ts:158
+    // assert(next !== Global.zeroAddress, 'account required')
+    dup
+    global ZeroAddress
+    !=
+    assert // account required
+    // smart_contracts/qwoop_rewards/contract.algo.ts:52
+    // poster = GlobalState<Account>({ key: 'ps' })
+    bytec_1 // "ps"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:159
+    // this.poster.value = next
+    dig 1
+    app_global_put
+    // smart_contracts/qwoop_rewards/contract.algo.ts:160
+    // emit<PosterSet>({ poster: next })
+    pushbytes 0x10af1b87 // method "PosterSet(address)"
+    swap
+    concat
+    log
+    // smart_contracts/qwoop_rewards/contract.algo.ts:156
+    // setPoster(next: Account): void {
+    intc_1 // 1
+    return
+
+
+// smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.retirePoster[routing]() -> void:
+retirePoster:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:169
+    // assert(Txn.sender === this.guardian.value, 'only the guardian')
+    txn Sender
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:54
+    // guardian = GlobalState<Account>({ key: 'gd' })
+    bytec 7 // "gd"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:169
+    // assert(Txn.sender === this.guardian.value, 'only the guardian')
+    app_global_get_ex
+    assert // check GlobalState exists
+    ==
+    assert // only the guardian
+    // smart_contracts/qwoop_rewards/contract.algo.ts:170
+    // assert(this.poster.value !== Global.zeroAddress, 'poster already retired')
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:52
+    // poster = GlobalState<Account>({ key: 'ps' })
+    bytec_1 // "ps"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:170
+    // assert(this.poster.value !== Global.zeroAddress, 'poster already retired')
+    app_global_get_ex
+    assert // check GlobalState exists
+    global ZeroAddress
+    !=
+    assert // poster already retired
+    // smart_contracts/qwoop_rewards/contract.algo.ts:52
+    // poster = GlobalState<Account>({ key: 'ps' })
+    bytec_1 // "ps"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:171
+    // this.poster.value = Global.zeroAddress
+    global ZeroAddress
+    app_global_put
+    // smart_contracts/qwoop_rewards/contract.algo.ts:172
+    // emit<PosterSet>({ poster: Global.zeroAddress })
+    pushbytes base32(CCXRXBYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA)
+    log
+    // smart_contracts/qwoop_rewards/contract.algo.ts:168
+    // retirePoster(): void {
+    intc_1 // 1
+    return
+
+
+// smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.setGuardian[routing]() -> void:
+setGuardian:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:176
+    // setGuardian(next: Account): void {
+    txna ApplicationArgs 1
+    dup
+    len
+    intc_2 // 32
+    ==
+    assert // invalid number of bytes for arc4.static_array<arc4.uint8, 32>
+    // smart_contracts/qwoop_rewards/contract.algo.ts:177
+    // assert(Txn.sender === this.guardian.value, 'only the guardian')
+    txn Sender
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:54
+    // guardian = GlobalState<Account>({ key: 'gd' })
+    bytec 7 // "gd"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:177
+    // assert(Txn.sender === this.guardian.value, 'only the guardian')
+    app_global_get_ex
+    assert // check GlobalState exists
+    ==
+    assert // only the guardian
+    // smart_contracts/qwoop_rewards/contract.algo.ts:178
+    // assert(next !== Global.zeroAddress, 'account required')
+    dup
+    global ZeroAddress
+    !=
+    assert // account required
+    // smart_contracts/qwoop_rewards/contract.algo.ts:54
+    // guardian = GlobalState<Account>({ key: 'gd' })
+    bytec 7 // "gd"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:179
+    // this.guardian.value = next
+    dig 1
+    app_global_put
+    // smart_contracts/qwoop_rewards/contract.algo.ts:180
+    // emit<GuardianSet>({ guardian: next })
+    pushbytes 0x57afff7c // method "GuardianSet(address)"
+    swap
+    concat
+    log
+    // smart_contracts/qwoop_rewards/contract.algo.ts:176
+    // setGuardian(next: Account): void {
+    intc_1 // 1
+    return
+
+
+// smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.claim[routing]() -> void:
+claim:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:190
+    // claim(account: Account, total: uint64, proof: bytes): uint64 {
+    txna ApplicationArgs 1
+    dup
+    len
+    intc_2 // 32
+    ==
+    assert // invalid number of bytes for arc4.static_array<arc4.uint8, 32>
+    txna ApplicationArgs 2
+    dup
+    len
+    pushint 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    txna ApplicationArgs 3
+    dup
+    intc_0 // 0
+    extract_uint16 // on error: invalid array length header
+    intc_3 // 2
+    +
+    dig 1
+    len
+    ==
+    assert // invalid number of bytes for arc4.dynamic_array<arc4.uint8>
+    extract 2 0
+    dup
+    cover 3
+    // smart_contracts/qwoop_rewards/contract.algo.ts:191
+    // this.promote()
+    callsub promote
+    // smart_contracts/qwoop_rewards/contract.algo.ts:192
+    // assert(proof.length % 32 === 0 && proof.length / 32 <= MAX_PROOF_NODES, 'bad proof length')
+    len
+    dup
+    intc_2 // 32
+    %
+    bnz claim_bool_false@4
+    dup
+    intc_2 // 32
+    /
+    pushint 24
+    <=
+    bz claim_bool_false@4
+    intc_1 // 1
+
+claim_bool_merge@5:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:192
+    // assert(proof.length % 32 === 0 && proof.length / 32 <= MAX_PROOF_NODES, 'bad proof length')
+    assert // bad proof length
+    // smart_contracts/qwoop_rewards/contract.algo.ts:193
+    // let node = op.sha256(Bytes.fromHex('00').concat(account.bytes).concat(op.itob(total)))
+    pushbytes 0x00
+    dig 3
+    concat
+    dig 2
+    itob
+    dup
+    cover 5
+    concat
+    sha256
+    swap
+    // smart_contracts/qwoop_rewards/contract.algo.ts:194
+    // for (let i: uint64 = 0; i < proof.length; i += 32) {
+    intc_0 // 0
+
+claim_while_top@6:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:194
+    // for (let i: uint64 = 0; i < proof.length; i += 32) {
+    dup
+    dig 2
+    <
+    bz claim_after_while@11
+    // smart_contracts/qwoop_rewards/contract.algo.ts:195
+    // const sibling = op.extract(proof, i, 32)
+    dig 6
+    dig 1
+    intc_2 // 32
+    extract3
+    dup
+    // smart_contracts/qwoop_rewards/contract.algo.ts:197
+    // BigUint(node) < BigUint(sibling)
+    dig 4
+    b>
+    // smart_contracts/qwoop_rewards/contract.algo.ts:197-199
+    // BigUint(node) < BigUint(sibling)
+    //   ? op.sha256(Bytes.fromHex('01').concat(node).concat(sibling))
+    //   : op.sha256(Bytes.fromHex('01').concat(sibling).concat(node))
+    bz claim_ternary_false@9
+    // smart_contracts/qwoop_rewards/contract.algo.ts:198
+    // ? op.sha256(Bytes.fromHex('01').concat(node).concat(sibling))
+    pushbytes 0x01
+    uncover 4
+    concat
+    swap
+    concat
+    sha256
+    cover 2
+
+claim_ternary_merge@10:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:194
+    // for (let i: uint64 = 0; i < proof.length; i += 32) {
+    intc_2 // 32
+    +
+    b claim_while_top@6
+
+claim_ternary_false@9:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:199
+    // : op.sha256(Bytes.fromHex('01').concat(sibling).concat(node))
+    pushbytes 0x01
+    swap
+    concat
+    uncover 3
+    concat
+    sha256
+    cover 2
+    b claim_ternary_merge@10
+
+claim_after_while@11:
+    popn 2
+    // smart_contracts/qwoop_rewards/contract.algo.ts:201
+    // assert(node === this.liveRoot.value, 'not in the live root')
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:57
+    // liveRoot = GlobalState<bytes>({ key: 'lr' })
+    bytec 9 // "lr"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:201
+    // assert(node === this.liveRoot.value, 'not in the live root')
+    app_global_get_ex
+    assert // check GlobalState exists
+    ==
+    assert // not in the live root
+    // smart_contracts/qwoop_rewards/contract.algo.ts:72
+    // claimed = BoxMap<Account, uint64>({ keyPrefix: 'c' })
+    pushbytes "c"
+    dig 2
+    concat
+    dup
+    // smart_contracts/qwoop_rewards/contract.algo.ts:203
+    // const first = !box.exists
+    box_len
+    bury 1
+    dup
+    !
+    swap
+    // smart_contracts/qwoop_rewards/contract.algo.ts:204
+    // const before: uint64 = first ? 0 : box.value
+    bnz claim_ternary_false@13
+    intc_0 // 0
+
+claim_ternary_merge@14:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:205
+    // assert(total > before, 'nothing to claim')
+    uncover 3
+    dup
+    dig 2
+    >
+    assert // nothing to claim
+    // smart_contracts/qwoop_rewards/contract.algo.ts:206
+    // const amount: uint64 = total - before
+    swap
+    -
+    // smart_contracts/qwoop_rewards/contract.algo.ts:207
+    // const mbr: uint64 = first ? CLAIM_BOX_MBR : 0
+    swap
+    pushint 18900
+    *
+    // smart_contracts/qwoop_rewards/contract.algo.ts:208
+    // assert(amount > mbr, 'first claim must cover the claim box')
+    dup2
+    >
+    assert // first claim must cover the claim box
+    // smart_contracts/qwoop_rewards/contract.algo.ts:209
+    // box.value = total
+    uncover 2
+    uncover 4
+    dup
+    cover 4
+    box_put
+    // smart_contracts/qwoop_rewards/contract.algo.ts:210
+    // this.claimedTotal.value += amount
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:67
+    // claimedTotal = GlobalState<uint64>({ key: 'ct', initialValue: 0 })
+    bytec 5 // "ct"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:210
+    // this.claimedTotal.value += amount
+    app_global_get_ex
+    assert // check GlobalState exists
+    dig 2
+    +
+    // smart_contracts/qwoop_rewards/contract.algo.ts:67
+    // claimedTotal = GlobalState<uint64>({ key: 'ct', initialValue: 0 })
+    bytec 5 // "ct"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:210
+    // this.claimedTotal.value += amount
+    dig 1
+    app_global_put
+    // smart_contracts/qwoop_rewards/contract.algo.ts:212
+    // assert(this.claimedTotal.value <= this.liveTotal.value, 'claims above the live total')
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:59
+    // liveTotal = GlobalState<uint64>({ key: 'lt', initialValue: 0 })
+    bytec_3 // "lt"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:212
+    // assert(this.claimedTotal.value <= this.liveTotal.value, 'claims above the live total')
+    app_global_get_ex
+    assert // check GlobalState exists
+    <=
+    assert // claims above the live total
+    // smart_contracts/qwoop_rewards/contract.algo.ts:213
+    // itxn.payment({ receiver: account, amount: amount - mbr, fee: 0 }).submit()
+    itxn_begin
+    dig 1
+    swap
+    -
+    dup
+    itxn_field Amount
+    uncover 3
+    dup
+    itxn_field Receiver
+    intc_1 // 1
+    itxn_field TypeEnum
+    intc_0 // 0
+    itxn_field Fee
+    itxn_submit
+    // smart_contracts/qwoop_rewards/contract.algo.ts:214
+    // emit<Claimed>({ account: account, amount: amount, total: total })
+    uncover 2
+    itob
+    concat
+    uncover 2
+    concat
+    pushbytes 0xbbcc6609 // method "Claimed(address,uint64,uint64)"
+    swap
+    concat
+    log
+    // smart_contracts/qwoop_rewards/contract.algo.ts:215
+    // this.checkSolvent()
+    callsub checkSolvent
+    // smart_contracts/qwoop_rewards/contract.algo.ts:190
+    // claim(account: Account, total: uint64, proof: bytes): uint64 {
+    itob
+    bytec 11 // 0x151f7c75
+    swap
+    concat
+    log
+    intc_1 // 1
+    return
+
+claim_ternary_false@13:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:204
+    // const before: uint64 = first ? 0 : box.value
+    dig 1
+    box_get
+    assert // Box must have value
+    btoi
+    b claim_ternary_merge@14
+
+claim_bool_false@4:
+    intc_0 // 0
+    b claim_bool_merge@5
+
+
+// smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.flush[routing]() -> void:
+flush:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:221
+    // this.promote()
+    callsub promote
+    // smart_contracts/qwoop_rewards/contract.algo.ts:222
+    // assert(this.pendingAt.value === 0, 'a root is waiting')
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:65
+    // pendingAt = GlobalState<uint64>({ key: 'pa', initialValue: 0 })
+    bytec_0 // "pa"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:222
+    // assert(this.pendingAt.value === 0, 'a root is waiting')
+    app_global_get_ex
+    assert // check GlobalState exists
+    !
+    assert // a root is waiting
+    // smart_contracts/qwoop_rewards/contract.algo.ts:223
+    // assert(Global.latestTimestamp >= this.liveSince.value + STALE_SECONDS, 'roots are still coming')
+    global LatestTimestamp
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:61
+    // liveSince = GlobalState<uint64>({ key: 'ls', initialValue: 0 })
+    bytec 8 // "ls"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:223
+    // assert(Global.latestTimestamp >= this.liveSince.value + STALE_SECONDS, 'roots are still coming')
+    app_global_get_ex
+    assert // check GlobalState exists
+    pushint 2592000
+    +
+    >=
+    assert // roots are still coming
+    // smart_contracts/qwoop_rewards/contract.algo.ts:224
+    // const amount = this.unallocatedNow()
+    callsub unallocatedNow
+    // smart_contracts/qwoop_rewards/contract.algo.ts:225
+    // assert(amount > 0, 'nothing to flush')
+    dup
+    assert // nothing to flush
+    // smart_contracts/qwoop_rewards/contract.algo.ts:226
+    // itxn.payment({ receiver: this.buyback.value, amount: amount, fee: 0 }).submit()
+    itxn_begin
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:50
+    // buyback = GlobalState<Account>({ key: 'bb' })
+    bytec 12 // "bb"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:226
+    // itxn.payment({ receiver: this.buyback.value, amount: amount, fee: 0 }).submit()
+    app_global_get_ex
+    assert // check GlobalState exists
+    dig 1
+    itxn_field Amount
+    itxn_field Receiver
+    intc_1 // 1
+    itxn_field TypeEnum
+    intc_0 // 0
+    itxn_field Fee
+    itxn_submit
+    // smart_contracts/qwoop_rewards/contract.algo.ts:227
+    // this.toBuybackTotal.value += amount
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:69
+    // toBuybackTotal = GlobalState<uint64>({ key: 'bt', initialValue: 0 })
+    bytec 6 // "bt"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:227
+    // this.toBuybackTotal.value += amount
+    app_global_get_ex
+    assert // check GlobalState exists
+    dig 1
+    +
+    // smart_contracts/qwoop_rewards/contract.algo.ts:69
+    // toBuybackTotal = GlobalState<uint64>({ key: 'bt', initialValue: 0 })
+    bytec 6 // "bt"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:227
+    // this.toBuybackTotal.value += amount
+    swap
+    app_global_put
+    // smart_contracts/qwoop_rewards/contract.algo.ts:228
+    // emit<Flushed>({ amount: amount })
+    itob
+    pushbytes 0x978dfaac // method "Flushed(uint64)"
+    dig 1
+    concat
+    log
+    // smart_contracts/qwoop_rewards/contract.algo.ts:229
+    // this.checkSolvent()
+    callsub checkSolvent
+    // smart_contracts/qwoop_rewards/contract.algo.ts:220
+    // flush(): uint64 {
+    bytec 11 // 0x151f7c75
+    swap
+    concat
+    log
+    intc_1 // 1
+    return
+
+
+// smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.promote() -> void:
+promote:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:237
+    // if (this.pendingAt.value !== 0 && Global.latestTimestamp >= this.pendingAt.value + CHALLENGE_SECONDS) {
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:65
+    // pendingAt = GlobalState<uint64>({ key: 'pa', initialValue: 0 })
+    bytec_0 // "pa"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:237
+    // if (this.pendingAt.value !== 0 && Global.latestTimestamp >= this.pendingAt.value + CHALLENGE_SECONDS) {
+    app_global_get_ex
+    assert // check GlobalState exists
+    bz promote_after_if_else@3
+    global LatestTimestamp
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:65
+    // pendingAt = GlobalState<uint64>({ key: 'pa', initialValue: 0 })
+    bytec_0 // "pa"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:237
+    // if (this.pendingAt.value !== 0 && Global.latestTimestamp >= this.pendingAt.value + CHALLENGE_SECONDS) {
+    app_global_get_ex
+    assert // check GlobalState exists
+    intc 4 // 172800
+    +
+    >=
+    bz promote_after_if_else@3
+    // smart_contracts/qwoop_rewards/contract.algo.ts:238
+    // this.liveRoot.value = this.pendingRoot.value
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:62
+    // pendingRoot = GlobalState<bytes>({ key: 'pr' })
+    bytec 10 // "pr"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:238
+    // this.liveRoot.value = this.pendingRoot.value
+    app_global_get_ex
+    assert // check GlobalState exists
+    // smart_contracts/qwoop_rewards/contract.algo.ts:57
+    // liveRoot = GlobalState<bytes>({ key: 'lr' })
+    bytec 9 // "lr"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:238
+    // this.liveRoot.value = this.pendingRoot.value
+    swap
+    app_global_put
+    // smart_contracts/qwoop_rewards/contract.algo.ts:239
+    // this.liveTotal.value = this.pendingTotal.value
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:63
+    // pendingTotal = GlobalState<uint64>({ key: 'pt', initialValue: 0 })
+    bytec 4 // "pt"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:239
+    // this.liveTotal.value = this.pendingTotal.value
+    app_global_get_ex
+    assert // check GlobalState exists
+    // smart_contracts/qwoop_rewards/contract.algo.ts:59
+    // liveTotal = GlobalState<uint64>({ key: 'lt', initialValue: 0 })
+    bytec_3 // "lt"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:239
+    // this.liveTotal.value = this.pendingTotal.value
+    swap
+    app_global_put
+    // smart_contracts/qwoop_rewards/contract.algo.ts:61
+    // liveSince = GlobalState<uint64>({ key: 'ls', initialValue: 0 })
+    bytec 8 // "ls"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:240
+    // this.liveSince.value = Global.latestTimestamp
+    global LatestTimestamp
+    app_global_put
+    // smart_contracts/qwoop_rewards/contract.algo.ts:241
+    // this.clearPending()
+    callsub clearPending
+    // smart_contracts/qwoop_rewards/contract.algo.ts:242
+    // emit<RootLive>({ epoch: this.epoch.value, root: this.liveRoot.value, total: this.liveTotal.value })
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:56
+    // epoch = GlobalState<uint64>({ key: 'e', initialValue: 0 })
+    bytec_2 // "e"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:242
+    // emit<RootLive>({ epoch: this.epoch.value, root: this.liveRoot.value, total: this.liveTotal.value })
+    app_global_get_ex
+    assert // check GlobalState exists
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:57
+    // liveRoot = GlobalState<bytes>({ key: 'lr' })
+    bytec 9 // "lr"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:242
+    // emit<RootLive>({ epoch: this.epoch.value, root: this.liveRoot.value, total: this.liveTotal.value })
+    app_global_get_ex
+    assert // check GlobalState exists
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:59
+    // liveTotal = GlobalState<uint64>({ key: 'lt', initialValue: 0 })
+    bytec_3 // "lt"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:242
+    // emit<RootLive>({ epoch: this.epoch.value, root: this.liveRoot.value, total: this.liveTotal.value })
+    app_global_get_ex
+    assert // check GlobalState exists
+    uncover 2
+    itob
+    dig 2
+    len
+    itob
+    extract 6 2
+    uncover 3
+    concat
+    swap
+    pushbytes 0x0012
+    concat
+    uncover 2
+    itob
+    concat
+    swap
+    concat
+    pushbytes 0x9868ced8 // method "RootLive(uint64,byte[],uint64)"
+    swap
+    concat
+    log
+
+promote_after_if_else@3:
+    retsub
+
+
+// smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.clearPending() -> void:
+clearPending:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:247
+    // this.pendingRoot.value = op.bzero(32)
+    intc_2 // 32
+    bzero
+    // smart_contracts/qwoop_rewards/contract.algo.ts:62
+    // pendingRoot = GlobalState<bytes>({ key: 'pr' })
+    bytec 10 // "pr"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:247
+    // this.pendingRoot.value = op.bzero(32)
+    swap
+    app_global_put
+    // smart_contracts/qwoop_rewards/contract.algo.ts:63
+    // pendingTotal = GlobalState<uint64>({ key: 'pt', initialValue: 0 })
+    bytec 4 // "pt"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:248
+    // this.pendingTotal.value = 0
+    intc_0 // 0
+    app_global_put
+    // smart_contracts/qwoop_rewards/contract.algo.ts:65
+    // pendingAt = GlobalState<uint64>({ key: 'pa', initialValue: 0 })
+    bytec_0 // "pa"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:249
+    // this.pendingAt.value = 0
+    intc_0 // 0
+    app_global_put
+    retsub
+
+
+// smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.committed() -> uint64:
+committed:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:257
+    // const top: uint64 = this.pendingAt.value !== 0 ? this.pendingTotal.value : this.liveTotal.value
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:65
+    // pendingAt = GlobalState<uint64>({ key: 'pa', initialValue: 0 })
+    bytec_0 // "pa"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:257
+    // const top: uint64 = this.pendingAt.value !== 0 ? this.pendingTotal.value : this.liveTotal.value
+    app_global_get_ex
+    assert // check GlobalState exists
+    bz committed_ternary_false@2
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:63
+    // pendingTotal = GlobalState<uint64>({ key: 'pt', initialValue: 0 })
+    bytec 4 // "pt"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:257
+    // const top: uint64 = this.pendingAt.value !== 0 ? this.pendingTotal.value : this.liveTotal.value
+    app_global_get_ex
+    assert // check GlobalState exists
+
+committed_ternary_merge@3:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:258
+    // return top > this.claimedTotal.value ? top - this.claimedTotal.value : 0
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:67
+    // claimedTotal = GlobalState<uint64>({ key: 'ct', initialValue: 0 })
+    bytec 5 // "ct"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:258
+    // return top > this.claimedTotal.value ? top - this.claimedTotal.value : 0
+    app_global_get_ex
+    assert // check GlobalState exists
+    dig 1
+    <
+    bz committed_ternary_false@5
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:67
+    // claimedTotal = GlobalState<uint64>({ key: 'ct', initialValue: 0 })
+    bytec 5 // "ct"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:258
+    // return top > this.claimedTotal.value ? top - this.claimedTotal.value : 0
+    app_global_get_ex
+    assert // check GlobalState exists
+    -
+    retsub
+
+committed_ternary_false@5:
+    pop
+    // smart_contracts/qwoop_rewards/contract.algo.ts:258
+    // return top > this.claimedTotal.value ? top - this.claimedTotal.value : 0
+    intc_0 // 0
+    retsub
+
+committed_ternary_false@2:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:257
+    // const top: uint64 = this.pendingAt.value !== 0 ? this.pendingTotal.value : this.liveTotal.value
+    intc_0 // 0
+    // smart_contracts/qwoop_rewards/contract.algo.ts:59
+    // liveTotal = GlobalState<uint64>({ key: 'lt', initialValue: 0 })
+    bytec_3 // "lt"
+    // smart_contracts/qwoop_rewards/contract.algo.ts:257
+    // const top: uint64 = this.pendingAt.value !== 0 ? this.pendingTotal.value : this.liveTotal.value
+    app_global_get_ex
+    assert // check GlobalState exists
+    b committed_ternary_merge@3
+
+
+// smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.unallocatedNow() -> uint64:
+unallocatedNow:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:262
+    // const free = this.free()
+    callsub free
+    dup
+    // smart_contracts/qwoop_rewards/contract.algo.ts:263
+    // const owed = this.committed()
+    callsub committed
+    dup
+    cover 2
+    // smart_contracts/qwoop_rewards/contract.algo.ts:264
+    // return free > owed ? free - owed : 0
+    >
+    bz unallocatedNow_ternary_false@2
+    -
+    retsub
+
+unallocatedNow_ternary_false@2:
+    popn 2
+    // smart_contracts/qwoop_rewards/contract.algo.ts:264
+    // return free > owed ? free - owed : 0
+    intc_0 // 0
+    retsub
+
+
+// smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.free() -> uint64:
+free:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:268
+    // const self = Global.currentApplicationAddress
+    global CurrentApplicationAddress
+    // smart_contracts/qwoop_rewards/contract.algo.ts:268-269
+    // const self = Global.currentApplicationAddress
+    // return self.balance > self.minBalance ? self.balance - self.minBalance : 0
+    dupn 2
+    // smart_contracts/qwoop_rewards/contract.algo.ts:269
+    // return self.balance > self.minBalance ? self.balance - self.minBalance : 0
+    acct_params_get AcctBalance
+    assert // account funded
+    swap
+    acct_params_get AcctMinBalance
+    assert // account funded
+    >
+    bz free_ternary_false@2
+    dup
+    acct_params_get AcctBalance
+    assert // account funded
+    swap
+    acct_params_get AcctMinBalance
+    assert // account funded
+    -
+    retsub
+
+free_ternary_false@2:
+    pop
+    // smart_contracts/qwoop_rewards/contract.algo.ts:269
+    // return self.balance > self.minBalance ? self.balance - self.minBalance : 0
+    intc_0 // 0
+    retsub
+
+
+// smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.checkSolvent() -> void:
+checkSolvent:
+    // smart_contracts/qwoop_rewards/contract.algo.ts:274
+    // assert(this.free() >= this.committed(), 'insolvent')
+    callsub free
+    callsub committed
+    >=
+    assert // insolvent
+    retsub

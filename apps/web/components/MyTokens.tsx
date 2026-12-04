@@ -1,0 +1,77 @@
+'use client'
+
+import { useWallet } from '@txnlab/use-wallet-react'
+import Link from 'next/link'
+import { useEffect, useState } from 'react'
+import { type Positions, api, micro } from '@/lib/api'
+import { fmtAlgo, fmtTokens } from '@/lib/format'
+import { ConnectButton } from './Wallet'
+
+/** The connected wallet's positions: in the app (on the curve), in the wallet, locked, and Window deposits. */
+export function MyTokens() {
+  const { activeAddress } = useWallet()
+  const [pos, setPos] = useState<Positions | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    if (!activeAddress) return
+    api
+      .positions(activeAddress)
+      .then((p) => {
+        setPos(p)
+        setFailed(false)
+      })
+      .catch(() => setFailed(true))
+  }, [activeAddress])
+
+  if (!activeAddress)
+    return (
+      <div className="empty connect-empty">
+        <p>Connect a wallet to see your tokens, your Window deposits and what you can claim.</p>
+        <ConnectButton />
+      </div>
+    )
+  if (failed) return <p className="empty" role="alert">Can&apos;t reach the Qwoop API right now.</p>
+  if (!pos) return <p className="empty">Loading…</p>
+  if (pos.positions.length === 0 && pos.windowDeposits.length === 0) {
+    return (
+      <p className="empty">
+        No Qwoop tokens in this wallet yet. <Link href="/">See the launches</Link>.
+      </p>
+    )
+  }
+  return (
+    <div className="dtable mine">
+      <div className="drow dhead">
+        <span>Token</span>
+        <span className="r">On the curve</span>
+        <span className="r">In wallet</span>
+        <span className="r">Locked</span>
+        <span className="r">Value (ALGO)</span>
+      </div>
+      {pos.windowDeposits.map((d) => (
+        <div key={`w${d.assetId}`} className="drow">
+          <span>{d.name}</span>
+          <span className="r sky">{d.claimable ? 'Window closed: claim on its page' : 'in the Window'}</span>
+          <span className="r">–</span>
+          <span className="r">–</span>
+          <span className="r tnum">{fmtAlgo(micro(d.deposited))} deposited</span>
+        </div>
+      ))}
+      {pos.positions.map((p) => {
+        const total = micro(p.inApp) + micro(p.wallet) + micro(p.locked)
+        return (
+          <Link key={p.assetId} href={`/t/${p.assetId}`} className="drow">
+            <span>
+              {p.name} <span className="ticker">{p.ticker}</span>
+            </span>
+            <span className="r tnum">{fmtTokens(micro(p.inApp))}</span>
+            <span className="r tnum">{fmtTokens(micro(p.wallet))}</span>
+            <span className="r tnum">{fmtTokens(micro(p.locked))}</span>
+            <span className="r tnum">{fmtAlgo(total * Number(p.price))}</span>
+          </Link>
+        )
+      })}
+    </div>
+  )
+}

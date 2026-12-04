@@ -2,25 +2,40 @@
   "name": "@qwoop/contracts",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Qwoop smart contracts in Algorand TypeScript (QwoopFactory, BurnVault). Immutable: no update, no delete, no admin.",
   "type": "module",
+  "exports": {
+    "./artifacts/*": "./smart_contracts/artifacts/*"
+  },
   "scripts": {
-    "build": "puya-ts smart_contracts --out-dir artifacts --output-arc56 --output-teal --no-output-arc32",
+    "build": "puya-ts smart_contracts --out-dir artifacts --output-arc56 --output-teal --no-output-arc32 && algokitgen generate -a smart_contracts/artifacts/qwoop_factory/QwoopFactory.arc56.json -o clients/QwoopFactoryClient.ts && algokitgen generate -a smart_contracts/artifacts/burn_vault/BurnVault.arc56.json -o clients/BurnVaultClient.ts && algokitgen generate -a smart_contracts/artifacts/qwoop_buyback/QwoopBuyback.arc56.json -o clients/QwoopBuybackClient.ts && algokitgen generate -a smart_contracts/artifacts/qwoop_rewards/QwoopRewards.arc56.json -o clients/QwoopRewardsClient.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:localnet": "vitest run --config vitest.localnet.config.ts",
+    "deploy": "tsx deploy/cli.ts",
+    "set-token": "tsx deploy/set-token.ts"
   },
   "dependencies": {
     "@algorandfoundation/algorand-typescript": "1.3.1"
   },
   "devDependencies": {
+    "@algorandfoundation/algokit-client-generator": "6.0.2",
+    "@algorandfoundation/algokit-utils": "9.2.3",
     "@algorandfoundation/algorand-typescript-testing": "1.2.0",
     "@algorandfoundation/puya-ts": "1.3.1",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
     "@qwoop/curve": "0.1.0",
     "@qwoop/market": "0.1.0",
     "@rollup/plugin-typescript": "^12.3.1",
     "@types/node": "22.20.7",
+    "algosdk": "3.9.0",
+    "cross-spawn": "7.1.2",
     "fast-check": "4.11.0",
+    "tar": "^8.1.2",
     "tslib": "^2.9.1",
+    "tsx": "4.23.15",
     "typescript": "5.9.3",
     "vitest": "5.1.2"
   }

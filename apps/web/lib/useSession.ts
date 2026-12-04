@@ -1,0 +1,73 @@
+'use client'
+
+import { useWallet } from '@txnlab/use-wallet-react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { social } from './social'
+
+/**
+ * The wallet session for writes (calls, likes, follows, reports). The wallet signs a 0 ALGO payment
+ * to itself with fee 0 and a nonce in the note (it can never enter a block); the API checks it and
+ * sets an httpOnly cookie. One store for the whole page, read once.
+ */
+type State = { address: string | null; loaded: boolean }
+let state: State = { address: null, loaded: false }
+let loading: Promise<void> | null = null
+const subs = new Set<() => void>()
+const set = (s: State) => {
+  state = s
+  for (const f of subs) f()
+}
+const subscribe = (f: () => void) => {
+  subs.add(f)
+  return () => subs.delete(f)
+}
+const SERVER: State = { address: null, loaded: false }
+
+function load(): Promise<void> {
+  loading ??= social
+    .session()
+    .then((r) => set({ address: r.address, loaded: true }))
+    .catch(() => set({ address: null, loaded: true }))
+  return loading
+}
+
+const b64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
+const toB64 = (u: Uint8Array) => btoa(String.fromCharCode(...u))
+
+export function useSession() {
+  const { activeAddress, signTransactions } = useWallet()
+  const s = useSyncExternalStore(subscribe, () => state, () => SERVER)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => void load(), [])
+
+  const signIn = useCallback(async (): Promise<boolean> => {
+    if (!activeAddress || busy) return false
+    setBusy(true)
+    setError(null)
+    try {
+      const n = await social.nonce(activeAddress)
+      const signed = await signTransactions([b64(n.txn)], [0])
+      const mine = signed[0]
+      if (!mine) throw new Error('The wallet did not sign.')
+      const r = await social.verify(n.nonce, toB64(mine))
+      set({ address: r.address, loaded: true })
+      return true
+    } catch (e) {
+      const m = (e as Error).message ?? ''
+      setError(/4001|reject|cancel|closed/i.test(m) ? 'You cancelled in the wallet.' : m || 'Could not sign in. Try again.')
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }, [activeAddress, busy, signTransactions])
+
+  const signOut = useCallback(async () => {
+    await social.logout().catch(() => undefined)
+    set({ address: null, loaded: true })
+  }, [])
+
+  // a session for another account than the connected wallet does not count: sign in again
+  const address = s.address !== null && s.address === activeAddress ? s.address : null
+  return { address, loaded: s.loaded, wallet: activeAddress ?? null, signIn, signOut, busy, error }
+}

@@ -13,3 +13,19 @@ coverage/
 .vercel/
 .DS_Store
 Thumbs.db
+
+# films: sources stay in git, renders do not
+docs/marketing/**/*.mp4
+docs/marketing/**/*.work/
+docs/marketing/**/stills/
+docs/marketing/**/sheet-*.jpg
+
+# next
+apps/web/.next/
+apps/web/tsconfig.tsbuildinfo
+apps/web/.shots/
+docs/marketing/**/*.wav
+docs/marketing/**/*-sheet.jpg
+
+# LocalNet deploy ids change on every reset
+contracts/deploy/deployments/localnet.json

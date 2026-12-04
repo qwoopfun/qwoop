@@ -1,0 +1,401 @@
+'use client'
+
+import * as C from '@qwoop/curve'
+import { useWallet } from '@txnlab/use-wallet-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import { type Positions, api, micro, quoteErrorText } from '@/lib/api'
+import { fmtAlgo, fmtTokens } from '@/lib/format'
+import { findLaunch } from '@/lib/launch'
+import { decimalToMicro, shareOf, useSwapSettings } from '@/lib/useSwapSettings'
+import { PHASE_LABEL, useTx } from '@/lib/useTx'
+import type { Stage } from '@/lib/view'
+import { NotOfficial } from './NotOfficial'
+import { PresetRow, TradeHead } from './SwapSettings'
+import { ConnectButton, useIsFalcon } from './Wallet'
+
+interface Props {
+  readonly launchId: string
+  /** The launch's factory: launch ids repeat across factories, so every request names both. */
+  readonly factoryAppId: string
+  readonly ticker: string
+  /** The token's name, for the "not the official X" mark. */
+  readonly name?: string | undefined
+  /** The ASA id, so the one official token is not marked. */
+  readonly asset?: string | undefined
+  readonly stage: Stage
+  readonly graduating: boolean
+  /** A complete curve that never graduated: sells reopen at this time (unix seconds). */
+  readonly exitOpensAt?: number | null | undefined
+  readonly creator: string
+  readonly creatorFees: number
+  readonly realAlgo: string
+  readonly tokenReserve: string
+  /** Seconds left in the Window (null outside it): at 0 deposits stop before the chain says so. */
+  readonly windowLeft: number | null
+  /** The indexed round the page data comes from: positions reload when it moves. */
+  readonly rev: string | null
+  /** Called after a confirmed transaction, so the page reloads its data. */
+  readonly onDone: () => void
+}
+
+const toMicro = decimalToMicro
+/** Balances arrive as integer strings; a malformed one reads as nothing to sell instead of breaking the page. */
+const big = (v: string) => {
+  try {
+    return BigInt(v)
+  } catch {
+    return 0n
+  }
+}
+
+/** The pool estimate from the API, tied to the side and amount it was asked for. */
+type PoolQuote = { readonly key: string; readonly out: number } | null
+/** A quote that does not answer in this time counts as failed (the panel shows Retry). */
+const QUOTE_TIMEOUT_MS = 8_000
+/** After a failed quote the panel asks again on its own this often, until one arrives. */
+const QUOTE_RETRY_MS = 10_000
+
+const fmtDate = (t: number) => new Date(t * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+
+/** Deposit in the Window, buy and sell on the curve or the pool, claim: one wallet signature each. */
+export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, stage, graduating, exitOpensAt = null, creator, creatorFees, realAlgo, tokenReserve, windowLeft, rev, onDone }: Props) {
+  const { activeAddress } = useWallet()
+  const falcon = useIsFalcon()
+  const tx = useTx()
+  const { settings, save, slippageBps } = useSwapSettings()
+  const [side, setSide] = useState<'buy' | 'sell'>('buy')
+  const [amount, setAmount] = useState('50')
+  const [thesis, setThesis] = useState('')
+  const [pos, setPos] = useState<Positions | null>(null)
+  const [posFailed, setPosFailed] = useState(false)
+  const [poolQuote, setPoolQuote] = useState<PoolQuote>(null)
+  const [poolError, setPoolError] = useState<string | null>(null)
+  const [poolLoading, setPoolLoading] = useState(false)
+  const [poolTry, setPoolTry] = useState(0)
+  // the way out: 30 days after the curve filled without graduating, sells (only sells) reopen on the curve
+  const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000))
+  useEffect(() => {
+    if (!graduating || exitOpensAt === null) return
+    const t = setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 30_000)
+    return () => clearInterval(t)
+  }, [graduating, exitOpensAt])
+  const exitOpen = graduating && exitOpensAt !== null && nowSec >= exitOpensAt
+  useEffect(() => {
+    if (exitOpen) setSide('sell')
+  }, [exitOpen])
+
+  const loadPositions = useCallback(() => {
+    if (!activeAddress) return setPos(null)
+    api
+      .positions(activeAddress)
+      .then((p) => {
+        setPos(p)
+        setPosFailed(false)
+      })
+      .catch(() => setPosFailed(true))
+  }, [activeAddress])
+  // again on every new indexed round: claims open, balances change, the Window settles
+  useEffect(loadPositions, [loadPositions, rev])
+
+  // a new amount or side starts a new trade: the last one's message goes away
+  const { reset, phase } = { reset: tx.reset, phase: tx.phase }
+  useEffect(() => {
+    if (phase === 'error' || phase === 'done') reset()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [amount, side])
+
+  const ref = useMemo(() => ({ factoryAppId, launchId }), [factoryAppId, launchId])
+  const mine = findLaunch(pos?.positions, ref)
+  const deposit = findLaunch(pos?.windowDeposits, ref)
+  // tokens the user can sell: in the app on the curve, in the wallet on the pool
+  // after the exit opens the creator can also sell the locked Window tokens (the contract takes them first)
+  const lockedSellable = exitOpen && mine && activeAddress === creator ? big(mine.locked) : 0n
+  const sellMicro = mine ? big(stage === 'graduated' ? mine.wallet : mine.inApp) + lockedSellable : 0n
+  const sellable = Number(sellMicro) / 1e6
+
+  const state: C.CurveState = useMemo(() => ({ realAlgo: BigInt(realAlgo), tokenReserve: BigInt(tokenReserve) }), [realAlgo, tokenReserve])
+  const quote = useMemo(() => {
+    const m = toMicro(amount)
+    if (m === 0n) return null
+    try {
+      if (stage === 'window') {
+        const cap = C.windowWalletCap(C.DEFAULT_PARAMS, C.DEFAULT_FEES)
+        return { kind: 'deposit' as const, over: m > cap, under: m < C.MIN_WINDOW_DEPOSIT, cap: Number(cap) / 1e6 }
+      }
+      if (stage === 'graduated') return { kind: 'pool' as const }
+      if (side === 'buy') {
+        const q = C.quoteBuy(C.DEFAULT_PARAMS, C.DEFAULT_FEES, state, m)
+        return { kind: 'buy' as const, out: Number(q.tokensOut) / 1e6, fee: Number(q.fee.creator + q.fee.platform + q.fee.liquidity) / 1e6, refund: Number(q.refund) / 1e6 }
+      }
+      const q = C.quoteSell(C.DEFAULT_PARAMS, C.DEFAULT_FEES, state, m, { exitOpen })
+      return { kind: 'sell' as const, out: Number(q.algoOut) / 1e6, fee: Number(q.fee.creator + q.fee.platform + q.fee.liquidity) / 1e6 }
+    } catch {
+      return null
+    }
+  }, [amount, side, stage, state, exitOpen])
+
+  // on the pool the estimate comes from the API (the last indexed reserves), again on every new round;
+  // a failed or slow answer shows an error with Retry, and the panel keeps asking until one arrives
+  const poolKey = `${side}:${toMicro(amount)}`
+  useEffect(() => {
+    if (stage !== 'graduated') return
+    const m = toMicro(amount)
+    if (m === 0n) {
+      setPoolQuote(null)
+      setPoolError(null)
+      setPoolLoading(false)
+      return
+    }
+    const key = `${side}:${m}`
+    let live = true
+    const ctrl = new AbortController()
+    let timeout: ReturnType<typeof setTimeout> | undefined
+    setPoolLoading(true)
+    const t = setTimeout(() => {
+      timeout = setTimeout(() => ctrl.abort(new DOMException('The quote took too long', 'TimeoutError')), QUOTE_TIMEOUT_MS)
+      api
+        .poolQuote(ref, side, m.toString(), ctrl.signal)
+        .then((r) => {
+          if (!live) return
+          if (r.amountOut == null) throw new Error('empty_quote')
+          setPoolQuote({ key, out: micro(r.amountOut) })
+          setPoolError(null)
+        })
+        .catch((e: unknown) => {
+          if (!live) return
+          setPoolQuote((q) => (q?.key === key ? null : q))
+          setPoolError(quoteErrorText(e))
+        })
+        .finally(() => {
+          clearTimeout(timeout)
+          if (live) setPoolLoading(false)
+        })
+    }, 300)
+    return () => {
+      live = false
+      clearTimeout(t)
+      clearTimeout(timeout)
+      ctrl.abort()
+    }
+  }, [amount, side, stage, ref, rev, poolTry])
+  // after a failure, ask again on its own
+  useEffect(() => {
+    if (poolError === null || poolLoading) return
+    const t = setTimeout(() => setPoolTry((n) => n + 1), QUOTE_RETRY_MS)
+    return () => clearTimeout(t)
+  }, [poolError, poolLoading])
+  const poolOut = poolQuote?.key === poolKey ? poolQuote.out : null
+  // on the pool, trading needs an estimate for exactly this side and amount
+  const noPoolQuote = stage === 'graduated' && (poolOut === null || poolError !== null)
+
+  const done = async (r: unknown) => {
+    if (r) {
+      setThesis('')
+      loadPositions()
+      onDone()
+    }
+  }
+
+  const submit = async () => {
+    const m = toMicro(amount)
+    if (m === 0n) return
+    const note = thesis.trim() ? { thesis: thesis.trim() } : {}
+    const common = { launchId, factoryAppId, falcon, ...note }
+    if (stage === 'window') return done(await tx.run('deposit', { ...common, amount: m.toString() }))
+    if (side === 'buy') return done(await tx.run('buy', { ...common, algoIn: m.toString(), slippageBps }))
+    return done(await tx.run('sell', { ...common, tokensIn: m.toString(), slippageBps }))
+  }
+
+  const claim = async (method: 'claimWindow' | 'claimTokens' | 'claimCreatorFees') => done(await tx.run(method, { launchId, factoryAppId, falcon }))
+
+  const risks = (
+    <p className="fine panel-risks">
+      <Link href="/risks">Risks</Link> · tokens can go to zero.
+    </p>
+  )
+
+  if (graduating && !exitOpen) {
+    return (
+      <aside className="panel buy">
+        <NotOfficial ticker={ticker} name={name} asset={asset} long />
+        <p className="buy-lead">The curve is full. Trading moves to Tinyman v2 in a few blocks, with the liquidity locked forever. Anyone can trigger the graduation; our keeper does it within seconds.</p>
+        {exitOpensAt !== null && (
+          <p className="fine">
+            If it never graduates, sells reopen on the curve on <time dateTime={new Date(exitOpensAt * 1000).toISOString()}>{fmtDate(exitOpensAt)}</time>. Nobody can keep your tokens locked.
+          </p>
+        )}
+        {risks}
+      </aside>
+    )
+  }
+
+  const unit = stage === 'window' || side === 'buy' ? 'ALGO' : ticker
+  const outUnit = stage === 'window' ? ticker : side === 'buy' ? ticker : 'ALGO'
+  const busy = tx.phase === 'building' || tx.phase === 'signing' || tx.phase === 'sending'
+  const closing = stage === 'window' && windowLeft !== null && windowLeft <= 0
+  const bad = (quote?.kind === 'deposit' && (quote.over || quote.under)) || closing
+  // unknown positions (the API did not answer) never read as "more than you have"
+  const overBalance = side === 'sell' && stage !== 'window' && !posFailed && pos !== null && toMicro(amount) > sellMicro
+  const selling = side === 'sell' && stage !== 'window'
+  const amountMicro = toMicro(amount)
+  // the chip whose amount is in the field lights up
+  const activeBuy = settings.buy.findIndex((v) => amountMicro > 0n && toMicro(String(v)) === amountMicro)
+  const activeSell = sellMicro > 0n ? settings.sell.findIndex((p) => amountMicro > 0n && toMicro(shareOf(sellMicro, p)) === amountMicro) : -1
+  const switchSide = (s: 'buy' | 'sell') => {
+    // ALGO in one tab, tokens in the other: the old number means something else, so the field starts empty
+    if (s !== side) setAmount('')
+    setSide(s)
+  }
+  const action = closing ? 'The Window is closing…' : stage === 'window' ? 'Deposit' : side === 'buy' ? `Buy ${ticker}` : `Sell ${ticker}`
+  const isCreator = activeAddress === creator
+
+  return (
+    <aside className="panel buy">
+      <NotOfficial ticker={ticker} name={name} asset={asset} long />
+      <p className="buy-lead">
+        {stage === 'window'
+          ? 'The Window is open. Deposit now and you pay the same price as everyone who joins before it closes.'
+          : exitOpen
+            ? 'The curve filled but never graduated, so the way out is open: you can sell back to the curve. Buys stay closed, and graduation can still happen.'
+            : stage === 'graduated'
+              ? 'Graduated: trading on its Tinyman v2 pool, where the liquidity is locked forever.'
+            : 'On the bonding curve. When it fills, trading moves to Tinyman v2 with the liquidity locked.'}
+      </p>
+      <TradeHead side={side} onSide={stage !== 'window' && !exitOpen ? switchSide : null} title={exitOpen ? 'Sell' : 'Window deposit'} settings={settings} onSave={save} />
+      <div className="pay">
+        <span className="pay-top">
+          <label htmlFor={`amt-${factoryAppId}-${launchId}`} className="fine">
+            {stage === 'window' ? 'Deposit' : side === 'buy' ? 'Pay' : 'Sell'}
+          </label>
+          {selling && activeAddress && pos !== null ? (
+            <button type="button" className="linkish" onClick={() => setAmount(shareOf(sellMicro, 100))}>
+              You have {fmtTokens(sellable)}
+            </button>
+          ) : (
+            <span className="fine" aria-hidden="true">
+              Enter amount
+            </span>
+          )}
+        </span>
+        <span className="pay-row">
+          <input id={`amt-${factoryAppId}-${launchId}`} inputMode="decimal" placeholder="0" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))} aria-label={`Amount in ${unit}`} />
+          <b>{unit}</b>
+        </span>
+      </div>
+      {selling ? (
+        <PresetRow values={settings.sell} kind="pct" active={activeSell < 0 ? null : activeSell} disabled={!activeAddress || pos === null || sellMicro === 0n} onPick={(p) => setAmount(shareOf(sellMicro, p))} />
+      ) : (
+        <PresetRow values={settings.buy} kind="algo" active={activeBuy < 0 ? null : activeBuy} onPick={(v) => setAmount(String(v))} />
+      )}
+      <div className="receive">
+        <span className="fine">You receive{stage !== 'window' ? ' (about)' : ''}</span>
+        <b className="tnum" aria-busy={quote?.kind === 'pool' && poolLoading ? true : undefined}>
+          {quote?.kind === 'buy' && `${fmtTokens(quote.out)} ${outUnit}`}
+          {quote?.kind === 'sell' && `${fmtAlgo(quote.out)} ${outUnit}`}
+          {quote?.kind === 'deposit' && `your share of ${outUnit}`}
+          {quote?.kind === 'pool' && (poolOut !== null ? (side === 'buy' ? `${fmtTokens(poolOut)} ${ticker}` : `${fmtAlgo(poolOut)} ALGO`) : poolError !== null ? 'no quote' : '…')}
+          {quote === null && '0'}
+        </b>
+      </div>
+      {quote?.kind === 'pool' && poolError !== null && (
+        <p className="fine dn quote-err" role="alert">
+          <span>No quote: {poolError}</span>
+          <button type="button" className="linkish" disabled={poolLoading} onClick={() => setPoolTry((n) => n + 1)}>
+            {poolLoading ? 'Retrying…' : 'Retry'}
+          </button>
+        </p>
+      )}
+      <dl className="quote">
+        {quote?.kind === 'deposit' && (
+          <>
+            <dt>Price</dt>
+            <dd>same for every depositor</dd>
+            <dt>Per wallet</dt>
+            <dd className={bad ? 'dn' : ''}>0.1 to {fmtAlgo(quote.cap)} ALGO</dd>
+          </>
+        )}
+        {(quote?.kind === 'buy' || quote?.kind === 'sell') && (
+          <>
+            <dt>Fee (1%)</dt>
+            <dd>{fmtAlgo(quote.fee)} ALGO</dd>
+          </>
+        )}
+        {quote?.kind === 'buy' && quote.refund > 0 && (
+          <>
+            <dt>Refund</dt>
+            <dd>{fmtAlgo(quote.refund)} ALGO (curve fills up)</dd>
+          </>
+        )}
+        {stage !== 'window' && (
+          <>
+            <dt>Max slippage</dt>
+            <dd>
+              {slippageBps / 100}%{settings.slippagePct === null ? ' (auto)' : ''}
+            </dd>
+          </>
+        )}
+        <dt>Network fee</dt>
+        <dd>{tx.quote ? (tx.quote.sponsored ? 'paid by Qwoop' : `${fmtAlgo(micro(tx.quote.userFeeMicro))} ALGO`) : 'paid by Qwoop from 1 ALGO'}</dd>
+      </dl>
+      {(stage !== 'window' ? side === 'buy' : true) && (
+        <label className="thesis-in">
+          <span className="fine">Why? (optional, public, on chain)</span>
+          <textarea value={thesis} maxLength={280} rows={2} onChange={(e) => setThesis(e.target.value)} placeholder={stage === 'window' ? 'Why you are in at the start' : 'Why you are buying'} />
+        </label>
+      )}
+      {activeAddress ? (
+        <button className="btn btn-brand wide" disabled={busy || quote === null || bad || overBalance || noPoolQuote} onClick={() => void submit()}>
+          {busy ? PHASE_LABEL[tx.phase] : overBalance ? 'More than you have' : quote?.kind === 'pool' && poolError !== null ? 'No quote yet' : action}
+        </button>
+      ) : (
+        <>
+          <ConnectButton label="Connect a wallet to trade" />
+          <p className="fine center">Your keys never leave your wallet.</p>
+        </>
+      )}
+      {tx.phase === 'error' && tx.error && (
+        <p className="fine dn" role="alert">
+          {tx.error}
+        </p>
+      )}
+      {tx.phase === 'done' && tx.result && (
+        <p className="fine up" role="status">
+          {tx.result.state === 'confirmed' ? `Confirmed in block ${tx.result.round}.` : 'Sent; waiting for the block.'}{' '}
+          <a href={explorerTx(tx.result.txid)} target="_blank" rel="noreferrer">
+            See it on chain
+          </a>
+        </p>
+      )}
+      {risks}
+
+      {activeAddress && (deposit || (mine && stage === 'graduated' && micro(mine.claimable) > 0) || (isCreator && creatorFees > 0)) && (
+        <div className="claims">
+          {deposit && (
+            <button className="btn wide" disabled={busy || !deposit.claimable} onClick={() => void claim('claimWindow')} title={deposit.claimable ? '' : 'The Window is still open'}>
+              {deposit.claimable ? `Claim your Window share (${fmtAlgo(micro(deposit.deposited))} ALGO in)` : `In the Window: ${fmtAlgo(micro(deposit.deposited))} ALGO`}
+            </button>
+          )}
+          {mine && stage === 'graduated' && micro(mine.claimable) > 0 && (
+            <button className="btn wide" disabled={busy} onClick={() => void claim('claimTokens')}>
+              Move {fmtTokens(micro(mine.claimable))} {ticker} to your wallet
+            </button>
+          )}
+          {isCreator && creatorFees > 0 && (
+            <button className="btn wide" disabled={busy} onClick={() => void claim('claimCreatorFees')}>
+              Claim {fmtAlgo(creatorFees)} ALGO creator fees
+            </button>
+          )}
+        </div>
+      )}
+    </aside>
+  )
+}
+
+export function explorerTx(txid: string): string {
+  const network = process.env.NEXT_PUBLIC_QWOOP_NETWORK
+  // LocalNet has no public explorer: Lora reads the local node
+  if (network === 'localnet') return `https://lora.algokit.io/localnet/transaction/${txid}`
+  const net = network === 'mainnet' ? '' : 'testnet.'
+  return `https://${net}explorer.perawallet.app/tx/${txid}/`
+}

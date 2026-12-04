@@ -1,0 +1,106 @@
+/**
+ * Calls, follows, likes, the leaderboard and the wallet session: the API's social endpoints
+ * (apps/api/src/routes/calls.ts, leaderboard.ts, auth.ts). Every write rides on the session cookie,
+ * so every call here sends credentials.
+ */
+import { API, ApiError, type Micro, humanError } from './api'
+import { type LaunchRef, factoryParam } from './launch'
+
+export type CallTab = 'all' | 'following' | 'top'
+export type Period = '24h' | '1w' | '1m' | 'all'
+export type LeaderKind = 'traders' | 'creators'
+
+/** The writer's position on the coin, from indexed trades. Amounts in microAlgo / base units. */
+export interface CallPosition {
+  tokens: Micro
+  value: Micro
+  costBasis: Micro
+  spent: Micro
+  received: Micro
+  profit: Micro | null
+  profitBps: number | null
+  /** Valued at the last indexed price: shown as "est.". */
+  estimate: boolean
+  reason: 'window_open' | 'no_indexed_buys' | 'no_position' | null
+  note: string | null
+  pendingDeposit: Micro
+}
+
+export interface CallItem {
+  id: string
+  author: string
+  body: string
+  time: number
+  likes: number
+  liked: boolean | null
+  following: boolean | null
+  mine: boolean
+  launch: { factoryAppId: string; launchId: string; assetId: string; ticker: string; name: string; url: string; imageCid: string | null; status: string }
+  price: string
+  /** ALGO, decimal string. */
+  marketCap: string
+  /** The market cap at the last trade before the call; null when nobody had traded yet. */
+  calledMarketCap?: string | null
+  position: CallPosition | null
+}
+
+export interface LeaderRow {
+  rank: number
+  address: string
+  profit: Micro
+  volume: Micro
+  trades: number
+  top: { factoryAppId: string; launchId: string; assetId: string; ticker: string; name: string }[]
+}
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(`${API}${path}`, { credentials: 'include', ...init, headers: { ...(init?.body ? { 'content-type': 'application/json' } : {}), ...init?.headers } })
+  const body = (await r.json().catch(() => ({}))) as { error?: string; message?: string }
+  if (!r.ok) throw new ApiError(r.status, body.error ?? 'error', body.message ?? socialError(body.error ?? 'error'))
+  return body as T
+}
+
+function socialError(code: string): string {
+  const words: Record<string, string> = {
+    sign_in_required: 'Sign in with your wallet first.',
+    not_holding: 'Buy first, then post a call.',
+    call_not_found: 'This call is gone.',
+    nonce_invalid: 'The sign-in expired. Try again.',
+    signature_invalid: 'The wallet signed with another account. Try again.',
+    sign_in_txn_mismatch: 'The wallet changed the sign-in. Nothing was signed in.',
+  }
+  return words[code] ?? humanError(code)
+}
+
+const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) })
+
+export const social = {
+  /** One coin's calls when `launch` is given: `?launchId=&factory=` (launch ids repeat across factories). */
+  calls: (o: { tab: CallTab; launch?: LaunchRef; cursor?: string; limit?: number }) => {
+    const q = new URLSearchParams({ tab: o.tab, limit: String(o.limit ?? 20) })
+    if (o.launch) {
+      q.set('launchId', o.launch.launchId)
+      if (o.launch.factoryAppId) q.set('factory', o.launch.factoryAppId)
+    }
+    if (o.cursor) q.set('cursor', o.cursor)
+    return call<{ calls: CallItem[]; next: string | null }>(`/v1/calls?${q}`)
+  },
+  post: (launch: LaunchRef, body: string) => call<{ call: CallItem | null }>('/v1/me/calls', post({ launchId: launch.launchId, factoryAppId: launch.factoryAppId, body })),
+  remove: (id: string) => call<{ ok: true }>(`/v1/me/calls/${id}`, { method: 'DELETE' }),
+  like: (id: string, on: boolean) => call<{ liked: boolean; likes: number }>(`/v1/me/calls/${id}/like`, { method: on ? 'POST' : 'DELETE' }),
+  follow: (address: string, on: boolean) => call<{ following: boolean }>(`/v1/me/follows/${address}`, { method: on ? 'POST' : 'DELETE' }),
+  /** A report on a post (its id), a thesis (its txid) or a launch (its asset id: launch ids repeat across factories). */
+  report: (target: 'post' | 'thesis' | 'launch', targetId: string, reason: string) => call<{ id: string }>('/v1/me/reports', post({ target, targetId, reason })),
+  /** Add a launch to the signed-in wallet's watchlist, or take it off. */
+  watch: (launch: LaunchRef, on: boolean) => {
+    const q = factoryParam(launch)
+    return call<{ ok: true }>(`/v1/me/watchlist/${encodeURIComponent(launch.launchId)}${q ? `?${q}` : ''}`, { method: on ? 'PUT' : 'DELETE' })
+  },
+  leaderboard: (kind: LeaderKind, period: Period, limit = 50) => call<{ rows: LeaderRow[]; basis: string }>(`/v1/leaderboard?kind=${kind}&period=${period}&limit=${limit}`),
+  session: () => call<{ address: string | null }>('/v1/auth/session'),
+  nonce: (address: string) => call<{ nonce: string; txn: string }>('/v1/auth/nonce', post({ address })),
+  verify: (nonce: string, signedTxn: string) => call<{ address: string }>('/v1/auth/verify', post({ nonce, signedTxn })),
+  logout: () => call<{ ok: true }>('/v1/auth/logout', post({})),
+}
+
+export const CALL_MAX = 280

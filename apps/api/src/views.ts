@@ -1,0 +1,336 @@
+import * as C from '@qwoop/curve'
+import type { QwoopDb } from '@qwoop/db'
+import { launchPrice, safetyReport } from '@qwoop/market'
+import { sql } from 'kysely'
+import { type LaunchRef, launchKey } from './launch.js'
+
+const P = C.DEFAULT_PARAMS
+
+/** The sorts of the launch feed. */
+export const SORTS = ['new', 'trending', 'mcap', 'window', 'graduating', 'graduated', 'last_trade'] as const
+export type Sort = (typeof SORTS)[number]
+
+/** The coins table's intervals: each has its own change, volume, traders and txns. */
+export const INTERVALS = ['5m', '1h', '6h', '24h'] as const
+export type Interval = (typeof INTERVALS)[number]
+/** The sparkline of each interval: candles of this span over the interval (old to new). */
+const SPARK: Record<Interval, { span: string; every: string; points: number }> = {
+  '5m': { span: '1m', every: '5 minutes', points: 5 },
+  '1h': { span: '5m', every: '1 hour', points: 12 },
+  '6h': { span: '15m', every: '6 hours', points: 24 },
+  '24h': { span: '1h', every: '24 hours', points: 24 },
+}
+
+interface SummaryRow {
+  factory_app_id: bigint
+  launch_id: bigint
+  asset_id: bigint
+  name: string
+  unit_name: string
+  url: string
+  image_cid: string | null
+  creator: string
+  status: string
+  launched_at: Date
+  launch_round: bigint
+  graduated_round: bigint | null
+  pool_address: string | null
+  real_algo: bigint
+  token_reserve: bigint
+  price: string
+  market_cap: string
+  volume_micro: bigint
+  trades: number
+  window_total: bigint
+  window_depositors: number
+  last_trade_at: Date | null
+  creator_fees: bigint
+  liquidity_fund: bigint
+  volume_24h: bigint
+  volume_1h: bigint
+  price_24h_ago: string | null
+  holders: bigint
+  spark: string[] | null
+  ath_market_cap: string | null
+  vol_5m: bigint
+  vol_1h: bigint
+  vol_6h: bigint
+  vol_24h: bigint
+  txns_5m: number
+  txns_1h: number
+  txns_6h: number
+  txns_24h: number
+  traders_5m: number
+  traders_1h: number
+  traders_6h: number
+  traders_24h: number
+  p_5m: string | null
+  p_1h: string | null
+  p_6h: string | null
+  completed_at: Date | null
+}
+
+/** One interval of the coins table. Volume in microAlgo; change in basis points. */
+export interface IntervalStats {
+  /** Price change over the interval (or since launch, if younger), in basis points. */
+  changeBps: number
+  volume: bigint
+  /** Distinct wallets that traded (the Window settlement has no trader of its own). */
+  traders: number
+  /** Price-moving events: curve trades, pool swaps and the Window settlement. */
+  txns: number
+}
+
+/** One launch as the feed and the token page show it. Amounts in micro units (strings in JSON). */
+export interface LaunchSummary {
+  /** The QwoopFactory that holds the launch: launch ids restart at 0 on every factory. */
+  factoryAppId: bigint
+  launchId: bigint
+  assetId: bigint
+  name: string
+  ticker: string
+  /** The ASA url: the image (ipfs://<cid>) the creator set at launch. */
+  url: string
+  creator: string
+  status: string
+  launchedAt: number
+  launchRound: bigint
+  /** The Window closes at this round (deposits only before it). */
+  windowEndsRound: bigint
+  /** ALGO per whole token, decimal string. */
+  price: string
+  /** ALGO, decimal string. */
+  marketCap: string
+  /** 0..10000 of the way to graduation. */
+  progressBps: number
+  realAlgo: bigint
+  tokenReserve: bigint
+  volume: bigint
+  volume24h: bigint
+  volume1h: bigint
+  /** Price change over 24 hours (or since launch), in basis points. */
+  change24hBps: number
+  trades: number
+  holders: number
+  windowTotal: bigint
+  windowDepositors: number
+  lastTradeAt: number | null
+  creatorFees: bigint
+  liquidityFund: bigint
+  poolAddress: string | null
+  graduatedRound: bigint | null
+  /** Closes over the sparkline's interval, old to new (ALGO per token): hourly over 24 hours unless asked otherwise. */
+  spark: string[]
+  /** The interval the spark covers. */
+  sparkInterval: Interval
+  /** Highest market cap ever traded (ALGO, decimal string, from the candles' highs); null before the first trade. */
+  athMarketCap: string | null
+  /** A complete curve that never graduated: when sells reopen (unix seconds). Null otherwise. */
+  exitOpensAt: number | null
+  /** Change, volume, traders and txns over the last 5 minutes, hour, 6 hours and 24 hours. */
+  stats: Record<Interval, IntervalStats>
+}
+
+function summarySql(spark: Interval = '24h') {
+  const sp = SPARK[spark]
+  const supply = (P.supply / 1_000_000n).toString()
+  return sql`
+    select l.factory_app_id, l.launch_id, l.asset_id, l.name, l.unit_name, l.url, l.image_cid, l.creator, l.status, l.launched_at, l.launch_round,
+      l.graduated_round, l.pool_address, c.real_algo, c.token_reserve, c.price::text as price,
+      (c.price * ${(P.supply / 1_000_000n).toString()}::numeric)::text as market_cap, c.volume_micro, c.trades, c.window_total,
+      c.window_depositors, c.last_trade_at, c.creator_fees, c.liquidity_fund,
+      -- the block time of the trade that filled the curve: the exit opens 30 days after it
+      (select t.block_time from qwoop.trades t where t.factory_app_id = l.factory_app_id and t.launch_id = l.launch_id and t.round = l.completed_round
+        order by t.intra_round_offset desc, t.event_index desc limit 1) as completed_at,
+      coalesce(v.vol24, 0)::bigint as volume_24h, coalesce(v.vol1h, 0)::bigint as volume_1h, p.close::text as price_24h_ago,
+      (select count(*) from qwoop.holders h where h.factory_app_id = l.factory_app_id and h.launch_id = l.launch_id and h.kind = 'wallet'
+         and h.balance + h.balance_asa + h.locked > 0) as holders,
+      (select array_agg(s.close::text order by s.start_at) from (
+         select close, start_at from qwoop.candles where factory_app_id = l.factory_app_id and launch_id = l.launch_id and span = ${sp.span}
+           and start_at >= now() - ${sp.every}::interval order by start_at desc limit ${sp.points}) s) as spark,
+      (select max(high) * ${supply}::numeric from qwoop.candles where factory_app_id = l.factory_app_id and launch_id = l.launch_id and span = '1d')::text as ath_market_cap,
+      coalesce(s.vol_5m, 0)::bigint as vol_5m, coalesce(s.vol_1h, 0)::bigint as vol_1h, coalesce(s.vol_6h, 0)::bigint as vol_6h, coalesce(s.vol_24h, 0)::bigint as vol_24h,
+      coalesce(s.txns_5m, 0)::int as txns_5m, coalesce(s.txns_1h, 0)::int as txns_1h, coalesce(s.txns_6h, 0)::int as txns_6h, coalesce(s.txns_24h, 0)::int as txns_24h,
+      coalesce(s.traders_5m, 0)::int as traders_5m, coalesce(s.traders_1h, 0)::int as traders_1h, coalesce(s.traders_6h, 0)::int as traders_6h, coalesce(s.traders_24h, 0)::int as traders_24h,
+      s.p_5m, s.p_1h, s.p_6h
+    from qwoop.launches l
+    join qwoop.curves c on c.factory_app_id = l.factory_app_id and c.launch_id = l.launch_id
+    left join lateral (
+      select sum(volume_micro) as vol24, sum(volume_micro) filter (where start_at >= now() - interval '1 hour') as vol1h
+      from qwoop.candles where factory_app_id = l.factory_app_id and launch_id = l.launch_id and span = '5m' and start_at >= now() - interval '24 hours'
+    ) v on true
+    left join lateral (
+      select close from qwoop.candles where factory_app_id = l.factory_app_id and launch_id = l.launch_id and span = '1h' and start_at <= now() - interval '24 hours'
+      order by start_at desc limit 1
+    ) p on true
+    -- the coins table: one pass over the last 24 hours of trades gives every interval's numbers,
+    -- and the last price before each interval starts (the base of its change)
+    left join lateral (
+      select
+        sum(t.algo_micro) filter (where t.block_time >= now() - interval '5 minutes') as vol_5m,
+        sum(t.algo_micro) filter (where t.block_time >= now() - interval '1 hour') as vol_1h,
+        sum(t.algo_micro) filter (where t.block_time >= now() - interval '6 hours') as vol_6h,
+        sum(t.algo_micro) as vol_24h,
+        count(*) filter (where t.block_time >= now() - interval '5 minutes') as txns_5m,
+        count(*) filter (where t.block_time >= now() - interval '1 hour') as txns_1h,
+        count(*) filter (where t.block_time >= now() - interval '6 hours') as txns_6h,
+        count(*) as txns_24h,
+        count(distinct t.trader) filter (where t.block_time >= now() - interval '5 minutes') as traders_5m,
+        count(distinct t.trader) filter (where t.block_time >= now() - interval '1 hour') as traders_1h,
+        count(distinct t.trader) filter (where t.block_time >= now() - interval '6 hours') as traders_6h,
+        count(distinct t.trader) as traders_24h,
+        (array_agg(t.price_after::text order by t.round desc, t.intra_round_offset desc, t.event_index desc)
+          filter (where t.block_time < now() - interval '5 minutes'))[1] as p_5m,
+        (array_agg(t.price_after::text order by t.round desc, t.intra_round_offset desc, t.event_index desc)
+          filter (where t.block_time < now() - interval '1 hour'))[1] as p_1h,
+        (array_agg(t.price_after::text order by t.round desc, t.intra_round_offset desc, t.event_index desc)
+          filter (where t.block_time < now() - interval '6 hours'))[1] as p_6h
+      from qwoop.trades t where t.factory_app_id = l.factory_app_id and t.launch_id = l.launch_id and t.block_time >= now() - interval '24 hours'
+    ) s on true`
+}
+
+/**
+ * When sells reopen on a complete curve that never graduated (unix seconds), or null.
+ * The contract counts from Global.latestTimestamp at completion, the previous block's time, which
+ * is never later than the block time stored here: this date is at most one block late, never early.
+ */
+export function exitOpensAt(status: string, completedAt: Date | null): number | null {
+  if (status !== 'completed' || completedAt === null) return null
+  return Math.floor(completedAt.getTime() / 1000) + Number(C.EXIT_DELAY_SECONDS)
+}
+
+/** Basis points from one price to another (0 when there is no base). */
+const bpsChange = (before: number, now: number) => (before > 0 ? Math.round((now / before - 1) * 10_000) : 0)
+
+export function toSummary(r: SummaryRow, sparkInterval: Interval = '24h'): LaunchSummary {
+  const done = r.status === 'completed' || r.status === 'graduated'
+  const progress = done ? 10_000 : Number(C.progressBps(P, { realAlgo: r.real_algo, tokenReserve: r.token_reserve }))
+  const before = r.price_24h_ago !== null ? Number(r.price_24h_ago) : launchPrice()
+  const now = r.status === 'window' ? launchPrice() : Number(r.price)
+  // no trade between 24 hours ago and the interval's start: the price then was the price 24 hours ago
+  const base = (p: string | null) => (p !== null ? Number(p) : before)
+  const ath = r.ath_market_cap !== null && r.status !== 'window' ? (Number(r.ath_market_cap) >= Number(r.market_cap) ? r.ath_market_cap : r.market_cap) : null
+  return {
+    factoryAppId: r.factory_app_id,
+    launchId: r.launch_id,
+    assetId: r.asset_id,
+    name: r.name,
+    ticker: r.unit_name,
+    url: r.url,
+    creator: r.creator,
+    status: r.status,
+    launchedAt: Math.floor(r.launched_at.getTime() / 1000),
+    launchRound: r.launch_round,
+    windowEndsRound: r.launch_round + C.WINDOW_ROUNDS,
+    price: r.price,
+    marketCap: r.market_cap,
+    progressBps: Math.min(10_000, progress),
+    realAlgo: r.real_algo,
+    tokenReserve: r.token_reserve,
+    volume: r.volume_micro,
+    volume24h: r.volume_24h,
+    volume1h: r.volume_1h,
+    change24hBps: bpsChange(before, now),
+    trades: r.trades,
+    holders: Number(r.holders),
+    windowTotal: r.window_total,
+    windowDepositors: r.window_depositors,
+    lastTradeAt: r.last_trade_at ? Math.floor(r.last_trade_at.getTime() / 1000) : null,
+    creatorFees: r.creator_fees,
+    liquidityFund: r.liquidity_fund,
+    poolAddress: r.pool_address,
+    graduatedRound: r.graduated_round,
+    spark: r.spark ?? [],
+    sparkInterval,
+    athMarketCap: ath,
+    exitOpensAt: exitOpensAt(r.status, r.completed_at),
+    stats: {
+      '5m': { changeBps: bpsChange(base(r.p_5m), now), volume: r.vol_5m, traders: r.traders_5m, txns: r.txns_5m },
+      '1h': { changeBps: bpsChange(base(r.p_1h), now), volume: r.vol_1h, traders: r.traders_1h, txns: r.txns_1h },
+      '6h': { changeBps: bpsChange(base(r.p_6h), now), volume: r.vol_6h, traders: r.traders_6h, txns: r.txns_6h },
+      '24h': { changeBps: bpsChange(before, now), volume: r.vol_24h, traders: r.traders_24h, txns: r.txns_24h },
+    },
+  }
+}
+
+export async function listLaunches(db: QwoopDb, o: { sort: Sort; limit: number; offset: number; q?: string | undefined; creator?: string | undefined; spark?: Interval | undefined }): Promise<LaunchSummary[]> {
+  const where: ReturnType<typeof sql>[] = []
+  if (o.sort === 'window') where.push(sql`l.status = 'window'`)
+  if (o.sort === 'graduating') where.push(sql`l.status in ('curve', 'completed')`)
+  if (o.sort === 'graduated') where.push(sql`l.status = 'graduated'`)
+  if (o.q !== undefined && o.q !== '') {
+    const like = `%${o.q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`
+    where.push(sql`(l.name ilike ${like} or l.unit_name ilike ${like} or l.asset_id::text = ${o.q})`)
+  }
+  if (o.creator !== undefined) where.push(sql`l.creator = ${o.creator}`)
+  const order = {
+    new: sql`l.launch_round desc, l.factory_app_id desc, l.launch_id desc`,
+    trending: sql`volume_1h desc, volume_24h desc, l.launch_round desc, l.factory_app_id desc, l.launch_id desc`,
+    // a token in its Window has no traded price yet: it sorts by the launch price like the others
+    mcap: sql`c.price desc, l.launch_round desc, l.factory_app_id desc, l.launch_id desc`,
+    window: sql`l.launch_round desc, l.factory_app_id desc, l.launch_id desc`,
+    graduating: sql`c.real_algo desc, l.launch_round desc, l.factory_app_id desc, l.launch_id desc`,
+    graduated: sql`l.graduated_round desc nulls last, l.launch_round desc, l.factory_app_id desc, l.launch_id desc`,
+    last_trade: sql`c.last_trade_at desc nulls last, l.launch_round desc, l.factory_app_id desc, l.launch_id desc`,
+  }[o.sort]
+  const filter = where.length > 0 ? sql`where ${sql.join(where, sql` and `)}` : sql``
+  const spark = o.spark ?? '24h'
+  const r = await sql<SummaryRow>`${summarySql(spark)} ${filter} order by ${order} limit ${o.limit} offset ${o.offset}`.execute(db)
+  return r.rows.map((row) => toSummary(row, spark))
+}
+
+export async function getLaunch(db: QwoopDb, k: LaunchRef): Promise<LaunchSummary | undefined> {
+  const r = await sql<SummaryRow>`${summarySql()} where l.factory_app_id = ${k.factory} and l.launch_id = ${k.launchId}`.execute(db)
+  return r.rows[0] ? toSummary(r.rows[0]) : undefined
+}
+
+/**
+ * The feed's safety score, the same facts as the token page's (top 10 wallets, the creator's share,
+ * the creator's launches in 24 hours) but read in one query for the whole list: only the ten largest
+ * free balances and the creator's row of each launch.
+ */
+/** Keyed by launchKey(factory, launch id). */
+export async function listSafety(db: QwoopDb, launches: readonly LaunchSummary[]): Promise<Map<string, { score: number; level: string }>> {
+  const out = new Map<string, { score: number; level: string }>()
+  if (launches.length === 0) return out
+  const factories = launches.map((l) => l.factoryAppId.toString())
+  const ids = launches.map((l) => l.launchId.toString())
+  const creators = [...new Set(launches.map((l) => l.creator))]
+  const [rows, counts] = await Promise.all([
+    sql<{ factory_app_id: bigint; launch_id: bigint; address: string; free: bigint; locked: bigint; rn: number }>`
+      select factory_app_id, launch_id, address, free, locked, rn::int from (
+        select h.factory_app_id, h.launch_id, h.address, h.balance + h.balance_asa as free, h.locked,
+          row_number() over (partition by h.factory_app_id, h.launch_id order by h.balance + h.balance_asa desc, h.address) as rn
+        from qwoop.holders h
+        join unnest(${factories}::bigint[], ${ids}::bigint[]) as k(factory_app_id, launch_id)
+          on k.factory_app_id = h.factory_app_id and k.launch_id = h.launch_id
+        where h.kind = 'wallet'
+      ) t join qwoop.launches l using (factory_app_id, launch_id) where t.rn <= 10 or t.address = l.creator`.execute(db),
+    sql<{ creator: string; n: number }>`
+      select creator, count(*)::int as n from qwoop.launches
+      where creator = any(${creators}::text[]) and launched_at >= now() - interval '24 hours' group by creator`.execute(db),
+  ])
+  const perCreator = new Map(counts.rows.map((r) => [r.creator, r.n]))
+  const byLaunch = new Map<string, typeof rows.rows>()
+  for (const r of rows.rows) {
+    const k = launchKey(r.factory_app_id, r.launch_id)
+    byLaunch.set(k, [...(byLaunch.get(k) ?? []), r])
+  }
+  for (const l of launches) {
+    const balances = new Map<string, bigint>()
+    let creatorLocked = 0n
+    for (const h of byLaunch.get(launchKey(l.factoryAppId, l.launchId)) ?? []) {
+      if (h.free > 0n) balances.set(h.address, h.free)
+      if (h.address === l.creator) creatorLocked += h.locked
+    }
+    const r = safetyReport({ supply: P.supply, balances, creator: l.creator, creatorLocked, fundedBy: new Map(), creatorLaunches24h: perCreator.get(l.creator) ?? 0 })
+    out.set(launchKey(l.factoryAppId, l.launchId), { score: r.score, level: r.level })
+  }
+  return out
+}
+
+/** The launch that created an ASA (token pages are addressed by the ASA id, unique on the whole chain). */
+export async function launchOfAsset(db: QwoopDb, assetId: bigint): Promise<LaunchRef | undefined> {
+  const row = await db.selectFrom('launches').select(['factory_app_id', 'launch_id']).where('asset_id', '=', assetId).executeTakeFirst()
+  return row ? { factory: row.factory_app_id, launchId: row.launch_id } : undefined
+}

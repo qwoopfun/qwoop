@@ -1,0 +1,323 @@
+import type { QwoopDb } from '@qwoop/db'
+import algosdk from 'algosdk'
+import { type RawBuilder, sql } from 'kysely'
+import type { Bucket, Range, Resolved } from './stats-period.js'
+
+/**
+ * The numbers page's sums, all from the indexed chain tables with the same math as the rest of the
+ * API (/v1/platform, the launch pages): a trade is a row of qwoop.trades, a Window's settlement
+ * counts as one buy on the curve, creator fees are the trades' creator share plus the creator's
+ * share of each LP harvest. Amounts are microAlgo (and base units of $QWOOP for the burn).
+ */
+export interface Totals {
+  launches: number
+  graduations: number
+  /** Of the launches made in the period, how many have graduated by now, in basis points; null with no launches. */
+  graduatedOfLaunchedBps: number | null
+  /** Rows of qwoop.trades: buys and sells on the curve and the pool, plus one per settled Window. */
+  trades: number
+  /** Wallets that bought, sold or deposited in a Window. */
+  traders: number
+  /** Of those, the wallets that signed at least once with a native Falcon-1024 account (migration 0011). */
+  falconTraders: number
+  volume: bigint
+  volumeWindow: bigint
+  volumeCurve: bigint
+  volumePool: bigint
+  feesToCreators: bigint
+  feesToPlatform: bigint
+  sweptToBuyback: bigint
+  buybackPokes: number
+  buybackSpent: bigint
+  /** $QWOOP base units burned by the buyback. */
+  qwoopBurned: bigint
+  cashbackPaid: bigint
+  cashbackClaims: number
+  /** Cashback in the roots posted for the weeks that end in the period (the keeper's posting record). */
+  cashbackPosted: bigint
+  windowDeposits: bigint
+  windowDepositors: number
+}
+
+export interface Series {
+  volume: (bigint | null)[]
+  trades: (number | null)[]
+  launches: (number | null)[]
+  graduations: (number | null)[]
+}
+
+const ZERO: Totals = {
+  launches: 0, graduations: 0, graduatedOfLaunchedBps: null, trades: 0, traders: 0, falconTraders: 0, volume: 0n, volumeWindow: 0n, volumeCurve: 0n, volumePool: 0n,
+  feesToCreators: 0n, feesToPlatform: 0n, sweptToBuyback: 0n, buybackPokes: 0, buybackSpent: 0n, qwoopBurned: 0n, cashbackPaid: 0n, cashbackClaims: 0, cashbackPosted: 0n,
+  windowDeposits: 0n, windowDepositors: 0,
+}
+
+/** `col` inside [from, until) of range r. */
+const inRange = (col: RawBuilder<unknown>, r: Range) => sql<boolean>`(${col} >= ${r.from} and ${col} < ${r.until})`
+
+/**
+ * Totals for the current range and the comparison, one scan per table over both ranges (each
+ * table is read on its time index), the tables in parallel.
+ */
+export async function totals(db: QwoopDb, ranges: readonly Range[]): Promise<Totals[]> {
+  const out = ranges.map(() => ({ ...ZERO }))
+  if (ranges.length === 0) return out
+  const any = (col: RawBuilder<unknown>) => sql.join(ranges.map((r) => inRange(col, r)), sql` or `)
+  /** One aggregate per range: `<expr> filter (where t in range i) as <name>_<i>`. */
+  const per = (agg: (f: RawBuilder<boolean>) => RawBuilder<unknown>, name: string, col: RawBuilder<unknown>) =>
+    sql.join(ranges.map((r, i) => sql`${agg(inRange(col, r))} as ${sql.raw(`${name}_${i}`)}`), sql`, `)
+  const t = sql`block_time`
+  const sum = (expr: string) => (f: RawBuilder<boolean>) => sql`coalesce(sum(${sql.raw(expr)}) filter (where ${f}), 0)::text`
+  const count = (f: RawBuilder<boolean>) => sql`(count(*) filter (where ${f}))::int`
+
+  type Row = Record<string, string | number>
+  const one = async (q: RawBuilder<Row>) => (await q.execute(db)).rows[0] ?? {}
+  const [trades, traders, launches, grads, harvests, sweeps, pokes, claims, posted, deposits] = await Promise.all([
+    one(sql<Row>`select ${per(count, 'n', t)}, ${per(sum('algo_micro'), 'vol', t)},
+        ${per((f) => sql`coalesce(sum(algo_micro) filter (where ${f} and phase = 'window'), 0)::text`, 'vw', t)},
+        ${per((f) => sql`coalesce(sum(algo_micro) filter (where ${f} and phase = 'curve'), 0)::text`, 'vc', t)},
+        ${per((f) => sql`coalesce(sum(algo_micro) filter (where ${f} and phase = 'pool'), 0)::text`, 'vp', t)},
+        ${per(sum('fee_creator'), 'fc', t)}, ${per(sum('fee_platform'), 'fp', t)}
+      from qwoop.trades where ${any(t)}`),
+    one(sql<Row>`select ${per((f) => sql`(count(distinct who) filter (where ${f}))::int`, 'n', t)},
+        ${per((f) => sql`(count(distinct who) filter (where ${f} and signer = 'pqsig'))::int`, 'pq', t)}
+      from (select trader as who, block_time, signer from qwoop.trades where trader is not null and (${any(t)})
+            union all select depositor, block_time, signer from qwoop.window_deposits where ${any(t)}) w`),
+    one(sql<Row>`select ${per(count, 'n', sql`launched_at`)},
+        ${per((f) => sql`(count(*) filter (where ${f} and status = 'graduated'))::int`, 'g', sql`launched_at`)}
+      from qwoop.launches where ${any(sql`launched_at`)}`),
+    one(sql<Row>`select ${per(count, 'n', t)} from qwoop.graduations where ${any(t)}`),
+    one(sql<Row>`select ${per(sum('creator'), 'c', t)}, ${per(sum('platform'), 'p', t)} from qwoop.harvests where ${any(t)}`),
+    one(sql<Row>`select ${per(sum('amount'), 'v', t)} from qwoop.platform_sweeps where ${any(t)}`),
+    one(sql<Row>`select ${per(count, 'n', t)}, ${per(sum('spent'), 's', t)}, ${per(sum('burned'), 'b', t)} from qwoop.pokes where ${any(t)}`),
+    one(sql<Row>`select ${per(count, 'n', t)}, ${per(sum('amount'), 'v', t)} from qwoop.reward_claims where ${any(t)}`),
+    one(sql<Row>`select ${per(sum('allocated'), 'v', sql`week_end`)} from qwoop.reward_epochs where state in ('posted', 'live') and (${any(sql`week_end`)})`),
+    one(sql<Row>`select ${per(sum('amount'), 'v', t)}, ${per((f) => sql`(count(distinct depositor) filter (where ${f}))::int`, 'n', t)}
+      from qwoop.window_deposits where ${any(t)}`),
+  ])
+  const b = (row: Row, k: string) => BigInt(row[k] ?? 0)
+  const n = (row: Row, k: string) => Number(row[k] ?? 0)
+  ranges.forEach((_, i) => {
+    const o = out[i]!
+    o.trades = n(trades, `n_${i}`)
+    o.volume = b(trades, `vol_${i}`)
+    o.volumeWindow = b(trades, `vw_${i}`)
+    o.volumeCurve = b(trades, `vc_${i}`)
+    o.volumePool = b(trades, `vp_${i}`)
+    o.feesToCreators = b(trades, `fc_${i}`) + b(harvests, `c_${i}`)
+    o.feesToPlatform = b(trades, `fp_${i}`) + b(harvests, `p_${i}`)
+    o.traders = n(traders, `n_${i}`)
+    o.falconTraders = n(traders, `pq_${i}`)
+    o.launches = n(launches, `n_${i}`)
+    o.graduatedOfLaunchedBps = o.launches > 0 ? Math.round((n(launches, `g_${i}`) * 10_000) / o.launches) : null
+    o.graduations = n(grads, `n_${i}`)
+    o.sweptToBuyback = b(sweeps, `v_${i}`)
+    o.buybackPokes = n(pokes, `n_${i}`)
+    o.buybackSpent = b(pokes, `s_${i}`)
+    o.qwoopBurned = b(pokes, `b_${i}`)
+    o.cashbackClaims = n(claims, `n_${i}`)
+    o.cashbackPaid = b(claims, `v_${i}`)
+    o.cashbackPosted = b(posted, `v_${i}`)
+    o.windowDeposits = b(deposits, `v_${i}`)
+    o.windowDepositors = n(deposits, `n_${i}`)
+  })
+  return out
+}
+
+/** Index of the bucket holding t (buckets are sorted and contiguous), or -1. */
+export function bucketIndex(buckets: readonly Bucket[], t: number): number {
+  let lo = 0
+  let hi = buckets.length - 1
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1
+    const b = buckets[mid]!
+    if (t < b.start.getTime()) hi = mid - 1
+    else if (t >= b.end.getTime()) lo = mid + 1
+    else return mid
+  }
+  return -1
+}
+
+/**
+ * The series over `buckets`, from per-day sums (UTC days; every bucket edge is a day edge). A
+ * bucket that starts after `until` has no number yet: null, not 0.
+ */
+export async function series(db: QwoopDb, buckets: readonly Bucket[], until: Date): Promise<Series> {
+  const out: Series = { volume: [], trades: [], launches: [], graduations: [] }
+  if (buckets.length === 0) return out
+  const from = buckets[0]!.start
+  const to = buckets.at(-1)!.end
+  const day = (col: string) => sql.raw(`extract(epoch from date_trunc('day', ${col}, 'UTC'))::bigint * 1000`)
+  type DayRow = { d: string; v: string; n: number }
+  const [trades, launches, grads] = await Promise.all([
+    sql<DayRow>`select ${day('block_time')} as d, sum(algo_micro)::text as v, count(*)::int as n from qwoop.trades
+      where block_time >= ${from} and block_time < ${to} group by 1`.execute(db),
+    sql<DayRow>`select ${day('launched_at')} as d, '0' as v, count(*)::int as n from qwoop.launches
+      where launched_at >= ${from} and launched_at < ${to} group by 1`.execute(db),
+    sql<DayRow>`select ${day('block_time')} as d, '0' as v, count(*)::int as n from qwoop.graduations
+      where block_time >= ${from} and block_time < ${to} group by 1`.execute(db),
+  ])
+  const future = (b: Bucket) => b.start.getTime() >= until.getTime()
+  out.volume = buckets.map((b) => (future(b) ? null : 0n))
+  out.trades = buckets.map((b) => (future(b) ? null : 0))
+  out.launches = buckets.map((b) => (future(b) ? null : 0))
+  out.graduations = buckets.map((b) => (future(b) ? null : 0))
+  const add = (arr: (number | null)[], i: number, v: number) => {
+    const cur = arr[i]
+    if (i >= 0 && cur !== null && cur !== undefined) arr[i] = cur + v
+  }
+  for (const r of trades.rows) {
+    const i = bucketIndex(buckets, Number(r.d))
+    const cur = out.volume[i]
+    if (i >= 0 && cur !== null && cur !== undefined) out.volume[i] = cur + BigInt(r.v)
+    add(out.trades, i, r.n)
+  }
+  for (const r of launches.rows) add(out.launches, bucketIndex(buckets, Number(r.d)), r.n)
+  for (const r of grads.rows) add(out.graduations, bucketIndex(buckets, Number(r.d)), r.n)
+  return out
+}
+
+/** The earliest indexed activity: where "all time" starts. */
+export async function firstActivity(db: QwoopDb): Promise<Date | null> {
+  const r = await sql<{ t: Date | null }>`select least((select min(launched_at) from qwoop.launches), (select min(block_time) from qwoop.trades)) as t`.execute(db)
+  return r.rows[0]?.t ?? null
+}
+
+export interface StatsBody {
+  period: { kind: string; from: Date; to: Date; until: Date; label: string; unit: string }
+  compare: { kind: string; from: Date; to: Date; until: Date; label: string } | null
+  totals: { current: Totals; compare: Totals | null }
+  series: {
+    buckets: { start: Date; end: Date }[]
+    current: Series
+    compareBuckets: { start: Date; end: Date }[]
+    compare: Series | null
+  }
+  generatedAt: Date
+}
+
+export async function buildStats(db: QwoopDb, p: Resolved, now: Date): Promise<StatsBody> {
+  const ranges = p.compare ? [p.current, p.compare] : [p.current]
+  const [t, cur, cmp] = await Promise.all([
+    totals(db, ranges),
+    series(db, p.buckets, p.current.until),
+    p.compare ? series(db, p.compareBuckets, p.compare.to.getTime() < now.getTime() ? p.compare.to : now) : Promise.resolve(null),
+  ])
+  return {
+    period: { kind: p.kind, from: p.current.from, to: p.current.to, until: p.current.until, label: p.current.label, unit: p.unit },
+    compare: p.compare ? { kind: p.compareKind, ...p.compare } : null,
+    totals: { current: t[0]!, compare: p.compare ? t[1]! : null },
+    series: { buckets: p.buckets, current: cur, compareBuckets: p.compareBuckets, compare: cmp },
+    generatedAt: now,
+  }
+}
+
+// ------------------------------------------------------------------ drill-down
+
+export interface BucketLists {
+  from: Date
+  to: Date
+  launches?: { total: number; items: unknown[] }
+  graduations?: { total: number; items: unknown[] }
+  trades?: { total: number; items: unknown[] }
+}
+
+/** What is behind one bucket: the launches made in it, the graduations, and its largest trades. */
+export async function bucketLists(db: QwoopDb, q: { from: Date; to: Date; list?: 'launches' | 'graduations' | 'trades' | undefined; limit: number; offset: number }): Promise<BucketLists> {
+  const want = (k: 'launches' | 'graduations' | 'trades') => q.list === undefined || q.list === k
+  const page = sql`limit ${q.limit} offset ${q.offset}`
+  type L = { factory_app_id: bigint; launch_id: bigint; asset_id: bigint; name: string; unit_name: string; status: string; at: Date; total: number }
+  type T = L & { txid: string; side: string; phase: string; algo_micro: bigint; trader: string | null }
+  const [launches, graduations, trades] = await Promise.all([
+    want('launches')
+      ? sql<L>`select factory_app_id, launch_id, asset_id, name, unit_name, status, launched_at as at, (count(*) over ())::int as total
+          from qwoop.launches where launched_at >= ${q.from} and launched_at < ${q.to}
+          order by launched_at desc, factory_app_id desc, launch_id desc ${page}`.execute(db)
+      : null,
+    want('graduations')
+      ? sql<L>`select l.factory_app_id, l.launch_id, l.asset_id, l.name, l.unit_name, l.status, g.block_time as at, (count(*) over ())::int as total
+          from qwoop.graduations g join qwoop.launches l on l.factory_app_id = g.factory_app_id and l.launch_id = g.launch_id
+          where g.block_time >= ${q.from} and g.block_time < ${q.to}
+          order by g.block_time desc ${page}`.execute(db)
+      : null,
+    want('trades')
+      ? sql<T>`select t.txid, t.side, t.phase, t.algo_micro, t.trader, t.block_time as at, l.factory_app_id, l.launch_id, l.asset_id, l.name, l.unit_name, l.status,
+            (count(*) over ())::int as total
+          from qwoop.trades t join qwoop.launches l on l.factory_app_id = t.factory_app_id and l.launch_id = t.launch_id
+          where t.block_time >= ${q.from} and t.block_time < ${q.to}
+          order by t.algo_micro desc, t.block_time desc, t.txid ${page}`.execute(db)
+      : null,
+  ])
+  const launch = (r: L) => ({ factoryAppId: r.factory_app_id, launchId: r.launch_id, assetId: r.asset_id, name: r.name, ticker: r.unit_name, status: r.status, time: Math.floor(r.at.getTime() / 1000) })
+  // count(*) over () is on every row; past the last page there are no rows, so it is counted apart
+  const total = async (rows: { total: number }[], table: 'launches' | 'graduations' | 'trades', col: string) =>
+    rows[0]?.total ??
+    (q.offset === 0 ? 0 : Number((await sql<{ n: number }>`select count(*)::int as n from ${sql.table(`qwoop.${table}`)} where ${sql.ref(col)} >= ${q.from} and ${sql.ref(col)} < ${q.to}`.execute(db)).rows[0]?.n ?? 0))
+  const out: BucketLists = { from: q.from, to: q.to }
+  if (launches) out.launches = { total: await total(launches.rows, 'launches', 'launched_at'), items: launches.rows.map(launch) }
+  if (graduations) out.graduations = { total: await total(graduations.rows, 'graduations', 'block_time'), items: graduations.rows.map(launch) }
+  if (trades)
+    out.trades = {
+      total: await total(trades.rows, 'trades', 'block_time'),
+      items: trades.rows.map((r) => ({ ...launch(r), txid: r.txid, side: r.phase === 'window' ? 'window' : r.side, phase: r.phase, algo: r.algo_micro, trader: r.trader })),
+    }
+  return out
+}
+
+// ------------------------------------------------------------------ live chain facts
+
+export interface ChainFacts {
+  at: Date
+  factories: { appId: bigint; address: string; algo: bigint; minBalance: bigint; online: boolean; stake: bigint; incentiveEligible: boolean; voteLastValid: bigint | null }[]
+  /** The ALGO all factories hold together. */
+  factoriesTotal: bigint
+  buyback: { appId: bigint; address: string; algo: bigint }
+  treasury: { address: string; algo: bigint } | null
+  rewards: { appId: bigint; address: string; algo: bigint } | null
+}
+
+/** The treasury address, from QwoopBuyback's global state (key "tr"), where its cut is paid. */
+function treasuryOf(app: algosdk.modelsv2.Application): string | null {
+  for (const kv of app.params?.globalState ?? []) {
+    if (Buffer.from(kv.key).toString('latin1') !== 'tr') continue
+    const bytes = kv.value.bytes
+    return bytes.length === 32 ? algosdk.encodeAddress(bytes) : null
+  }
+  return null
+}
+
+/** Balances and consensus status straight from algod, in parallel. */
+export async function chainFacts(algod: algosdk.Algodv2, apps: { factories: readonly bigint[]; buyback: bigint; rewards?: bigint | undefined }): Promise<ChainFacts> {
+  const account = (addr: string) => algod.accountInformation(addr).exclude('all').do()
+  const appAddr = (id: bigint) => algosdk.getApplicationAddress(id).toString()
+  const buybackAddr = appAddr(apps.buyback)
+  const [factories, buyback, buybackApp, rewards] = await Promise.all([
+    Promise.all(apps.factories.map(async (id) => ({ id, a: await account(appAddr(id)) }))),
+    account(buybackAddr),
+    algod.getApplicationByID(apps.buyback).do(),
+    apps.rewards !== undefined ? account(appAddr(apps.rewards)) : Promise.resolve(null),
+  ])
+  const treasuryAddr = treasuryOf(buybackApp)
+  const treasury = treasuryAddr !== null ? await account(treasuryAddr) : null
+  const f = factories.map(({ id, a }) => {
+    const online = a.status === 'Online'
+    return {
+      appId: id,
+      address: appAddr(id),
+      algo: BigInt(a.amount),
+      minBalance: BigInt(a.minBalance),
+      online,
+      stake: online ? BigInt(a.amount) : 0n,
+      incentiveEligible: a.incentiveEligible ?? false,
+      voteLastValid: a.participation ? BigInt(a.participation.voteLastValid) : null,
+    }
+  })
+  return {
+    at: new Date(),
+    factories: f,
+    factoriesTotal: f.reduce((s, x) => s + x.algo, 0n),
+    buyback: { appId: apps.buyback, address: buybackAddr, algo: BigInt(buyback.amount) },
+    treasury: treasuryAddr !== null && treasury !== null ? { address: treasuryAddr, algo: BigInt(treasury.amount) } : null,
+    rewards: apps.rewards !== undefined && rewards !== null ? { appId: apps.rewards, address: appAddr(apps.rewards), algo: BigInt(rewards.amount) } : null,
+  }
+}

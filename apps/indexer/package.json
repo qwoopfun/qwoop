@@ -1,0 +1,29 @@
+{
+  "name": "@qwoop/indexer",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Qwoop indexer and keeper: reads the factory's and the buyback's ARC-28 events and the swaps on graduated pools through the Algorand indexer, writes them to Postgres (one batch per transaction, idempotent), then does the calls anyone may make (settle, graduate, harvest, sweep, poke).",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@algorandfoundation/algokit-subscriber": "3.4.0",
+    "@algorandfoundation/algokit-utils": "9.2.3",
+    "@qwoop/contracts": "0.1.0",
+    "@qwoop/curve": "0.1.0",
+    "@qwoop/db": "0.1.0",
+    "@qwoop/market": "0.1.0",
+    "algosdk": "3.9.0",
+    "kysely": "0.29.9"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}

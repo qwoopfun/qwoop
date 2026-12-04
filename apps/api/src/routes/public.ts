@@ -1,0 +1,351 @@
+import * as C from '@qwoop/curve'
+import { type CandleSpan, currentFactory } from '@qwoop/db'
+import { safetyReport } from '@qwoop/market'
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
+import { sql } from 'kysely'
+import { z } from 'zod'
+import { type LaunchRef, factoryField, launchKey, resolveFactory } from '../launch.js'
+import { INTERVALS, SORTS, exitOpensAt, getLaunch, launchOfAsset, listLaunches, listSafety } from '../views.js'
+
+const P = C.DEFAULT_PARAMS
+const F = C.DEFAULT_FEES
+/** Tinyman v2's default total fee on a swap (poolers + protocol), in bps. */
+const TINYMAN_FEE_BPS = 30n
+
+export const address = z.string().regex(/^[A-Z2-7]{58}$/, 'an Algorand address')
+const uint = z.coerce.bigint().min(0n)
+const idParam = z.object({ launchId: uint })
+const factoryQuery = z.object({ factory: factoryField })
+/** /v1/status is built at most this often per process. */
+const STATUS_TTL_MS = 2_000
+
+/** Public data changes at most once a round (~2.8 s): CDN and browser may keep it that long. */
+export function cache(reply: FastifyReply, seconds: number): void {
+  reply.header('cache-control', `public, max-age=${Math.min(seconds, 5)}, s-maxage=${seconds}, stale-while-revalidate=${seconds * 5}`)
+}
+
+function notFound(reply: FastifyReply, what = 'launch') {
+  return reply.code(404).send({ error: `${what}_not_found` })
+}
+
+export const publicRoutes: FastifyPluginAsync = async (app) => {
+  const { db, algorand } = app.deps
+  const factories = app.deps.config.factoryAppIds
+  /** `/launches/:launchId?factory=<app id>`; without `factory`, a launch of the current factory. */
+  const launchRef = (req: FastifyRequest): LaunchRef => ({
+    factory: resolveFactory(factories, factoryQuery.parse(req.query).factory),
+    launchId: idParam.parse(req.params).launchId,
+  })
+
+  /**
+   * Liveness for an uptime monitor too: heartbeatAgeSeconds grows when the indexer's loop stops
+   * (it writes on every pass, even with no new block), lagRounds when it falls behind the chain.
+   * Built at most once every STATUS_TTL_MS in this process, however many ask (one algod call).
+   */
+  let status: { at: number; body: Promise<Record<string, unknown>> } | null = null
+  const buildStatus = async (): Promise<Record<string, unknown>> => {
+    const state = await db.selectFrom('indexer_state').select(['last_round', 'updated_at', 'heartbeat_at']).where('name', '=', 'main').executeTakeFirst()
+    let chainRound: bigint | null = null
+    try {
+      chainRound = BigInt((await algorand.client.algod.status().do()).lastRound)
+    } catch {
+      chainRound = null
+    }
+    const indexed = state?.last_round ?? null
+    const beat = state?.heartbeat_at ?? null
+    return {
+      indexedRound: indexed,
+      chainRound,
+      lagRounds: indexed !== null && chainRound !== null ? Number(chainRound - indexed) : null,
+      indexedAt: state?.updated_at ?? null,
+      heartbeatAt: beat,
+      heartbeatAgeSeconds: beat !== null ? Math.max(0, Math.round((Date.now() - beat.getTime()) / 1_000)) : null,
+      sponsor: app.deps.sponsor ? await app.deps.sponsor.status() : { enabled: false, reason: 'not configured' },
+      // the incident switch: the site shows a banner while anything is paused
+      paused: { methods: [...(app.deps.config.pause?.methods ?? [])], sponsor: app.deps.config.pause?.sponsor ?? false },
+    }
+  }
+  app.get('/status', async (_req, reply) => {
+    if (status === null || Date.now() - status.at >= STATUS_TTL_MS) {
+      const body = buildStatus()
+      status = { at: Date.now(), body }
+      // a failed read is not kept
+      body.catch(() => {
+        if (status?.body === body) status = null
+      })
+    }
+    cache(reply, 2)
+    return status.body
+  })
+
+  app.get('/launches', async (req, reply) => {
+    const q = z
+      .object({ sort: z.enum(SORTS).default('new'), limit: z.coerce.number().int().min(1).max(100).default(30), offset: z.coerce.number().int().min(0).max(5_000).default(0), q: z.string().max(64).optional(), creator: address.optional(), spark: z.enum(INTERVALS).optional() })
+      .parse(req.query)
+    cache(reply, 2)
+    const launches = await listLaunches(db, q)
+    const safety = await listSafety(db, launches)
+    return { launches: launches.map((l) => ({ ...l, safety: safety.get(launchKey(l.factoryAppId, l.launchId)) ?? null })) }
+  })
+
+  app.get('/assets/:assetId', async (req, reply) => {
+    const { assetId } = z.object({ assetId: uint }).parse(req.params)
+    const k = await launchOfAsset(db, assetId)
+    if (k === undefined) return notFound(reply)
+    cache(reply, 3_600)
+    return { launchId: k.launchId, factoryAppId: k.factory }
+  })
+
+  app.get('/launches/:launchId', async (req, reply) => {
+    const k = launchRef(req)
+    const launch = await getLaunch(db, k)
+    if (launch === undefined) return notFound(reply)
+    const [settlement, graduation, holders, creatorLaunches24h] = await Promise.all([
+      db.selectFrom('window_settlements').selectAll().where('factory_app_id', '=', k.factory).where('launch_id', '=', k.launchId).executeTakeFirst(),
+      db.selectFrom('graduations').selectAll().where('factory_app_id', '=', k.factory).where('launch_id', '=', k.launchId).executeTakeFirst(),
+      db.selectFrom('holders').select(['address', 'balance', 'balance_asa', 'locked', 'kind']).where('factory_app_id', '=', k.factory).where('launch_id', '=', k.launchId).where('kind', '=', 'wallet').execute(),
+      db.selectFrom('launches').select(sql<number>`count(*)::int`.as('n')).where('creator', '=', launch.creator).where('launched_at', '>=', sql<Date>`now() - interval '24 hours'`).executeTakeFirstOrThrow(),
+    ])
+    const balances = new Map<string, bigint>()
+    let creatorLocked = 0n
+    for (const h of holders) {
+      const free = h.balance + h.balance_asa
+      if (free > 0n) balances.set(h.address, free)
+      if (h.address === launch.creator) creatorLocked += h.locked
+    }
+    const report = safetyReport({ supply: P.supply, balances, creator: launch.creator, creatorLocked, fundedBy: new Map(), creatorLaunches24h: creatorLaunches24h.n })
+    cache(reply, 2)
+    return {
+      launch,
+      window: {
+        endsRound: launch.windowEndsRound,
+        total: launch.windowTotal,
+        depositors: launch.windowDepositors,
+        walletCap: C.windowWalletCap(P, F),
+        settlement: settlement
+          ? { round: settlement.round, deposits: settlement.deposits, algoSpent: settlement.algo_spent, tokens: settlement.tokens, refund: settlement.refund, price: settlement.tokens > 0n ? (Number(settlement.algo_spent) / Number(settlement.tokens)).toString() : null }
+          : null,
+      },
+      graduation: graduation
+        ? { round: graduation.round, pool: graduation.pool_address, lpAsset: graduation.lp_asset_id, lpLocked: graduation.lp_locked, poolAlgo: graduation.pool_algo, poolTokens: graduation.pool_tokens, lockedTokens: graduation.locked_tokens, caller: graduation.caller }
+        : null,
+      // facts with thresholds, never a verdict: the funding graph is not indexed yet, so no bundle signal
+      safety: { score: report.score, level: report.level, signals: report.signals.filter((s) => s.code !== 'bundle'), bundleKnown: false },
+    }
+  })
+
+  app.get('/launches/:launchId/trades', async (req, reply) => {
+    const k = launchRef(req)
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(200).default(50), beforeRound: uint.optional(), sinceRound: uint.optional(), trader: address.optional() }).parse(req.query)
+    let query = db
+      .selectFrom('trades')
+      .select(['txid', 'event_index', 'round', 'intra_round_offset', 'trader', 'side', 'algo_micro', 'tokens', 'price_after', 'phase', 'via', 'block_time'])
+      .where('factory_app_id', '=', k.factory)
+      .where('launch_id', '=', k.launchId)
+    if (q.beforeRound !== undefined) query = query.where('round', '<', q.beforeRound)
+    if (q.sinceRound !== undefined) query = query.where('round', '>=', q.sinceRound)
+    if (q.trader !== undefined) query = query.where('trader', '=', q.trader)
+    const rows = await query.orderBy('round', 'desc').orderBy('intra_round_offset', 'desc').orderBy('event_index', 'desc').limit(q.limit).execute()
+    cache(reply, 2)
+    return {
+      trades: rows.map((t) => ({
+        txid: t.txid, eventIndex: t.event_index, round: t.round, offset: t.intra_round_offset, time: Math.floor(t.block_time.getTime() / 1000),
+        trader: t.trader, side: t.phase === 'window' ? 'window' : t.side, algo: t.algo_micro, tokens: t.tokens, price: t.price_after, phase: t.phase, via: t.via,
+      })),
+    }
+  })
+
+  app.get('/launches/:launchId/candles', async (req, reply) => {
+    const k = launchRef(req)
+    const spans = ['1m', '5m', '15m', '1h', '4h', '1d'] as const satisfies readonly CandleSpan[]
+    const q = z.object({ span: z.enum(spans).default('5m'), from: z.coerce.number().int().min(0).optional(), to: z.coerce.number().int().min(0).optional(), limit: z.coerce.number().int().min(1).max(1_500).default(500) }).parse(req.query)
+    let query = db.selectFrom('candles').select(['start_at', 'open', 'high', 'low', 'close', 'volume_micro', 'buys', 'sells']).where('factory_app_id', '=', k.factory).where('launch_id', '=', k.launchId).where('span', '=', q.span)
+    if (q.from !== undefined) query = query.where('start_at', '>=', new Date(q.from * 1000))
+    if (q.to !== undefined) query = query.where('start_at', '<', new Date(q.to * 1000))
+    // the latest `limit` candles, returned old to new (the chart's time axis)
+    const rows = (await query.orderBy('start_at', 'desc').limit(q.limit).execute()).reverse()
+    // a range that ended before the current candle never changes again
+    const closed = q.to !== undefined && q.to * 1000 < Date.now() - 86_400_000
+    if (closed) reply.header('cache-control', 'public, max-age=31536000, immutable')
+    else cache(reply, 5)
+    return {
+      span: q.span,
+      candles: rows.map((c) => ({ t: Math.floor(c.start_at.getTime() / 1000), o: c.open, h: c.high, l: c.low, c: c.close, v: c.volume_micro, buys: c.buys, sells: c.sells })),
+    }
+  })
+
+  app.get('/launches/:launchId/holders', async (req, reply) => {
+    const k = launchRef(req)
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(20) }).parse(req.query)
+    const launch = await db.selectFrom('launches').select(['creator']).where('factory_app_id', '=', k.factory).where('launch_id', '=', k.launchId).executeTakeFirst()
+    if (launch === undefined) return notFound(reply)
+    const rows = await db
+      .selectFrom('holders')
+      .select(['address', 'balance', 'balance_asa', 'locked', 'kind'])
+      .where('factory_app_id', '=', k.factory).where('launch_id', '=', k.launchId)
+      .where(sql<boolean>`balance + balance_asa + locked > 0`)
+      .orderBy(sql`balance + balance_asa + locked`, 'desc')
+      .limit(q.limit)
+      .execute()
+    cache(reply, 5)
+    return {
+      supply: P.supply,
+      holders: rows.map((h) => {
+        const total = h.balance + h.balance_asa + h.locked
+        return { address: h.address, kind: h.kind, isCreator: h.address === launch.creator, inApp: h.balance, wallet: h.balance_asa, locked: h.locked, total, bps: Number((total * 10_000n) / P.supply) }
+      }),
+    }
+  })
+
+  app.get('/launches/:launchId/theses', async (req, reply) => {
+    const k = launchRef(req)
+    // the feed shows positions from 10 ALGO by default; launch and window theses always
+    const q = z.object({ minAlgo: uint.default(10_000_000n), limit: z.coerce.number().int().min(1).max(100).default(50) }).parse(req.query)
+    const rows = await db
+      .selectFrom('theses')
+      .select(['txid', 'author', 'kind', 'body', 'algo_micro', 'tokens', 'round', 'block_time'])
+      .where('factory_app_id', '=', k.factory).where('launch_id', '=', k.launchId)
+      .where((eb) => eb.or([eb('kind', 'in', ['launch', 'window']), eb('algo_micro', '>=', q.minAlgo)]))
+      // hidden when the latest hide/unhide in the public moderation log is a hide
+      .where(sql<boolean>`not exists (
+        select 1 from qwoop.moderation m where m.target = 'thesis' and m.target_id = theses.txid and m.action = 'hide'
+          and m.created_at = (select max(m2.created_at) from qwoop.moderation m2
+                              where m2.target = 'thesis' and m2.target_id = theses.txid and m2.action in ('hide', 'unhide')))`)
+      .orderBy('round', 'desc')
+      .limit(q.limit)
+      .execute()
+    cache(reply, 5)
+    return { theses: rows.map((t) => ({ txid: t.txid, author: t.author, kind: t.kind, body: t.body, algo: t.algo_micro, tokens: t.tokens, round: t.round, time: Math.floor(t.block_time.getTime() / 1000) })) }
+  })
+
+  app.get('/quote', async (req, reply) => {
+    const q = z.object({ launchId: uint, factory: factoryField, side: z.enum(['buy', 'sell']), amount: uint.refine((v) => v > 0n, 'amount must be positive') }).parse(req.query)
+    const k: LaunchRef = { factory: resolveFactory(factories, q.factory), launchId: q.launchId }
+    const launch = await db
+      .selectFrom('launches')
+      .innerJoin('curves', (j) => j.onRef('curves.factory_app_id', '=', 'launches.factory_app_id').onRef('curves.launch_id', '=', 'launches.launch_id'))
+      .select(['status', 'real_algo', 'token_reserve', 'pool_address', 'completed_round'])
+      .where('launches.factory_app_id', '=', k.factory)
+      .where('launches.launch_id', '=', k.launchId)
+      .executeTakeFirst()
+    if (launch === undefined) return notFound(reply)
+    cache(reply, 1)
+    if (launch.status === 'window') return reply.code(409).send({ error: 'window_open', message: 'In the Window everyone pays the same price: deposit instead of buying.' })
+    if (launch.status === 'curve') {
+      const s = { realAlgo: launch.real_algo, tokenReserve: launch.token_reserve }
+      try {
+        if (q.side === 'buy') {
+          const b = C.quoteBuy(P, F, s, q.amount)
+          return { phase: 'curve', side: 'buy', algoIn: q.amount, tokensOut: b.tokensOut, algoSpent: b.algoSpent, refund: b.refund, fee: b.fee.creator + b.fee.platform + b.fee.liquidity, completesCurve: b.completesCurve, exact: true }
+        }
+        const sq = C.quoteSell(P, F, s, q.amount)
+        return { phase: 'curve', side: 'sell', tokensIn: q.amount, algoOut: sq.algoOut, fee: sq.fee.creator + sq.fee.platform + sq.fee.liquidity, exact: true }
+      } catch (e) {
+        return reply.code(422).send({ error: 'quote_failed', message: (e as Error).message })
+      }
+    }
+    if (launch.status === 'completed') {
+      // the way out if graduation never comes: 30 days after the curve filled, sells reopen on the curve
+      const done = await db.selectFrom('trades').select('block_time').where('factory_app_id', '=', k.factory).where('launch_id', '=', k.launchId).where('round', '=', launch.completed_round ?? -1n).orderBy('intra_round_offset', 'desc').limit(1).executeTakeFirst()
+      const opensAt = exitOpensAt(launch.status, done?.block_time ?? null)
+      const open = opensAt !== null && Math.floor(Date.now() / 1000) >= opensAt
+      if (q.side === 'sell' && open) {
+        try {
+          const sq = C.quoteSell(P, F, { realAlgo: launch.real_algo, tokenReserve: launch.token_reserve }, q.amount, { exitOpen: true })
+          return { phase: 'exit', side: 'sell', tokensIn: q.amount, algoOut: sq.algoOut, fee: sq.fee.creator + sq.fee.platform + sq.fee.liquidity, exact: true }
+        } catch (e) {
+          return reply.code(422).send({ error: 'quote_failed', message: (e as Error).message })
+        }
+      }
+      if (open) return reply.code(409).send({ error: 'exit_sell_only', message: 'The curve filled but never graduated: only sells are open now.', exitOpensAt: opensAt })
+      return reply.code(409).send({ error: 'graduating', message: 'The curve is complete; trading resumes on Tinyman once it graduates.', exitOpensAt: opensAt })
+    }
+    // on the pool: constant product on the reserves after the last indexed trade, less Tinyman's fee
+    const last = await db.selectFrom('trades').select(['real_algo_after', 'token_reserve_after']).where('factory_app_id', '=', k.factory).where('launch_id', '=', k.launchId).where('phase', '=', 'pool').where('real_algo_after', 'is not', null).orderBy('round', 'desc').orderBy('intra_round_offset', 'desc').limit(1).executeTakeFirst()
+    const grad = await db.selectFrom('graduations').select(['pool_algo', 'pool_tokens']).where('factory_app_id', '=', k.factory).where('launch_id', '=', k.launchId).executeTakeFirst()
+    const rAlgo = last?.real_algo_after ?? grad?.pool_algo
+    const rTok = last?.token_reserve_after ?? grad?.pool_tokens
+    if (rAlgo == null || rTok == null) return reply.code(503).send({ error: 'pool_unknown' })
+    const [rin, rout] = q.side === 'buy' ? [rAlgo, rTok] : [rTok, rAlgo]
+    const inAfterFee = (q.amount * (10_000n - TINYMAN_FEE_BPS)) / 10_000n
+    const out = (rout * inAfterFee) / (rin + inAfterFee)
+    return { phase: 'pool', side: q.side, amountIn: q.amount, amountOut: out, exact: false, note: 'Estimate from the last indexed pool state; the wallet shows the exact amount.' }
+  })
+
+  app.get('/creators/:address', async (req, reply) => {
+    const { address: creator } = z.object({ address }).parse(req.params)
+    const launches = await listLaunches(db, { sort: 'new', limit: 100, offset: 0, creator })
+    let earned = 0n
+    let claimed = 0n
+    if (launches.length > 0) {
+      // a launch is (factory, launch id): the pairs of the creator's launches
+      const mine = sql<boolean>`(factory_app_id, launch_id) in (select * from unnest(${launches.map((l) => l.factoryAppId.toString())}::bigint[], ${launches.map((l) => l.launchId.toString())}::bigint[]))`
+      const t = await db.selectFrom('trades').select(sql<bigint>`coalesce(sum(fee_creator), 0)::bigint`.as('v')).where(mine).executeTakeFirstOrThrow()
+      const h = await db.selectFrom('harvests').select(sql<bigint>`coalesce(sum(creator), 0)::bigint`.as('v')).where(mine).executeTakeFirstOrThrow()
+      const c = await db.selectFrom('creator_claims').select(sql<bigint>`coalesce(sum(amount), 0)::bigint`.as('v')).where(mine).executeTakeFirstOrThrow()
+      earned = t.v + h.v
+      claimed = c.v
+    }
+    cache(reply, 30)
+    return { address: creator, launches, graduated: launches.filter((l) => l.status === 'graduated').length, feesEarned: earned, feesClaimed: claimed, feesClaimable: launches.reduce((s, l) => s + l.creatorFees, 0n) }
+  })
+
+  app.get('/accounts/:address/positions', async (req, reply) => {
+    const { address: who } = z.object({ address }).parse(req.params)
+    const held = await db
+      .selectFrom('holders')
+      .innerJoin('launches', (j) => j.onRef('launches.factory_app_id', '=', 'holders.factory_app_id').onRef('launches.launch_id', '=', 'holders.launch_id'))
+      .innerJoin('curves', (j) => j.onRef('curves.factory_app_id', '=', 'holders.factory_app_id').onRef('curves.launch_id', '=', 'holders.launch_id'))
+      .select(['holders.factory_app_id', 'holders.launch_id', 'launches.asset_id', 'launches.name', 'launches.unit_name', 'launches.status', 'holders.balance', 'holders.balance_asa', 'holders.locked', sql<string>`curves.price::text`.as('price')])
+      .where('holders.address', '=', who)
+      .where(sql<boolean>`holders.balance + holders.balance_asa + holders.locked > 0`)
+      .execute()
+    // Window deposits not claimed yet: the claim turns them into tokens (and a refund share)
+    const pending = await db
+      .selectFrom('window_deposits as d')
+      .innerJoin('launches', (j) => j.onRef('launches.factory_app_id', '=', 'd.factory_app_id').onRef('launches.launch_id', '=', 'd.launch_id'))
+      .select(['d.factory_app_id', 'd.launch_id', 'launches.asset_id', 'launches.name', 'launches.status', sql<bigint>`sum(d.amount)::bigint`.as('deposited')])
+      .where('d.depositor', '=', who)
+      .where(({ not, exists, selectFrom }) =>
+        not(exists(selectFrom('window_claims as c').select('c.txid').whereRef('c.factory_app_id', '=', 'd.factory_app_id').whereRef('c.launch_id', '=', 'd.launch_id').where('c.holder', '=', who))),
+      )
+      .groupBy(['d.factory_app_id', 'd.launch_id', 'launches.asset_id', 'launches.name', 'launches.status'])
+      .execute()
+    cache(reply, 2)
+    return {
+      address: who,
+      positions: held.map((h) => ({
+        factoryAppId: h.factory_app_id, launchId: h.launch_id, assetId: h.asset_id, name: h.name, ticker: h.unit_name, status: h.status, inApp: h.balance, wallet: h.balance_asa, locked: h.locked, price: h.price,
+        // unclaimed tokens move to the wallet with claimTokens once the launch has graduated
+        claimable: h.status === 'graduated' ? h.balance + h.locked : 0n,
+      })),
+      windowDeposits: pending.map((p) => ({ factoryAppId: p.factory_app_id, launchId: p.launch_id, assetId: p.asset_id, name: p.name, status: p.status, deposited: p.deposited, claimable: p.status !== 'window' })),
+    }
+  })
+
+  app.get('/platform', async (_req, reply) => {
+    const one = async <T>(q: Promise<T | undefined>) => (await q) as T
+    const [launches, volume, fees, harvest, pokes, sweeps] = await Promise.all([
+      one(db.selectFrom('launches').select([sql<number>`count(*)::int`.as('all'), sql<number>`(count(*) filter (where status = 'graduated'))::int`.as('graduated')]).executeTakeFirst()),
+      one(db.selectFrom('trades').select([sql<bigint>`coalesce(sum(algo_micro), 0)::bigint`.as('v'), sql<number>`count(*)::int`.as('n')]).executeTakeFirst()),
+      one(db.selectFrom('trades').select([sql<bigint>`coalesce(sum(fee_platform), 0)::bigint`.as('platform'), sql<bigint>`coalesce(sum(fee_creator), 0)::bigint`.as('creators')]).executeTakeFirst()),
+      one(db.selectFrom('harvests').select([sql<bigint>`coalesce(sum(platform), 0)::bigint`.as('platform'), sql<bigint>`coalesce(sum(creator), 0)::bigint`.as('creators'), sql<bigint>`coalesce(sum(burned), 0)::bigint`.as('burned')]).executeTakeFirst()),
+      one(db.selectFrom('pokes').select([sql<number>`count(*)::int`.as('n'), sql<bigint>`coalesce(sum(spent), 0)::bigint`.as('spent'), sql<bigint>`coalesce(sum(burned), 0)::bigint`.as('burned'), sql<bigint>`coalesce(sum(treasury_cut), 0)::bigint`.as('treasury')]).executeTakeFirst()),
+      one(db.selectFrom('platform_sweeps').select(sql<bigint>`coalesce(sum(amount), 0)::bigint`.as('v')).executeTakeFirst()),
+    ])
+    cache(reply, 30)
+    return {
+      launches: launches.all,
+      graduated: launches.graduated,
+      trades: volume.n,
+      volume: volume.v,
+      feesToCreators: fees.creators + harvest.creators,
+      feesToPlatform: fees.platform + harvest.platform,
+      sweptToBuyback: sweeps.v,
+      buyback: { pokes: pokes.n, spent: pokes.spent, burned: pokes.burned, treasuryCut: pokes.treasury },
+      tokensBurnedByHarvests: harvest.burned,
+      // factory: the current one (new launches); factories: every one served, oldest first
+      apps: { factory: currentFactory(factories), factories, buyback: app.deps.config.buybackAppId, tinyman: app.deps.config.tinymanAppId },
+    }
+  })
+}

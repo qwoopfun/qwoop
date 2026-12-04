@@ -1,0 +1,579 @@
+import type { ColumnType, Generated, Insertable, Selectable, Updateable } from 'kysely'
+
+/**
+ * Kysely types for schema `qwoop` (migrations/0001_init.up.sql and the ones after it). Kept by hand next to the SQL;
+ * a test compares every table and column here with information_schema, so they cannot drift.
+ *
+ * int8 comes back as bigint (createPool sets the parser), numeric as a decimal string,
+ * timestamptz as Date, bytea as Buffer.
+ */
+
+type Defaulted<T> = ColumnType<T, T | undefined, T>
+type Timestamp = ColumnType<Date, Date | string | undefined, Date | string>
+
+export type Phase = 'window' | 'curve' | 'pool'
+export type LaunchStatus = 'window' | 'curve' | 'completed' | 'graduated'
+
+export interface IndexerStateTable {
+  name: string
+  last_round: bigint
+  updated_at: Timestamp
+  /** A round the watermark has reached, and its block's timestamp (0008). */
+  block_round: Defaulted<bigint | null>
+  block_time: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>
+  /** Written on every pass of the indexer's loop, even when the chain is quiet (0008). */
+  heartbeat_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>
+}
+
+export interface LaunchesTable {
+  launch_id: bigint
+  /** The QwoopFactory that holds the launch: a launch is (factory_app_id, launch_id), as on chain (0009). */
+  factory_app_id: bigint
+  asset_id: bigint
+  creator: string
+  name: Defaulted<string>
+  unit_name: Defaulted<string>
+  url: Defaulted<string>
+  metadata_hash: Buffer | null
+  image_cid: string | null
+  creator_deposit: bigint
+  launch_round: bigint
+  launch_txid: string
+  launched_at: Timestamp
+  status: Defaulted<LaunchStatus>
+  settled_round: bigint | null
+  completed_round: bigint | null
+  graduated_round: bigint | null
+  pool_address: string | null
+  lp_asset_id: bigint | null
+  holders_dirty: Defaulted<boolean>
+  holders_round: bigint | null
+  holders_at: Timestamp | null
+}
+
+export interface CurvesTable {
+  launch_id: bigint
+  factory_app_id: bigint
+  real_algo: Defaulted<bigint>
+  token_reserve: bigint
+  liquidity_fund: Defaulted<bigint>
+  creator_fees: Defaulted<bigint>
+  window_total: Defaulted<bigint>
+  window_depositors: Defaulted<number>
+  price: string
+  volume_micro: Defaulted<bigint>
+  trades: Defaulted<number>
+  last_trade_at: Date | null
+  last_round: bigint
+}
+
+/** How a transaction was signed: Ed25519, native Falcon-1024 (post-quantum), logic signature, multisig. */
+export type Signer = 'sig' | 'pqsig' | 'lsig' | 'msig'
+
+export interface WindowDepositsTable {
+  txid: string
+  event_index: number
+  launch_id: bigint
+  factory_app_id: bigint
+  depositor: string
+  amount: bigint
+  wallet_total: bigint
+  window_total: bigint
+  round: bigint
+  /** How the user's transaction was signed (migration 0011); null when not seen. */
+  signer: ColumnType<Signer | null, Signer | null | undefined, Signer | null>
+  block_time: Timestamp
+}
+
+export interface WindowSettlementsTable {
+  launch_id: bigint
+  factory_app_id: bigint
+  txid: string
+  event_index: number
+  deposits: bigint
+  algo_spent: bigint
+  tokens: bigint
+  refund: bigint
+  fee_creator: bigint
+  fee_platform: bigint
+  fee_liquidity: bigint
+  real_algo: bigint
+  token_reserve: bigint
+  round: bigint
+  block_time: Timestamp
+}
+
+export interface WindowClaimsTable {
+  txid: string
+  event_index: number
+  launch_id: bigint
+  factory_app_id: bigint
+  holder: string
+  deposit: bigint
+  tokens: bigint
+  refund: bigint
+  locked: boolean
+  round: bigint
+}
+
+export interface TradesTable {
+  txid: string
+  event_index: number
+  launch_id: bigint
+  factory_app_id: bigint
+  round: bigint
+  intra_round_offset: number
+  trader: string | null
+  side: 'buy' | 'sell'
+  algo_micro: bigint
+  tokens: bigint
+  fee_creator: Defaulted<bigint>
+  fee_platform: Defaulted<bigint>
+  fee_liquidity: Defaulted<bigint>
+  real_algo_after: bigint | null
+  token_reserve_after: bigint | null
+  price_after: string
+  phase: Phase
+  via: Defaulted<'qwoop' | 'extern'>
+  /** How the user's transaction was signed (migration 0011); null when not seen. */
+  signer: ColumnType<Signer | null, Signer | null | undefined, Signer | null>
+  block_time: Timestamp
+}
+
+export type CandleSpan = '1m' | '5m' | '15m' | '1h' | '4h' | '1d'
+
+export interface CandlesTable {
+  launch_id: bigint
+  factory_app_id: bigint
+  span: CandleSpan
+  start_at: Timestamp
+  open: string
+  high: string
+  low: string
+  close: string
+  volume_micro: Defaulted<bigint>
+  buys: Defaulted<number>
+  sells: Defaulted<number>
+  last_round: bigint
+  last_offset: number
+  last_event: number
+  phase: Phase
+}
+
+export interface HoldersTable {
+  launch_id: bigint
+  factory_app_id: bigint
+  address: string
+  balance: Defaulted<bigint>
+  balance_asa: Defaulted<bigint>
+  locked: Defaulted<bigint>
+  first_round: bigint
+  last_round: bigint
+  kind: Defaulted<HolderKind>
+}
+
+/** wallet: a person or a bot; pool: the Tinyman pool; burn: the BurnVault; app: Qwoop's factory or buyback. */
+export type HolderKind = 'wallet' | 'pool' | 'burn' | 'app'
+
+export interface GraduationsTable {
+  launch_id: bigint
+  factory_app_id: bigint
+  txid: string
+  event_index: number
+  caller: string
+  pool_address: string
+  lp_asset_id: bigint
+  lp_locked: bigint
+  pool_algo: bigint
+  pool_tokens: bigint
+  locked_tokens: bigint
+  reward: bigint
+  round: bigint
+  block_time: Timestamp
+}
+
+export interface HarvestsTable {
+  txid: string
+  event_index: number
+  launch_id: bigint
+  factory_app_id: bigint
+  caller: string
+  lp_removed: bigint
+  algo: bigint
+  creator: bigint
+  platform: bigint
+  burned: bigint
+  round: bigint
+  block_time: Timestamp
+}
+
+export interface TokenClaimsTable {
+  txid: string
+  event_index: number
+  launch_id: bigint
+  factory_app_id: bigint
+  holder: string
+  amount: bigint
+  round: bigint
+}
+
+export interface CreatorClaimsTable {
+  txid: string
+  event_index: number
+  launch_id: bigint
+  factory_app_id: bigint
+  creator: string
+  amount: bigint
+  round: bigint
+}
+
+export interface PlatformSweepsTable {
+  txid: string
+  /** The factory whose fees were swept (0009). */
+  factory_app_id: bigint
+  event_index: number
+  platform: string
+  amount: bigint
+  round: bigint
+  /** 0010; null only on rows indexed before it (none in practice). */
+  block_time: Date | null
+}
+
+export interface PokesTable {
+  txid: string
+  event_index: number
+  caller: string
+  treasury_cut: bigint
+  spent: bigint
+  on_curve: boolean
+  burned: bigint
+  reward: bigint
+  round: bigint
+  block_time: Timestamp
+}
+
+export type ThesisKind = 'launch' | 'window' | 'buy' | 'update' | 'exit'
+
+export interface ThesesTable {
+  txid: string
+  launch_id: bigint
+  factory_app_id: bigint
+  author: string
+  kind: ThesisKind
+  body: string
+  algo_micro: Defaulted<bigint>
+  tokens: Defaulted<bigint>
+  round: bigint
+  block_time: Timestamp
+}
+
+export interface WalletFundingsTable {
+  address: string
+  funder: string | null
+  first_funded_round: bigint | null
+  amount: bigint | null
+}
+
+export interface RiskScoresTable {
+  launch_id: bigint
+  factory_app_id: bigint
+  bundle_bps: number
+  top10_bps: number
+  creator_launches: Defaulted<number>
+  creator_graduated: Defaulted<number>
+  computed_round: bigint
+}
+
+export interface AlgoUsd1mTable {
+  minute: Timestamp
+  usd: string
+  sources: number
+}
+
+export type KeeperKind = 'settle' | 'graduate' | 'harvest' | 'poke'
+
+export interface KeeperJobsTable {
+  kind: KeeperKind
+  launch_id: Defaulted<bigint>
+  /** The launch's factory; 0 for the poke, a buyback job (0009). */
+  factory_app_id: bigint
+  due_round: bigint
+  state: Defaulted<'pending' | 'sent' | 'done' | 'skipped' | 'failed'>
+  attempts: Defaulted<number>
+  last_error: string | null
+  txid: string | null
+  updated_at: Timestamp
+  /** A pending job is not tried before this (0008). */
+  next_attempt_at: Timestamp
+}
+
+export interface AccountsTable {
+  address: string
+  created_at: Timestamp
+  last_seen_at: Timestamp
+  nfd: string | null
+  banned_at: Date | null
+}
+
+export interface AuthNoncesTable {
+  nonce: string
+  address: string
+  domain: string
+  issued_at: Timestamp
+  expires_at: Date | string
+  used_at: Date | null
+}
+
+export interface SessionsTable {
+  id: string
+  address: string
+  token_hash: Buffer
+  created_at: Timestamp
+  expires_at: Date | string
+  revoked_at: Date | null
+  user_agent: string | null
+  ip_hash: Buffer | null
+}
+
+export interface CreatorProfilesTable {
+  launch_id: bigint
+  factory_app_id: bigint
+  version: number
+  author: string
+  links: Defaulted<unknown>
+  bio: Defaulted<string>
+  signature: Buffer
+  created_at: Timestamp
+}
+
+export interface PostsTable {
+  id: string
+  launch_id: bigint
+  factory_app_id: bigint
+  author: string
+  parent_id: string | null
+  body: string
+  created_at: Timestamp
+}
+
+export interface ReactionsTable {
+  post_id: string
+  address: string
+  kind: 'like'
+  created_at: Timestamp
+}
+
+/** Who follows whom (migrations/0004_calls.up.sql); the followee may never have signed in. */
+export interface FollowsTable {
+  follower: string
+  followee: string
+  created_at: Timestamp
+}
+
+export interface ReportsTable {
+  id: string
+  target: 'thesis' | 'post' | 'launch'
+  /** For a launch, its asset id (unique across factories; launch ids are not). */
+  target_id: string
+  reporter: string
+  reason: string
+  created_at: Timestamp
+  resolved_at: Date | null
+  resolution: string | null
+}
+
+export interface ModerationTable {
+  target: 'thesis' | 'post' | 'launch' | 'account'
+  /** For a launch, its asset id (unique across factories; launch ids are not). */
+  target_id: string
+  action: 'hide' | 'unhide' | 'label'
+  label: string | null
+  reason: string
+  moderator: string
+  created_at: Timestamp
+}
+
+export interface WatchlistsTable {
+  address: string
+  launch_id: bigint
+  factory_app_id: bigint
+  created_at: Timestamp
+}
+
+export interface NotificationsTable {
+  id: string
+  address: string
+  kind: string
+  payload: unknown
+  created_at: Timestamp
+  read_at: Date | null
+}
+
+export interface SponsorLedgerTable {
+  address: string
+  day: ColumnType<Date, Date | string, Date | string>
+  txns: Defaulted<number>
+  fee_micro: Defaulted<bigint>
+}
+
+export interface SponsorRequestsTable {
+  quote_id: string
+  address: string
+  ip_hash: Buffer | null
+  method: string
+  fee_micro: bigint
+  state: Defaulted<'quoted' | 'signed' | 'sent' | 'confirmed' | 'rejected' | 'expired'>
+  txid: string | null
+  created_at: Timestamp
+}
+
+export interface OutboxTable {
+  id: Generated<bigint>
+  topic: string
+  payload: unknown
+  created_at: Timestamp
+  sent_at: Date | null
+}
+
+/** One small copy of a token image (migrations/0006_images.up.sql): 256 x 256 WebP, by CID. */
+export interface ImagesTable {
+  cid: string
+  thumb: Buffer
+  source: 'upload' | 'gateway'
+  uploader: string | null
+  created_at: Defaulted<Date>
+}
+
+/** One week of the traders' cashback (migrations/0007_cashback.up.sql). */
+export interface RewardEpochsTable {
+  week_start: Date
+  /** The trades counted are [window_start, week_end). */
+  window_start: Date
+  week_end: Date
+  state: 'built' | 'posted' | 'live' | 'cancelled' | 'empty' | 'failed'
+  chain_epoch: bigint | null
+  budget: bigint
+  allocated: bigint
+  to_buyback: bigint
+  total: bigint
+  root: Buffer | null
+  data_hash: Buffer | null
+  list_json: string
+  txid: string | null
+  live_at: Date | null
+  last_error: string | null
+  created_at: Defaulted<Date>
+  updated_at: Defaulted<Date>
+}
+
+/** QwoopRewards' Claimed events (0010): the cashback paid out. */
+export interface RewardClaimsTable {
+  txid: string
+  event_index: number
+  account: string
+  amount: bigint
+  /** The account's cumulative total in the root it claimed against. */
+  total: bigint
+  round: bigint
+  block_time: Timestamp
+}
+
+/** One address in a week's cashback tree. */
+export interface RewardEntriesTable {
+  week_start: Date
+  address: string
+  fee_paid: bigint
+  share: bigint
+  total: bigint
+}
+
+export interface Database {
+  indexer_state: IndexerStateTable
+  launches: LaunchesTable
+  curves: CurvesTable
+  window_deposits: WindowDepositsTable
+  window_settlements: WindowSettlementsTable
+  window_claims: WindowClaimsTable
+  trades: TradesTable
+  candles: CandlesTable
+  holders: HoldersTable
+  graduations: GraduationsTable
+  harvests: HarvestsTable
+  token_claims: TokenClaimsTable
+  creator_claims: CreatorClaimsTable
+  platform_sweeps: PlatformSweepsTable
+  pokes: PokesTable
+  theses: ThesesTable
+  wallet_fundings: WalletFundingsTable
+  risk_scores: RiskScoresTable
+  algo_usd_1m: AlgoUsd1mTable
+  keeper_jobs: KeeperJobsTable
+  accounts: AccountsTable
+  auth_nonces: AuthNoncesTable
+  sessions: SessionsTable
+  creator_profiles: CreatorProfilesTable
+  posts: PostsTable
+  reactions: ReactionsTable
+  follows: FollowsTable
+  reports: ReportsTable
+  moderation: ModerationTable
+  watchlists: WatchlistsTable
+  notifications: NotificationsTable
+  sponsor_ledger: SponsorLedgerTable
+  sponsor_requests: SponsorRequestsTable
+  outbox: OutboxTable
+  images: ImagesTable
+  reward_epochs: RewardEpochsTable
+  reward_entries: RewardEntriesTable
+  reward_claims: RewardClaimsTable
+}
+
+/** Every table, with the role that writes it. */
+export const TABLE_WRITERS: Record<keyof Database, 'indexer' | 'api' | 'both'> = {
+  indexer_state: 'indexer',
+  launches: 'indexer',
+  curves: 'indexer',
+  window_deposits: 'indexer',
+  window_settlements: 'indexer',
+  window_claims: 'indexer',
+  trades: 'indexer',
+  candles: 'indexer',
+  holders: 'indexer',
+  graduations: 'indexer',
+  harvests: 'indexer',
+  token_claims: 'indexer',
+  creator_claims: 'indexer',
+  platform_sweeps: 'indexer',
+  pokes: 'indexer',
+  theses: 'indexer',
+  wallet_fundings: 'indexer',
+  risk_scores: 'indexer',
+  algo_usd_1m: 'indexer',
+  keeper_jobs: 'indexer',
+  accounts: 'api',
+  auth_nonces: 'api',
+  sessions: 'api',
+  creator_profiles: 'api',
+  posts: 'api',
+  reactions: 'api',
+  follows: 'api',
+  reports: 'api',
+  moderation: 'api',
+  watchlists: 'api',
+  notifications: 'api',
+  sponsor_ledger: 'api',
+  sponsor_requests: 'api',
+  outbox: 'both',
+  images: 'api',
+  reward_epochs: 'indexer',
+  reward_entries: 'indexer',
+  reward_claims: 'indexer',
+}
+
+export type Launch = Selectable<LaunchesTable>
+export type NewLaunch = Insertable<LaunchesTable>
+export type Curve = Selectable<CurvesTable>
+export type CurveUpdate = Updateable<CurvesTable>
+export type Trade = Selectable<TradesTable>
+export type NewTrade = Insertable<TradesTable>
+export type Candle = Selectable<CandlesTable>
