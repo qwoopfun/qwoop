@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import { LIVE, NETWORK } from '@/lib/api'
 import { shortAddress, walletName } from '@/lib/format'
+import { captureRef } from '@/lib/referral'
 import { useFocusTrap } from '@/lib/useFocusTrap'
 import { Icon, WalletDot } from './bits'
 import { Name } from './Name'
@@ -27,6 +28,8 @@ function makeManager(): WalletManager {
 
 export function Wallets({ children }: { children: React.ReactNode }) {
   const [manager] = useState(makeManager)
+  // a referral link's code is kept on the first page the visitor opens (lib/referral.ts)
+  useEffect(() => captureRef(), [])
   if (!LIVE) return <>{children}</>
   return <WalletProvider manager={manager}>{children}</WalletProvider>
 }
@@ -127,6 +130,9 @@ function WalletMenu() {
               </p>
               <Link className="btn wide" href="/me" onClick={() => setOpen(false)}>
                 Your tokens
+              </Link>
+              <Link className="btn wide" href="/referral" onClick={() => setOpen(false)}>
+                Referral link
               </Link>
               <button
                 className="btn wide"

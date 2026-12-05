@@ -370,6 +370,31 @@ export interface FollowsTable {
   created_at: Timestamp
 }
 
+/** A referral link's code (migrations/0015_referrals.up.sql). */
+export interface ReferralCodesTable {
+  code: string
+  address: string
+  created_at: Timestamp
+}
+
+/** Who brought whom to the Terminal: set once, never changed. */
+export interface ReferralsTable {
+  trader: string
+  referrer: string
+  created_at: Timestamp
+}
+
+/** A referral payment in a group the API saw confirmed (microAlgo). */
+export interface ReferralPayoutsTable {
+  txid: string
+  level: number
+  referrer: string
+  trader: string
+  amount: bigint
+  round: bigint
+  created_at: Timestamp
+}
+
 export interface ReportsTable {
   id: string
   target: 'thesis' | 'post' | 'launch'
@@ -636,6 +661,9 @@ export interface Database {
   market_candles: MarketCandlesTable
   market_logos: MarketLogosTable
   market_pool_watch: MarketPoolWatchTable
+  referral_codes: ReferralCodesTable
+  referrals: ReferralsTable
+  referral_payouts: ReferralPayoutsTable
 }
 
 /** Every table, with the role that writes it. */
@@ -685,6 +713,9 @@ export const TABLE_WRITERS: Record<keyof Database, 'indexer' | 'api' | 'both'> =
   // the indexer finds the logos, the API keeps the thumbnails
   market_logos: 'both',
   market_pool_watch: 'indexer',
+  referral_codes: 'api',
+  referrals: 'api',
+  referral_payouts: 'api',
 }
 
 export type Launch = Selectable<LaunchesTable>

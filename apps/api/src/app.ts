@@ -19,6 +19,7 @@ import { leaderboardRoutes } from './routes/leaderboard.js'
 import { meRoutes } from './routes/me.js'
 import { marketRoutes } from './routes/market.js'
 import { publicRoutes } from './routes/public.js'
+import { referralsRoutes } from './routes/referrals.js'
 import { rewardsRoutes } from './routes/rewards.js'
 import { statsRoutes } from './routes/stats.js'
 import { RewardsService } from './rewards.js'
@@ -76,6 +77,8 @@ export interface ApiConfig {
   ipfsGateways?: string[]
   /** Pinata JWT for the creator's image upload; unset: uploads are off, the creator pastes a link. */
   pinataJwt?: string
+  /** Uploads by everyone in a day (default 200). */
+  uploadsPerDayTotal?: number
 }
 
 export interface ApiDeps {
@@ -182,12 +185,13 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   await app.register(leaderboardRoutes, { prefix: '/v1' })
   await app.register(statsRoutes, { prefix: '/v1' })
   await app.register(marketRoutes, { prefix: '/v1' })
+  await app.register(referralsRoutes, { prefix: '/v1' })
   await app.register(callsMeRoutes, { prefix: '/v1/me' })
   await app.register(txRoutes, { prefix: '/v1/tx' })
   await app.register(rewardsRoutes(deps.rewards), { prefix: '/v1' })
   await app.register(namesRoutes(deps.names ?? new NameService(deps.config.nfdApi)), { prefix: '/v1' })
   await app.register(
-    imagesRoutes(deps.images ?? new ImageService(deps.db, { ...(deps.config.ipfsGateways ? { gateways: deps.config.ipfsGateways } : {}), ...(deps.config.pinataJwt ? { pinataJwt: deps.config.pinataJwt } : {}) })),
+    imagesRoutes(deps.images ?? new ImageService(deps.db, { ...(deps.config.ipfsGateways ? { gateways: deps.config.ipfsGateways } : {}), ...(deps.config.pinataJwt ? { pinataJwt: deps.config.pinataJwt } : {}) }), deps.config.uploadsPerDayTotal),
     { prefix: '/v1' },
   )
   app.register(async (scope) => {

@@ -280,6 +280,24 @@ describe('a live root whose leaves add up to more than its total', () => {
   })
 })
 
+describe('a big tree', () => {
+  it('pays a claim with a 12-node proof (4,096 traders): the claim tops up its own opcode budget', async () => {
+    const r = await freshRewards(algo(3).microAlgo)
+    const erin = algorand.account.random().toString()
+    const totals = new Map<string, bigint>([[erin, algo(1).microAlgo]])
+    while (totals.size < 4_096) totals.set(algosdk.generateAccount().addr.toString(), 1n)
+    const big = buildRewardTree(totals)
+    const proof = big.proof(erin)
+    expect(proof.length / 32).toBe(12)
+    await postOn(r, poster, big.root, big.sum)
+    await wait(CHALLENGE + 5)
+    const before = await balance(erin)
+    // the op-up calls are inner transactions paid from the group's fee, as the API counts them
+    await r.send.claim({ sender: stranger, note: note(), args: { account: erin, total: algo(1).microAlgo, proof }, staticFee: microAlgo(5_000), populateAppCallResources: true })
+    expect(await balance(erin)).toBe(before + algo(1).microAlgo - CLAIM_BOX_MBR)
+  })
+})
+
 describe('retiring a lost or leaked poster', () => {
   it('lets only the guardian retire the poster, for good; claims and the stale flush still work', async () => {
     const r = await freshRewards(algo(10).microAlgo)

@@ -767,6 +767,8 @@ a.cp-row:hover { background: var(--s2); }
 .cb-next b { color: var(--up); font-weight: 800; }
 .cb-done { margin-top: 12px; font-size: 14px; color: var(--up); }
 .cb-error { margin-top: 12px; font-size: 14px; color: var(--dn); }
+.ref-link { display: flex; gap: 10px; align-items: center; margin: 4px 0 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg-2, rgba(255,255,255,.03)); }
+.ref-link code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .cb-weeks { list-style: none; padding: 0; margin: 14px 0 0; border-top: 1px solid var(--line); }
 .cb-weeks li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .cb-rules { margin-top: 14px; max-width: 640px; }

@@ -1,0 +1,144 @@
+import { createHash } from 'node:crypto'
+import type { QwoopDb } from '@qwoop/db'
+
+/**
+ * Terminal referrals, three levels (migrations/0015_referrals.up.sql). On every swap that carries the
+ * Terminal fee, the trader's referrer gets 20% of that fee, the referrer's referrer 3%, the level
+ * above 2%. Each share is a plain payment in the trader's own group, right after the fee to
+ * QwoopBuyback, which gets the rest: the trader pays the same 0.5% with or without a referrer.
+ *
+ * A share is left out (it stays with QwoopBuyback) when it is under REF_MIN_MICRO, so a level
+ * never costs the trader more in network fees than it pays, or when the referrer's account holds
+ * under 0.1 ALGO: a payment under the minimum balance into an empty account would fail the trade.
+ *
+ * Who brought whom is set once, by the trader's first confirmed swap that paid a level-1 share to
+ * the referrer in the link they opened; it is never changed after that.
+ */
+
+/** Each level's share of the Terminal fee, in bps of the fee (20%, 3%, 2%). */
+export const REF_LEVEL_BPS: readonly bigint[] = [2_000n, 300n, 200n]
+/** The smallest share worth a payment: two min fees. */
+export const REF_MIN_MICRO = 2_000n
+/** Algorand's minimum balance: a referrer account under it cannot take a small payment. */
+const MIN_BALANCE = 100_000n
+
+/** The note of a level's payment: the browser's check and the payout records read it. */
+export const refNote = (level: number) => `qwoop/ref/${level}`
+const NOTE_RE = /^qwoop\/ref\/([123])$/
+
+const B32 = 'abcdefghijklmnopqrstuvwxyz234567'
+
+/** The 8-character code of an address's referral link (40 bits of sha256, base32). */
+export function refCode(address: string): string {
+  const h = createHash('sha256').update(`qwoop-ref:${address}`).digest()
+  let bits = 0n
+  for (let i = 0; i < 5; i++) bits = (bits << 8n) | BigInt(h[i]!)
+  let out = ''
+  for (let i = 7; i >= 0; i--) out += B32[Number((bits >> BigInt(i * 5)) & 31n)]
+  return out
+}
+
+export const isRefCode = (s: unknown): s is string => typeof s === 'string' && /^[a-z2-7]{8}$/.test(s)
+
+/** The code of an address, kept so a link can be read back. */
+export async function ensureCode(db: QwoopDb, address: string): Promise<string> {
+  const code = refCode(address)
+  await db.insertInto('referral_codes').values({ code, address }).onConflict((c) => c.doNothing()).execute()
+  return code
+}
+
+export async function addressOfCode(db: QwoopDb, code: string): Promise<string | null> {
+  const r = await db.selectFrom('referral_codes').select('address').where('code', '=', code).executeTakeFirst()
+  return r?.address ?? null
+}
+
+async function referrerOf(db: QwoopDb, trader: string): Promise<string | null> {
+  const r = await db.selectFrom('referrals').select('referrer').where('trader', '=', trader).executeTakeFirst()
+  return r?.referrer ?? null
+}
+
+export interface RefChain {
+  /** Level 1, 2, 3 referrers, in order (fewer when the chain is shorter). */
+  readonly levels: readonly string[]
+  /** The level-1 referrer from the link, when the trader has none yet: bound on confirmation. */
+  readonly pending: string | null
+}
+
+/**
+ * The referrers of a trader's swap: the bound chain, or, for a trader with no referrer yet, the
+ * address behind the link code they bring. No address appears twice and none is the trader, so a
+ * loop of referrals (A brought B, B brought A) pays nobody twice.
+ */
+export async function chainFor(db: QwoopDb, trader: string, code: string | undefined): Promise<RefChain> {
+  let first = await referrerOf(db, trader)
+  let pending: string | null = null
+  if (first === null && code !== undefined && isRefCode(code)) {
+    const r = await addressOfCode(db, code)
+    if (r !== null && r !== trader) {
+      first = r
+      pending = r
+    }
+  }
+  const levels: string[] = []
+  let at = first
+  while (at !== null && levels.length < REF_LEVEL_BPS.length) {
+    if (at === trader || levels.includes(at)) break
+    levels.push(at)
+    at = await referrerOf(db, at)
+  }
+  // a link that would close a loop (the referrer was brought in by this trader) binds nothing
+  if (pending !== null && levels.length === 0) pending = null
+  return { levels, pending }
+}
+
+/** Each level's share of a Terminal fee. */
+export const shareOf = (fee: bigint, level: number): bigint => (fee * REF_LEVEL_BPS[level - 1]!) / 10_000n
+
+/**
+ * The levels that get a payment, decided before the group is built (both passes must hold the same
+ * transactions): the share of the fee estimate is worth a payment and the account can take it.
+ */
+export async function payableLevels(chain: RefChain, feeEstimate: bigint, balanceOf: (a: string) => Promise<bigint>): Promise<{ level: number; address: string }[]> {
+  const out: { level: number; address: string }[] = []
+  for (let i = 0; i < chain.levels.length; i++) {
+    if (shareOf(feeEstimate, i + 1) < REF_MIN_MICRO) continue
+    const address = chain.levels[i]!
+    if ((await balanceOf(address)) < MIN_BALANCE) continue
+    out.push({ level: i + 1, address })
+  }
+  return out
+}
+
+/** The referral payments in a group: level, receiver, amount, from their notes. */
+export function refPayments(txns: readonly { type?: string; note?: Uint8Array; sender: { toString(): string }; payment?: { receiver: { toString(): string }; amount: bigint } }[]): { level: number; referrer: string; trader: string; amount: bigint }[] {
+  const out: { level: number; referrer: string; trader: string; amount: bigint }[] = []
+  for (const t of txns) {
+    if (t.payment === undefined || t.note === undefined) continue
+    const m = NOTE_RE.exec(new TextDecoder().decode(t.note))
+    if (m === null) continue
+    out.push({ level: Number(m[1]), referrer: t.payment.receiver.toString(), trader: t.sender.toString(), amount: t.payment.amount })
+  }
+  return out
+}
+
+/**
+ * After a group is confirmed: binds the trader to the link's referrer (first one wins) and keeps
+ * the payouts. Never throws: the trade has landed, a database hiccup only costs the record.
+ */
+export async function recordConfirmed(db: QwoopDb, o: { txid: string; round: bigint; pending: string | null; payments: ReturnType<typeof refPayments> }, log?: (e: unknown) => void): Promise<void> {
+  try {
+    const level1 = o.payments.find((p) => p.level === 1)
+    if (o.pending !== null && level1 !== undefined && level1.referrer === o.pending) {
+      await db.insertInto('referrals').values({ trader: level1.trader, referrer: o.pending }).onConflict((c) => c.doNothing()).execute()
+    }
+    if (o.payments.length > 0) {
+      await db
+        .insertInto('referral_payouts')
+        .values(o.payments.map((p) => ({ txid: o.txid, level: p.level, referrer: p.referrer, trader: p.trader, amount: p.amount, round: o.round })))
+        .onConflict((c) => c.doNothing())
+        .execute()
+    }
+  } catch (e) {
+    log?.(e)
+  }
+}

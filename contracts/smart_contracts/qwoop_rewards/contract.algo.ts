@@ -1,4 +1,4 @@
-import { Account, BigUint, BoxMap, Bytes, Contract, Global, GlobalState, Txn, abimethod, assert, emit, itxn, op, readonly } from '@algorandfoundation/algorand-typescript'
+import { Account, BigUint, BoxMap, Bytes, Contract, Global, GlobalState, OpUpFeeSource, Txn, abimethod, assert, emit, ensureBudget, itxn, op, readonly } from '@algorandfoundation/algorand-typescript'
 import type { bytes, uint64 } from '@algorandfoundation/algorand-typescript'
 
 /**
@@ -34,6 +34,9 @@ const CHALLENGE_SECONDS: uint64 = 172_800
 const STALE_SECONDS: uint64 = 2_592_000
 /** At most 2^24 leaves. */
 const MAX_PROOF_NODES: uint64 = 24
+/** Opcode budget of a claim: a fixed part and a part per proof node, with headroom (counted from the TEAL). */
+const CLAIM_BASE_BUDGET: uint64 = 300
+const CLAIM_NODE_BUDGET: uint64 = 70
 /** Box: prefix 'c' + 32-byte address, value uint64. */
 const CLAIM_BOX_MBR: uint64 = 2_500 + 400 * (1 + 32 + 8)
 
@@ -190,6 +193,9 @@ export class QwoopRewards extends Contract {
   claim(account: Account, total: uint64, proof: bytes): uint64 {
     this.promote()
     assert(proof.length % 32 === 0 && proof.length / 32 <= MAX_PROOF_NODES, 'bad proof length')
+    // ~56 ops per proof node and ~220 for the rest: past ~8 nodes (256 leaves) one call's 700 is not
+    // enough, so top it up with op-up calls paid from the group's fee (the API counts them)
+    ensureBudget(CLAIM_BASE_BUDGET + CLAIM_NODE_BUDGET * (proof.length / 32), OpUpFeeSource.GroupCredit)
     let node = op.sha256(Bytes.fromHex('00').concat(account.bytes).concat(op.itob(total)))
     for (let i: uint64 = 0; i < proof.length; i += 32) {
       const sibling = op.extract(proof, i, 32)

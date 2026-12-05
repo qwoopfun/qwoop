@@ -1,3 +1,4 @@
+import algosdk from 'algosdk'
 import * as C from '@qwoop/curve'
 import { type CandleSpan, currentFactory } from '@qwoop/db'
 import { safetyReport } from '@qwoop/market'
@@ -13,7 +14,7 @@ const F = C.DEFAULT_FEES
 /** Tinyman v2's default total fee on a swap (poolers + protocol), in bps. */
 const TINYMAN_FEE_BPS = 30n
 
-export const address = z.string().regex(/^[A-Z2-7]{58}$/, 'an Algorand address')
+export const address = z.string().regex(/^[A-Z2-7]{58}$/, 'an Algorand address').refine((v) => algosdk.isValidAddress(v), 'an Algorand address (bad checksum)')
 const uint = z.coerce.bigint().min(0n)
 const idParam = z.object({ launchId: uint })
 const factoryQuery = z.object({ factory: factoryField })

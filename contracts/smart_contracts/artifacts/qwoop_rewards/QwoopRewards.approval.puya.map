@@ -3,7 +3,7 @@
   "sources": [
     "../../qwoop_rewards/contract.algo.ts"
   ],
-  "mappings": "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",
+  "mappings": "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",
   "op_pc_offset": 0,
   "pc_events": {
     "1": {
@@ -14,9 +14,9 @@
       "op": "intcblock 0 1 32 2 172800"
     },
     "10": {
-      "op": "bytecblock \"pa\" \"ps\" \"e\" \"lt\" \"pt\" \"ct\" \"bt\" \"gd\" \"ls\" \"lr\" \"pr\" 0x151f7c75 \"bb\""
+      "op": "bytecblock \"pa\" \"ps\" \"e\" \"lt\" \"pt\" \"ct\" \"bt\" \"gd\" \"ls\" \"lr\" \"pr\" 0x151f7c75 \"bb\" 0x068101"
     },
-    "52": {
+    "56": {
       "op": "txn ApplicationID",
       "defined_out": [
         "tmp%0#0"
@@ -25,11 +25,11 @@
         "tmp%0#0"
       ]
     },
-    "54": {
+    "58": {
       "op": "bnz main_after_if_else@2",
       "stack_out": []
     },
-    "57": {
+    "61": {
       "op": "bytec_2 // \"e\"",
       "defined_out": [
         "\"e\""
@@ -38,7 +38,7 @@
         "\"e\""
       ]
     },
-    "58": {
+    "62": {
       "op": "intc_0 // 0",
       "defined_out": [
         "\"e\"",
@@ -49,11 +49,11 @@
         "0"
       ]
     },
-    "59": {
+    "63": {
       "op": "app_global_put",
       "stack_out": []
     },
-    "60": {
+    "64": {
       "op": "bytec_3 // \"lt\"",
       "defined_out": [
         "\"lt\""
@@ -62,30 +62,10 @@
         "\"lt\""
       ]
     },
-    "61": {
-      "op": "intc_0 // 0",
-      "stack_out": [
-        "\"lt\"",
-        "0"
-      ]
-    },
-    "62": {
-      "op": "app_global_put",
-      "stack_out": []
-    },
-    "63": {
-      "op": "bytec 8 // \"ls\"",
-      "defined_out": [
-        "\"ls\""
-      ],
-      "stack_out": [
-        "\"ls\""
-      ]
-    },
     "65": {
       "op": "intc_0 // 0",
       "stack_out": [
-        "\"ls\"",
+        "\"lt\"",
         "0"
       ]
     },
@@ -94,18 +74,18 @@
       "stack_out": []
     },
     "67": {
-      "op": "bytec 4 // \"pt\"",
+      "op": "bytec 8 // \"ls\"",
       "defined_out": [
-        "\"pt\""
+        "\"ls\""
       ],
       "stack_out": [
-        "\"pt\""
+        "\"ls\""
       ]
     },
     "69": {
       "op": "intc_0 // 0",
       "stack_out": [
-        "\"pt\"",
+        "\"ls\"",
         "0"
       ]
     },
@@ -114,6 +94,26 @@
       "stack_out": []
     },
     "71": {
+      "op": "bytec 4 // \"pt\"",
+      "defined_out": [
+        "\"pt\""
+      ],
+      "stack_out": [
+        "\"pt\""
+      ]
+    },
+    "73": {
+      "op": "intc_0 // 0",
+      "stack_out": [
+        "\"pt\"",
+        "0"
+      ]
+    },
+    "74": {
+      "op": "app_global_put",
+      "stack_out": []
+    },
+    "75": {
       "op": "bytec_0 // \"pa\"",
       "defined_out": [
         "\"pa\""
@@ -122,30 +122,10 @@
         "\"pa\""
       ]
     },
-    "72": {
-      "op": "intc_0 // 0",
-      "stack_out": [
-        "\"pa\"",
-        "0"
-      ]
-    },
-    "73": {
-      "op": "app_global_put",
-      "stack_out": []
-    },
-    "74": {
-      "op": "bytec 5 // \"ct\"",
-      "defined_out": [
-        "\"ct\""
-      ],
-      "stack_out": [
-        "\"ct\""
-      ]
-    },
     "76": {
       "op": "intc_0 // 0",
       "stack_out": [
-        "\"ct\"",
+        "\"pa\"",
         "0"
       ]
     },
@@ -154,18 +134,18 @@
       "stack_out": []
     },
     "78": {
-      "op": "bytec 6 // \"bt\"",
+      "op": "bytec 5 // \"ct\"",
       "defined_out": [
-        "\"bt\""
+        "\"ct\""
       ],
       "stack_out": [
-        "\"bt\""
+        "\"ct\""
       ]
     },
     "80": {
       "op": "intc_0 // 0",
       "stack_out": [
-        "\"bt\"",
+        "\"ct\"",
         "0"
       ]
     },
@@ -174,6 +154,26 @@
       "stack_out": []
     },
     "82": {
+      "op": "bytec 6 // \"bt\"",
+      "defined_out": [
+        "\"bt\""
+      ],
+      "stack_out": [
+        "\"bt\""
+      ]
+    },
+    "84": {
+      "op": "intc_0 // 0",
+      "stack_out": [
+        "\"bt\"",
+        "0"
+      ]
+    },
+    "85": {
+      "op": "app_global_put",
+      "stack_out": []
+    },
+    "86": {
       "block": "main_after_if_else@2",
       "stack_in": [],
       "op": "txn OnCompletion",
@@ -184,7 +184,7 @@
         "tmp%0#0"
       ]
     },
-    "84": {
+    "88": {
       "op": "!",
       "defined_out": [
         "tmp%1#1"
@@ -193,11 +193,11 @@
         "tmp%1#1"
       ]
     },
-    "85": {
+    "89": {
       "op": "assert",
       "stack_out": []
     },
-    "86": {
+    "90": {
       "op": "txn ApplicationID",
       "defined_out": [
         "tmp%2#0"
@@ -206,11 +206,11 @@
         "tmp%2#0"
       ]
     },
-    "88": {
+    "92": {
       "op": "bz main_create_NoOp@17",
       "stack_out": []
     },
-    "91": {
+    "95": {
       "op": "pushbytess 0x0165a168 0xc88cbe85 0xc0a95474 0xe9c2a666 0x3832274f 0xf88ba0a6 0x635d14af 0xad269eca 0x1fab0972 0xc035dfd0 0x0c0771a4 // method \"unallocated()uint64\", method \"version()string\", method \"claimedBy(address)uint64\", method \"postRoot(byte[],uint64,uint64,byte[])void\", method \"cancelRoot()void\", method \"activate()void\", method \"setPoster(address)void\", method \"retirePoster()void\", method \"setGuardian(address)void\", method \"claim(address,uint64,byte[])uint64\", method \"flush()uint64\"",
       "defined_out": [
         "Method(activate()void)",
@@ -239,7 +239,7 @@
         "Method(flush()uint64)"
       ]
     },
-    "148": {
+    "152": {
       "op": "txna ApplicationArgs 0",
       "defined_out": [
         "Method(activate()void)",
@@ -270,14 +270,14 @@
         "tmp%4#0"
       ]
     },
-    "151": {
+    "155": {
       "op": "match unallocated main_version_route@6 claimedBy postRoot cancelRoot activate setPoster retirePoster setGuardian claim flush",
       "stack_out": []
     },
-    "175": {
+    "179": {
       "op": "err"
     },
-    "176": {
+    "180": {
       "block": "main_version_route@6",
       "stack_in": [],
       "op": "pushbytes 0x151f7c75000f71776f6f702d726577617264732f31",
@@ -288,11 +288,11 @@
         "0x151f7c75000f71776f6f702d726577617264732f31"
       ]
     },
-    "199": {
+    "203": {
       "op": "log",
       "stack_out": []
     },
-    "200": {
+    "204": {
       "op": "intc_1 // 1",
       "defined_out": [
         "1"
@@ -301,11 +301,11 @@
         "1"
       ]
     },
-    "201": {
+    "205": {
       "op": "return",
       "stack_out": []
     },
-    "202": {
+    "206": {
       "block": "main_create_NoOp@17",
       "stack_in": [],
       "op": "pushbytes 0x35e44c1f // method \"createApplication(address,address,address)void\"",
@@ -316,7 +316,7 @@
         "Method(createApplication(address,address,address)void)"
       ]
     },
-    "208": {
+    "212": {
       "op": "txna ApplicationArgs 0",
       "defined_out": [
         "Method(createApplication(address,address,address)void)",
@@ -327,21 +327,21 @@
         "tmp%5#0"
       ]
     },
-    "211": {
+    "215": {
       "op": "match createApplication",
       "stack_out": []
     },
-    "215": {
+    "219": {
       "op": "err"
     },
-    "216": {
+    "220": {
       "subroutine": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.createApplication[routing]",
       "params": {},
       "block": "createApplication",
       "stack_in": [],
       "op": "txna ApplicationArgs 1"
     },
-    "219": {
+    "223": {
       "op": "dupn 2",
       "defined_out": [
         "buyback#0",
@@ -353,7 +353,7 @@
         "buyback#0 (copy)"
       ]
     },
-    "221": {
+    "225": {
       "op": "len",
       "defined_out": [
         "buyback#0",
@@ -365,7 +365,7 @@
         "len%0#0"
       ]
     },
-    "222": {
+    "226": {
       "op": "intc_2 // 32",
       "defined_out": [
         "32",
@@ -379,7 +379,7 @@
         "32"
       ]
     },
-    "223": {
+    "227": {
       "op": "==",
       "defined_out": [
         "buyback#0",
@@ -391,7 +391,7 @@
         "eq%0#0"
       ]
     },
-    "224": {
+    "228": {
       "error": "invalid number of bytes for arc4.static_array<arc4.uint8, 32>",
       "op": "assert // invalid number of bytes for arc4.static_array<arc4.uint8, 32>",
       "stack_out": [
@@ -399,10 +399,10 @@
         "buyback#0"
       ]
     },
-    "225": {
+    "229": {
       "op": "txna ApplicationArgs 2"
     },
-    "228": {
+    "232": {
       "op": "dup",
       "defined_out": [
         "buyback#0",
@@ -415,7 +415,7 @@
         "poster#0"
       ]
     },
-    "229": {
+    "233": {
       "op": "cover 2",
       "defined_out": [
         "buyback#0",
@@ -428,7 +428,7 @@
         "poster#0"
       ]
     },
-    "231": {
+    "235": {
       "op": "len",
       "defined_out": [
         "buyback#0",
@@ -442,7 +442,7 @@
         "len%1#0"
       ]
     },
-    "232": {
+    "236": {
       "op": "intc_2 // 32",
       "stack_out": [
         "buyback#0",
@@ -452,7 +452,7 @@
         "32"
       ]
     },
-    "233": {
+    "237": {
       "op": "==",
       "defined_out": [
         "buyback#0",
@@ -466,7 +466,7 @@
         "eq%1#0"
       ]
     },
-    "234": {
+    "238": {
       "error": "invalid number of bytes for arc4.static_array<arc4.uint8, 32>",
       "op": "assert // invalid number of bytes for arc4.static_array<arc4.uint8, 32>",
       "stack_out": [
@@ -475,10 +475,10 @@
         "buyback#0"
       ]
     },
-    "235": {
+    "239": {
       "op": "txna ApplicationArgs 3"
     },
-    "238": {
+    "242": {
       "op": "dup",
       "defined_out": [
         "buyback#0",
@@ -493,7 +493,7 @@
         "guardian#0"
       ]
     },
-    "239": {
+    "243": {
       "op": "cover 2",
       "defined_out": [
         "buyback#0",
@@ -508,7 +508,7 @@
         "guardian#0"
       ]
     },
-    "241": {
+    "245": {
       "op": "len",
       "defined_out": [
         "buyback#0",
@@ -524,7 +524,7 @@
         "len%2#0"
       ]
     },
-    "242": {
+    "246": {
       "op": "intc_2 // 32",
       "stack_out": [
         "buyback#0",
@@ -535,7 +535,7 @@
         "32"
       ]
     },
-    "243": {
+    "247": {
       "op": "==",
       "defined_out": [
         "buyback#0",
@@ -551,7 +551,7 @@
         "eq%2#0"
       ]
     },
-    "244": {
+    "248": {
       "error": "invalid number of bytes for arc4.static_array<arc4.uint8, 32>",
       "op": "assert // invalid number of bytes for arc4.static_array<arc4.uint8, 32>",
       "stack_out": [
@@ -561,7 +561,7 @@
         "buyback#0"
       ]
     },
-    "245": {
+    "249": {
       "op": "global ZeroAddress",
       "defined_out": [
         "buyback#0",
@@ -577,7 +577,7 @@
         "tmp%0#1"
       ]
     },
-    "247": {
+    "251": {
       "op": "!=",
       "defined_out": [
         "buyback#0",
@@ -592,7 +592,7 @@
         "tmp%1#1"
       ]
     },
-    "248": {
+    "252": {
       "op": "bz createApplication_bool_false@5",
       "stack_out": [
         "buyback#0",
@@ -600,7 +600,7 @@
         "guardian#0"
       ]
     },
-    "251": {
+    "255": {
       "op": "dig 1",
       "defined_out": [
         "buyback#0",
@@ -615,7 +615,7 @@
         "poster#0 (copy)"
       ]
     },
-    "253": {
+    "257": {
       "op": "global ZeroAddress",
       "defined_out": [
         "buyback#0",
@@ -630,35 +630,35 @@
         "guardian#0",
         "poster#0 (copy)",
         "tmp%2#1"
-      ]
-    },
-    "255": {
-      "op": "!=",
-      "defined_out": [
-        "buyback#0",
-        "guardian#0",
-        "poster#0",
-        "tmp%3#1"
-      ],
-      "stack_out": [
-        "buyback#0",
-        "poster#0",
-        "guardian#0",
-        "tmp%3#1"
-      ]
-    },
-    "256": {
-      "op": "bz createApplication_bool_false@5",
-      "stack_out": [
-        "buyback#0",
-        "poster#0",
-        "guardian#0"
       ]
     },
     "259": {
-      "op": "dup"
+      "op": "!=",
+      "defined_out": [
+        "buyback#0",
+        "guardian#0",
+        "poster#0",
+        "tmp%3#1"
+      ],
+      "stack_out": [
+        "buyback#0",
+        "poster#0",
+        "guardian#0",
+        "tmp%3#1"
+      ]
     },
     "260": {
+      "op": "bz createApplication_bool_false@5",
+      "stack_out": [
+        "buyback#0",
+        "poster#0",
+        "guardian#0"
+      ]
+    },
+    "263": {
+      "op": "dup"
+    },
+    "264": {
       "op": "global ZeroAddress",
       "defined_out": [
         "buyback#0",
@@ -675,7 +675,7 @@
         "tmp%4#1"
       ]
     },
-    "262": {
+    "266": {
       "op": "!=",
       "defined_out": [
         "buyback#0",
@@ -690,7 +690,7 @@
         "tmp%5#1"
       ]
     },
-    "263": {
+    "267": {
       "op": "bz createApplication_bool_false@5",
       "stack_out": [
         "buyback#0",
@@ -698,7 +698,7 @@
         "guardian#0"
       ]
     },
-    "266": {
+    "270": {
       "op": "intc_1 // 1",
       "defined_out": [
         "and_result%0#0",
@@ -713,7 +713,7 @@
         "and_result%0#0"
       ]
     },
-    "267": {
+    "271": {
       "error": "accounts required",
       "block": "createApplication_bool_merge@6",
       "stack_in": [
@@ -730,7 +730,7 @@
         "guardian#0"
       ]
     },
-    "268": {
+    "272": {
       "op": "bytec 12 // \"bb\"",
       "defined_out": [
         "\"bb\""
@@ -742,7 +742,7 @@
         "\"bb\""
       ]
     },
-    "270": {
+    "274": {
       "op": "uncover 3",
       "defined_out": [
         "\"bb\"",
@@ -755,14 +755,14 @@
         "buyback#0"
       ]
     },
-    "272": {
+    "276": {
       "op": "app_global_put",
       "stack_out": [
         "poster#0",
         "guardian#0"
       ]
     },
-    "273": {
+    "277": {
       "op": "bytec_1 // \"ps\"",
       "defined_out": [
         "\"ps\""
@@ -773,7 +773,7 @@
         "\"ps\""
       ]
     },
-    "274": {
+    "278": {
       "op": "uncover 2",
       "defined_out": [
         "\"ps\"",
@@ -785,13 +785,13 @@
         "poster#0"
       ]
     },
-    "276": {
+    "280": {
       "op": "app_global_put",
       "stack_out": [
         "guardian#0"
       ]
     },
-    "277": {
+    "281": {
       "op": "bytec 7 // \"gd\"",
       "defined_out": [
         "\"gd\""
@@ -801,7 +801,7 @@
         "\"gd\""
       ]
     },
-    "279": {
+    "283": {
       "op": "swap",
       "defined_out": [
         "\"gd\"",
@@ -812,11 +812,11 @@
         "guardian#0"
       ]
     },
-    "280": {
+    "284": {
       "op": "app_global_put",
       "stack_out": []
     },
-    "281": {
+    "285": {
       "op": "intc_2 // 32",
       "defined_out": [
         "32"
@@ -825,7 +825,7 @@
         "32"
       ]
     },
-    "282": {
+    "286": {
       "op": "bzero",
       "defined_out": [
         "tmp%6#0"
@@ -834,7 +834,7 @@
         "tmp%6#0"
       ]
     },
-    "283": {
+    "287": {
       "op": "bytec 9 // \"lr\"",
       "defined_out": [
         "\"lr\"",
@@ -845,7 +845,7 @@
         "\"lr\""
       ]
     },
-    "285": {
+    "289": {
       "op": "dig 1",
       "defined_out": [
         "\"lr\"",
@@ -858,13 +858,13 @@
         "tmp%6#0 (copy)"
       ]
     },
-    "287": {
+    "291": {
       "op": "app_global_put",
       "stack_out": [
         "tmp%6#0"
       ]
     },
-    "288": {
+    "292": {
       "op": "bytec 10 // \"pr\"",
       "defined_out": [
         "\"pr\"",
@@ -875,18 +875,18 @@
         "\"pr\""
       ]
     },
-    "290": {
+    "294": {
       "op": "swap",
       "stack_out": [
         "\"pr\"",
         "tmp%6#0"
       ]
     },
-    "291": {
+    "295": {
       "op": "app_global_put",
       "stack_out": []
     },
-    "292": {
+    "296": {
       "op": "bytec 8 // \"ls\"",
       "defined_out": [
         "\"ls\""
@@ -895,7 +895,7 @@
         "\"ls\""
       ]
     },
-    "294": {
+    "298": {
       "op": "global LatestTimestamp",
       "defined_out": [
         "\"ls\"",
@@ -906,11 +906,11 @@
         "tmp%8#0"
       ]
     },
-    "296": {
+    "300": {
       "op": "app_global_put",
       "stack_out": []
     },
-    "297": {
+    "301": {
       "op": "intc_1 // 1",
       "defined_out": [
         "1"
@@ -919,11 +919,11 @@
         "1"
       ]
     },
-    "298": {
+    "302": {
       "op": "return",
       "stack_out": []
     },
-    "299": {
+    "303": {
       "block": "createApplication_bool_false@5",
       "stack_in": [
         "buyback#0",
@@ -941,10 +941,10 @@
         "and_result%0#0"
       ]
     },
-    "300": {
+    "304": {
       "op": "b createApplication_bool_merge@6"
     },
-    "303": {
+    "307": {
       "subroutine": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.unallocated[routing]",
       "params": {},
       "block": "unallocated",
@@ -958,7 +958,7 @@
         "tmp%0#1"
       ]
     },
-    "306": {
+    "310": {
       "op": "itob",
       "defined_out": [
         "aggregate%val_as_bytes%0#0"
@@ -967,7 +967,7 @@
         "aggregate%val_as_bytes%0#0"
       ]
     },
-    "307": {
+    "311": {
       "op": "bytec 11 // 0x151f7c75",
       "defined_out": [
         "0x151f7c75",
@@ -978,14 +978,14 @@
         "0x151f7c75"
       ]
     },
-    "309": {
+    "313": {
       "op": "swap",
       "stack_out": [
         "0x151f7c75",
         "aggregate%val_as_bytes%0#0"
       ]
     },
-    "310": {
+    "314": {
       "op": "concat",
       "defined_out": [
         "tmp%2#0"
@@ -994,11 +994,11 @@
         "tmp%2#0"
       ]
     },
-    "311": {
+    "315": {
       "op": "log",
       "stack_out": []
     },
-    "312": {
+    "316": {
       "op": "intc_1 // 1",
       "defined_out": [
         "1"
@@ -1007,11 +1007,11 @@
         "1"
       ]
     },
-    "313": {
+    "317": {
       "op": "return",
       "stack_out": []
     },
-    "314": {
+    "318": {
       "subroutine": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.claimedBy[routing]",
       "params": {},
       "block": "claimedBy",
@@ -1024,7 +1024,7 @@
         "account#0"
       ]
     },
-    "317": {
+    "321": {
       "op": "dup",
       "defined_out": [
         "account#0",
@@ -1035,7 +1035,7 @@
         "account#0 (copy)"
       ]
     },
-    "318": {
+    "322": {
       "op": "len",
       "defined_out": [
         "account#0",
@@ -1046,7 +1046,7 @@
         "len%0#0"
       ]
     },
-    "319": {
+    "323": {
       "op": "intc_2 // 32",
       "defined_out": [
         "32",
@@ -1059,7 +1059,7 @@
         "32"
       ]
     },
-    "320": {
+    "324": {
       "op": "==",
       "defined_out": [
         "account#0",
@@ -1070,14 +1070,14 @@
         "eq%0#0"
       ]
     },
-    "321": {
+    "325": {
       "error": "invalid number of bytes for arc4.static_array<arc4.uint8, 32>",
       "op": "assert // invalid number of bytes for arc4.static_array<arc4.uint8, 32>",
       "stack_out": [
         "account#0"
       ]
     },
-    "322": {
+    "326": {
       "op": "pushbytes \"c\"",
       "defined_out": [
         "\"c\"",
@@ -1088,14 +1088,14 @@
         "\"c\""
       ]
     },
-    "325": {
+    "329": {
       "op": "swap",
       "stack_out": [
         "\"c\"",
         "account#0"
       ]
     },
-    "326": {
+    "330": {
       "op": "concat",
       "defined_out": [
         "map_prefixed_key%0#0"
@@ -1104,7 +1104,7 @@
         "map_prefixed_key%0#0"
       ]
     },
-    "327": {
+    "331": {
       "op": "dup",
       "defined_out": [
         "map_prefixed_key%0#0"
@@ -1114,7 +1114,7 @@
         "map_prefixed_key%0#0"
       ]
     },
-    "328": {
+    "332": {
       "op": "box_len",
       "defined_out": [
         "_%0#0",
@@ -1127,20 +1127,20 @@
         "maybe_exists%0#0"
       ]
     },
-    "329": {
+    "333": {
       "op": "bury 1",
       "stack_out": [
         "map_prefixed_key%0#0",
         "maybe_exists%0#0"
       ]
     },
-    "331": {
+    "335": {
       "op": "bz claimedBy_ternary_false@3",
       "stack_out": [
         "map_prefixed_key%0#0"
       ]
     },
-    "334": {
+    "338": {
       "op": "box_get",
       "defined_out": [
         "aggregate%box_get%0#0",
@@ -1151,14 +1151,14 @@
         "aggregate%box_get%1#0"
       ]
     },
-    "335": {
+    "339": {
       "error": "Box must have value",
       "op": "assert // Box must have value",
       "stack_out": [
         "aggregate%box_get%0#0"
       ]
     },
-    "336": {
+    "340": {
       "op": "btoi",
       "defined_out": [
         "ternary_result%0#1"
@@ -1167,7 +1167,7 @@
         "ternary_result%0#1"
       ]
     },
-    "337": {
+    "341": {
       "block": "claimedBy_ternary_merge@4",
       "stack_in": [
         "ternary_result%0#1"
@@ -1180,7 +1180,7 @@
         "aggregate%val_as_bytes%0#0"
       ]
     },
-    "338": {
+    "342": {
       "op": "bytec 11 // 0x151f7c75",
       "defined_out": [
         "0x151f7c75",
@@ -1191,14 +1191,14 @@
         "0x151f7c75"
       ]
     },
-    "340": {
+    "344": {
       "op": "swap",
       "stack_out": [
         "0x151f7c75",
         "aggregate%val_as_bytes%0#0"
       ]
     },
-    "341": {
+    "345": {
       "op": "concat",
       "defined_out": [
         "tmp%4#0"
@@ -1207,11 +1207,11 @@
         "tmp%4#0"
       ]
     },
-    "342": {
+    "346": {
       "op": "log",
       "stack_out": []
     },
-    "343": {
+    "347": {
       "op": "intc_1 // 1",
       "defined_out": [
         "1"
@@ -1220,11 +1220,11 @@
         "1"
       ]
     },
-    "344": {
+    "348": {
       "op": "return",
       "stack_out": []
     },
-    "345": {
+    "349": {
       "block": "claimedBy_ternary_false@3",
       "stack_in": [
         "map_prefixed_key%0#0"
@@ -1233,7 +1233,7 @@
       "defined_out": [],
       "stack_out": []
     },
-    "346": {
+    "350": {
       "op": "intc_0 // 0",
       "defined_out": [
         "ternary_result%0#1"
@@ -1242,10 +1242,10 @@
         "ternary_result%0#1"
       ]
     },
-    "347": {
+    "351": {
       "op": "b claimedBy_ternary_merge@4"
     },
-    "350": {
+    "354": {
       "subroutine": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.postRoot[routing]",
       "params": {},
       "block": "postRoot",
@@ -1258,7 +1258,7 @@
         "tmp%0#0"
       ]
     },
-    "353": {
+    "357": {
       "op": "dup",
       "defined_out": [
         "tmp%0#0",
@@ -1269,7 +1269,7 @@
         "tmp%0#0 (copy)"
       ]
     },
-    "354": {
+    "358": {
       "op": "intc_0 // 0",
       "defined_out": [
         "0",
@@ -1282,7 +1282,7 @@
         "0"
       ]
     },
-    "355": {
+    "359": {
       "error": "invalid array length header",
       "op": "extract_uint16 // on error: invalid array length header",
       "defined_out": [
@@ -1294,7 +1294,7 @@
         "aggregate%array_length%0#0"
       ]
     },
-    "356": {
+    "360": {
       "op": "intc_3 // 2",
       "defined_out": [
         "2",
@@ -1307,7 +1307,7 @@
         "2"
       ]
     },
-    "357": {
+    "361": {
       "op": "+",
       "defined_out": [
         "add%0#0",
@@ -1318,7 +1318,7 @@
         "add%0#0"
       ]
     },
-    "358": {
+    "362": {
       "op": "dig 1",
       "stack_out": [
         "tmp%0#0",
@@ -1326,7 +1326,7 @@
         "tmp%0#0 (copy)"
       ]
     },
-    "360": {
+    "364": {
       "op": "len",
       "defined_out": [
         "add%0#0",
@@ -1339,7 +1339,7 @@
         "len%0#0"
       ]
     },
-    "361": {
+    "365": {
       "op": "==",
       "defined_out": [
         "eq%0#0",
@@ -1350,14 +1350,14 @@
         "eq%0#0"
       ]
     },
-    "362": {
+    "366": {
       "error": "invalid number of bytes for arc4.dynamic_array<arc4.uint8>",
       "op": "assert // invalid number of bytes for arc4.dynamic_array<arc4.uint8>",
       "stack_out": [
         "tmp%0#0"
       ]
     },
-    "363": {
+    "367": {
       "op": "extract 2 0",
       "defined_out": [
         "root#0"
@@ -1366,7 +1366,7 @@
         "root#0"
       ]
     },
-    "366": {
+    "370": {
       "op": "dup",
       "defined_out": [
         "root#0"
@@ -1376,7 +1376,7 @@
         "root#0"
       ]
     },
-    "367": {
+    "371": {
       "op": "txna ApplicationArgs 2",
       "defined_out": [
         "root#0",
@@ -1388,7 +1388,7 @@
         "tmp%2#0"
       ]
     },
-    "370": {
+    "374": {
       "op": "dup",
       "defined_out": [
         "root#0",
@@ -1402,7 +1402,7 @@
         "tmp%2#0 (copy)"
       ]
     },
-    "371": {
+    "375": {
       "op": "len",
       "defined_out": [
         "len%1#0",
@@ -1416,7 +1416,7 @@
         "len%1#0"
       ]
     },
-    "372": {
+    "376": {
       "op": "pushint 8",
       "defined_out": [
         "8",
@@ -1432,7 +1432,7 @@
         "8"
       ]
     },
-    "374": {
+    "378": {
       "op": "==",
       "defined_out": [
         "eq%1#0",
@@ -1446,7 +1446,7 @@
         "eq%1#0"
       ]
     },
-    "375": {
+    "379": {
       "error": "invalid number of bytes for arc4.uint64",
       "op": "assert // invalid number of bytes for arc4.uint64",
       "stack_out": [
@@ -1455,7 +1455,7 @@
         "tmp%2#0"
       ]
     },
-    "376": {
+    "380": {
       "op": "btoi",
       "defined_out": [
         "root#0",
@@ -1467,7 +1467,7 @@
         "total#0"
       ]
     },
-    "377": {
+    "381": {
       "op": "swap",
       "defined_out": [
         "root#0",
@@ -1479,7 +1479,7 @@
         "root#0"
       ]
     },
-    "378": {
+    "382": {
       "op": "txna ApplicationArgs 3",
       "defined_out": [
         "root#0",
@@ -1493,7 +1493,7 @@
         "tmp%4#0"
       ]
     },
-    "381": {
+    "385": {
       "op": "dup",
       "defined_out": [
         "root#0",
@@ -1509,7 +1509,7 @@
         "tmp%4#0 (copy)"
       ]
     },
-    "382": {
+    "386": {
       "op": "len",
       "defined_out": [
         "len%2#0",
@@ -1525,7 +1525,7 @@
         "len%2#0"
       ]
     },
-    "383": {
+    "387": {
       "op": "pushint 8",
       "stack_out": [
         "root#0",
@@ -1536,7 +1536,7 @@
         "8"
       ]
     },
-    "385": {
+    "389": {
       "op": "==",
       "defined_out": [
         "eq%2#0",
@@ -1552,7 +1552,7 @@
         "eq%2#0"
       ]
     },
-    "386": {
+    "390": {
       "error": "invalid number of bytes for arc4.uint64",
       "op": "assert // invalid number of bytes for arc4.uint64",
       "stack_out": [
@@ -1562,7 +1562,7 @@
         "tmp%4#0"
       ]
     },
-    "387": {
+    "391": {
       "op": "btoi",
       "defined_out": [
         "root#0",
@@ -1576,7 +1576,7 @@
         "toBuyback#0"
       ]
     },
-    "388": {
+    "392": {
       "op": "cover 2",
       "defined_out": [
         "root#0",
@@ -1590,7 +1590,7 @@
         "root#0"
       ]
     },
-    "390": {
+    "394": {
       "op": "txna ApplicationArgs 4",
       "defined_out": [
         "root#0",
@@ -1606,7 +1606,7 @@
         "tmp%6#0"
       ]
     },
-    "393": {
+    "397": {
       "op": "dup",
       "defined_out": [
         "root#0",
@@ -1624,7 +1624,7 @@
         "tmp%6#0 (copy)"
       ]
     },
-    "394": {
+    "398": {
       "op": "intc_0 // 0",
       "stack_out": [
         "root#0",
@@ -1636,7 +1636,7 @@
         "0"
       ]
     },
-    "395": {
+    "399": {
       "error": "invalid array length header",
       "op": "extract_uint16 // on error: invalid array length header",
       "defined_out": [
@@ -1655,7 +1655,7 @@
         "aggregate%array_length%1#0"
       ]
     },
-    "396": {
+    "400": {
       "op": "intc_3 // 2",
       "stack_out": [
         "root#0",
@@ -1667,7 +1667,7 @@
         "2"
       ]
     },
-    "397": {
+    "401": {
       "op": "+",
       "defined_out": [
         "add%1#0",
@@ -1685,7 +1685,7 @@
         "add%1#0"
       ]
     },
-    "398": {
+    "402": {
       "op": "dig 1",
       "stack_out": [
         "root#0",
@@ -1697,7 +1697,7 @@
         "tmp%6#0 (copy)"
       ]
     },
-    "400": {
+    "404": {
       "op": "len",
       "defined_out": [
         "add%1#0",
@@ -1717,7 +1717,7 @@
         "len%3#0"
       ]
     },
-    "401": {
+    "405": {
       "op": "==",
       "defined_out": [
         "eq%3#0",
@@ -1735,7 +1735,7 @@
         "eq%3#0"
       ]
     },
-    "402": {
+    "406": {
       "error": "invalid number of bytes for arc4.dynamic_array<arc4.uint8>",
       "op": "assert // invalid number of bytes for arc4.dynamic_array<arc4.uint8>",
       "stack_out": [
@@ -1746,7 +1746,7 @@
         "tmp%6#0"
       ]
     },
-    "403": {
+    "407": {
       "op": "extract 2 0",
       "defined_out": [
         "dataHash#0",
@@ -1762,7 +1762,7 @@
         "dataHash#0"
       ]
     },
-    "406": {
+    "410": {
       "op": "swap",
       "defined_out": [
         "dataHash#0",
@@ -1778,11 +1778,11 @@
         "root#0"
       ]
     },
-    "407": {
+    "411": {
       "callsub": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.promote",
       "op": "callsub promote"
     },
-    "410": {
+    "414": {
       "op": "intc_0 // 0",
       "stack_out": [
         "root#0",
@@ -1793,7 +1793,7 @@
         "0"
       ]
     },
-    "411": {
+    "415": {
       "op": "bytec_1 // \"ps\"",
       "defined_out": [
         "\"ps\"",
@@ -1813,7 +1813,7 @@
         "\"ps\""
       ]
     },
-    "412": {
+    "416": {
       "op": "app_global_get_ex",
       "defined_out": [
         "dataHash#0",
@@ -1833,7 +1833,7 @@
         "maybe_exists%0#0"
       ]
     },
-    "413": {
+    "417": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -1845,10 +1845,10 @@
         "maybe_value%0#0"
       ]
     },
-    "414": {
+    "418": {
       "op": "dup"
     },
-    "415": {
+    "419": {
       "op": "global ZeroAddress",
       "defined_out": [
         "dataHash#0",
@@ -1870,7 +1870,7 @@
         "tmp%0#1"
       ]
     },
-    "417": {
+    "421": {
       "op": "!=",
       "defined_out": [
         "dataHash#0",
@@ -1890,7 +1890,7 @@
         "tmp%1#1"
       ]
     },
-    "418": {
+    "422": {
       "error": "poster retired",
       "op": "assert // poster retired",
       "stack_out": [
@@ -1902,7 +1902,7 @@
         "maybe_value%0#0"
       ]
     },
-    "419": {
+    "423": {
       "op": "txn Sender",
       "defined_out": [
         "dataHash#0",
@@ -1922,7 +1922,7 @@
         "tmp%2#1"
       ]
     },
-    "421": {
+    "425": {
       "op": "==",
       "defined_out": [
         "dataHash#0",
@@ -1940,7 +1940,7 @@
         "tmp%3#1"
       ]
     },
-    "422": {
+    "426": {
       "error": "only the poster",
       "op": "assert // only the poster",
       "stack_out": [
@@ -1951,7 +1951,7 @@
         "root#0"
       ]
     },
-    "423": {
+    "427": {
       "op": "len",
       "defined_out": [
         "dataHash#0",
@@ -1968,7 +1968,7 @@
         "tmp%4#1"
       ]
     },
-    "424": {
+    "428": {
       "op": "dup",
       "defined_out": [
         "dataHash#0",
@@ -1986,7 +1986,7 @@
         "tmp%4#1"
       ]
     },
-    "425": {
+    "429": {
       "op": "intc_2 // 32",
       "defined_out": [
         "32",
@@ -2006,7 +2006,7 @@
         "32"
       ]
     },
-    "426": {
+    "430": {
       "op": "==",
       "defined_out": [
         "dataHash#0",
@@ -2025,7 +2025,7 @@
         "tmp%5#1"
       ]
     },
-    "427": {
+    "431": {
       "op": "bz postRoot_bool_false@4",
       "stack_out": [
         "root#0",
@@ -2035,7 +2035,7 @@
         "tmp%4#1"
       ]
     },
-    "430": {
+    "434": {
       "op": "dig 1",
       "defined_out": [
         "dataHash#0",
@@ -2054,7 +2054,7 @@
         "dataHash#0 (copy)"
       ]
     },
-    "432": {
+    "436": {
       "op": "len",
       "defined_out": [
         "dataHash#0",
@@ -2073,7 +2073,7 @@
         "tmp%6#1"
       ]
     },
-    "433": {
+    "437": {
       "op": "intc_2 // 32",
       "stack_out": [
         "root#0",
@@ -2085,7 +2085,7 @@
         "32"
       ]
     },
-    "434": {
+    "438": {
       "op": "==",
       "defined_out": [
         "dataHash#0",
@@ -2104,7 +2104,7 @@
         "tmp%7#1"
       ]
     },
-    "435": {
+    "439": {
       "op": "bz postRoot_bool_false@4",
       "stack_out": [
         "root#0",
@@ -2114,7 +2114,7 @@
         "tmp%4#1"
       ]
     },
-    "438": {
+    "442": {
       "op": "intc_1 // 1",
       "defined_out": [
         "and_result%0#0",
@@ -2133,7 +2133,7 @@
         "and_result%0#0"
       ]
     },
-    "439": {
+    "443": {
       "error": "hashes are 32 bytes",
       "block": "postRoot_bool_merge@5",
       "stack_in": [
@@ -2154,7 +2154,7 @@
         "tmp%4#1"
       ]
     },
-    "440": {
+    "444": {
       "op": "intc_0 // 0",
       "defined_out": [
         "0"
@@ -2168,7 +2168,7 @@
         "0"
       ]
     },
-    "441": {
+    "445": {
       "op": "bytec_0 // \"pa\"",
       "defined_out": [
         "\"pa\"",
@@ -2184,7 +2184,7 @@
         "\"pa\""
       ]
     },
-    "442": {
+    "446": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%2#0",
@@ -2200,7 +2200,7 @@
         "maybe_exists%2#0"
       ]
     },
-    "443": {
+    "447": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -2212,7 +2212,7 @@
         "maybe_value%2#0"
       ]
     },
-    "444": {
+    "448": {
       "op": "!",
       "defined_out": [
         "tmp%8#0"
@@ -2226,7 +2226,7 @@
         "tmp%8#0"
       ]
     },
-    "445": {
+    "449": {
       "error": "a root is already waiting",
       "op": "assert // a root is already waiting",
       "stack_out": [
@@ -2237,7 +2237,7 @@
         "tmp%4#1"
       ]
     },
-    "446": {
+    "450": {
       "op": "intc_0 // 0",
       "stack_out": [
         "root#0",
@@ -2248,7 +2248,7 @@
         "0"
       ]
     },
-    "447": {
+    "451": {
       "op": "bytec_3 // \"lt\"",
       "defined_out": [
         "\"lt\"",
@@ -2264,7 +2264,7 @@
         "\"lt\""
       ]
     },
-    "448": {
+    "452": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%3#0",
@@ -2280,7 +2280,7 @@
         "maybe_exists%3#0"
       ]
     },
-    "449": {
+    "453": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -2292,7 +2292,7 @@
         "maybe_value%3#0"
       ]
     },
-    "450": {
+    "454": {
       "op": "dig 3",
       "defined_out": [
         "maybe_value%3#0",
@@ -2308,7 +2308,7 @@
         "total#0"
       ]
     },
-    "452": {
+    "456": {
       "op": "dup",
       "defined_out": [
         "maybe_value%3#0",
@@ -2326,7 +2326,7 @@
         "total#0 (copy)"
       ]
     },
-    "453": {
+    "457": {
       "op": "cover 2",
       "stack_out": [
         "root#0",
@@ -2339,7 +2339,7 @@
         "total#0 (copy)"
       ]
     },
-    "455": {
+    "459": {
       "op": "dig 1",
       "defined_out": [
         "maybe_value%3#0",
@@ -2359,7 +2359,7 @@
         "maybe_value%3#0 (copy)"
       ]
     },
-    "457": {
+    "461": {
       "op": ">=",
       "defined_out": [
         "maybe_value%3#0",
@@ -2377,7 +2377,7 @@
         "tmp%9#0"
       ]
     },
-    "458": {
+    "462": {
       "error": "total below the live total",
       "op": "assert // total below the live total",
       "stack_out": [
@@ -2390,7 +2390,7 @@
         "maybe_value%3#0"
       ]
     },
-    "459": {
+    "463": {
       "op": "-",
       "defined_out": [
         "fresh#0",
@@ -2405,7 +2405,7 @@
         "fresh#0"
       ]
     },
-    "460": {
+    "464": {
       "op": "dig 4",
       "defined_out": [
         "fresh#0",
@@ -2422,7 +2422,7 @@
         "toBuyback#0"
       ]
     },
-    "462": {
+    "466": {
       "op": "dup",
       "defined_out": [
         "fresh#0",
@@ -2441,7 +2441,7 @@
         "toBuyback#0 (copy)"
       ]
     },
-    "463": {
+    "467": {
       "op": "cover 2",
       "stack_out": [
         "root#0",
@@ -2454,7 +2454,7 @@
         "toBuyback#0 (copy)"
       ]
     },
-    "465": {
+    "469": {
       "op": "+",
       "defined_out": [
         "tmp%11#0",
@@ -2471,7 +2471,7 @@
         "tmp%11#0"
       ]
     },
-    "466": {
+    "470": {
       "callsub": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.unallocatedNow",
       "op": "callsub unallocatedNow",
       "defined_out": [
@@ -2491,7 +2491,7 @@
         "tmp%12#0"
       ]
     },
-    "469": {
+    "473": {
       "op": "<=",
       "defined_out": [
         "tmp%13#0",
@@ -2508,7 +2508,7 @@
         "tmp%13#0"
       ]
     },
-    "470": {
+    "474": {
       "error": "more than this app holds",
       "op": "assert // more than this app holds",
       "stack_out": [
@@ -2520,7 +2520,7 @@
         "toBuyback#0"
       ]
     },
-    "471": {
+    "475": {
       "op": "bz postRoot_after_if_else@8",
       "stack_out": [
         "root#0",
@@ -2530,10 +2530,10 @@
         "tmp%4#1"
       ]
     },
-    "474": {
+    "478": {
       "op": "itxn_begin"
     },
-    "475": {
+    "479": {
       "op": "intc_0 // 0",
       "stack_out": [
         "root#0",
@@ -2544,7 +2544,7 @@
         "0"
       ]
     },
-    "476": {
+    "480": {
       "op": "bytec 12 // \"bb\"",
       "defined_out": [
         "\"bb\"",
@@ -2562,7 +2562,7 @@
         "\"bb\""
       ]
     },
-    "478": {
+    "482": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%5#0",
@@ -2580,7 +2580,7 @@
         "maybe_exists%5#0"
       ]
     },
-    "479": {
+    "483": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -2592,7 +2592,7 @@
         "maybe_value%5#0"
       ]
     },
-    "480": {
+    "484": {
       "op": "dig 4",
       "stack_out": [
         "root#0",
@@ -2604,7 +2604,7 @@
         "toBuyback#0"
       ]
     },
-    "482": {
+    "486": {
       "op": "dup",
       "stack_out": [
         "root#0",
@@ -2617,7 +2617,7 @@
         "toBuyback#0 (copy)"
       ]
     },
-    "483": {
+    "487": {
       "op": "cover 2",
       "stack_out": [
         "root#0",
@@ -2630,7 +2630,7 @@
         "toBuyback#0 (copy)"
       ]
     },
-    "485": {
+    "489": {
       "op": "itxn_field Amount",
       "stack_out": [
         "root#0",
@@ -2642,7 +2642,7 @@
         "maybe_value%5#0"
       ]
     },
-    "487": {
+    "491": {
       "op": "itxn_field Receiver",
       "stack_out": [
         "root#0",
@@ -2653,7 +2653,7 @@
         "toBuyback#0"
       ]
     },
-    "489": {
+    "493": {
       "op": "intc_1 // 1",
       "defined_out": [
         "1",
@@ -2670,7 +2670,7 @@
         "1"
       ]
     },
-    "490": {
+    "494": {
       "op": "itxn_field TypeEnum",
       "stack_out": [
         "root#0",
@@ -2680,32 +2680,6 @@
         "tmp%4#1",
         "toBuyback#0"
       ]
-    },
-    "492": {
-      "op": "intc_0 // 0",
-      "stack_out": [
-        "root#0",
-        "toBuyback#0",
-        "total#0",
-        "dataHash#0",
-        "tmp%4#1",
-        "toBuyback#0",
-        "0"
-      ]
-    },
-    "493": {
-      "op": "itxn_field Fee",
-      "stack_out": [
-        "root#0",
-        "toBuyback#0",
-        "total#0",
-        "dataHash#0",
-        "tmp%4#1",
-        "toBuyback#0"
-      ]
-    },
-    "495": {
-      "op": "itxn_submit"
     },
     "496": {
       "op": "intc_0 // 0",
@@ -2720,6 +2694,32 @@
       ]
     },
     "497": {
+      "op": "itxn_field Fee",
+      "stack_out": [
+        "root#0",
+        "toBuyback#0",
+        "total#0",
+        "dataHash#0",
+        "tmp%4#1",
+        "toBuyback#0"
+      ]
+    },
+    "499": {
+      "op": "itxn_submit"
+    },
+    "500": {
+      "op": "intc_0 // 0",
+      "stack_out": [
+        "root#0",
+        "toBuyback#0",
+        "total#0",
+        "dataHash#0",
+        "tmp%4#1",
+        "toBuyback#0",
+        "0"
+      ]
+    },
+    "501": {
       "op": "bytec 6 // \"bt\"",
       "defined_out": [
         "\"bt\"",
@@ -2738,7 +2738,7 @@
         "\"bt\""
       ]
     },
-    "499": {
+    "503": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%6#0",
@@ -2757,7 +2757,7 @@
         "maybe_exists%6#0"
       ]
     },
-    "500": {
+    "504": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -2770,7 +2770,7 @@
         "maybe_value%6#0"
       ]
     },
-    "501": {
+    "505": {
       "op": "+",
       "defined_out": [
         "tmp%15#0",
@@ -2786,7 +2786,7 @@
         "tmp%15#0"
       ]
     },
-    "502": {
+    "506": {
       "op": "bytec 6 // \"bt\"",
       "stack_out": [
         "root#0",
@@ -2798,7 +2798,7 @@
         "\"bt\""
       ]
     },
-    "504": {
+    "508": {
       "op": "swap",
       "stack_out": [
         "root#0",
@@ -2810,7 +2810,7 @@
         "tmp%15#0"
       ]
     },
-    "505": {
+    "509": {
       "op": "app_global_put",
       "stack_out": [
         "root#0",
@@ -2820,7 +2820,7 @@
         "tmp%4#1"
       ]
     },
-    "506": {
+    "510": {
       "block": "postRoot_after_if_else@8",
       "stack_in": [
         "root#0",
@@ -2842,7 +2842,7 @@
         "0"
       ]
     },
-    "507": {
+    "511": {
       "op": "bytec_2 // \"e\"",
       "defined_out": [
         "\"e\"",
@@ -2858,7 +2858,7 @@
         "\"e\""
       ]
     },
-    "508": {
+    "512": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%7#0",
@@ -2874,7 +2874,7 @@
         "maybe_exists%7#0"
       ]
     },
-    "509": {
+    "513": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -2886,7 +2886,7 @@
         "maybe_value%7#0"
       ]
     },
-    "510": {
+    "514": {
       "op": "intc_1 // 1",
       "defined_out": [
         "1",
@@ -2902,7 +2902,7 @@
         "1"
       ]
     },
-    "511": {
+    "515": {
       "op": "+",
       "defined_out": [
         "tmp%16#0"
@@ -2916,7 +2916,7 @@
         "tmp%16#0"
       ]
     },
-    "512": {
+    "516": {
       "op": "bytec_2 // \"e\"",
       "stack_out": [
         "root#0",
@@ -2928,7 +2928,7 @@
         "\"e\""
       ]
     },
-    "513": {
+    "517": {
       "op": "swap",
       "stack_out": [
         "root#0",
@@ -2940,7 +2940,7 @@
         "tmp%16#0"
       ]
     },
-    "514": {
+    "518": {
       "op": "app_global_put",
       "stack_out": [
         "root#0",
@@ -2950,7 +2950,7 @@
         "tmp%4#1"
       ]
     },
-    "515": {
+    "519": {
       "op": "bytec 10 // \"pr\"",
       "defined_out": [
         "\"pr\""
@@ -2964,7 +2964,7 @@
         "\"pr\""
       ]
     },
-    "517": {
+    "521": {
       "op": "uncover 5",
       "defined_out": [
         "\"pr\"",
@@ -2979,7 +2979,7 @@
         "root#0"
       ]
     },
-    "519": {
+    "523": {
       "op": "dup",
       "defined_out": [
         "\"pr\"",
@@ -2995,7 +2995,7 @@
         "root#0 (copy)"
       ]
     },
-    "520": {
+    "524": {
       "op": "cover 2",
       "stack_out": [
         "toBuyback#0",
@@ -3007,7 +3007,7 @@
         "root#0 (copy)"
       ]
     },
-    "522": {
+    "526": {
       "op": "app_global_put",
       "stack_out": [
         "toBuyback#0",
@@ -3017,7 +3017,7 @@
         "root#0"
       ]
     },
-    "523": {
+    "527": {
       "op": "bytec 4 // \"pt\"",
       "defined_out": [
         "\"pt\"",
@@ -3032,7 +3032,7 @@
         "\"pt\""
       ]
     },
-    "525": {
+    "529": {
       "op": "uncover 4",
       "defined_out": [
         "\"pt\"",
@@ -3048,7 +3048,7 @@
         "total#0"
       ]
     },
-    "527": {
+    "531": {
       "op": "dup",
       "defined_out": [
         "\"pt\"",
@@ -3065,7 +3065,7 @@
         "total#0 (copy)"
       ]
     },
-    "528": {
+    "532": {
       "op": "cover 3",
       "stack_out": [
         "toBuyback#0",
@@ -3077,7 +3077,7 @@
         "total#0 (copy)"
       ]
     },
-    "530": {
+    "534": {
       "op": "app_global_put",
       "stack_out": [
         "toBuyback#0",
@@ -3087,7 +3087,7 @@
         "root#0"
       ]
     },
-    "531": {
+    "535": {
       "op": "bytec_0 // \"pa\"",
       "defined_out": [
         "\"pa\"",
@@ -3103,7 +3103,7 @@
         "\"pa\""
       ]
     },
-    "532": {
+    "536": {
       "op": "global LatestTimestamp",
       "defined_out": [
         "\"pa\"",
@@ -3121,7 +3121,7 @@
         "tmp%17#0"
       ]
     },
-    "534": {
+    "538": {
       "op": "app_global_put",
       "stack_out": [
         "toBuyback#0",
@@ -3131,7 +3131,7 @@
         "root#0"
       ]
     },
-    "535": {
+    "539": {
       "op": "intc_0 // 0",
       "stack_out": [
         "toBuyback#0",
@@ -3142,7 +3142,7 @@
         "0"
       ]
     },
-    "536": {
+    "540": {
       "op": "bytec_2 // \"e\"",
       "stack_out": [
         "toBuyback#0",
@@ -3154,7 +3154,7 @@
         "\"e\""
       ]
     },
-    "537": {
+    "541": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%8#0",
@@ -3172,7 +3172,7 @@
         "maybe_exists%8#0"
       ]
     },
-    "538": {
+    "542": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -3184,7 +3184,7 @@
         "maybe_value%8#0"
       ]
     },
-    "539": {
+    "543": {
       "op": "global LatestTimestamp",
       "defined_out": [
         "maybe_value%8#0",
@@ -3202,7 +3202,7 @@
         "tmp%18#0"
       ]
     },
-    "541": {
+    "545": {
       "op": "intc 4 // 172800",
       "defined_out": [
         "172800",
@@ -3222,7 +3222,7 @@
         "172800"
       ]
     },
-    "543": {
+    "547": {
       "op": "+",
       "defined_out": [
         "maybe_value%8#0",
@@ -3240,7 +3240,7 @@
         "tmp%19#0"
       ]
     },
-    "544": {
+    "548": {
       "op": "swap",
       "stack_out": [
         "toBuyback#0",
@@ -3252,7 +3252,7 @@
         "maybe_value%8#0"
       ]
     },
-    "545": {
+    "549": {
       "op": "itob",
       "defined_out": [
         "aggregate%val_as_bytes%0#0",
@@ -3270,7 +3270,7 @@
         "aggregate%val_as_bytes%0#0"
       ]
     },
-    "546": {
+    "550": {
       "op": "uncover 4",
       "defined_out": [
         "aggregate%val_as_bytes%0#0",
@@ -3289,7 +3289,7 @@
         "tmp%4#1"
       ]
     },
-    "548": {
+    "552": {
       "op": "itob",
       "defined_out": [
         "aggregate%as_bytes%0#0",
@@ -3308,7 +3308,7 @@
         "aggregate%as_bytes%0#0"
       ]
     },
-    "549": {
+    "553": {
       "op": "extract 6 2",
       "defined_out": [
         "aggregate%length_uint16%0#0",
@@ -3327,7 +3327,7 @@
         "aggregate%length_uint16%0#0"
       ]
     },
-    "552": {
+    "556": {
       "op": "uncover 3",
       "stack_out": [
         "toBuyback#0",
@@ -3339,7 +3339,7 @@
         "root#0"
       ]
     },
-    "554": {
+    "558": {
       "op": "concat",
       "defined_out": [
         "aggregate%encoded_value%0#0",
@@ -3356,7 +3356,7 @@
         "aggregate%encoded_value%0#0"
       ]
     },
-    "555": {
+    "559": {
       "op": "swap",
       "stack_out": [
         "toBuyback#0",
@@ -3367,7 +3367,7 @@
         "aggregate%val_as_bytes%0#0"
       ]
     },
-    "556": {
+    "560": {
       "op": "pushbytes 0x0024",
       "defined_out": [
         "0x0024",
@@ -3386,7 +3386,7 @@
         "0x0024"
       ]
     },
-    "560": {
+    "564": {
       "op": "concat",
       "defined_out": [
         "aggregate%encoded_value%0#0",
@@ -3403,7 +3403,7 @@
         "aggregate%head%1#0"
       ]
     },
-    "561": {
+    "565": {
       "op": "dig 1",
       "defined_out": [
         "aggregate%encoded_value%0#0",
@@ -3422,7 +3422,7 @@
         "aggregate%encoded_value%0#0 (copy)"
       ]
     },
-    "563": {
+    "567": {
       "op": "len",
       "defined_out": [
         "aggregate%data_length%0#0",
@@ -3441,7 +3441,7 @@
         "aggregate%data_length%0#0"
       ]
     },
-    "564": {
+    "568": {
       "op": "pushint 36",
       "defined_out": [
         "36",
@@ -3462,7 +3462,7 @@
         "36"
       ]
     },
-    "566": {
+    "570": {
       "op": "+",
       "defined_out": [
         "aggregate%current_tail_offset%0#0",
@@ -3481,7 +3481,7 @@
         "aggregate%current_tail_offset%0#0"
       ]
     },
-    "567": {
+    "571": {
       "op": "uncover 4",
       "stack_out": [
         "toBuyback#0",
@@ -3493,7 +3493,7 @@
         "total#0"
       ]
     },
-    "569": {
+    "573": {
       "op": "itob",
       "defined_out": [
         "aggregate%current_tail_offset%0#0",
@@ -3512,7 +3512,7 @@
         "aggregate%val_as_bytes%1#0"
       ]
     },
-    "570": {
+    "574": {
       "op": "uncover 2",
       "stack_out": [
         "toBuyback#0",
@@ -3524,7 +3524,7 @@
         "aggregate%head%1#0"
       ]
     },
-    "572": {
+    "576": {
       "op": "swap",
       "stack_out": [
         "toBuyback#0",
@@ -3536,7 +3536,7 @@
         "aggregate%val_as_bytes%1#0"
       ]
     },
-    "573": {
+    "577": {
       "op": "concat",
       "defined_out": [
         "aggregate%current_tail_offset%0#0",
@@ -3553,7 +3553,7 @@
         "aggregate%head%2#0"
       ]
     },
-    "574": {
+    "578": {
       "op": "uncover 5",
       "defined_out": [
         "aggregate%current_tail_offset%0#0",
@@ -3571,7 +3571,7 @@
         "toBuyback#0"
       ]
     },
-    "576": {
+    "580": {
       "op": "itob",
       "defined_out": [
         "aggregate%current_tail_offset%0#0",
@@ -3589,7 +3589,7 @@
         "aggregate%val_as_bytes%2#0"
       ]
     },
-    "577": {
+    "581": {
       "op": "concat",
       "defined_out": [
         "aggregate%current_tail_offset%0#0",
@@ -3605,7 +3605,7 @@
         "aggregate%head%3#0"
       ]
     },
-    "578": {
+    "582": {
       "op": "uncover 4",
       "defined_out": [
         "aggregate%current_tail_offset%0#0",
@@ -3622,7 +3622,7 @@
         "dataHash#0"
       ]
     },
-    "580": {
+    "584": {
       "op": "dup",
       "defined_out": [
         "aggregate%current_tail_offset%0#0",
@@ -3641,7 +3641,7 @@
         "dataHash#0 (copy)"
       ]
     },
-    "581": {
+    "585": {
       "op": "len",
       "defined_out": [
         "aggregate%current_tail_offset%0#0",
@@ -3660,7 +3660,7 @@
         "aggregate%length%1#0"
       ]
     },
-    "582": {
+    "586": {
       "op": "itob",
       "defined_out": [
         "aggregate%as_bytes%2#0",
@@ -3679,7 +3679,7 @@
         "aggregate%as_bytes%2#0"
       ]
     },
-    "583": {
+    "587": {
       "op": "extract 6 2",
       "defined_out": [
         "aggregate%current_tail_offset%0#0",
@@ -3698,7 +3698,7 @@
         "aggregate%length_uint16%1#0"
       ]
     },
-    "586": {
+    "590": {
       "op": "swap",
       "stack_out": [
         "tmp%19#0",
@@ -3709,7 +3709,7 @@
         "dataHash#0"
       ]
     },
-    "587": {
+    "591": {
       "op": "concat",
       "defined_out": [
         "aggregate%current_tail_offset%0#0",
@@ -3726,7 +3726,7 @@
         "aggregate%encoded_value%1#0"
       ]
     },
-    "588": {
+    "592": {
       "op": "uncover 2",
       "stack_out": [
         "tmp%19#0",
@@ -3736,7 +3736,7 @@
         "aggregate%current_tail_offset%0#0"
       ]
     },
-    "590": {
+    "594": {
       "op": "itob",
       "defined_out": [
         "aggregate%as_bytes%3#0",
@@ -3753,7 +3753,7 @@
         "aggregate%as_bytes%3#0"
       ]
     },
-    "591": {
+    "595": {
       "op": "extract 6 2",
       "defined_out": [
         "aggregate%encoded_value%0#0",
@@ -3770,7 +3770,7 @@
         "aggregate%offset_as_uint16%1#0"
       ]
     },
-    "594": {
+    "598": {
       "op": "uncover 2",
       "stack_out": [
         "tmp%19#0",
@@ -3780,7 +3780,7 @@
         "aggregate%head%3#0"
       ]
     },
-    "596": {
+    "600": {
       "op": "swap",
       "stack_out": [
         "tmp%19#0",
@@ -3790,7 +3790,7 @@
         "aggregate%offset_as_uint16%1#0"
       ]
     },
-    "597": {
+    "601": {
       "op": "concat",
       "defined_out": [
         "aggregate%encoded_value%0#0",
@@ -3805,7 +3805,7 @@
         "aggregate%head%4#0"
       ]
     },
-    "598": {
+    "602": {
       "op": "uncover 3",
       "stack_out": [
         "aggregate%encoded_value%0#0",
@@ -3814,7 +3814,7 @@
         "tmp%19#0"
       ]
     },
-    "600": {
+    "604": {
       "op": "itob",
       "defined_out": [
         "aggregate%encoded_value%0#0",
@@ -3829,7 +3829,7 @@
         "aggregate%val_as_bytes%3#0"
       ]
     },
-    "601": {
+    "605": {
       "op": "concat",
       "defined_out": [
         "aggregate%encoded_value%0#0",
@@ -3842,7 +3842,7 @@
         "aggregate%head%5#0"
       ]
     },
-    "602": {
+    "606": {
       "op": "uncover 2",
       "stack_out": [
         "aggregate%encoded_value%1#0",
@@ -3850,7 +3850,7 @@
         "aggregate%encoded_value%0#0"
       ]
     },
-    "604": {
+    "608": {
       "op": "concat",
       "defined_out": [
         "aggregate%concat%0#0",
@@ -3861,14 +3861,14 @@
         "aggregate%concat%0#0"
       ]
     },
-    "605": {
+    "609": {
       "op": "swap",
       "stack_out": [
         "aggregate%concat%0#0",
         "aggregate%encoded_value%1#0"
       ]
     },
-    "606": {
+    "610": {
       "op": "concat",
       "defined_out": [
         "aggregate%concat%1#0"
@@ -3877,7 +3877,7 @@
         "aggregate%concat%1#0"
       ]
     },
-    "607": {
+    "611": {
       "op": "pushbytes 0x09b1a72d // method \"RootPosted(uint64,byte[],uint64,uint64,byte[],uint64)\"",
       "defined_out": [
         "Method(RootPosted(uint64,byte[],uint64,uint64,byte[],uint64))",
@@ -3888,14 +3888,14 @@
         "Method(RootPosted(uint64,byte[],uint64,uint64,byte[],uint64))"
       ]
     },
-    "613": {
+    "617": {
       "op": "swap",
       "stack_out": [
         "Method(RootPosted(uint64,byte[],uint64,uint64,byte[],uint64))",
         "aggregate%concat%1#0"
       ]
     },
-    "614": {
+    "618": {
       "op": "concat",
       "defined_out": [
         "event%0#0"
@@ -3904,25 +3904,25 @@
         "event%0#0"
       ]
     },
-    "615": {
+    "619": {
       "op": "log",
       "stack_out": []
     },
-    "616": {
+    "620": {
       "callsub": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.checkSolvent",
       "op": "callsub checkSolvent"
     },
-    "619": {
+    "623": {
       "op": "intc_1 // 1",
       "stack_out": [
         "1"
       ]
     },
-    "620": {
+    "624": {
       "op": "return",
       "stack_out": []
     },
-    "621": {
+    "625": {
       "block": "postRoot_bool_false@4",
       "stack_in": [
         "root#0",
@@ -3944,10 +3944,10 @@
         "and_result%0#0"
       ]
     },
-    "622": {
+    "626": {
       "op": "b postRoot_bool_merge@5"
     },
-    "625": {
+    "629": {
       "subroutine": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.cancelRoot[routing]",
       "params": {},
       "block": "cancelRoot",
@@ -3955,7 +3955,7 @@
       "callsub": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.promote",
       "op": "callsub promote"
     },
-    "628": {
+    "632": {
       "op": "txn Sender",
       "defined_out": [
         "tmp%0#0"
@@ -3964,7 +3964,7 @@
         "tmp%0#0"
       ]
     },
-    "630": {
+    "634": {
       "op": "intc_0 // 0",
       "defined_out": [
         "0",
@@ -3975,7 +3975,7 @@
         "0"
       ]
     },
-    "631": {
+    "635": {
       "op": "bytec 7 // \"gd\"",
       "defined_out": [
         "\"gd\"",
@@ -3988,7 +3988,7 @@
         "\"gd\""
       ]
     },
-    "633": {
+    "637": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%0#0",
@@ -4001,7 +4001,7 @@
         "maybe_exists%0#0"
       ]
     },
-    "634": {
+    "638": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -4009,7 +4009,7 @@
         "maybe_value%0#0"
       ]
     },
-    "635": {
+    "639": {
       "op": "==",
       "defined_out": [
         "tmp%1#0"
@@ -4018,11 +4018,11 @@
         "tmp%1#0"
       ]
     },
-    "636": {
+    "640": {
       "op": "bnz cancelRoot_bool_true@3",
       "stack_out": []
     },
-    "639": {
+    "643": {
       "op": "txn Sender",
       "defined_out": [
         "tmp%2#0"
@@ -4031,14 +4031,14 @@
         "tmp%2#0"
       ]
     },
-    "641": {
+    "645": {
       "op": "intc_0 // 0",
       "stack_out": [
         "tmp%2#0",
         "0"
       ]
     },
-    "642": {
+    "646": {
       "op": "bytec_1 // \"ps\"",
       "defined_out": [
         "\"ps\"",
@@ -4051,7 +4051,7 @@
         "\"ps\""
       ]
     },
-    "643": {
+    "647": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%1#0",
@@ -4064,7 +4064,7 @@
         "maybe_exists%1#0"
       ]
     },
-    "644": {
+    "648": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -4072,7 +4072,7 @@
         "maybe_value%1#0"
       ]
     },
-    "645": {
+    "649": {
       "op": "==",
       "defined_out": [
         "tmp%3#0"
@@ -4081,11 +4081,11 @@
         "tmp%3#0"
       ]
     },
-    "646": {
+    "650": {
       "op": "bz cancelRoot_bool_false@4",
       "stack_out": []
     },
-    "649": {
+    "653": {
       "block": "cancelRoot_bool_true@3",
       "stack_in": [],
       "op": "intc_1 // 1",
@@ -4096,7 +4096,7 @@
         "or_result%0#0"
       ]
     },
-    "650": {
+    "654": {
       "error": "only the guardian or the poster",
       "block": "cancelRoot_bool_merge@5",
       "stack_in": [
@@ -4106,7 +4106,7 @@
       "defined_out": [],
       "stack_out": []
     },
-    "651": {
+    "655": {
       "op": "intc_0 // 0",
       "defined_out": [
         "0"
@@ -4115,7 +4115,7 @@
         "0"
       ]
     },
-    "652": {
+    "656": {
       "op": "bytec_0 // \"pa\"",
       "defined_out": [
         "\"pa\"",
@@ -4126,7 +4126,7 @@
         "\"pa\""
       ]
     },
-    "653": {
+    "657": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%2#0",
@@ -4137,29 +4137,29 @@
         "maybe_exists%2#0"
       ]
     },
-    "654": {
+    "658": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
         "maybe_value%2#0"
       ]
     },
-    "655": {
+    "659": {
       "error": "no root waiting",
       "op": "assert // no root waiting",
       "stack_out": []
     },
-    "656": {
+    "660": {
       "callsub": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.clearPending",
       "op": "callsub clearPending"
     },
-    "659": {
+    "663": {
       "op": "intc_0 // 0",
       "stack_out": [
         "0"
       ]
     },
-    "660": {
+    "664": {
       "op": "bytec_2 // \"e\"",
       "defined_out": [
         "\"e\"",
@@ -4170,7 +4170,7 @@
         "\"e\""
       ]
     },
-    "661": {
+    "665": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%3#0",
@@ -4181,14 +4181,14 @@
         "maybe_exists%3#0"
       ]
     },
-    "662": {
+    "666": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
         "maybe_value%3#0"
       ]
     },
-    "663": {
+    "667": {
       "op": "txn Sender",
       "defined_out": [
         "maybe_value%3#0",
@@ -4199,14 +4199,14 @@
         "tmp%5#0"
       ]
     },
-    "665": {
+    "669": {
       "op": "swap",
       "stack_out": [
         "tmp%5#0",
         "maybe_value%3#0"
       ]
     },
-    "666": {
+    "670": {
       "op": "itob",
       "defined_out": [
         "aggregate%val_as_bytes%0#0",
@@ -4217,14 +4217,14 @@
         "aggregate%val_as_bytes%0#0"
       ]
     },
-    "667": {
+    "671": {
       "op": "swap",
       "stack_out": [
         "aggregate%val_as_bytes%0#0",
         "tmp%5#0"
       ]
     },
-    "668": {
+    "672": {
       "op": "concat",
       "defined_out": [
         "aggregate%head%1#0"
@@ -4233,7 +4233,7 @@
         "aggregate%head%1#0"
       ]
     },
-    "669": {
+    "673": {
       "op": "pushbytes 0xc55c1657 // method \"RootCancelled(uint64,address)\"",
       "defined_out": [
         "Method(RootCancelled(uint64,address))",
@@ -4244,14 +4244,14 @@
         "Method(RootCancelled(uint64,address))"
       ]
     },
-    "675": {
+    "679": {
       "op": "swap",
       "stack_out": [
         "Method(RootCancelled(uint64,address))",
         "aggregate%head%1#0"
       ]
     },
-    "676": {
+    "680": {
       "op": "concat",
       "defined_out": [
         "event%0#0"
@@ -4260,11 +4260,11 @@
         "event%0#0"
       ]
     },
-    "677": {
+    "681": {
       "op": "log",
       "stack_out": []
     },
-    "678": {
+    "682": {
       "op": "intc_1 // 1",
       "defined_out": [
         "1"
@@ -4273,11 +4273,11 @@
         "1"
       ]
     },
-    "679": {
+    "683": {
       "op": "return",
       "stack_out": []
     },
-    "680": {
+    "684": {
       "block": "cancelRoot_bool_false@4",
       "stack_in": [],
       "op": "intc_0 // 0",
@@ -4288,10 +4288,10 @@
         "or_result%0#0"
       ]
     },
-    "681": {
+    "685": {
       "op": "b cancelRoot_bool_merge@5"
     },
-    "684": {
+    "688": {
       "subroutine": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.activate[routing]",
       "params": {},
       "block": "activate",
@@ -4304,7 +4304,7 @@
         "0"
       ]
     },
-    "685": {
+    "689": {
       "op": "bytec_0 // \"pa\"",
       "defined_out": [
         "\"pa\"",
@@ -4315,7 +4315,7 @@
         "\"pa\""
       ]
     },
-    "686": {
+    "690": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%0#0",
@@ -4326,18 +4326,18 @@
         "maybe_exists%0#0"
       ]
     },
-    "687": {
+    "691": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
         "maybe_value%0#0"
       ]
     },
-    "688": {
+    "692": {
       "op": "bz activate_bool_false@4",
       "stack_out": []
     },
-    "691": {
+    "695": {
       "op": "global LatestTimestamp",
       "defined_out": [
         "tmp%1#0"
@@ -4346,14 +4346,14 @@
         "tmp%1#0"
       ]
     },
-    "693": {
+    "697": {
       "op": "intc_0 // 0",
       "stack_out": [
         "tmp%1#0",
         "0"
       ]
     },
-    "694": {
+    "698": {
       "op": "bytec_0 // \"pa\"",
       "stack_out": [
         "tmp%1#0",
@@ -4361,7 +4361,7 @@
         "\"pa\""
       ]
     },
-    "695": {
+    "699": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%1#0",
@@ -4374,7 +4374,7 @@
         "maybe_exists%1#0"
       ]
     },
-    "696": {
+    "700": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -4382,7 +4382,7 @@
         "maybe_value%1#0"
       ]
     },
-    "697": {
+    "701": {
       "op": "intc 4 // 172800",
       "defined_out": [
         "172800",
@@ -4395,7 +4395,7 @@
         "172800"
       ]
     },
-    "699": {
+    "703": {
       "op": "+",
       "defined_out": [
         "tmp%1#0",
@@ -4406,7 +4406,7 @@
         "tmp%2#0"
       ]
     },
-    "700": {
+    "704": {
       "op": ">=",
       "defined_out": [
         "tmp%3#0"
@@ -4415,11 +4415,11 @@
         "tmp%3#0"
       ]
     },
-    "701": {
+    "705": {
       "op": "bz activate_bool_false@4",
       "stack_out": []
     },
-    "704": {
+    "708": {
       "op": "intc_1 // 1",
       "defined_out": [
         "and_result%0#0"
@@ -4428,7 +4428,7 @@
         "and_result%0#0"
       ]
     },
-    "705": {
+    "709": {
       "error": "nothing to activate",
       "block": "activate_bool_merge@5",
       "stack_in": [
@@ -4438,11 +4438,11 @@
       "defined_out": [],
       "stack_out": []
     },
-    "706": {
+    "710": {
       "callsub": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.promote",
       "op": "callsub promote"
     },
-    "709": {
+    "713": {
       "op": "intc_1 // 1",
       "defined_out": [
         "1"
@@ -4451,11 +4451,11 @@
         "1"
       ]
     },
-    "710": {
+    "714": {
       "op": "return",
       "stack_out": []
     },
-    "711": {
+    "715": {
       "block": "activate_bool_false@4",
       "stack_in": [],
       "op": "intc_0 // 0",
@@ -4466,10 +4466,10 @@
         "and_result%0#0"
       ]
     },
-    "712": {
+    "716": {
       "op": "b activate_bool_merge@5"
     },
-    "715": {
+    "719": {
       "subroutine": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.setPoster[routing]",
       "params": {},
       "block": "setPoster",
@@ -4482,7 +4482,7 @@
         "next#0"
       ]
     },
-    "718": {
+    "722": {
       "op": "dup",
       "defined_out": [
         "next#0",
@@ -4493,7 +4493,7 @@
         "next#0 (copy)"
       ]
     },
-    "719": {
+    "723": {
       "op": "len",
       "defined_out": [
         "len%0#0",
@@ -4504,7 +4504,7 @@
         "len%0#0"
       ]
     },
-    "720": {
+    "724": {
       "op": "intc_2 // 32",
       "defined_out": [
         "32",
@@ -4517,7 +4517,7 @@
         "32"
       ]
     },
-    "721": {
+    "725": {
       "op": "==",
       "defined_out": [
         "eq%0#0",
@@ -4528,14 +4528,14 @@
         "eq%0#0"
       ]
     },
-    "722": {
+    "726": {
       "error": "invalid number of bytes for arc4.static_array<arc4.uint8, 32>",
       "op": "assert // invalid number of bytes for arc4.static_array<arc4.uint8, 32>",
       "stack_out": [
         "next#0"
       ]
     },
-    "723": {
+    "727": {
       "op": "txn Sender",
       "defined_out": [
         "next#0",
@@ -4546,7 +4546,7 @@
         "tmp%0#1"
       ]
     },
-    "725": {
+    "729": {
       "op": "intc_0 // 0",
       "defined_out": [
         "0",
@@ -4559,7 +4559,7 @@
         "0"
       ]
     },
-    "726": {
+    "730": {
       "op": "bytec_1 // \"ps\"",
       "defined_out": [
         "\"ps\"",
@@ -4574,7 +4574,7 @@
         "\"ps\""
       ]
     },
-    "727": {
+    "731": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%0#0",
@@ -4589,7 +4589,7 @@
         "maybe_exists%0#0"
       ]
     },
-    "728": {
+    "732": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -4598,7 +4598,7 @@
         "maybe_value%0#0"
       ]
     },
-    "729": {
+    "733": {
       "op": "==",
       "defined_out": [
         "next#0",
@@ -4609,17 +4609,17 @@
         "tmp%1#1"
       ]
     },
-    "730": {
+    "734": {
       "error": "only the poster",
       "op": "assert // only the poster",
       "stack_out": [
         "next#0"
       ]
     },
-    "731": {
+    "735": {
       "op": "dup"
     },
-    "732": {
+    "736": {
       "op": "global ZeroAddress",
       "defined_out": [
         "next#0",
@@ -4632,7 +4632,7 @@
         "tmp%2#0"
       ]
     },
-    "734": {
+    "738": {
       "op": "!=",
       "defined_out": [
         "next#0",
@@ -4643,21 +4643,21 @@
         "tmp%3#0"
       ]
     },
-    "735": {
+    "739": {
       "error": "account required",
       "op": "assert // account required",
       "stack_out": [
         "next#0"
       ]
     },
-    "736": {
+    "740": {
       "op": "bytec_1 // \"ps\"",
       "stack_out": [
         "next#0",
         "\"ps\""
       ]
     },
-    "737": {
+    "741": {
       "op": "dig 1",
       "stack_out": [
         "next#0",
@@ -4665,13 +4665,13 @@
         "next#0 (copy)"
       ]
     },
-    "739": {
+    "743": {
       "op": "app_global_put",
       "stack_out": [
         "next#0"
       ]
     },
-    "740": {
+    "744": {
       "op": "pushbytes 0x10af1b87 // method \"PosterSet(address)\"",
       "defined_out": [
         "Method(PosterSet(address))",
@@ -4682,14 +4682,14 @@
         "Method(PosterSet(address))"
       ]
     },
-    "746": {
+    "750": {
       "op": "swap",
       "stack_out": [
         "Method(PosterSet(address))",
         "next#0"
       ]
     },
-    "747": {
+    "751": {
       "op": "concat",
       "defined_out": [
         "event%0#0"
@@ -4698,11 +4698,11 @@
         "event%0#0"
       ]
     },
-    "748": {
+    "752": {
       "op": "log",
       "stack_out": []
     },
-    "749": {
+    "753": {
       "op": "intc_1 // 1",
       "defined_out": [
         "1"
@@ -4711,11 +4711,11 @@
         "1"
       ]
     },
-    "750": {
+    "754": {
       "op": "return",
       "stack_out": []
     },
-    "751": {
+    "755": {
       "subroutine": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.retirePoster[routing]",
       "params": {},
       "block": "retirePoster",
@@ -4728,7 +4728,7 @@
         "tmp%0#0"
       ]
     },
-    "753": {
+    "757": {
       "op": "intc_0 // 0",
       "defined_out": [
         "0",
@@ -4739,7 +4739,7 @@
         "0"
       ]
     },
-    "754": {
+    "758": {
       "op": "bytec 7 // \"gd\"",
       "defined_out": [
         "\"gd\"",
@@ -4752,7 +4752,7 @@
         "\"gd\""
       ]
     },
-    "756": {
+    "760": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%0#0",
@@ -4765,7 +4765,7 @@
         "maybe_exists%0#0"
       ]
     },
-    "757": {
+    "761": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -4773,7 +4773,7 @@
         "maybe_value%0#0"
       ]
     },
-    "758": {
+    "762": {
       "op": "==",
       "defined_out": [
         "tmp%1#0"
@@ -4782,18 +4782,18 @@
         "tmp%1#0"
       ]
     },
-    "759": {
+    "763": {
       "error": "only the guardian",
       "op": "assert // only the guardian",
       "stack_out": []
     },
-    "760": {
+    "764": {
       "op": "intc_0 // 0",
       "stack_out": [
         "0"
       ]
     },
-    "761": {
+    "765": {
       "op": "bytec_1 // \"ps\"",
       "defined_out": [
         "\"ps\"",
@@ -4804,7 +4804,7 @@
         "\"ps\""
       ]
     },
-    "762": {
+    "766": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%1#0",
@@ -4815,14 +4815,14 @@
         "maybe_exists%1#0"
       ]
     },
-    "763": {
+    "767": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
         "maybe_value%1#0"
       ]
     },
-    "764": {
+    "768": {
       "op": "global ZeroAddress",
       "defined_out": [
         "maybe_value%1#0",
@@ -4833,7 +4833,7 @@
         "tmp%2#0"
       ]
     },
-    "766": {
+    "770": {
       "op": "!=",
       "defined_out": [
         "tmp%3#0"
@@ -4842,18 +4842,18 @@
         "tmp%3#0"
       ]
     },
-    "767": {
+    "771": {
       "error": "poster already retired",
       "op": "assert // poster already retired",
       "stack_out": []
     },
-    "768": {
+    "772": {
       "op": "bytec_1 // \"ps\"",
       "stack_out": [
         "\"ps\""
       ]
     },
-    "769": {
+    "773": {
       "op": "global ZeroAddress",
       "defined_out": [
         "\"ps\"",
@@ -4864,11 +4864,11 @@
         "tmp%4#0"
       ]
     },
-    "771": {
+    "775": {
       "op": "app_global_put",
       "stack_out": []
     },
-    "772": {
+    "776": {
       "op": "pushbytes base32(CCXRXBYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA)",
       "defined_out": [
         "CCXRXBYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
@@ -4877,11 +4877,11 @@
         "CCXRXBYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
       ]
     },
-    "810": {
+    "814": {
       "op": "log",
       "stack_out": []
     },
-    "811": {
+    "815": {
       "op": "intc_1 // 1",
       "defined_out": [
         "1"
@@ -4890,11 +4890,11 @@
         "1"
       ]
     },
-    "812": {
+    "816": {
       "op": "return",
       "stack_out": []
     },
-    "813": {
+    "817": {
       "subroutine": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.setGuardian[routing]",
       "params": {},
       "block": "setGuardian",
@@ -4907,7 +4907,7 @@
         "next#0"
       ]
     },
-    "816": {
+    "820": {
       "op": "dup",
       "defined_out": [
         "next#0",
@@ -4918,7 +4918,7 @@
         "next#0 (copy)"
       ]
     },
-    "817": {
+    "821": {
       "op": "len",
       "defined_out": [
         "len%0#0",
@@ -4929,7 +4929,7 @@
         "len%0#0"
       ]
     },
-    "818": {
+    "822": {
       "op": "intc_2 // 32",
       "defined_out": [
         "32",
@@ -4942,7 +4942,7 @@
         "32"
       ]
     },
-    "819": {
+    "823": {
       "op": "==",
       "defined_out": [
         "eq%0#0",
@@ -4953,14 +4953,14 @@
         "eq%0#0"
       ]
     },
-    "820": {
+    "824": {
       "error": "invalid number of bytes for arc4.static_array<arc4.uint8, 32>",
       "op": "assert // invalid number of bytes for arc4.static_array<arc4.uint8, 32>",
       "stack_out": [
         "next#0"
       ]
     },
-    "821": {
+    "825": {
       "op": "txn Sender",
       "defined_out": [
         "next#0",
@@ -4971,7 +4971,7 @@
         "tmp%0#1"
       ]
     },
-    "823": {
+    "827": {
       "op": "intc_0 // 0",
       "defined_out": [
         "0",
@@ -4984,7 +4984,7 @@
         "0"
       ]
     },
-    "824": {
+    "828": {
       "op": "bytec 7 // \"gd\"",
       "defined_out": [
         "\"gd\"",
@@ -4999,7 +4999,7 @@
         "\"gd\""
       ]
     },
-    "826": {
+    "830": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%0#0",
@@ -5014,7 +5014,7 @@
         "maybe_exists%0#0"
       ]
     },
-    "827": {
+    "831": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -5023,7 +5023,7 @@
         "maybe_value%0#0"
       ]
     },
-    "828": {
+    "832": {
       "op": "==",
       "defined_out": [
         "next#0",
@@ -5034,17 +5034,17 @@
         "tmp%1#1"
       ]
     },
-    "829": {
+    "833": {
       "error": "only the guardian",
       "op": "assert // only the guardian",
       "stack_out": [
         "next#0"
       ]
     },
-    "830": {
+    "834": {
       "op": "dup"
     },
-    "831": {
+    "835": {
       "op": "global ZeroAddress",
       "defined_out": [
         "next#0",
@@ -5057,7 +5057,7 @@
         "tmp%2#0"
       ]
     },
-    "833": {
+    "837": {
       "op": "!=",
       "defined_out": [
         "next#0",
@@ -5068,21 +5068,21 @@
         "tmp%3#0"
       ]
     },
-    "834": {
+    "838": {
       "error": "account required",
       "op": "assert // account required",
       "stack_out": [
         "next#0"
       ]
     },
-    "835": {
+    "839": {
       "op": "bytec 7 // \"gd\"",
       "stack_out": [
         "next#0",
         "\"gd\""
       ]
     },
-    "837": {
+    "841": {
       "op": "dig 1",
       "stack_out": [
         "next#0",
@@ -5090,13 +5090,13 @@
         "next#0 (copy)"
       ]
     },
-    "839": {
+    "843": {
       "op": "app_global_put",
       "stack_out": [
         "next#0"
       ]
     },
-    "840": {
+    "844": {
       "op": "pushbytes 0x57afff7c // method \"GuardianSet(address)\"",
       "defined_out": [
         "Method(GuardianSet(address))",
@@ -5107,14 +5107,14 @@
         "Method(GuardianSet(address))"
       ]
     },
-    "846": {
+    "850": {
       "op": "swap",
       "stack_out": [
         "Method(GuardianSet(address))",
         "next#0"
       ]
     },
-    "847": {
+    "851": {
       "op": "concat",
       "defined_out": [
         "event%0#0"
@@ -5123,11 +5123,11 @@
         "event%0#0"
       ]
     },
-    "848": {
+    "852": {
       "op": "log",
       "stack_out": []
     },
-    "849": {
+    "853": {
       "op": "intc_1 // 1",
       "defined_out": [
         "1"
@@ -5136,18 +5136,18 @@
         "1"
       ]
     },
-    "850": {
+    "854": {
       "op": "return",
       "stack_out": []
     },
-    "851": {
+    "855": {
       "subroutine": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.claim[routing]",
       "params": {},
       "block": "claim",
       "stack_in": [],
       "op": "txna ApplicationArgs 1"
     },
-    "854": {
+    "858": {
       "op": "dup",
       "defined_out": [
         "account#0"
@@ -5157,7 +5157,7 @@
         "account#0"
       ]
     },
-    "855": {
+    "859": {
       "op": "len",
       "defined_out": [
         "account#0",
@@ -5168,7 +5168,7 @@
         "len%0#0"
       ]
     },
-    "856": {
+    "860": {
       "op": "intc_2 // 32",
       "defined_out": [
         "32",
@@ -5181,7 +5181,7 @@
         "32"
       ]
     },
-    "857": {
+    "861": {
       "op": "==",
       "defined_out": [
         "account#0",
@@ -5192,14 +5192,14 @@
         "eq%0#0"
       ]
     },
-    "858": {
+    "862": {
       "error": "invalid number of bytes for arc4.static_array<arc4.uint8, 32>",
       "op": "assert // invalid number of bytes for arc4.static_array<arc4.uint8, 32>",
       "stack_out": [
         "account#0"
       ]
     },
-    "859": {
+    "863": {
       "op": "txna ApplicationArgs 2",
       "defined_out": [
         "account#0",
@@ -5210,7 +5210,7 @@
         "tmp%2#0"
       ]
     },
-    "862": {
+    "866": {
       "op": "dup",
       "defined_out": [
         "account#0",
@@ -5223,7 +5223,7 @@
         "tmp%2#0 (copy)"
       ]
     },
-    "863": {
+    "867": {
       "op": "len",
       "defined_out": [
         "account#0",
@@ -5236,7 +5236,7 @@
         "len%1#0"
       ]
     },
-    "864": {
+    "868": {
       "op": "pushint 8",
       "defined_out": [
         "8",
@@ -5251,7 +5251,7 @@
         "8"
       ]
     },
-    "866": {
+    "870": {
       "op": "==",
       "defined_out": [
         "account#0",
@@ -5264,7 +5264,7 @@
         "eq%1#0"
       ]
     },
-    "867": {
+    "871": {
       "error": "invalid number of bytes for arc4.uint64",
       "op": "assert // invalid number of bytes for arc4.uint64",
       "stack_out": [
@@ -5272,7 +5272,7 @@
         "tmp%2#0"
       ]
     },
-    "868": {
+    "872": {
       "op": "btoi",
       "defined_out": [
         "account#0",
@@ -5283,7 +5283,7 @@
         "total#0"
       ]
     },
-    "869": {
+    "873": {
       "op": "txna ApplicationArgs 3",
       "defined_out": [
         "account#0",
@@ -5296,7 +5296,7 @@
         "tmp%4#0"
       ]
     },
-    "872": {
+    "876": {
       "op": "dup",
       "defined_out": [
         "account#0",
@@ -5311,7 +5311,7 @@
         "tmp%4#0 (copy)"
       ]
     },
-    "873": {
+    "877": {
       "op": "intc_0 // 0",
       "stack_out": [
         "account#0",
@@ -5321,7 +5321,7 @@
         "0"
       ]
     },
-    "874": {
+    "878": {
       "error": "invalid array length header",
       "op": "extract_uint16 // on error: invalid array length header",
       "defined_out": [
@@ -5337,7 +5337,7 @@
         "aggregate%array_length%0#0"
       ]
     },
-    "875": {
+    "879": {
       "op": "intc_3 // 2",
       "defined_out": [
         "2",
@@ -5354,7 +5354,7 @@
         "2"
       ]
     },
-    "876": {
+    "880": {
       "op": "+",
       "defined_out": [
         "account#0",
@@ -5369,7 +5369,7 @@
         "add%0#0"
       ]
     },
-    "877": {
+    "881": {
       "op": "dig 1",
       "stack_out": [
         "account#0",
@@ -5379,7 +5379,7 @@
         "tmp%4#0 (copy)"
       ]
     },
-    "879": {
+    "883": {
       "op": "len",
       "defined_out": [
         "account#0",
@@ -5396,7 +5396,7 @@
         "len%2#0"
       ]
     },
-    "880": {
+    "884": {
       "op": "==",
       "defined_out": [
         "account#0",
@@ -5411,7 +5411,7 @@
         "eq%2#0"
       ]
     },
-    "881": {
+    "885": {
       "error": "invalid number of bytes for arc4.dynamic_array<arc4.uint8>",
       "op": "assert // invalid number of bytes for arc4.dynamic_array<arc4.uint8>",
       "stack_out": [
@@ -5420,7 +5420,7 @@
         "tmp%4#0"
       ]
     },
-    "882": {
+    "886": {
       "op": "extract 2 0",
       "defined_out": [
         "account#0",
@@ -5433,7 +5433,7 @@
         "proof#0"
       ]
     },
-    "885": {
+    "889": {
       "op": "dup",
       "stack_out": [
         "account#0",
@@ -5442,7 +5442,7 @@
         "proof#0"
       ]
     },
-    "886": {
+    "890": {
       "op": "cover 3",
       "defined_out": [
         "account#0",
@@ -5456,11 +5456,11 @@
         "proof#0"
       ]
     },
-    "888": {
+    "892": {
       "callsub": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.promote",
       "op": "callsub promote"
     },
-    "891": {
+    "895": {
       "op": "len",
       "defined_out": [
         "account#0",
@@ -5475,7 +5475,7 @@
         "tmp%0#1"
       ]
     },
-    "892": {
+    "896": {
       "op": "dup",
       "defined_out": [
         "account#0",
@@ -5491,7 +5491,7 @@
         "tmp%0#1"
       ]
     },
-    "893": {
+    "897": {
       "op": "intc_2 // 32",
       "stack_out": [
         "proof#0",
@@ -5502,7 +5502,7 @@
         "32"
       ]
     },
-    "894": {
+    "898": {
       "op": "%",
       "defined_out": [
         "account#0",
@@ -5519,7 +5519,7 @@
         "tmp%1#1"
       ]
     },
-    "895": {
+    "899": {
       "op": "bnz claim_bool_false@4",
       "stack_out": [
         "proof#0",
@@ -5528,7 +5528,7 @@
         "tmp%0#1"
       ]
     },
-    "898": {
+    "902": {
       "op": "dup",
       "defined_out": [
         "account#0",
@@ -5545,7 +5545,7 @@
         "tmp%0#1 (copy)"
       ]
     },
-    "899": {
+    "903": {
       "op": "intc_2 // 32",
       "stack_out": [
         "proof#0",
@@ -5556,7 +5556,7 @@
         "32"
       ]
     },
-    "900": {
+    "904": {
       "op": "/",
       "defined_out": [
         "account#0",
@@ -5573,7 +5573,7 @@
         "tmp%4#1"
       ]
     },
-    "901": {
+    "905": {
       "op": "pushint 24",
       "defined_out": [
         "24",
@@ -5592,7 +5592,7 @@
         "24"
       ]
     },
-    "903": {
+    "907": {
       "op": "<=",
       "defined_out": [
         "account#0",
@@ -5609,7 +5609,7 @@
         "tmp%5#1"
       ]
     },
-    "904": {
+    "908": {
       "op": "bz claim_bool_false@4",
       "stack_out": [
         "proof#0",
@@ -5618,7 +5618,7 @@
         "tmp%0#1"
       ]
     },
-    "907": {
+    "911": {
       "op": "intc_1 // 1",
       "defined_out": [
         "account#0",
@@ -5635,7 +5635,7 @@
         "and_result%0#0"
       ]
     },
-    "908": {
+    "912": {
       "error": "bad proof length",
       "block": "claim_bool_merge@5",
       "stack_in": [
@@ -5654,7 +5654,299 @@
         "tmp%0#1"
       ]
     },
-    "909": {
+    "913": {
+      "op": "dup",
+      "defined_out": [
+        "tmp%0#1 (copy)"
+      ],
+      "stack_out": [
+        "proof#0",
+        "account#0",
+        "total#0",
+        "tmp%0#1",
+        "tmp%0#1 (copy)"
+      ]
+    },
+    "914": {
+      "op": "intc_2 // 32",
+      "defined_out": [
+        "32",
+        "tmp%0#1 (copy)"
+      ],
+      "stack_out": [
+        "proof#0",
+        "account#0",
+        "total#0",
+        "tmp%0#1",
+        "tmp%0#1 (copy)",
+        "32"
+      ]
+    },
+    "915": {
+      "op": "/",
+      "defined_out": [
+        "tmp%7#1"
+      ],
+      "stack_out": [
+        "proof#0",
+        "account#0",
+        "total#0",
+        "tmp%0#1",
+        "tmp%7#1"
+      ]
+    },
+    "916": {
+      "op": "pushint 70",
+      "defined_out": [
+        "70",
+        "tmp%7#1"
+      ],
+      "stack_out": [
+        "proof#0",
+        "account#0",
+        "total#0",
+        "tmp%0#1",
+        "tmp%7#1",
+        "70"
+      ]
+    },
+    "918": {
+      "op": "*",
+      "defined_out": [
+        "tmp%8#1"
+      ],
+      "stack_out": [
+        "proof#0",
+        "account#0",
+        "total#0",
+        "tmp%0#1",
+        "tmp%8#1"
+      ]
+    },
+    "919": {
+      "op": "pushint 310",
+      "defined_out": [
+        "310",
+        "tmp%8#1"
+      ],
+      "stack_out": [
+        "proof#0",
+        "account#0",
+        "total#0",
+        "tmp%0#1",
+        "tmp%8#1",
+        "310"
+      ]
+    },
+    "922": {
+      "op": "+",
+      "defined_out": [
+        "required_budget_with_buffer#0"
+      ],
+      "stack_out": [
+        "proof#0",
+        "account#0",
+        "total#0",
+        "tmp%0#1",
+        "required_budget_with_buffer#0"
+      ]
+    },
+    "923": {
+      "block": "claim_while_top@16",
+      "stack_in": [
+        "proof#0",
+        "account#0",
+        "total#0",
+        "tmp%0#1",
+        "required_budget_with_buffer#0"
+      ],
+      "op": "dup"
+    },
+    "924": {
+      "op": "global OpcodeBudget",
+      "defined_out": [
+        "required_budget_with_buffer#0 (copy)",
+        "tmp%1#1"
+      ],
+      "stack_out": [
+        "proof#0",
+        "account#0",
+        "total#0",
+        "tmp%0#1",
+        "required_budget_with_buffer#0",
+        "required_budget_with_buffer#0 (copy)",
+        "tmp%1#1"
+      ]
+    },
+    "926": {
+      "op": ">",
+      "defined_out": [
+        "tmp%2#2"
+      ],
+      "stack_out": [
+        "proof#0",
+        "account#0",
+        "total#0",
+        "tmp%0#1",
+        "required_budget_with_buffer#0",
+        "tmp%2#2"
+      ]
+    },
+    "927": {
+      "op": "bz claim_after_while@21",
+      "stack_out": [
+        "proof#0",
+        "account#0",
+        "total#0",
+        "tmp%0#1",
+        "required_budget_with_buffer#0"
+      ]
+    },
+    "930": {
+      "op": "itxn_begin"
+    },
+    "931": {
+      "op": "pushint 6 // appl",
+      "defined_out": [
+        "appl"
+      ],
+      "stack_out": [
+        "proof#0",
+        "account#0",
+        "total#0",
+        "tmp%0#1",
+        "required_budget_with_buffer#0",
+        "appl"
+      ]
+    },
+    "933": {
+      "op": "itxn_field TypeEnum",
+      "stack_out": [
+        "proof#0",
+        "account#0",
+        "total#0",
+        "tmp%0#1",
+        "required_budget_with_buffer#0"
+      ]
+    },
+    "935": {
+      "op": "pushint 5 // DeleteApplication",
+      "defined_out": [
+        "DeleteApplication"
+      ],
+      "stack_out": [
+        "proof#0",
+        "account#0",
+        "total#0",
+        "tmp%0#1",
+        "required_budget_with_buffer#0",
+        "DeleteApplication"
+      ]
+    },
+    "937": {
+      "op": "itxn_field OnCompletion",
+      "stack_out": [
+        "proof#0",
+        "account#0",
+        "total#0",
+        "tmp%0#1",
+        "required_budget_with_buffer#0"
+      ]
+    },
+    "939": {
+      "op": "bytec 13 // 0x068101",
+      "defined_out": [
+        "0x068101"
+      ],
+      "stack_out": [
+        "proof#0",
+        "account#0",
+        "total#0",
+        "tmp%0#1",
+        "required_budget_with_buffer#0",
+        "0x068101"
+      ]
+    },
+    "941": {
+      "op": "itxn_field ApprovalProgram",
+      "stack_out": [
+        "proof#0",
+        "account#0",
+        "total#0",
+        "tmp%0#1",
+        "required_budget_with_buffer#0"
+      ]
+    },
+    "943": {
+      "op": "bytec 13 // 0x068101",
+      "stack_out": [
+        "proof#0",
+        "account#0",
+        "total#0",
+        "tmp%0#1",
+        "required_budget_with_buffer#0",
+        "0x068101"
+      ]
+    },
+    "945": {
+      "op": "itxn_field ClearStateProgram",
+      "stack_out": [
+        "proof#0",
+        "account#0",
+        "total#0",
+        "tmp%0#1",
+        "required_budget_with_buffer#0"
+      ]
+    },
+    "947": {
+      "op": "intc_0 // 0",
+      "defined_out": [
+        "0"
+      ],
+      "stack_out": [
+        "proof#0",
+        "account#0",
+        "total#0",
+        "tmp%0#1",
+        "required_budget_with_buffer#0",
+        "0"
+      ]
+    },
+    "948": {
+      "op": "itxn_field Fee",
+      "stack_out": [
+        "proof#0",
+        "account#0",
+        "total#0",
+        "tmp%0#1",
+        "required_budget_with_buffer#0"
+      ]
+    },
+    "950": {
+      "op": "itxn_submit"
+    },
+    "951": {
+      "op": "b claim_while_top@16"
+    },
+    "954": {
+      "block": "claim_after_while@21",
+      "stack_in": [
+        "proof#0",
+        "account#0",
+        "total#0",
+        "tmp%0#1",
+        "required_budget_with_buffer#0"
+      ],
+      "op": "pop",
+      "defined_out": [],
+      "stack_out": [
+        "proof#0",
+        "account#0",
+        "total#0",
+        "tmp%0#1"
+      ]
+    },
+    "955": {
       "op": "pushbytes 0x00",
       "defined_out": [
         "0x00"
@@ -5667,7 +5959,7 @@
         "0x00"
       ]
     },
-    "912": {
+    "958": {
       "op": "dig 3",
       "defined_out": [
         "0x00",
@@ -5682,23 +5974,23 @@
         "account#0 (copy)"
       ]
     },
-    "914": {
+    "960": {
       "op": "concat",
       "defined_out": [
-        "tmp%6#1"
+        "tmp%10#0"
       ],
       "stack_out": [
         "proof#0",
         "account#0",
         "total#0",
         "tmp%0#1",
-        "tmp%6#1"
+        "tmp%10#0"
       ]
     },
-    "915": {
+    "961": {
       "op": "dig 2",
       "defined_out": [
-        "tmp%6#1",
+        "tmp%10#0",
         "total#0 (copy)"
       ],
       "stack_out": [
@@ -5706,108 +5998,108 @@
         "account#0",
         "total#0",
         "tmp%0#1",
-        "tmp%6#1",
+        "tmp%10#0",
         "total#0 (copy)"
       ]
     },
-    "917": {
+    "963": {
       "op": "itob",
       "defined_out": [
-        "tmp%6#1",
-        "tmp%7#1"
+        "tmp%10#0",
+        "tmp%11#0"
       ],
       "stack_out": [
         "proof#0",
         "account#0",
         "total#0",
         "tmp%0#1",
-        "tmp%6#1",
-        "tmp%7#1"
+        "tmp%10#0",
+        "tmp%11#0"
       ]
     },
-    "918": {
+    "964": {
       "op": "dup",
       "stack_out": [
         "proof#0",
         "account#0",
         "total#0",
         "tmp%0#1",
-        "tmp%6#1",
-        "tmp%7#1",
-        "tmp%7#1"
+        "tmp%10#0",
+        "tmp%11#0",
+        "tmp%11#0"
       ]
     },
-    "919": {
+    "965": {
       "op": "cover 5",
       "defined_out": [
-        "tmp%6#1",
-        "tmp%7#1"
+        "tmp%10#0",
+        "tmp%11#0"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "tmp%0#1",
-        "tmp%6#1",
-        "tmp%7#1"
+        "tmp%10#0",
+        "tmp%11#0"
       ]
     },
-    "921": {
+    "967": {
       "op": "concat",
       "defined_out": [
-        "tmp%7#1",
-        "tmp%8#0"
+        "tmp%11#0",
+        "tmp%12#0"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "tmp%0#1",
-        "tmp%8#0"
+        "tmp%12#0"
       ]
     },
-    "922": {
+    "968": {
       "op": "sha256",
       "defined_out": [
         "node#0",
-        "tmp%7#1"
+        "tmp%11#0"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "tmp%0#1",
         "node#0"
       ]
     },
-    "923": {
+    "969": {
       "op": "swap",
       "defined_out": [
         "node#0",
-        "tmp%7#1"
+        "tmp%11#0"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
         "tmp%0#1"
       ]
     },
-    "924": {
+    "970": {
       "op": "intc_0 // 0",
       "defined_out": [
         "i#0",
         "node#0",
-        "tmp%7#1"
+        "tmp%11#0"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
@@ -5815,11 +6107,11 @@
         "i#0"
       ]
     },
-    "925": {
+    "971": {
       "block": "claim_while_top@6",
       "stack_in": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
@@ -5832,7 +6124,7 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
@@ -5841,7 +6133,7 @@
         "i#0 (copy)"
       ]
     },
-    "926": {
+    "972": {
       "op": "dig 2",
       "defined_out": [
         "i#0 (copy)",
@@ -5849,7 +6141,7 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
@@ -5859,27 +6151,27 @@
         "tmp%0#1 (copy)"
       ]
     },
-    "928": {
+    "974": {
       "op": "<",
       "defined_out": [
-        "tmp%11#0"
+        "tmp%15#0"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
         "tmp%0#1",
         "i#0",
-        "tmp%11#0"
+        "tmp%15#0"
       ]
     },
-    "929": {
+    "975": {
       "op": "bz claim_after_while@11",
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
@@ -5887,14 +6179,14 @@
         "i#0"
       ]
     },
-    "932": {
+    "978": {
       "op": "dig 6",
       "defined_out": [
         "proof#0"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
@@ -5903,11 +6195,11 @@
         "proof#0"
       ]
     },
-    "934": {
+    "980": {
       "op": "dig 1",
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
@@ -5917,7 +6209,7 @@
         "i#0 (copy)"
       ]
     },
-    "936": {
+    "982": {
       "op": "intc_2 // 32",
       "defined_out": [
         "32",
@@ -5926,7 +6218,7 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
@@ -5937,7 +6229,7 @@
         "32"
       ]
     },
-    "937": {
+    "983": {
       "op": "extract3",
       "defined_out": [
         "proof#0",
@@ -5945,7 +6237,7 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
@@ -5954,7 +6246,7 @@
         "sibling#0"
       ]
     },
-    "938": {
+    "984": {
       "op": "dup",
       "defined_out": [
         "proof#0",
@@ -5962,7 +6254,7 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
@@ -5972,7 +6264,7 @@
         "sibling#0"
       ]
     },
-    "939": {
+    "985": {
       "op": "dig 4",
       "defined_out": [
         "node#0 (copy)",
@@ -5981,7 +6273,7 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
@@ -5992,30 +6284,30 @@
         "node#0 (copy)"
       ]
     },
-    "941": {
+    "987": {
       "op": "b>",
       "defined_out": [
         "proof#0",
         "sibling#0",
-        "tmp%13#0"
+        "tmp%17#0"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
         "tmp%0#1",
         "i#0",
         "sibling#0",
-        "tmp%13#0"
+        "tmp%17#0"
       ]
     },
-    "942": {
+    "988": {
       "op": "bz claim_ternary_false@9",
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
@@ -6024,7 +6316,7 @@
         "sibling#0"
       ]
     },
-    "945": {
+    "991": {
       "op": "pushbytes 0x01",
       "defined_out": [
         "0x01",
@@ -6033,7 +6325,7 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
@@ -6043,7 +6335,7 @@
         "0x01"
       ]
     },
-    "948": {
+    "994": {
       "op": "uncover 4",
       "defined_out": [
         "0x01",
@@ -6053,7 +6345,7 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "tmp%0#1",
@@ -6063,58 +6355,58 @@
         "node#0"
       ]
     },
-    "950": {
+    "996": {
       "op": "concat",
       "defined_out": [
         "proof#0",
         "sibling#0",
-        "tmp%14#0"
+        "tmp%18#0"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "tmp%0#1",
         "i#0",
         "sibling#0",
-        "tmp%14#0"
+        "tmp%18#0"
       ]
     },
-    "951": {
+    "997": {
       "op": "swap",
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "tmp%0#1",
         "i#0",
-        "tmp%14#0",
+        "tmp%18#0",
         "sibling#0"
       ]
     },
-    "952": {
+    "998": {
       "op": "concat",
       "defined_out": [
         "proof#0",
-        "tmp%15#0"
+        "tmp%19#0"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "tmp%0#1",
         "i#0",
-        "tmp%15#0"
+        "tmp%19#0"
       ]
     },
-    "953": {
+    "999": {
       "op": "sha256",
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "tmp%0#1",
@@ -6122,7 +6414,7 @@
         "node#0"
       ]
     },
-    "954": {
+    "1000": {
       "op": "cover 2",
       "defined_out": [
         "node#0",
@@ -6130,7 +6422,7 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
@@ -6138,11 +6430,11 @@
         "i#0"
       ]
     },
-    "956": {
+    "1002": {
       "block": "claim_ternary_merge@10",
       "stack_in": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
@@ -6156,7 +6448,7 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
@@ -6165,14 +6457,14 @@
         "32"
       ]
     },
-    "957": {
+    "1003": {
       "op": "+",
       "defined_out": [
         "i#0"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
@@ -6180,14 +6472,14 @@
         "i#0"
       ]
     },
-    "958": {
+    "1004": {
       "op": "b claim_while_top@6"
     },
-    "961": {
+    "1007": {
       "block": "claim_ternary_false@9",
       "stack_in": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
@@ -6201,7 +6493,7 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
@@ -6211,7 +6503,7 @@
         "0x01"
       ]
     },
-    "964": {
+    "1010": {
       "op": "swap",
       "defined_out": [
         "0x01",
@@ -6219,7 +6511,7 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
@@ -6229,59 +6521,59 @@
         "sibling#0"
       ]
     },
-    "965": {
+    "1011": {
       "op": "concat",
       "defined_out": [
-        "tmp%16#0"
+        "tmp%20#0"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
         "tmp%0#1",
         "i#0",
-        "tmp%16#0"
+        "tmp%20#0"
       ]
     },
-    "966": {
+    "1012": {
       "op": "uncover 3",
       "defined_out": [
         "node#0",
-        "tmp%16#0"
+        "tmp%20#0"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "tmp%0#1",
         "i#0",
-        "tmp%16#0",
+        "tmp%20#0",
         "node#0"
       ]
     },
-    "968": {
+    "1014": {
       "op": "concat",
       "defined_out": [
-        "tmp%17#0"
+        "tmp%21#0"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "tmp%0#1",
         "i#0",
-        "tmp%17#0"
+        "tmp%21#0"
       ]
     },
-    "969": {
+    "1015": {
       "op": "sha256",
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "tmp%0#1",
@@ -6289,14 +6581,14 @@
         "node#0"
       ]
     },
-    "970": {
+    "1016": {
       "op": "cover 2",
       "defined_out": [
         "node#0"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
@@ -6304,14 +6596,14 @@
         "i#0"
       ]
     },
-    "972": {
+    "1018": {
       "op": "b claim_ternary_merge@10"
     },
-    "975": {
+    "1021": {
       "block": "claim_after_while@11",
       "stack_in": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
@@ -6322,27 +6614,27 @@
       "defined_out": [],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0"
       ]
     },
-    "977": {
+    "1023": {
       "op": "intc_0 // 0",
       "defined_out": [
         "0"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
         "0"
       ]
     },
-    "978": {
+    "1024": {
       "op": "bytec 9 // \"lr\"",
       "defined_out": [
         "\"lr\"",
@@ -6350,7 +6642,7 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
@@ -6358,7 +6650,7 @@
         "\"lr\""
       ]
     },
-    "980": {
+    "1026": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%0#0",
@@ -6366,7 +6658,7 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
@@ -6374,7 +6666,7 @@
         "maybe_exists%0#0"
       ]
     },
-    "981": {
+    "1027": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "defined_out": [
@@ -6383,50 +6675,50 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "node#0",
         "maybe_value%0#0"
       ]
     },
-    "982": {
+    "1028": {
       "op": "==",
       "defined_out": [
-        "tmp%19#0"
+        "tmp%23#0"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
-        "tmp%19#0"
+        "tmp%23#0"
       ]
     },
-    "983": {
+    "1029": {
       "error": "not in the live root",
       "op": "assert // not in the live root",
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0"
       ]
     },
-    "984": {
+    "1030": {
       "op": "pushbytes \"c\"",
       "defined_out": [
         "\"c\""
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "\"c\""
       ]
     },
-    "987": {
+    "1033": {
       "op": "dig 2",
       "defined_out": [
         "\"c\"",
@@ -6434,41 +6726,52 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "\"c\"",
         "account#0 (copy)"
       ]
     },
-    "989": {
+    "1035": {
       "op": "concat",
       "defined_out": [
         "box#0"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "box#0"
       ]
     },
-    "990": {
+    "1036": {
       "op": "dup",
-      "defined_out": [
-        "box#0"
-      ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "total#0",
         "box#0",
         "box#0"
       ]
     },
-    "991": {
+    "1037": {
+      "op": "cover 2",
+      "defined_out": [
+        "box#0"
+      ],
+      "stack_out": [
+        "proof#0",
+        "tmp%11#0",
+        "account#0",
+        "box#0",
+        "total#0",
+        "box#0"
+      ]
+    },
+    "1039": {
       "op": "box_len",
       "defined_out": [
         "_%0#0",
@@ -6477,26 +6780,26 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
-        "total#0",
         "box#0",
+        "total#0",
         "_%0#0",
         "maybe_exists%1#0"
       ]
     },
-    "992": {
+    "1040": {
       "op": "bury 1",
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
-        "total#0",
         "box#0",
+        "total#0",
         "maybe_exists%1#0"
       ]
     },
-    "994": {
+    "1042": {
       "op": "dup",
       "defined_out": [
         "box#0",
@@ -6505,15 +6808,15 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
-        "total#0",
         "box#0",
+        "total#0",
         "maybe_exists%1#0",
         "maybe_exists%1#0 (copy)"
       ]
     },
-    "995": {
+    "1043": {
       "op": "!",
       "defined_out": [
         "box#0",
@@ -6522,15 +6825,15 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
-        "total#0",
         "box#0",
+        "total#0",
         "maybe_exists%1#0",
         "first#0"
       ]
     },
-    "996": {
+    "1044": {
       "op": "swap",
       "defined_out": [
         "box#0",
@@ -6539,26 +6842,26 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
-        "total#0",
         "box#0",
+        "total#0",
         "first#0",
         "maybe_exists%1#0"
       ]
     },
-    "997": {
+    "1045": {
       "op": "bnz claim_ternary_false@13",
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
-        "total#0",
         "box#0",
+        "total#0",
         "first#0"
       ]
     },
-    "1000": {
+    "1048": {
       "op": "intc_0 // 0",
       "defined_out": [
         "before#0",
@@ -6567,32 +6870,32 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
-        "total#0",
         "box#0",
+        "total#0",
         "first#0",
         "before#0"
       ]
     },
-    "1001": {
+    "1049": {
       "block": "claim_ternary_merge@14",
       "stack_in": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
-        "total#0",
         "box#0",
+        "total#0",
         "first#0",
         "before#0"
       ],
-      "op": "uncover 3",
+      "op": "uncover 2",
       "defined_out": [
         "total#0"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "box#0",
         "first#0",
@@ -6600,7 +6903,7 @@
         "total#0"
       ]
     },
-    "1003": {
+    "1051": {
       "op": "dup",
       "defined_out": [
         "total#0",
@@ -6608,7 +6911,7 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "box#0",
         "first#0",
@@ -6617,7 +6920,7 @@
         "total#0 (copy)"
       ]
     },
-    "1004": {
+    "1052": {
       "op": "dig 2",
       "defined_out": [
         "before#0",
@@ -6627,7 +6930,7 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "box#0",
         "first#0",
@@ -6637,30 +6940,30 @@
         "before#0 (copy)"
       ]
     },
-    "1006": {
+    "1054": {
       "op": ">",
       "defined_out": [
         "before#0",
-        "tmp%21#0",
+        "tmp%25#0",
         "total#0"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "box#0",
         "first#0",
         "before#0",
         "total#0",
-        "tmp%21#0"
+        "tmp%25#0"
       ]
     },
-    "1007": {
+    "1055": {
       "error": "nothing to claim",
       "op": "assert // nothing to claim",
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "box#0",
         "first#0",
@@ -6668,11 +6971,11 @@
         "total#0"
       ]
     },
-    "1008": {
+    "1056": {
       "op": "swap",
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "box#0",
         "first#0",
@@ -6680,21 +6983,21 @@
         "before#0"
       ]
     },
-    "1009": {
+    "1057": {
       "op": "-",
       "defined_out": [
         "amount#0"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "box#0",
         "first#0",
         "amount#0"
       ]
     },
-    "1010": {
+    "1058": {
       "op": "swap",
       "defined_out": [
         "amount#0",
@@ -6702,14 +7005,14 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "box#0",
         "amount#0",
         "first#0"
       ]
     },
-    "1011": {
+    "1059": {
       "op": "pushint 18900",
       "defined_out": [
         "18900",
@@ -6718,7 +7021,7 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "box#0",
         "amount#0",
@@ -6726,7 +7029,7 @@
         "18900"
       ]
     },
-    "1015": {
+    "1063": {
       "op": "*",
       "defined_out": [
         "amount#0",
@@ -6734,14 +7037,14 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "box#0",
         "amount#0",
         "mbr#0"
       ]
     },
-    "1016": {
+    "1064": {
       "op": "dup2",
       "defined_out": [
         "amount#0",
@@ -6751,7 +7054,7 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "box#0",
         "amount#0",
@@ -6760,36 +7063,36 @@
         "mbr#0 (copy)"
       ]
     },
-    "1017": {
+    "1065": {
       "op": ">",
       "defined_out": [
         "amount#0",
         "mbr#0",
-        "tmp%23#0"
+        "tmp%27#0"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "box#0",
         "amount#0",
         "mbr#0",
-        "tmp%23#0"
+        "tmp%27#0"
       ]
     },
-    "1018": {
+    "1066": {
       "error": "first claim must cover the claim box",
       "op": "assert // first claim must cover the claim box",
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "box#0",
         "amount#0",
         "mbr#0"
       ]
     },
-    "1019": {
+    "1067": {
       "op": "uncover 2",
       "defined_out": [
         "amount#0",
@@ -6798,20 +7101,20 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
         "amount#0",
         "mbr#0",
         "box#0"
       ]
     },
-    "1021": {
+    "1069": {
       "op": "uncover 4",
       "defined_out": [
         "amount#0",
         "box#0",
         "mbr#0",
-        "tmp%7#1"
+        "tmp%11#0"
       ],
       "stack_out": [
         "proof#0",
@@ -6819,16 +7122,16 @@
         "amount#0",
         "mbr#0",
         "box#0",
-        "tmp%7#1"
+        "tmp%11#0"
       ]
     },
-    "1023": {
+    "1071": {
       "op": "dup",
       "defined_out": [
         "amount#0",
         "box#0",
         "mbr#0",
-        "tmp%7#1 (copy)"
+        "tmp%11#0 (copy)"
       ],
       "stack_out": [
         "proof#0",
@@ -6836,480 +7139,480 @@
         "amount#0",
         "mbr#0",
         "box#0",
-        "tmp%7#1 (copy)",
-        "tmp%7#1 (copy)"
+        "tmp%11#0 (copy)",
+        "tmp%11#0 (copy)"
       ]
     },
-    "1024": {
+    "1072": {
       "op": "cover 4",
       "stack_out": [
         "proof#0",
         "account#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "mbr#0",
         "box#0",
-        "tmp%7#1 (copy)"
+        "tmp%11#0 (copy)"
       ]
     },
-    "1026": {
+    "1074": {
       "op": "box_put",
       "stack_out": [
         "proof#0",
         "account#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "mbr#0"
       ]
     },
-    "1027": {
+    "1075": {
       "op": "intc_0 // 0",
       "defined_out": [
         "0",
         "amount#0",
         "mbr#0",
-        "tmp%7#1"
+        "tmp%11#0"
       ],
       "stack_out": [
         "proof#0",
         "account#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "mbr#0",
         "0"
       ]
     },
-    "1028": {
+    "1076": {
       "op": "bytec 5 // \"ct\"",
       "defined_out": [
         "\"ct\"",
         "0",
         "amount#0",
         "mbr#0",
-        "tmp%7#1"
+        "tmp%11#0"
       ],
       "stack_out": [
         "proof#0",
         "account#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "mbr#0",
         "0",
         "\"ct\""
       ]
     },
-    "1030": {
+    "1078": {
       "op": "app_global_get_ex",
       "defined_out": [
         "amount#0",
         "maybe_exists%2#0",
         "maybe_value%1#0",
         "mbr#0",
-        "tmp%7#1"
+        "tmp%11#0"
       ],
       "stack_out": [
         "proof#0",
         "account#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "mbr#0",
         "maybe_value%1#0",
         "maybe_exists%2#0"
       ]
     },
-    "1031": {
+    "1079": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
         "proof#0",
         "account#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "mbr#0",
         "maybe_value%1#0"
       ]
     },
-    "1032": {
+    "1080": {
       "op": "dig 2",
       "stack_out": [
         "proof#0",
         "account#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "mbr#0",
         "maybe_value%1#0",
         "amount#0 (copy)"
       ]
     },
-    "1034": {
+    "1082": {
       "op": "+",
       "defined_out": [
         "amount#0",
         "mbr#0",
-        "tmp%24#0",
-        "tmp%7#1"
+        "tmp%11#0",
+        "tmp%28#0"
       ],
       "stack_out": [
         "proof#0",
         "account#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "mbr#0",
-        "tmp%24#0"
+        "tmp%28#0"
       ]
     },
-    "1035": {
+    "1083": {
       "op": "bytec 5 // \"ct\"",
       "stack_out": [
         "proof#0",
         "account#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "mbr#0",
-        "tmp%24#0",
+        "tmp%28#0",
         "\"ct\""
       ]
     },
-    "1037": {
+    "1085": {
       "op": "dig 1",
       "defined_out": [
         "\"ct\"",
         "amount#0",
         "mbr#0",
-        "tmp%24#0",
-        "tmp%24#0 (copy)",
-        "tmp%7#1"
+        "tmp%11#0",
+        "tmp%28#0",
+        "tmp%28#0 (copy)"
       ],
       "stack_out": [
         "proof#0",
         "account#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "mbr#0",
-        "tmp%24#0",
+        "tmp%28#0",
         "\"ct\"",
-        "tmp%24#0 (copy)"
+        "tmp%28#0 (copy)"
       ]
     },
-    "1039": {
+    "1087": {
       "op": "app_global_put",
       "stack_out": [
         "proof#0",
         "account#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "mbr#0",
-        "tmp%24#0"
+        "tmp%28#0"
       ]
     },
-    "1040": {
+    "1088": {
       "op": "intc_0 // 0",
       "stack_out": [
         "proof#0",
         "account#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "mbr#0",
-        "tmp%24#0",
+        "tmp%28#0",
         "0"
       ]
     },
-    "1041": {
+    "1089": {
       "op": "bytec_3 // \"lt\"",
       "defined_out": [
         "\"lt\"",
         "0",
         "amount#0",
         "mbr#0",
-        "tmp%24#0",
-        "tmp%7#1"
+        "tmp%11#0",
+        "tmp%28#0"
       ],
       "stack_out": [
         "proof#0",
         "account#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "mbr#0",
-        "tmp%24#0",
+        "tmp%28#0",
         "0",
         "\"lt\""
       ]
     },
-    "1042": {
+    "1090": {
       "op": "app_global_get_ex",
       "defined_out": [
         "amount#0",
         "maybe_exists%4#0",
         "maybe_value%3#0",
         "mbr#0",
-        "tmp%24#0",
-        "tmp%7#1"
+        "tmp%11#0",
+        "tmp%28#0"
       ],
       "stack_out": [
         "proof#0",
         "account#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "mbr#0",
-        "tmp%24#0",
+        "tmp%28#0",
         "maybe_value%3#0",
         "maybe_exists%4#0"
       ]
     },
-    "1043": {
+    "1091": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
         "proof#0",
         "account#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "mbr#0",
-        "tmp%24#0",
+        "tmp%28#0",
         "maybe_value%3#0"
       ]
     },
-    "1044": {
+    "1092": {
       "op": "<=",
       "defined_out": [
         "amount#0",
         "mbr#0",
-        "tmp%25#0",
-        "tmp%7#1"
+        "tmp%11#0",
+        "tmp%29#0"
       ],
       "stack_out": [
         "proof#0",
         "account#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "mbr#0",
-        "tmp%25#0"
+        "tmp%29#0"
       ]
     },
-    "1045": {
+    "1093": {
       "error": "claims above the live total",
       "op": "assert // claims above the live total",
       "stack_out": [
         "proof#0",
         "account#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "mbr#0"
       ]
     },
-    "1046": {
+    "1094": {
       "op": "itxn_begin"
     },
-    "1047": {
+    "1095": {
       "op": "dig 1",
       "stack_out": [
         "proof#0",
         "account#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "mbr#0",
         "amount#0 (copy)"
       ]
     },
-    "1049": {
+    "1097": {
       "op": "swap",
       "stack_out": [
         "proof#0",
         "account#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "amount#0 (copy)",
         "mbr#0"
       ]
     },
-    "1050": {
+    "1098": {
       "op": "-",
       "defined_out": [
         "amount#0",
         "inner_txn_params%0%%param_Amount_idx_0#0",
-        "tmp%7#1"
+        "tmp%11#0"
       ],
       "stack_out": [
         "proof#0",
         "account#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "inner_txn_params%0%%param_Amount_idx_0#0"
       ]
     },
-    "1051": {
+    "1099": {
       "op": "dup",
       "defined_out": [
         "amount#0",
         "inner_txn_params%0%%param_Amount_idx_0#0",
         "inner_txn_params%0%%param_Amount_idx_0#0 (copy)",
-        "tmp%7#1"
+        "tmp%11#0"
       ],
       "stack_out": [
         "proof#0",
         "account#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "inner_txn_params%0%%param_Amount_idx_0#0",
         "inner_txn_params%0%%param_Amount_idx_0#0 (copy)"
       ]
     },
-    "1052": {
+    "1100": {
       "op": "itxn_field Amount",
       "stack_out": [
         "proof#0",
         "account#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "inner_txn_params%0%%param_Amount_idx_0#0"
       ]
     },
-    "1054": {
+    "1102": {
       "op": "uncover 3",
       "defined_out": [
         "account#0",
         "amount#0",
         "inner_txn_params%0%%param_Amount_idx_0#0",
-        "tmp%7#1"
+        "tmp%11#0"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "inner_txn_params%0%%param_Amount_idx_0#0",
         "account#0"
       ]
     },
-    "1056": {
+    "1104": {
       "op": "dup",
       "defined_out": [
         "account#0",
         "account#0 (copy)",
         "amount#0",
         "inner_txn_params%0%%param_Amount_idx_0#0",
-        "tmp%7#1"
+        "tmp%11#0"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "inner_txn_params%0%%param_Amount_idx_0#0",
         "account#0",
         "account#0 (copy)"
       ]
     },
-    "1057": {
+    "1105": {
       "op": "itxn_field Receiver",
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "inner_txn_params%0%%param_Amount_idx_0#0",
         "account#0"
       ]
     },
-    "1059": {
+    "1107": {
       "op": "intc_1 // 1",
       "defined_out": [
         "1",
         "account#0",
         "amount#0",
         "inner_txn_params%0%%param_Amount_idx_0#0",
-        "tmp%7#1"
+        "tmp%11#0"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "inner_txn_params%0%%param_Amount_idx_0#0",
         "account#0",
         "1"
       ]
     },
-    "1060": {
+    "1108": {
       "op": "itxn_field TypeEnum",
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "inner_txn_params%0%%param_Amount_idx_0#0",
         "account#0"
       ]
     },
-    "1062": {
+    "1110": {
       "op": "intc_0 // 0",
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "inner_txn_params%0%%param_Amount_idx_0#0",
         "account#0",
         "0"
       ]
     },
-    "1063": {
+    "1111": {
       "op": "itxn_field Fee",
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "amount#0",
         "inner_txn_params%0%%param_Amount_idx_0#0",
         "account#0"
       ]
     },
-    "1065": {
+    "1113": {
       "op": "itxn_submit"
     },
-    "1066": {
+    "1114": {
       "op": "uncover 2",
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "inner_txn_params%0%%param_Amount_idx_0#0",
         "account#0",
         "amount#0"
       ]
     },
-    "1068": {
+    "1116": {
       "op": "itob",
       "defined_out": [
         "account#0",
         "aggregate%val_as_bytes%0#0",
         "inner_txn_params%0%%param_Amount_idx_0#0",
-        "tmp%7#1"
+        "tmp%11#0"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "inner_txn_params%0%%param_Amount_idx_0#0",
         "account#0",
         "aggregate%val_as_bytes%0#0"
       ]
     },
-    "1069": {
+    "1117": {
       "op": "concat",
       "defined_out": [
         "aggregate%head%1#0",
         "inner_txn_params%0%%param_Amount_idx_0#0",
-        "tmp%7#1"
+        "tmp%11#0"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "inner_txn_params%0%%param_Amount_idx_0#0",
         "aggregate%head%1#0"
       ]
     },
-    "1070": {
+    "1118": {
       "op": "uncover 2",
       "stack_out": [
         "proof#0",
         "inner_txn_params%0%%param_Amount_idx_0#0",
         "aggregate%head%1#0",
-        "tmp%7#1"
+        "tmp%11#0"
       ]
     },
-    "1072": {
+    "1120": {
       "op": "concat",
       "defined_out": [
         "aggregate%head%2#0",
@@ -7321,7 +7624,7 @@
         "aggregate%head%2#0"
       ]
     },
-    "1073": {
+    "1121": {
       "op": "pushbytes 0xbbcc6609 // method \"Claimed(address,uint64,uint64)\"",
       "defined_out": [
         "Method(Claimed(address,uint64,uint64))",
@@ -7335,7 +7638,7 @@
         "Method(Claimed(address,uint64,uint64))"
       ]
     },
-    "1079": {
+    "1127": {
       "op": "swap",
       "stack_out": [
         "proof#0",
@@ -7344,7 +7647,7 @@
         "aggregate%head%2#0"
       ]
     },
-    "1080": {
+    "1128": {
       "op": "concat",
       "defined_out": [
         "event%0#0",
@@ -7356,18 +7659,18 @@
         "event%0#0"
       ]
     },
-    "1081": {
+    "1129": {
       "op": "log",
       "stack_out": [
         "proof#0",
         "inner_txn_params%0%%param_Amount_idx_0#0"
       ]
     },
-    "1082": {
+    "1130": {
       "callsub": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.checkSolvent",
       "op": "callsub checkSolvent"
     },
-    "1085": {
+    "1133": {
       "op": "itob",
       "defined_out": [
         "aggregate%val_as_bytes%2#0"
@@ -7377,7 +7680,7 @@
         "aggregate%val_as_bytes%2#0"
       ]
     },
-    "1086": {
+    "1134": {
       "op": "bytec 11 // 0x151f7c75",
       "defined_out": [
         "0x151f7c75",
@@ -7389,7 +7692,7 @@
         "0x151f7c75"
       ]
     },
-    "1088": {
+    "1136": {
       "op": "swap",
       "stack_out": [
         "proof#0",
@@ -7397,7 +7700,7 @@
         "aggregate%val_as_bytes%2#0"
       ]
     },
-    "1089": {
+    "1137": {
       "op": "concat",
       "defined_out": [
         "tmp%8#0"
@@ -7407,50 +7710,50 @@
         "tmp%8#0"
       ]
     },
-    "1090": {
+    "1138": {
       "op": "log",
       "stack_out": [
         "proof#0"
       ]
     },
-    "1091": {
+    "1139": {
       "op": "intc_1 // 1",
       "stack_out": [
         "proof#0",
         "1"
       ]
     },
-    "1092": {
+    "1140": {
       "op": "return",
       "stack_out": [
         "proof#0"
       ]
     },
-    "1093": {
+    "1141": {
       "block": "claim_ternary_false@13",
       "stack_in": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
-        "total#0",
         "box#0",
+        "total#0",
         "first#0"
       ],
-      "op": "dig 1",
+      "op": "dig 2",
       "defined_out": [
         "box#0 (copy)"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
-        "total#0",
         "box#0",
+        "total#0",
         "first#0",
         "box#0 (copy)"
       ]
     },
-    "1095": {
+    "1143": {
       "op": "box_get",
       "defined_out": [
         "aggregate%box_get%0#0",
@@ -7458,47 +7761,47 @@
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
-        "total#0",
         "box#0",
+        "total#0",
         "first#0",
         "aggregate%box_get%0#0",
         "aggregate%box_get%1#0"
       ]
     },
-    "1096": {
+    "1144": {
       "error": "Box must have value",
       "op": "assert // Box must have value",
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
-        "total#0",
         "box#0",
+        "total#0",
         "first#0",
         "aggregate%box_get%0#0"
       ]
     },
-    "1097": {
+    "1145": {
       "op": "btoi",
       "defined_out": [
         "before#0"
       ],
       "stack_out": [
         "proof#0",
-        "tmp%7#1",
+        "tmp%11#0",
         "account#0",
-        "total#0",
         "box#0",
+        "total#0",
         "first#0",
         "before#0"
       ]
     },
-    "1098": {
+    "1146": {
       "op": "b claim_ternary_merge@14"
     },
-    "1101": {
+    "1149": {
       "block": "claim_bool_false@4",
       "stack_in": [
         "proof#0",
@@ -7518,10 +7821,10 @@
         "and_result%0#0"
       ]
     },
-    "1102": {
+    "1150": {
       "op": "b claim_bool_merge@5"
     },
-    "1105": {
+    "1153": {
       "subroutine": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.flush[routing]",
       "params": {},
       "block": "flush",
@@ -7529,7 +7832,7 @@
       "callsub": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.promote",
       "op": "callsub promote"
     },
-    "1108": {
+    "1156": {
       "op": "intc_0 // 0",
       "defined_out": [
         "0"
@@ -7538,7 +7841,7 @@
         "0"
       ]
     },
-    "1109": {
+    "1157": {
       "op": "bytec_0 // \"pa\"",
       "defined_out": [
         "\"pa\"",
@@ -7549,7 +7852,7 @@
         "\"pa\""
       ]
     },
-    "1110": {
+    "1158": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%0#0",
@@ -7560,14 +7863,14 @@
         "maybe_exists%0#0"
       ]
     },
-    "1111": {
+    "1159": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
         "maybe_value%0#0"
       ]
     },
-    "1112": {
+    "1160": {
       "op": "!",
       "defined_out": [
         "tmp%0#1"
@@ -7576,12 +7879,12 @@
         "tmp%0#1"
       ]
     },
-    "1113": {
+    "1161": {
       "error": "a root is waiting",
       "op": "assert // a root is waiting",
       "stack_out": []
     },
-    "1114": {
+    "1162": {
       "op": "global LatestTimestamp",
       "defined_out": [
         "tmp%1#1"
@@ -7590,14 +7893,14 @@
         "tmp%1#1"
       ]
     },
-    "1116": {
+    "1164": {
       "op": "intc_0 // 0",
       "stack_out": [
         "tmp%1#1",
         "0"
       ]
     },
-    "1117": {
+    "1165": {
       "op": "bytec 8 // \"ls\"",
       "defined_out": [
         "\"ls\"",
@@ -7610,7 +7913,7 @@
         "\"ls\""
       ]
     },
-    "1119": {
+    "1167": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%1#0",
@@ -7623,7 +7926,7 @@
         "maybe_exists%1#0"
       ]
     },
-    "1120": {
+    "1168": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -7631,7 +7934,7 @@
         "maybe_value%1#0"
       ]
     },
-    "1121": {
+    "1169": {
       "op": "pushint 2592000",
       "defined_out": [
         "2592000",
@@ -7644,7 +7947,7 @@
         "2592000"
       ]
     },
-    "1126": {
+    "1174": {
       "op": "+",
       "defined_out": [
         "tmp%1#1",
@@ -7655,7 +7958,7 @@
         "tmp%2#1"
       ]
     },
-    "1127": {
+    "1175": {
       "op": ">=",
       "defined_out": [
         "tmp%3#0"
@@ -7664,12 +7967,12 @@
         "tmp%3#0"
       ]
     },
-    "1128": {
+    "1176": {
       "error": "roots are still coming",
       "op": "assert // roots are still coming",
       "stack_out": []
     },
-    "1129": {
+    "1177": {
       "callsub": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.unallocatedNow",
       "op": "callsub unallocatedNow",
       "defined_out": [
@@ -7679,7 +7982,7 @@
         "amount#0"
       ]
     },
-    "1132": {
+    "1180": {
       "op": "dup",
       "defined_out": [
         "amount#0",
@@ -7690,24 +7993,24 @@
         "amount#0 (copy)"
       ]
     },
-    "1133": {
+    "1181": {
       "error": "nothing to flush",
       "op": "assert // nothing to flush",
       "stack_out": [
         "amount#0"
       ]
     },
-    "1134": {
+    "1182": {
       "op": "itxn_begin"
     },
-    "1135": {
+    "1183": {
       "op": "intc_0 // 0",
       "stack_out": [
         "amount#0",
         "0"
       ]
     },
-    "1136": {
+    "1184": {
       "op": "bytec 12 // \"bb\"",
       "defined_out": [
         "\"bb\"",
@@ -7720,7 +8023,7 @@
         "\"bb\""
       ]
     },
-    "1138": {
+    "1186": {
       "op": "app_global_get_ex",
       "defined_out": [
         "amount#0",
@@ -7733,7 +8036,7 @@
         "maybe_exists%2#0"
       ]
     },
-    "1139": {
+    "1187": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -7741,7 +8044,7 @@
         "maybe_value%2#0"
       ]
     },
-    "1140": {
+    "1188": {
       "op": "dig 1",
       "stack_out": [
         "amount#0",
@@ -7749,20 +8052,20 @@
         "amount#0 (copy)"
       ]
     },
-    "1142": {
+    "1190": {
       "op": "itxn_field Amount",
       "stack_out": [
         "amount#0",
         "maybe_value%2#0"
       ]
     },
-    "1144": {
+    "1192": {
       "op": "itxn_field Receiver",
       "stack_out": [
         "amount#0"
       ]
     },
-    "1146": {
+    "1194": {
       "op": "intc_1 // 1",
       "defined_out": [
         "1",
@@ -7773,36 +8076,36 @@
         "1"
       ]
     },
-    "1147": {
+    "1195": {
       "op": "itxn_field TypeEnum",
       "stack_out": [
         "amount#0"
       ]
     },
-    "1149": {
+    "1197": {
       "op": "intc_0 // 0",
       "stack_out": [
         "amount#0",
         "0"
       ]
     },
-    "1150": {
+    "1198": {
       "op": "itxn_field Fee",
       "stack_out": [
         "amount#0"
       ]
     },
-    "1152": {
+    "1200": {
       "op": "itxn_submit"
     },
-    "1153": {
+    "1201": {
       "op": "intc_0 // 0",
       "stack_out": [
         "amount#0",
         "0"
       ]
     },
-    "1154": {
+    "1202": {
       "op": "bytec 6 // \"bt\"",
       "defined_out": [
         "\"bt\"",
@@ -7815,7 +8118,7 @@
         "\"bt\""
       ]
     },
-    "1156": {
+    "1204": {
       "op": "app_global_get_ex",
       "defined_out": [
         "amount#0",
@@ -7828,7 +8131,7 @@
         "maybe_exists%3#0"
       ]
     },
-    "1157": {
+    "1205": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -7836,7 +8139,7 @@
         "maybe_value%3#0"
       ]
     },
-    "1158": {
+    "1206": {
       "op": "dig 1",
       "stack_out": [
         "amount#0",
@@ -7844,7 +8147,7 @@
         "amount#0 (copy)"
       ]
     },
-    "1160": {
+    "1208": {
       "op": "+",
       "defined_out": [
         "amount#0",
@@ -7855,7 +8158,7 @@
         "tmp%6#0"
       ]
     },
-    "1161": {
+    "1209": {
       "op": "bytec 6 // \"bt\"",
       "stack_out": [
         "amount#0",
@@ -7863,7 +8166,7 @@
         "\"bt\""
       ]
     },
-    "1163": {
+    "1211": {
       "op": "swap",
       "stack_out": [
         "amount#0",
@@ -7871,13 +8174,13 @@
         "tmp%6#0"
       ]
     },
-    "1164": {
+    "1212": {
       "op": "app_global_put",
       "stack_out": [
         "amount#0"
       ]
     },
-    "1165": {
+    "1213": {
       "op": "itob",
       "defined_out": [
         "aggregate%val_as_bytes%0#0"
@@ -7886,7 +8189,7 @@
         "aggregate%val_as_bytes%0#0"
       ]
     },
-    "1166": {
+    "1214": {
       "op": "pushbytes 0x978dfaac // method \"Flushed(uint64)\"",
       "defined_out": [
         "Method(Flushed(uint64))",
@@ -7897,7 +8200,7 @@
         "Method(Flushed(uint64))"
       ]
     },
-    "1172": {
+    "1220": {
       "op": "dig 1",
       "defined_out": [
         "Method(Flushed(uint64))",
@@ -7910,7 +8213,7 @@
         "aggregate%val_as_bytes%0#0 (copy)"
       ]
     },
-    "1174": {
+    "1222": {
       "op": "concat",
       "defined_out": [
         "aggregate%val_as_bytes%0#0",
@@ -7921,17 +8224,17 @@
         "event%0#0"
       ]
     },
-    "1175": {
+    "1223": {
       "op": "log",
       "stack_out": [
         "aggregate%val_as_bytes%0#0"
       ]
     },
-    "1176": {
+    "1224": {
       "callsub": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.checkSolvent",
       "op": "callsub checkSolvent"
     },
-    "1179": {
+    "1227": {
       "op": "bytec 11 // 0x151f7c75",
       "defined_out": [
         "0x151f7c75",
@@ -7942,14 +8245,14 @@
         "0x151f7c75"
       ]
     },
-    "1181": {
+    "1229": {
       "op": "swap",
       "stack_out": [
         "0x151f7c75",
         "aggregate%val_as_bytes%0#0"
       ]
     },
-    "1182": {
+    "1230": {
       "op": "concat",
       "defined_out": [
         "tmp%2#0"
@@ -7958,21 +8261,21 @@
         "tmp%2#0"
       ]
     },
-    "1183": {
+    "1231": {
       "op": "log",
       "stack_out": []
     },
-    "1184": {
+    "1232": {
       "op": "intc_1 // 1",
       "stack_out": [
         "1"
       ]
     },
-    "1185": {
+    "1233": {
       "op": "return",
       "stack_out": []
     },
-    "1186": {
+    "1234": {
       "subroutine": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.promote",
       "params": {},
       "block": "promote",
@@ -7985,7 +8288,7 @@
         "0"
       ]
     },
-    "1187": {
+    "1235": {
       "op": "bytec_0 // \"pa\"",
       "defined_out": [
         "\"pa\"",
@@ -7996,7 +8299,7 @@
         "\"pa\""
       ]
     },
-    "1188": {
+    "1236": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%0#0",
@@ -8007,18 +8310,18 @@
         "maybe_exists%0#0"
       ]
     },
-    "1189": {
+    "1237": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
         "maybe_value%0#0"
       ]
     },
-    "1190": {
+    "1238": {
       "op": "bz promote_after_if_else@3",
       "stack_out": []
     },
-    "1193": {
+    "1241": {
       "op": "global LatestTimestamp",
       "defined_out": [
         "tmp%1#0"
@@ -8027,14 +8330,14 @@
         "tmp%1#0"
       ]
     },
-    "1195": {
+    "1243": {
       "op": "intc_0 // 0",
       "stack_out": [
         "tmp%1#0",
         "0"
       ]
     },
-    "1196": {
+    "1244": {
       "op": "bytec_0 // \"pa\"",
       "stack_out": [
         "tmp%1#0",
@@ -8042,7 +8345,7 @@
         "\"pa\""
       ]
     },
-    "1197": {
+    "1245": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%1#0",
@@ -8055,7 +8358,7 @@
         "maybe_exists%1#0"
       ]
     },
-    "1198": {
+    "1246": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -8063,7 +8366,7 @@
         "maybe_value%1#0"
       ]
     },
-    "1199": {
+    "1247": {
       "op": "intc 4 // 172800",
       "defined_out": [
         "172800",
@@ -8076,7 +8379,7 @@
         "172800"
       ]
     },
-    "1201": {
+    "1249": {
       "op": "+",
       "defined_out": [
         "tmp%1#0",
@@ -8087,7 +8390,7 @@
         "tmp%2#0"
       ]
     },
-    "1202": {
+    "1250": {
       "op": ">=",
       "defined_out": [
         "tmp%3#0"
@@ -8096,17 +8399,17 @@
         "tmp%3#0"
       ]
     },
-    "1203": {
+    "1251": {
       "op": "bz promote_after_if_else@3",
       "stack_out": []
     },
-    "1206": {
+    "1254": {
       "op": "intc_0 // 0",
       "stack_out": [
         "0"
       ]
     },
-    "1207": {
+    "1255": {
       "op": "bytec 10 // \"pr\"",
       "defined_out": [
         "\"pr\"",
@@ -8117,7 +8420,7 @@
         "\"pr\""
       ]
     },
-    "1209": {
+    "1257": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%2#0",
@@ -8128,14 +8431,14 @@
         "maybe_exists%2#0"
       ]
     },
-    "1210": {
+    "1258": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
         "maybe_value%2#0"
       ]
     },
-    "1211": {
+    "1259": {
       "op": "bytec 9 // \"lr\"",
       "defined_out": [
         "\"lr\"",
@@ -8146,24 +8449,24 @@
         "\"lr\""
       ]
     },
-    "1213": {
+    "1261": {
       "op": "swap",
       "stack_out": [
         "\"lr\"",
         "maybe_value%2#0"
       ]
     },
-    "1214": {
+    "1262": {
       "op": "app_global_put",
       "stack_out": []
     },
-    "1215": {
+    "1263": {
       "op": "intc_0 // 0",
       "stack_out": [
         "0"
       ]
     },
-    "1216": {
+    "1264": {
       "op": "bytec 4 // \"pt\"",
       "defined_out": [
         "\"pt\"",
@@ -8174,7 +8477,7 @@
         "\"pt\""
       ]
     },
-    "1218": {
+    "1266": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%3#0",
@@ -8185,14 +8488,14 @@
         "maybe_exists%3#0"
       ]
     },
-    "1219": {
+    "1267": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
         "maybe_value%3#0"
       ]
     },
-    "1220": {
+    "1268": {
       "op": "bytec_3 // \"lt\"",
       "defined_out": [
         "\"lt\"",
@@ -8203,18 +8506,18 @@
         "\"lt\""
       ]
     },
-    "1221": {
+    "1269": {
       "op": "swap",
       "stack_out": [
         "\"lt\"",
         "maybe_value%3#0"
       ]
     },
-    "1222": {
+    "1270": {
       "op": "app_global_put",
       "stack_out": []
     },
-    "1223": {
+    "1271": {
       "op": "bytec 8 // \"ls\"",
       "defined_out": [
         "\"ls\""
@@ -8223,7 +8526,7 @@
         "\"ls\""
       ]
     },
-    "1225": {
+    "1273": {
       "op": "global LatestTimestamp",
       "defined_out": [
         "\"ls\"",
@@ -8234,21 +8537,21 @@
         "tmp%4#0"
       ]
     },
-    "1227": {
+    "1275": {
       "op": "app_global_put",
       "stack_out": []
     },
-    "1228": {
+    "1276": {
       "callsub": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.clearPending",
       "op": "callsub clearPending"
     },
-    "1231": {
+    "1279": {
       "op": "intc_0 // 0",
       "stack_out": [
         "0"
       ]
     },
-    "1232": {
+    "1280": {
       "op": "bytec_2 // \"e\"",
       "defined_out": [
         "\"e\"",
@@ -8259,7 +8562,7 @@
         "\"e\""
       ]
     },
-    "1233": {
+    "1281": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%4#0",
@@ -8270,21 +8573,21 @@
         "maybe_exists%4#0"
       ]
     },
-    "1234": {
+    "1282": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
         "maybe_value%4#0"
       ]
     },
-    "1235": {
+    "1283": {
       "op": "intc_0 // 0",
       "stack_out": [
         "maybe_value%4#0",
         "0"
       ]
     },
-    "1236": {
+    "1284": {
       "op": "bytec 9 // \"lr\"",
       "stack_out": [
         "maybe_value%4#0",
@@ -8292,7 +8595,7 @@
         "\"lr\""
       ]
     },
-    "1238": {
+    "1286": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%5#0",
@@ -8305,7 +8608,7 @@
         "maybe_exists%5#0"
       ]
     },
-    "1239": {
+    "1287": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -8313,7 +8616,7 @@
         "maybe_value%5#0"
       ]
     },
-    "1240": {
+    "1288": {
       "op": "intc_0 // 0",
       "stack_out": [
         "maybe_value%4#0",
@@ -8321,7 +8624,7 @@
         "0"
       ]
     },
-    "1241": {
+    "1289": {
       "op": "bytec_3 // \"lt\"",
       "stack_out": [
         "maybe_value%4#0",
@@ -8330,7 +8633,7 @@
         "\"lt\""
       ]
     },
-    "1242": {
+    "1290": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%6#0",
@@ -8345,7 +8648,7 @@
         "maybe_exists%6#0"
       ]
     },
-    "1243": {
+    "1291": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -8354,7 +8657,7 @@
         "maybe_value%6#0"
       ]
     },
-    "1244": {
+    "1292": {
       "op": "uncover 2",
       "stack_out": [
         "maybe_value%5#0",
@@ -8362,7 +8665,7 @@
         "maybe_value%4#0"
       ]
     },
-    "1246": {
+    "1294": {
       "op": "itob",
       "defined_out": [
         "aggregate%val_as_bytes%0#0",
@@ -8375,7 +8678,7 @@
         "aggregate%val_as_bytes%0#0"
       ]
     },
-    "1247": {
+    "1295": {
       "op": "dig 2",
       "defined_out": [
         "aggregate%val_as_bytes%0#0",
@@ -8390,7 +8693,7 @@
         "maybe_value%5#0 (copy)"
       ]
     },
-    "1249": {
+    "1297": {
       "op": "len",
       "defined_out": [
         "aggregate%length%0#0",
@@ -8405,7 +8708,7 @@
         "aggregate%length%0#0"
       ]
     },
-    "1250": {
+    "1298": {
       "op": "itob",
       "defined_out": [
         "aggregate%as_bytes%0#0",
@@ -8420,7 +8723,7 @@
         "aggregate%as_bytes%0#0"
       ]
     },
-    "1251": {
+    "1299": {
       "op": "extract 6 2",
       "defined_out": [
         "aggregate%length_uint16%0#0",
@@ -8435,7 +8738,7 @@
         "aggregate%length_uint16%0#0"
       ]
     },
-    "1254": {
+    "1302": {
       "op": "uncover 3",
       "stack_out": [
         "maybe_value%6#0",
@@ -8444,7 +8747,7 @@
         "maybe_value%5#0"
       ]
     },
-    "1256": {
+    "1304": {
       "op": "concat",
       "defined_out": [
         "aggregate%encoded_value%0#0",
@@ -8457,7 +8760,7 @@
         "aggregate%encoded_value%0#0"
       ]
     },
-    "1257": {
+    "1305": {
       "op": "swap",
       "stack_out": [
         "maybe_value%6#0",
@@ -8465,7 +8768,7 @@
         "aggregate%val_as_bytes%0#0"
       ]
     },
-    "1258": {
+    "1306": {
       "op": "pushbytes 0x0012",
       "defined_out": [
         "0x0012",
@@ -8480,7 +8783,7 @@
         "0x0012"
       ]
     },
-    "1262": {
+    "1310": {
       "op": "concat",
       "defined_out": [
         "aggregate%encoded_value%0#0",
@@ -8493,7 +8796,7 @@
         "aggregate%head%1#0"
       ]
     },
-    "1263": {
+    "1311": {
       "op": "uncover 2",
       "stack_out": [
         "aggregate%encoded_value%0#0",
@@ -8501,7 +8804,7 @@
         "maybe_value%6#0"
       ]
     },
-    "1265": {
+    "1313": {
       "op": "itob",
       "defined_out": [
         "aggregate%encoded_value%0#0",
@@ -8514,7 +8817,7 @@
         "aggregate%val_as_bytes%1#0"
       ]
     },
-    "1266": {
+    "1314": {
       "op": "concat",
       "defined_out": [
         "aggregate%encoded_value%0#0",
@@ -8525,14 +8828,14 @@
         "aggregate%head%2#0"
       ]
     },
-    "1267": {
+    "1315": {
       "op": "swap",
       "stack_out": [
         "aggregate%head%2#0",
         "aggregate%encoded_value%0#0"
       ]
     },
-    "1268": {
+    "1316": {
       "op": "concat",
       "defined_out": [
         "aggregate%concat%0#0"
@@ -8541,7 +8844,7 @@
         "aggregate%concat%0#0"
       ]
     },
-    "1269": {
+    "1317": {
       "op": "pushbytes 0x9868ced8 // method \"RootLive(uint64,byte[],uint64)\"",
       "defined_out": [
         "Method(RootLive(uint64,byte[],uint64))",
@@ -8552,14 +8855,14 @@
         "Method(RootLive(uint64,byte[],uint64))"
       ]
     },
-    "1275": {
+    "1323": {
       "op": "swap",
       "stack_out": [
         "Method(RootLive(uint64,byte[],uint64))",
         "aggregate%concat%0#0"
       ]
     },
-    "1276": {
+    "1324": {
       "op": "concat",
       "defined_out": [
         "event%0#0"
@@ -8568,17 +8871,17 @@
         "event%0#0"
       ]
     },
-    "1277": {
+    "1325": {
       "op": "log",
       "stack_out": []
     },
-    "1278": {
+    "1326": {
       "block": "promote_after_if_else@3",
       "stack_in": [],
       "retsub": true,
       "op": "retsub"
     },
-    "1279": {
+    "1327": {
       "subroutine": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.clearPending",
       "params": {},
       "block": "clearPending",
@@ -8591,7 +8894,7 @@
         "32"
       ]
     },
-    "1280": {
+    "1328": {
       "op": "bzero",
       "defined_out": [
         "tmp%0#0"
@@ -8600,7 +8903,7 @@
         "tmp%0#0"
       ]
     },
-    "1281": {
+    "1329": {
       "op": "bytec 10 // \"pr\"",
       "defined_out": [
         "\"pr\"",
@@ -8611,18 +8914,18 @@
         "\"pr\""
       ]
     },
-    "1283": {
+    "1331": {
       "op": "swap",
       "stack_out": [
         "\"pr\"",
         "tmp%0#0"
       ]
     },
-    "1284": {
+    "1332": {
       "op": "app_global_put",
       "stack_out": []
     },
-    "1285": {
+    "1333": {
       "op": "bytec 4 // \"pt\"",
       "defined_out": [
         "\"pt\""
@@ -8631,7 +8934,7 @@
         "\"pt\""
       ]
     },
-    "1287": {
+    "1335": {
       "op": "intc_0 // 0",
       "defined_out": [
         "\"pt\"",
@@ -8642,11 +8945,11 @@
         "0"
       ]
     },
-    "1288": {
+    "1336": {
       "op": "app_global_put",
       "stack_out": []
     },
-    "1289": {
+    "1337": {
       "op": "bytec_0 // \"pa\"",
       "defined_out": [
         "\"pa\""
@@ -8655,22 +8958,22 @@
         "\"pa\""
       ]
     },
-    "1290": {
+    "1338": {
       "op": "intc_0 // 0",
       "stack_out": [
         "\"pa\"",
         "0"
       ]
     },
-    "1291": {
+    "1339": {
       "op": "app_global_put",
       "stack_out": []
     },
-    "1292": {
+    "1340": {
       "retsub": true,
       "op": "retsub"
     },
-    "1293": {
+    "1341": {
       "subroutine": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.committed",
       "params": {},
       "block": "committed",
@@ -8683,7 +8986,7 @@
         "0"
       ]
     },
-    "1294": {
+    "1342": {
       "op": "bytec_0 // \"pa\"",
       "defined_out": [
         "\"pa\"",
@@ -8694,7 +8997,7 @@
         "\"pa\""
       ]
     },
-    "1295": {
+    "1343": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%0#0",
@@ -8705,24 +9008,24 @@
         "maybe_exists%0#0"
       ]
     },
-    "1296": {
+    "1344": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
         "maybe_value%0#0"
       ]
     },
-    "1297": {
+    "1345": {
       "op": "bz committed_ternary_false@2",
       "stack_out": []
     },
-    "1300": {
+    "1348": {
       "op": "intc_0 // 0",
       "stack_out": [
         "0"
       ]
     },
-    "1301": {
+    "1349": {
       "op": "bytec 4 // \"pt\"",
       "defined_out": [
         "\"pt\"",
@@ -8733,7 +9036,7 @@
         "\"pt\""
       ]
     },
-    "1303": {
+    "1351": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%1#0",
@@ -8744,7 +9047,7 @@
         "maybe_exists%1#0"
       ]
     },
-    "1304": {
+    "1352": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "defined_out": [
@@ -8754,7 +9057,7 @@
         "top#0"
       ]
     },
-    "1305": {
+    "1353": {
       "block": "committed_ternary_merge@3",
       "stack_in": [
         "top#0"
@@ -8768,7 +9071,7 @@
         "0"
       ]
     },
-    "1306": {
+    "1354": {
       "op": "bytec 5 // \"ct\"",
       "defined_out": [
         "\"ct\"",
@@ -8780,7 +9083,7 @@
         "\"ct\""
       ]
     },
-    "1308": {
+    "1356": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%3#0",
@@ -8792,7 +9095,7 @@
         "maybe_exists%3#0"
       ]
     },
-    "1309": {
+    "1357": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -8800,7 +9103,7 @@
         "maybe_value%3#0"
       ]
     },
-    "1310": {
+    "1358": {
       "op": "dig 1",
       "defined_out": [
         "maybe_value%3#0",
@@ -8812,7 +9115,7 @@
         "top#0 (copy)"
       ]
     },
-    "1312": {
+    "1360": {
       "op": "<",
       "defined_out": [
         "tmp%1#0"
@@ -8822,20 +9125,20 @@
         "tmp%1#0"
       ]
     },
-    "1313": {
+    "1361": {
       "op": "bz committed_ternary_false@5",
       "stack_out": [
         "top#0"
       ]
     },
-    "1316": {
+    "1364": {
       "op": "intc_0 // 0",
       "stack_out": [
         "top#0",
         "0"
       ]
     },
-    "1317": {
+    "1365": {
       "op": "bytec 5 // \"ct\"",
       "stack_out": [
         "top#0",
@@ -8843,7 +9146,7 @@
         "\"ct\""
       ]
     },
-    "1319": {
+    "1367": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%4#0",
@@ -8855,7 +9158,7 @@
         "maybe_exists%4#0"
       ]
     },
-    "1320": {
+    "1368": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "defined_out": [
@@ -8867,7 +9170,7 @@
         "maybe_value%4#0"
       ]
     },
-    "1321": {
+    "1369": {
       "op": "-",
       "defined_out": [
         "ternary_result%1#0"
@@ -8876,11 +9179,11 @@
         "ternary_result%1#0"
       ]
     },
-    "1322": {
+    "1370": {
       "retsub": true,
       "op": "retsub"
     },
-    "1323": {
+    "1371": {
       "block": "committed_ternary_false@5",
       "stack_in": [
         "top#0"
@@ -8889,7 +9192,7 @@
       "defined_out": [],
       "stack_out": []
     },
-    "1324": {
+    "1372": {
       "op": "intc_0 // 0",
       "defined_out": [
         "ternary_result%1#0"
@@ -8898,11 +9201,11 @@
         "ternary_result%1#0"
       ]
     },
-    "1325": {
+    "1373": {
       "retsub": true,
       "op": "retsub"
     },
-    "1326": {
+    "1374": {
       "block": "committed_ternary_false@2",
       "stack_in": [],
       "op": "intc_0 // 0",
@@ -8913,7 +9216,7 @@
         "0"
       ]
     },
-    "1327": {
+    "1375": {
       "op": "bytec_3 // \"lt\"",
       "defined_out": [
         "\"lt\"",
@@ -8924,7 +9227,7 @@
         "\"lt\""
       ]
     },
-    "1328": {
+    "1376": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%2#0",
@@ -8935,7 +9238,7 @@
         "maybe_exists%2#0"
       ]
     },
-    "1329": {
+    "1377": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "defined_out": [
@@ -8945,10 +9248,10 @@
         "top#0"
       ]
     },
-    "1330": {
+    "1378": {
       "op": "b committed_ternary_merge@3"
     },
-    "1333": {
+    "1381": {
       "subroutine": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.unallocatedNow",
       "params": {},
       "block": "unallocatedNow",
@@ -8962,7 +9265,7 @@
         "free#0"
       ]
     },
-    "1336": {
+    "1384": {
       "op": "dup",
       "defined_out": [
         "free#0"
@@ -8972,7 +9275,7 @@
         "free#0"
       ]
     },
-    "1337": {
+    "1385": {
       "callsub": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.committed",
       "op": "callsub committed",
       "defined_out": [
@@ -8985,7 +9288,7 @@
         "owed#0"
       ]
     },
-    "1340": {
+    "1388": {
       "op": "dup",
       "stack_out": [
         "free#0",
@@ -8994,7 +9297,7 @@
         "owed#0"
       ]
     },
-    "1341": {
+    "1389": {
       "op": "cover 2",
       "defined_out": [
         "free#0",
@@ -9007,7 +9310,7 @@
         "owed#0"
       ]
     },
-    "1343": {
+    "1391": {
       "op": ">",
       "defined_out": [
         "free#0",
@@ -9020,14 +9323,14 @@
         "tmp%2#0"
       ]
     },
-    "1344": {
+    "1392": {
       "op": "bz unallocatedNow_ternary_false@2",
       "stack_out": [
         "free#0",
         "owed#0"
       ]
     },
-    "1347": {
+    "1395": {
       "op": "-",
       "defined_out": [
         "ternary_result%0#0"
@@ -9036,11 +9339,11 @@
         "ternary_result%0#0"
       ]
     },
-    "1348": {
+    "1396": {
       "retsub": true,
       "op": "retsub"
     },
-    "1349": {
+    "1397": {
       "block": "unallocatedNow_ternary_false@2",
       "stack_in": [
         "free#0",
@@ -9050,7 +9353,7 @@
       "defined_out": [],
       "stack_out": []
     },
-    "1351": {
+    "1399": {
       "op": "intc_0 // 0",
       "defined_out": [
         "ternary_result%0#0"
@@ -9059,18 +9362,18 @@
         "ternary_result%0#0"
       ]
     },
-    "1352": {
+    "1400": {
       "retsub": true,
       "op": "retsub"
     },
-    "1353": {
+    "1401": {
       "subroutine": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.free",
       "params": {},
       "block": "free",
       "stack_in": [],
       "op": "global CurrentApplicationAddress"
     },
-    "1355": {
+    "1403": {
       "op": "dupn 2",
       "defined_out": [
         "self#0",
@@ -9082,7 +9385,7 @@
         "self#0 (copy)"
       ]
     },
-    "1357": {
+    "1405": {
       "op": "acct_params_get AcctBalance",
       "defined_out": [
         "check%0#0",
@@ -9096,7 +9399,7 @@
         "check%0#0"
       ]
     },
-    "1359": {
+    "1407": {
       "error": "account funded",
       "op": "assert // account funded",
       "stack_out": [
@@ -9105,7 +9408,7 @@
         "value%0#0"
       ]
     },
-    "1360": {
+    "1408": {
       "op": "swap",
       "stack_out": [
         "self#0",
@@ -9113,7 +9416,7 @@
         "self#0"
       ]
     },
-    "1361": {
+    "1409": {
       "op": "acct_params_get AcctMinBalance",
       "defined_out": [
         "check%1#0",
@@ -9128,7 +9431,7 @@
         "check%1#0"
       ]
     },
-    "1363": {
+    "1411": {
       "error": "account funded",
       "op": "assert // account funded",
       "stack_out": [
@@ -9137,7 +9440,7 @@
         "value%1#0"
       ]
     },
-    "1364": {
+    "1412": {
       "op": ">",
       "defined_out": [
         "self#0",
@@ -9148,20 +9451,20 @@
         "tmp%1#0"
       ]
     },
-    "1365": {
+    "1413": {
       "op": "bz free_ternary_false@2",
       "stack_out": [
         "self#0"
       ]
     },
-    "1368": {
+    "1416": {
       "op": "dup",
       "stack_out": [
         "self#0",
         "self#0 (copy)"
       ]
     },
-    "1369": {
+    "1417": {
       "op": "acct_params_get AcctBalance",
       "defined_out": [
         "check%2#0",
@@ -9174,7 +9477,7 @@
         "check%2#0"
       ]
     },
-    "1371": {
+    "1419": {
       "error": "account funded",
       "op": "assert // account funded",
       "stack_out": [
@@ -9182,14 +9485,14 @@
         "value%2#0"
       ]
     },
-    "1372": {
+    "1420": {
       "op": "swap",
       "stack_out": [
         "value%2#0",
         "self#0"
       ]
     },
-    "1373": {
+    "1421": {
       "op": "acct_params_get AcctMinBalance",
       "defined_out": [
         "check%3#0",
@@ -9202,7 +9505,7 @@
         "check%3#0"
       ]
     },
-    "1375": {
+    "1423": {
       "error": "account funded",
       "op": "assert // account funded",
       "stack_out": [
@@ -9210,7 +9513,7 @@
         "value%3#0"
       ]
     },
-    "1376": {
+    "1424": {
       "op": "-",
       "defined_out": [
         "ternary_result%0#0"
@@ -9219,11 +9522,11 @@
         "ternary_result%0#0"
       ]
     },
-    "1377": {
+    "1425": {
       "retsub": true,
       "op": "retsub"
     },
-    "1378": {
+    "1426": {
       "block": "free_ternary_false@2",
       "stack_in": [
         "self#0"
@@ -9232,7 +9535,7 @@
       "defined_out": [],
       "stack_out": []
     },
-    "1379": {
+    "1427": {
       "op": "intc_0 // 0",
       "defined_out": [
         "ternary_result%0#0"
@@ -9241,11 +9544,11 @@
         "ternary_result%0#0"
       ]
     },
-    "1380": {
+    "1428": {
       "retsub": true,
       "op": "retsub"
     },
-    "1381": {
+    "1429": {
       "subroutine": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.checkSolvent",
       "params": {},
       "block": "checkSolvent",
@@ -9259,7 +9562,7 @@
         "tmp%0#0"
       ]
     },
-    "1384": {
+    "1432": {
       "callsub": "smart_contracts/qwoop_rewards/contract.algo.ts::QwoopRewards.committed",
       "op": "callsub committed",
       "defined_out": [
@@ -9271,7 +9574,7 @@
         "tmp%1#0"
       ]
     },
-    "1387": {
+    "1435": {
       "op": ">=",
       "defined_out": [
         "tmp%2#0"
@@ -9280,12 +9583,12 @@
         "tmp%2#0"
       ]
     },
-    "1388": {
+    "1436": {
       "error": "insolvent",
       "op": "assert // insolvent",
       "stack_out": []
     },
-    "1389": {
+    "1437": {
       "retsub": true,
       "op": "retsub"
     }

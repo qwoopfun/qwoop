@@ -185,6 +185,17 @@ export class ImageService {
     return { cid }
   }
 
+  /** Uploads by everyone in the last day (the global cap: Pinata's free plan holds 500 files). */
+  async uploadsTodayAll(): Promise<number> {
+    const r = await this.db
+      .selectFrom('images')
+      .select(sql<number>`count(*)::int`.as('n'))
+      .where('source', '=', 'upload')
+      .where('created_at', '>', sql<Date>`now() - interval '1 day'`)
+      .executeTakeFirstOrThrow()
+    return r.n
+  }
+
   /** Uploads by one address in the last day (the daily cap). */
   async uploadsToday(address: string): Promise<number> {
     const r = await this.db

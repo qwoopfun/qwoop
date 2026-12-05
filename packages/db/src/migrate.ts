@@ -41,6 +41,8 @@ async function ensureMeta(client: pg.ClientBase): Promise<void> {
   await client.query(
     `create table if not exists qwoop_meta.migrations (id text primary key, checksum text not null, applied_at timestamptz not null default now())`,
   )
+  // no policies: only the owner (who runs the migrations, and bypasses RLS) ever reads it
+  await client.query(`alter table qwoop_meta.migrations enable row level security`)
 }
 
 async function applied(client: pg.ClientBase): Promise<Map<string, string>> {

@@ -13,11 +13,26 @@ import algosdk from 'algosdk'
  *     pool account a Tinyman call in the same group names;
  *   - pay QwoopBuyback (the Terminal fee) only next to a Tinyman swap, and at most 1% of the swap:
  *     of the ALGO paid to the pool on a buy, of the swap's minimum ALGO out on a sell;
+ *   - pay referrers (notes qwoop/ref/1, /2, /3) only next to a Tinyman swap, once per level, each at
+ *     most its share of the Terminal fee (20%, 3%, 2%), which they count towards; so a referral never
+ *     costs more than the fee already allowed, and a compromised API could at most send those shares
+ *     elsewhere, never more;
  *   - be a payment, an asset transfer or an app call (no key registration, no asset config/freeze);
  *   - when it trades on Tinyman, trade the token the user picked: every Tinyman call names only that
  *     token's own (token, ALGO) pool, computed here from the Tinyman app id, and every token the user
  *     sends is that token. Without it a compromised API could route the ALGO into a pool of its own.
  * The contract ids are baked into the build (NEXT_PUBLIC_QWOOP_*_APP_ID(S)), so the API cannot change them.
+ *
+ * And the group as a whole must (GuardOpts):
+ *   - carry one group id, the one computed here from the transactions themselves, so what was checked
+ *     is what executes together;
+ *   - be for the network the site is built for (genesis hash);
+ *   - leave unsigned only the sponsor's fee carrier: a 0 ALGO payment to itself, no close, no rekey;
+ *   - cost the user at most MAX_USER_FEE in fees;
+ *   - do what the user asked (Intent): the one contract method for the button pressed, on the launch
+ *     shown, with the amount typed, and a minimum output no lower than the browser's own estimate
+ *     from the chain minus the slippage and a small margin. Wallets show app arguments as raw
+ *     bytes, so this is the only place a "minOut = 0" or another launch id can be caught.
  */
 export interface KnownApps {
   /**
@@ -33,6 +48,15 @@ export interface KnownApps {
 
 /** The most a Terminal fee may be, in bps of the swap (the API charges 50). */
 export const MAX_TERMINAL_FEE_BPS = 100n
+/** Each referral level's most, in bps of the whole Terminal fee (apps/api/src/referrals.ts). */
+export const REF_LEVEL_BPS: readonly bigint[] = [2_000n, 300n, 200n]
+
+/** The referral level a payment's note names (qwoop/ref/1..3), or null. */
+export function refLevelOf(note: Uint8Array | undefined): number | null {
+  if (note === undefined || note.length !== 11) return null
+  const m = /^qwoop\/ref\/([123])$/.exec(new TextDecoder().decode(note))
+  return m === null ? null : Number(m[1])
+}
 
 const id = (v: string | undefined): bigint | null => {
   const t = v?.trim()
@@ -63,6 +87,55 @@ export const KNOWN_APPS: KnownApps = {
 
 export class GroupRefused extends Error {}
 
+/** The most a user pays in fees for one group (the API's fee is a few thousandths of an ALGO). */
+export const MAX_USER_FEE = 100_000n
+/** The most a first trade adds for the holder box's minimum balance (the factory's is ~0.02 ALGO). */
+export const MAX_BOX_MBR = 100_000n
+/** The most a launch costs above the creator's own deposit: 10 ALGO fee + asset and box deposits. */
+export const MAX_LAUNCH_OVER_DEPOSIT = 11_000_000n
+
+/** What the user asked for, from the button they pressed (never from the API's answer). */
+export type Intent =
+  | { kind: 'deposit'; factory: bigint; launchId: bigint; amount: bigint }
+  | { kind: 'curveBuy'; factory: bigint; launchId: bigint; algoIn: bigint; minOutFloor: bigint }
+  | { kind: 'curveSell'; factory: bigint; launchId: bigint; tokensIn: bigint; minOutFloor: bigint }
+  | { kind: 'claimWindow' | 'claimTokens' | 'claimCreatorFees'; factory: bigint; launchId: bigint }
+  | { kind: 'launch'; creatorDeposit: bigint }
+  | { kind: 'claimRewards' }
+  | { kind: 'poolBuy'; algoIn: bigint; minOutFloor: bigint }
+  | { kind: 'poolSell'; tokensIn: bigint; minOutFloor: bigint }
+
+export interface GuardOpts {
+  intent?: Intent
+  /** base64 genesis hash every transaction must carry; undefined on LocalNet. */
+  genesisHash?: string
+}
+
+const sel = (sig: string) => algosdk.ABIMethod.fromSignature(sig).getSelector()
+const SELECTOR = {
+  launch: sel('launch(pay,string,string,string,byte[32],uint64)uint64'),
+  deposit: sel('deposit(pay,uint64)uint64'),
+  claimWindow: sel('claimWindow(uint64,address)uint64'),
+  buy: sel('buy(pay,uint64,uint64)uint64'),
+  sell: sel('sell(uint64,uint64,uint64)uint64'),
+  claimTokens: sel('claimTokens(uint64,address)uint64'),
+  claimCreatorFees: sel('claimCreatorFees(uint64)uint64'),
+  rewardsClaim: sel('claim(address,uint64,byte[])uint64'),
+}
+const eq = (a: Uint8Array | undefined, b: Uint8Array) => a !== undefined && a.length === b.length && a.every((v, i) => v === b[i])
+const argU64 = (a: Uint8Array | undefined): bigint | null => (a !== undefined && a.length === 8 ? algosdk.bytesToBigInt(a) : null)
+const argAddr = (a: Uint8Array | undefined): string | null => (a !== undefined && a.length === 32 ? new algosdk.Address(a).toString() : null)
+const b64ToBytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
+
+/** The floor a minimum output may not go under: the estimate, less the slippage and a 3% margin for the price moving. */
+export function minOutFloor(estimate: bigint, slippageBps: number): bigint {
+  const keep = 10_000n - BigInt(Math.max(0, Math.min(9_000, Math.round(slippageBps)))) - 300n
+  const f = keep > 0n ? (estimate * keep) / 10_000n : 0n
+  return f > 0n ? f : 1n
+}
+
+const ALGOD_REFUSE = (what: string) => new GroupRefused(`${what} Nothing was sent.`)
+
 /** The address of the Tinyman v2 pool of (asset, ALGO). */
 export function tinymanPool(tinyman: bigint, assetId: bigint): string {
   return new algosdk.LogicSigAccount(poolProgram(tinyman, assetId)).address().toString()
@@ -73,8 +146,9 @@ export function tinymanPool(tinyman: bigint, assetId: bigint): string {
  * `requireIds`: refuse when the build has no factory id (on mainnet the ids must be there).
  * `assetId`: the token the user chose to trade; a group with a Tinyman call is refused without it.
  */
-export function checkGroup(blobs: Uint8Array[], signIndexes: number[], me: string, apps: KnownApps = KNOWN_APPS, requireIds = false, assetId?: bigint): void {
+export function checkGroup(blobs: Uint8Array[], signIndexes: number[], me: string, apps: KnownApps = KNOWN_APPS, requireIds = false, assetId?: bigint, opts: GuardOpts = {}): void {
   const txns = blobs.map((b) => algosdk.decodeUnsignedTransaction(b))
+  checkWhole(txns, signIndexes, me, opts.genesisHash)
   // a Tinyman call trades only the chosen token, on its own pool (the pool is computed, never taken from the group)
   if (apps.tinyman !== null) {
     const tinyman = apps.tinyman
@@ -90,7 +164,7 @@ export function checkGroup(blobs: Uint8Array[], signIndexes: number[], me: strin
     }
   }
   const knownApps = [...apps.factories, apps.rewards, apps.tinyman].filter((a): a is bigint => a !== null)
-  if (requireIds && apps.factories.length === 0) throw new GroupRefused('This site was built without the contract ids, so it cannot check what you sign. Nothing was sent.')
+  if (requireIds && (apps.factories.length === 0 || apps.tinyman === null || apps.buyback == null)) throw new GroupRefused('This site was built without the contract ids, so it cannot check what you sign. Nothing was sent.')
   const checkApps = knownApps.length > 0
 
   // accounts a Tinyman call names (the pool), and the known apps' own addresses
@@ -118,6 +192,7 @@ export function checkGroup(blobs: Uint8Array[], signIndexes: number[], me: strin
     feeCap = ((toPool > 0n ? toPool : sell ? swapMinOut : 0n) * MAX_TERMINAL_FEE_BPS) / 10_000n
   }
   let feePaid = 0n
+  const refPaid = new Map<number, bigint>()
 
   for (const i of signIndexes) {
     const t = txns[i]
@@ -129,6 +204,14 @@ export function checkGroup(blobs: Uint8Array[], signIndexes: number[], me: strin
         const p = t.payment!
         if (p.closeRemainderTo !== undefined) throw new GroupRefused('A payment in this group would empty your account. Nothing was sent.')
         if (buybackAddr !== null && p.receiver.toString() === buybackAddr) {
+          feePaid += p.amount
+          if (feePaid > feeCap) throw new GroupRefused('The Qwoop fee in this group is above 1% of the trade. Nothing was sent.')
+          break
+        }
+        const level = refLevelOf(t.note)
+        if (level !== null && buybackAddr !== null && swapMinOut !== null) {
+          if (refPaid.has(level)) throw new GroupRefused('This group pays the same referral level twice. Nothing was sent.')
+          refPaid.set(level, p.amount)
           feePaid += p.amount
           if (feePaid > feeCap) throw new GroupRefused('The Qwoop fee in this group is above 1% of the trade. Nothing was sent.')
           break
@@ -152,6 +235,150 @@ export function checkGroup(blobs: Uint8Array[], signIndexes: number[], me: strin
       }
       default:
         throw new GroupRefused(`Qwoop never asks you to sign a "${t.type}" transaction. Nothing was sent.`)
+    }
+  }
+  // each referral level at most its share of the whole fee (QwoopBuyback's part plus the referrals)
+  for (const [level, amount] of refPaid) {
+    if (amount * 10_000n > feePaid * REF_LEVEL_BPS[level - 1]!) throw new GroupRefused('A referral payment in this group is above its share of the Qwoop fee. Nothing was sent.')
+  }
+  if (opts.intent) checkIntent(txns, signIndexes, me, apps, opts.intent, assetId)
+}
+
+/** Group id, network, unsigned transactions and the total fee: rules for any group, whatever it does. */
+function checkWhole(txns: algosdk.Transaction[], signIndexes: number[], me: string, genesisHash: string | undefined): void {
+  if (txns.length === 0) throw new GroupRefused('The group is empty. Nothing was sent.')
+  if (txns.length > 1) {
+    const stripped = txns.map((t) => {
+      const m = t.toEncodingData()
+      m.delete('grp')
+      return algosdk.Transaction.fromEncodingData(m)
+    })
+    const gid = algosdk.computeGroupID(stripped)
+    if (txns.some((t) => !eq(t.group, gid))) throw new GroupRefused('The transactions of this trade are not bound together as one group, so they could run apart. Nothing was sent.')
+  }
+  if (genesisHash !== undefined) {
+    const want = b64ToBytes(genesisHash)
+    if (txns.some((t) => !eq(t.genesisHash, want))) throw new GroupRefused('This group is for another Algorand network than this site. Nothing was sent.')
+  }
+  const signing = new Set(signIndexes)
+  let fees = 0n
+  let carriers = 0
+  txns.forEach((t, i) => {
+    if (signing.has(i)) {
+      fees += t.fee
+      return
+    }
+    // the only transaction someone else signs: the sponsor's 0 ALGO fee carrier, to itself
+    const p = t.payment
+    const ok = t.type === algosdk.TransactionType.pay && p !== undefined && p.amount === 0n && p.receiver.toString() === t.sender.toString() && p.closeRemainderTo === undefined && t.rekeyTo === undefined && t.sender.toString() !== me
+    if (!ok) throw new GroupRefused('This group holds a transaction from another account that is not the fee sponsor. Nothing was sent.')
+    if (++carriers > 1) throw new GroupRefused('This group holds more than one fee carrier. Nothing was sent.')
+  })
+  if (fees > MAX_USER_FEE) throw new GroupRefused(`The network fee in this group is ${Number(fees) / 1e6} ALGO, far above what a trade costs. Nothing was sent.`)
+}
+
+/** The group does what the user asked: the right method, launch, amount and minimum output. */
+function checkIntent(txns: algosdk.Transaction[], signIndexes: number[], me: string, apps: KnownApps, intent: Intent, assetId: bigint | undefined): void {
+  const mine = signIndexes.map((i) => ({ i, t: txns[i]! }))
+  const isFactory = (a: bigint) => apps.factories.includes(a)
+  const calls = mine.filter(({ t }) => t.type === algosdk.TransactionType.appl)
+  const tinymanCalls = txns.filter((t) => t.type === algosdk.TransactionType.appl && apps.tinyman !== null && t.applicationCall!.appIndex === apps.tinyman)
+  const ownCalls = calls.filter(({ t }) => isFactory(t.applicationCall!.appIndex) || (apps.rewards !== null && t.applicationCall!.appIndex === apps.rewards))
+  const buybackAddr = apps.buyback != null ? algosdk.getApplicationAddress(apps.buyback).toString() : null
+  // ALGO that leaves the account, and token transfers other than an opt-in
+  const paid = mine.filter(({ t }) => t.type === algosdk.TransactionType.pay && t.payment!.receiver.toString() !== me)
+  const algoOut = paid.reduce((s, { t }) => s + t.payment!.amount, 0n)
+  const sends = mine.filter(({ t }) => t.type === algosdk.TransactionType.axfer && !(t.assetTransfer!.amount === 0n && t.assetTransfer!.receiver.toString() === me))
+
+  const pool = intent.kind === 'poolBuy' || intent.kind === 'poolSell'
+  if (pool) {
+    if (tinymanCalls.length !== 1 || calls.length !== 1 || ownCalls.length !== 0) throw new GroupRefused('This trade should be exactly one Tinyman swap. Nothing was sent.')
+    const a = tinymanCalls[0]!.applicationCall!.appArgs
+    const minOut = argU64(a[2])
+    if (a.length < 3 || new TextDecoder().decode(a[0]) !== 'swap' || new TextDecoder().decode(a[1]) !== 'fixed-input' || minOut === null) throw new GroupRefused('The Tinyman call in this group is not a plain swap. Nothing was sent.')
+    if (minOut < intent.minOutFloor) throw new GroupRefused('The minimum you would get back is far below the price on chain right now. Nothing was sent; check the quote and try again.')
+    if (intent.kind === 'poolBuy') {
+      if (algoOut !== intent.algoIn) throw new GroupRefused(`This trade would take ${Number(algoOut) / 1e6} ALGO, not the ${Number(intent.algoIn) / 1e6} you typed. Nothing was sent.`)
+      if (sends.length !== 0) throw new GroupRefused('A buy does not send tokens. Nothing was sent.')
+    } else {
+      if (sends.length !== 1 || sends[0]!.t.assetTransfer!.amount !== intent.tokensIn || (assetId !== undefined && sends[0]!.t.assetTransfer!.assetIndex !== assetId)) throw new GroupRefused('This trade would send a different amount of tokens than you typed. Nothing was sent.')
+      if (paid.some(({ t }) => t.payment!.receiver.toString() !== buybackAddr && refLevelOf(t.note) === null)) throw new GroupRefused('A sell pays only the Qwoop fee. Nothing was sent.')
+    }
+    return
+  }
+
+  if (tinymanCalls.length !== 0) throw new GroupRefused('This action should not touch a Tinyman pool. Nothing was sent.')
+  if (ownCalls.length !== 1 || calls.length !== 1) throw new GroupRefused('This group should hold exactly one call to a Qwoop contract. Nothing was sent.')
+  const call = ownCalls[0]!
+  const c = call.t.applicationCall!
+  const a = c.appArgs
+  const onFactory = (want: { factory: bigint; launchId: bigint }) => {
+    if (c.appIndex !== want.factory) throw new GroupRefused('This call goes to another Qwoop factory than the launch you are on. Nothing was sent.')
+    if (argU64(a[1]) !== want.launchId) throw new GroupRefused('This call is for another launch than the one on screen. Nothing was sent.')
+  }
+  // the payment an ABI call takes as its first argument: the transaction right before it, to the factory
+  const payArg = () => {
+    const p = txns[call.i - 1]
+    if (p === undefined || p.type !== algosdk.TransactionType.pay || p.sender.toString() !== me || p.payment!.receiver.toString() !== algosdk.getApplicationAddress(c.appIndex).toString()) throw new GroupRefused('The payment for this call is missing or goes elsewhere. Nothing was sent.')
+    if (paid.length !== 1) throw new GroupRefused('This group pays more than once. Nothing was sent.')
+    return p.payment!.amount
+  }
+  const noPay = () => {
+    if (algoOut !== 0n) throw new GroupRefused('This action should not pay anything. Nothing was sent.')
+  }
+  if (sends.length !== 0) throw new GroupRefused('This action should not send any tokens out of your wallet. Nothing was sent.')
+  switch (intent.kind) {
+    case 'deposit': {
+      if (!eq(a[0], SELECTOR.deposit)) throw ALGOD_REFUSE('This is not the Window deposit you asked for.')
+      onFactory(intent)
+      const amt = payArg()
+      if (amt < intent.amount || amt > intent.amount + MAX_BOX_MBR) throw ALGOD_REFUSE(`This deposit would take ${Number(amt) / 1e6} ALGO, not the ${Number(intent.amount) / 1e6} you typed.`)
+      return
+    }
+    case 'curveBuy': {
+      if (!eq(a[0], SELECTOR.buy)) throw ALGOD_REFUSE('This is not the buy you asked for.')
+      onFactory(intent)
+      const amt = payArg()
+      if (amt < intent.algoIn || amt > intent.algoIn + MAX_BOX_MBR) throw ALGOD_REFUSE(`This buy would take ${Number(amt) / 1e6} ALGO, not the ${Number(intent.algoIn) / 1e6} you typed.`)
+      const minOut = argU64(a[2])
+      if (minOut === null || minOut < intent.minOutFloor) throw ALGOD_REFUSE('The minimum you would get back is far below the price on chain right now. Check the quote and try again.')
+      return
+    }
+    case 'curveSell': {
+      if (!eq(a[0], SELECTOR.sell)) throw ALGOD_REFUSE('This is not the sell you asked for.')
+      onFactory(intent)
+      noPay()
+      if (argU64(a[2]) !== intent.tokensIn) throw ALGOD_REFUSE('This sell is for a different amount of tokens than you typed.')
+      const minOut = argU64(a[3])
+      if (minOut === null || minOut < intent.minOutFloor) throw ALGOD_REFUSE('The minimum you would get back is far below the price on chain right now. Check the quote and try again.')
+      return
+    }
+    case 'claimWindow':
+    case 'claimTokens': {
+      if (!eq(a[0], SELECTOR[intent.kind])) throw ALGOD_REFUSE('This is not the claim you asked for.')
+      onFactory(intent)
+      noPay()
+      if (argAddr(a[2]) !== me) throw ALGOD_REFUSE('This claim is for another account.')
+      return
+    }
+    case 'claimCreatorFees': {
+      if (!eq(a[0], SELECTOR.claimCreatorFees)) throw ALGOD_REFUSE('This is not the claim you asked for.')
+      onFactory(intent)
+      noPay()
+      return
+    }
+    case 'launch': {
+      if (!isFactory(c.appIndex) || !eq(a[0], SELECTOR.launch)) throw ALGOD_REFUSE('This is not the launch you asked for.')
+      if (argU64(a[5]) !== intent.creatorDeposit) throw ALGOD_REFUSE('This launch has a different first buy than you typed.')
+      const amt = payArg()
+      if (amt > intent.creatorDeposit + MAX_LAUNCH_OVER_DEPOSIT) throw ALGOD_REFUSE(`This launch would cost ${Number(amt) / 1e6} ALGO, more than the fee and your first buy.`)
+      return
+    }
+    case 'claimRewards': {
+      if (apps.rewards === null || c.appIndex !== apps.rewards || !eq(a[0], SELECTOR.rewardsClaim)) throw ALGOD_REFUSE('This is not the rebate claim you asked for.')
+      noPay()
+      if (argAddr(a[1]) !== me) throw ALGOD_REFUSE('This claim pays another account.')
+      return
     }
   }
 }

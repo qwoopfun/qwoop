@@ -1,5 +1,6 @@
 import { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import { type QwoopDb, createDb, createPool, loadMigrations, migrateUp } from '@qwoop/db'
+import algosdk from 'algosdk'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { buildApp } from '../src/app.js'
@@ -18,7 +19,8 @@ const DB_URL = process.env.QWOOP_TEST_DATABASE_URL ?? 'postgres://postgres:qwoop
 if (!/127\.0\.0\.1|localhost/.test(DB_URL)) throw new Error('QWOOP_TEST_DATABASE_URL must be a local database: the tests drop schema qwoop')
 
 const ORIGIN = 'http://localhost:3000'
-const A = (c: string) => c.repeat(58)
+/** A real (checksummed) address per letter: the API refuses addresses with a bad checksum. */
+const A = (c: string) => algosdk.encodeAddress(new Uint8Array(32).fill(c.charCodeAt(0)))
 const CREATOR = A('C')
 const ALICE = A('A') // Window share
 const BOB = A('B') // bought and sold on the curve

@@ -1,9 +1,17 @@
 'use client'
 
 import { useWallet } from '@txnlab/use-wallet-react'
+import algosdk from 'algosdk'
 import { useCallback, useRef, useState } from 'react'
 import { ApiError, NETWORK, type TxQuote, type TxResult, api } from './api'
-import { GroupRefused, checkGroup } from './guard'
+import * as C from '@qwoop/curve'
+import { ChainUnreadable, GENESIS, readCurve, readPool } from './chain'
+import { GroupRefused, type Intent, KNOWN_APPS, checkGroup, minOutFloor, tinymanPool } from './guard'
+import { tinymanOut } from './market'
+import { storedRef } from './referral'
+
+/** The methods that can carry the Terminal fee, and so referral shares (a graduated token's buy and sell too). */
+const REF_METHODS: ReadonlySet<string> = new Set(['marketBuy', 'marketSell', 'buy', 'sell'])
 
 export type TxPhase = 'idle' | 'building' | 'signing' | 'sending' | 'done' | 'error'
 
@@ -40,11 +48,16 @@ export function useTx() {
       let sent = false
       try {
         if (typeof body === 'function') body = await body()
-        const quote = await api.build(method, { sender: activeAddress, ...body })
+        // the referral link's code goes with every swap that carries the Terminal fee (lib/referral.ts)
+        const ref = REF_METHODS.has(method) ? storedRef() : null
+        const quote = await api.build(method, { sender: activeAddress, ...body, ...(ref !== null ? { ref } : {}) })
         setState({ phase: 'signing', quote, result: null, error: null })
         const group = quote.txns.map(b64)
-        // the browser checks what the API built before the wallet sees it (lib/guard.ts)
-        checkGroup(group, quote.signIndexes, activeAddress, undefined, NETWORK === 'mainnet', asset === undefined ? undefined : BigInt(asset))
+        const assetId = asset === undefined ? undefined : BigInt(asset)
+        // the browser checks what the API built before the wallet sees it (lib/guard.ts), against
+        // what the user asked for and the price it reads from the chain itself (lib/chain.ts)
+        const intent = await intentFor(method, body, assetId, group)
+        checkGroup(group, quote.signIndexes, activeAddress, undefined, NETWORK !== 'localnet', assetId, { intent, ...(GENESIS[NETWORK] ? { genesisHash: GENESIS[NETWORK] } : {}) })
         const signed = await signTransactions(group, quote.signIndexes)
         const mine = quote.signIndexes.map((i) => signed[i])
         if (mine.some((s) => s == null)) throw new Error('The wallet did not sign every transaction.')
@@ -65,6 +78,109 @@ export function useTx() {
 
   const reset = useCallback(() => setState({ phase: 'idle', quote: null, result: null, error: null }), [])
   return { ...state, run, reset, address: activeAddress }
+}
+
+const big = (v: unknown, what: string): bigint => {
+  if (typeof v === 'bigint') return v
+  if ((typeof v === 'string' && /^\d+$/.test(v)) || (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0)) return BigInt(v)
+  throw new GroupRefused(`The site could not read the ${what} of this trade. Nothing was sent.`)
+}
+const unreadable = () => new GroupRefused('The price could not be read from the chain to check this trade. Nothing was sent; try again in a moment.')
+
+/**
+ * What the user asked for, from the button's own request (never from the API's answer), with the
+ * minimum output floor worked out here from the chain. A pool trade reads the pool's reserves, a
+ * curve trade reads the launch's curve box (which also proves the launch is the token on screen).
+ * On LocalNet there is no public node: the floor is 1 there.
+ */
+export async function intentFor(method: string, body: Record<string, unknown>, assetId: bigint | undefined, group: Uint8Array[]): Promise<Intent> {
+  const slip = typeof body.slippageBps === 'number' ? body.slippageBps : 100
+  const chain = NETWORK !== 'localnet'
+  const launch = () => ({ factory: big(body.factoryAppId, 'factory'), launchId: big(body.launchId, 'launch') })
+  const pool = async (side: 'buy' | 'sell', amountIn: bigint): Promise<Intent> => {
+    if (assetId === undefined || KNOWN_APPS.tinyman === null) throw new GroupRefused('The site does not know which token this trade is for. Nothing was sent.')
+    let floor = 1n
+    if (chain) {
+      const p = await readPool(NETWORK, KNOWN_APPS.tinyman, tinymanPool(KNOWN_APPS.tinyman, assetId), assetId).catch((e) => {
+        throw e instanceof ChainUnreadable ? unreadable() : e
+      })
+      // a buy pays the Terminal fee (at most 1%) out of the ALGO given; the swap's minimum is in tokens.
+      // a sell's swap minimum is the gross ALGO out, before the fee
+      const est = side === 'buy' ? tinymanOut(amountIn - amountIn / 100n, p.reserveAlgo, p.reserveAsset, p.feeBps) : tinymanOut(amountIn, p.reserveAsset, p.reserveAlgo, p.feeBps)
+      floor = minOutFloor(est, slip)
+    }
+    return side === 'buy' ? { kind: 'poolBuy', algoIn: amountIn, minOutFloor: floor } : { kind: 'poolSell', tokensIn: amountIn, minOutFloor: floor }
+  }
+  // a Qwoop launch that graduated trades on its Tinyman pool, through the same buy/sell buttons
+  const callsTinyman = () => {
+    const tm = KNOWN_APPS.tinyman
+    if (tm === null) return false
+    return group.some((b) => {
+      try {
+        const t = algosdk.decodeUnsignedTransaction(b)
+        return t.type === algosdk.TransactionType.appl && t.applicationCall?.appIndex === tm
+      } catch {
+        return false
+      }
+    })
+  }
+  const curve = async (k: { factory: bigint; launchId: bigint }) => {
+    if (!chain) return null
+    const c = await readCurve(NETWORK, k.factory, k.launchId).catch((e) => {
+      throw e instanceof ChainUnreadable ? unreadable() : e
+    })
+    if (assetId !== undefined && c.asset !== assetId) throw new GroupRefused('This launch is for another token than the one on screen. Nothing was sent.')
+    return c
+  }
+  switch (method) {
+    case 'deposit':
+      return { kind: 'deposit', ...launch(), amount: big(body.amount, 'amount') }
+    case 'buy': {
+      const k = launch()
+      const algoIn = big(body.algoIn, 'amount')
+      const c = await curve(k)
+      if (c?.graduated || (c === null && callsTinyman())) return pool('buy', algoIn)
+      let floor = 1n
+      // an unsettled Window is settled by this very trade, so its price is not known before it
+      if (c !== null && c.settled) {
+        try {
+          floor = minOutFloor(C.quoteBuy(C.DEFAULT_PARAMS, C.DEFAULT_FEES, { realAlgo: c.realAlgo, tokenReserve: c.tokenReserve }, algoIn).tokensOut, slip)
+        } catch {
+          floor = 1n // the contract refuses it anyway (curve complete)
+        }
+      }
+      return { kind: 'curveBuy', ...k, algoIn, minOutFloor: floor }
+    }
+    case 'sell': {
+      const k = launch()
+      const tokensIn = big(body.tokensIn, 'amount')
+      const c = await curve(k)
+      if (c?.graduated || (c === null && callsTinyman())) return pool('sell', tokensIn)
+      let floor = 1n
+      if (c !== null && c.settled) {
+        try {
+          floor = minOutFloor(C.quoteSell(C.DEFAULT_PARAMS, C.DEFAULT_FEES, { realAlgo: c.realAlgo, tokenReserve: c.tokenReserve }, tokensIn, { exitOpen: c.completed }).algoOut, slip)
+        } catch {
+          floor = 1n
+        }
+      }
+      return { kind: 'curveSell', ...k, tokensIn, minOutFloor: floor }
+    }
+    case 'claimWindow':
+    case 'claimTokens':
+    case 'claimCreatorFees':
+      return { kind: method, ...launch() }
+    case 'launch':
+      return { kind: 'launch', creatorDeposit: body.creatorDeposit === undefined ? 0n : big(body.creatorDeposit, 'first buy') }
+    case 'claimRewards':
+      return { kind: 'claimRewards' }
+    case 'marketBuy':
+      return pool('buy', big(body.algoIn, 'amount'))
+    case 'marketSell':
+      return pool('sell', big(body.tokensIn, 'amount'))
+    default:
+      throw new GroupRefused(`The site does not know what "${method}" should do, so it will not sign it. Nothing was sent.`)
+  }
 }
 
 /** What went wrong, in words a trader can act on. */

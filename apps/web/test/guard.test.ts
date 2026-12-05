@@ -5,10 +5,10 @@ import { GroupRefused, type KnownApps, checkGroup, parseFactories, tinymanPool }
 const params: algosdk.SuggestedParams = { fee: 0n, minFee: 1000n, firstValid: 1n, lastValid: 100n, genesisHash: new Uint8Array(32), genesisID: 'test' }
 const me = algosdk.generateAccount().addr.toString()
 const thief = algosdk.generateAccount().addr.toString()
-const apps: KnownApps = { factories: [1001n], rewards: 1002n, tinyman: 1003n }
+const apps: KnownApps = { factories: [1001n], rewards: 1002n, tinyman: 1003n, buyback: 1004n }
 const factoryAddr = algosdk.getApplicationAddress(1001n).toString()
 /** A second factory version next to the first (1001 keeps trading, 2001 takes new launches). */
-const twoFactories: KnownApps = { factories: [1001n, 2001n], rewards: 1002n, tinyman: 1003n }
+const twoFactories: KnownApps = { factories: [1001n, 2001n], rewards: 1002n, tinyman: 1003n, buyback: 1004n }
 const v2Addr = algosdk.getApplicationAddress(2001n).toString()
 /** The token traded in these tests, and its Tinyman pool, computed the way the browser does. */
 const ASSET = 7n
@@ -22,9 +22,17 @@ const pay = (o: Partial<{ sender: string; receiver: string; closeRemainderTo: st
 const call = (appIndex: bigint, accounts: string[] = [], onComplete = algosdk.OnApplicationComplete.NoOpOC) =>
   algosdk.makeApplicationCallTxnFromObject({ sender: me, appIndex, onComplete, accounts, suggestedParams: params })
 
+/** Binds the transactions into one group, as the API's composer does (the guard refuses a loose set). */
+export const grouped = (blobs: Uint8Array[]): Uint8Array[] => {
+  if (blobs.length < 2) return blobs
+  const txns = blobs.map((b) => algosdk.decodeUnsignedTransaction(b))
+  algosdk.assignGroupID(txns)
+  return txns.map((t) => algosdk.encodeUnsignedTransaction(t))
+}
+
 const refused = (blobs: Uint8Array[], sign: number[], requireIds = false, known = apps, asset: bigint | null = ASSET) => {
   try {
-    checkGroup(blobs, sign, me, known, requireIds, asset ?? undefined)
+    checkGroup(grouped(blobs), sign, me, known, requireIds, asset ?? undefined)
     return null
   } catch (e) {
     expect(e).toBeInstanceOf(GroupRefused)
@@ -71,7 +79,33 @@ describe('the group check before the wallet signs', () => {
     // without a swap in the group, nothing may go to QwoopBuyback
     expect(refused([enc(feePay(1n))], [0], false, withBuyback)).toMatch(/above 1%/)
     // and a build that does not know QwoopBuyback refuses the payment as a stranger's
-    expect(refused([enc(toPool(9_950_000n)), enc(swap(1n)), enc(feePay(50_000n))], [0, 1, 2])).toMatch(/not a Qwoop or Tinyman contract/)
+    expect(refused([enc(toPool(9_950_000n)), enc(swap(1n)), enc(feePay(50_000n))], [0, 1, 2], false, { ...apps, buyback: null })).toMatch(/not a Qwoop or Tinyman contract/)
+  })
+
+  it('lets referral shares through next to a swap, each within its share of the fee, never twice, never alone', () => {
+    const fee = algosdk.getApplicationAddress(1004n).toString()
+    const swap = (minOut: bigint) => algosdk.makeApplicationCallTxnFromObject({ sender: me, appIndex: 1003n, onComplete: algosdk.OnApplicationComplete.NoOpOC, accounts: [pool], appArgs: [new TextEncoder().encode('swap'), new TextEncoder().encode('fixed-input'), algosdk.bigIntToBytes(minOut, 8)], suggestedParams: params })
+    const feePay = (amount: bigint) => algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender: me, receiver: fee, amount, suggestedParams: params })
+    const toPool = (amount: bigint) => algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender: me, receiver: pool, amount, suggestedParams: params })
+    const ref = (level: number, amount: bigint, to = thief) => algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender: me, receiver: to, amount, note: new TextEncoder().encode(`qwoop/ref/${level}`), suggestedParams: params })
+    const r1 = algosdk.generateAccount().addr.toString()
+    const r2 = algosdk.generateAccount().addr.toString()
+    // a 100 ALGO buy: fee 0.5 ALGO, of which 20% / 3% / 2% to the three levels, the rest to QwoopBuyback
+    const buy = (refs: algosdk.Transaction[], toBuyback = 375_000n) => [enc(toPool(99_500_000n)), enc(swap(1n)), enc(feePay(toBuyback)), ...refs.map(enc)]
+    expect(refused(buy([ref(1, 100_000n, r1), ref(2, 15_000n, r2), ref(3, 10_000n)]), [0, 1, 2, 3, 4, 5])).toBeNull()
+    expect(refused(buy([ref(1, 100_000n, r1)], 400_000n), [0, 1, 2, 3])).toBeNull()
+    // a level above its share of the whole fee
+    expect(refused(buy([ref(1, 150_000n, r1)], 350_000n), [0, 1, 2, 3])).toMatch(/above its share/)
+    expect(refused(buy([ref(3, 20_000n)], 480_000n), [0, 1, 2, 3])).toMatch(/above its share/)
+    // the same level twice
+    expect(refused(buy([ref(1, 50_000n, r1), ref(1, 50_000n, r2)], 400_000n), [0, 1, 2, 3, 4])).toMatch(/same referral level twice/)
+    // fee plus referrals still within 1% of the trade
+    expect(refused(buy([ref(1, 300_000n, r1)], 1_200_000n), [0, 1, 2, 3])).toMatch(/above 1% of the trade/)
+    // without a swap, a "referral" is a payment to a stranger
+    expect(refused([enc(ref(1, 1_000n)), enc(call(1001n))], [0, 1])).toMatch(/not a Qwoop or Tinyman contract/)
+    // a note that only looks like one
+    const fake = algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender: me, receiver: thief, amount: 1_000n, note: new TextEncoder().encode('qwoop/ref/4'), suggestedParams: params })
+    expect(refused([enc(toPool(99_500_000n)), enc(swap(1n)), enc(feePay(500_000n)), enc(fake)], [0, 1, 2, 3])).toMatch(/not a Qwoop or Tinyman contract/)
   })
 
   it("trades only the chosen token, on that token's own pool", () => {

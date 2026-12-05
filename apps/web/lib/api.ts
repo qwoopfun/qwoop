@@ -113,6 +113,15 @@ export interface Positions {
 }
 
 /** The fee rebate of one address (GET /v1/rewards/:address); amounts in microALGO. */
+/** An address's Terminal referrals (apps/api/src/routes/referrals.ts). */
+export interface ReferralView {
+  address: string
+  code: string
+  levels: { level: number; shareBps: number; traders: number; earnedMicro: Micro; trades: number }[]
+  earnedMicro: Micro
+  recent: { txid: string; level: number; trader: string; amountMicro: Micro; round: string; at: string }[]
+}
+
 export interface RewardsView {
   enabled: boolean
   address?: string
@@ -292,6 +301,7 @@ export const api = {
   theses: (r: LaunchRef, minAlgo = '10000000') => call<{ theses: Thesis[] }>(launchPath(r, '/theses', `minAlgo=${minAlgo}&limit=20`)),
   positions: (address: string) => call<Positions>(`/v1/accounts/${address}/positions`),
   rewards: (address: string) => call<RewardsView>(`/v1/rewards/${address}`),
+  referrals: (address: string) => call<ReferralView>(`/v1/referrals/${address}`),
   poolQuote: (r: LaunchRef, side: 'buy' | 'sell', amount: string, signal?: AbortSignal) =>
     call<{ amountOut?: Micro; tokensOut?: Micro; algoOut?: Micro }>(
       `/v1/quote?${[`launchId=${encodeURIComponent(r.launchId)}`, factoryParam(r), `side=${side}`, `amount=${amount}`].filter(Boolean).join('&')}`,

@@ -2,6 +2,15 @@ import type { FastifyPluginAsync } from 'fastify'
 import { type ChainFacts, buildStats, bucketLists, chainFacts, firstActivity, type StatsBody } from '../stats.js'
 import { bucketQuery, resolvePeriod, statsQuery } from '../stats-period.js'
 import { cache } from './public.js'
+import { concurrencyLimit } from './tx.js'
+
+/**
+ * The stats queries aggregate whole tables, and anyone can ask with any custom range: at most 2 run
+ * at once (the API's pool has 5 connections, which sign-in and trades need), a few more wait, past
+ * that the answer is 503 busy. Each IP gets 20 a minute.
+ */
+const heavy = concurrencyLimit(2, 6)
+const STATS_RATE = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }
 
 /** One answer per query is reused this long in the process (the CDN keeps it as long again). */
 const MEMO_MS = 60_000
@@ -34,13 +43,13 @@ export const statsRoutes: FastifyPluginAsync = async (app) => {
     return chain.facts.catch(() => null)
   }
 
-  app.get('/stats', async (req, reply) => {
+  app.get('/stats', STATS_RATE, async (req, reply) => {
     const q = statsQuery.parse(req.query)
     const key = JSON.stringify(q)
     let hit = memo.get(key)
     if (hit === undefined || Date.now() - hit.at > MEMO_MS) {
       const now = new Date()
-      const body = firstActivity(db).then((first) => buildStats(db, resolvePeriod(q, now, first), now))
+      const body = heavy(() => firstActivity(db).then((first) => buildStats(db, resolvePeriod(q, now, first), now)))
       hit = { at: Date.now(), body }
       memo.set(key, hit)
       if (memo.size > 500) for (const [k, v] of memo) if (Date.now() - v.at > MEMO_MS) memo.delete(k)
@@ -56,9 +65,9 @@ export const statsRoutes: FastifyPluginAsync = async (app) => {
     }
   })
 
-  app.get('/stats/bucket', async (req, reply) => {
+  app.get('/stats/bucket', STATS_RATE, async (req, reply) => {
     const q = bucketQuery.parse(req.query)
     cache(reply, 60)
-    return bucketLists(db, q)
+    return heavy(() => bucketLists(db, q))
   })
 }

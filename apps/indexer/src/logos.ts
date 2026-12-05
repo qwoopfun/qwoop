@@ -119,7 +119,9 @@ export class LogoFinder {
         return loc
       }
       if (Number(r.headers.get('content-length') ?? '0') > MAX_JSON_BYTES) return null
-      const text = (await r.text()).slice(0, MAX_JSON_BYTES)
+      // read at most MAX_JSON_BYTES even when the gateway sends no length: one hostile object cannot fill the memory
+      const text = await readText(r, MAX_JSON_BYTES)
+      if (text === null) return null
       if (!/^\s*\{/.test(text)) return null
       try {
         const pic = imageOfMetadata(JSON.parse(text))
@@ -141,4 +143,23 @@ export class LogoFinder {
     }
     return null
   }
+}
+
+/** The body as text, or null past `max` bytes (stops reading there). */
+async function readText(r: Response, max: number): Promise<string | null> {
+  if (r.body === null) return ''
+  const reader = r.body.getReader()
+  const parts: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.length
+    if (size > max) {
+      await reader.cancel().catch(() => {})
+      return null
+    }
+    parts.push(value)
+  }
+  return new TextDecoder().decode(Buffer.concat(parts))
 }

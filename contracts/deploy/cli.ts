@@ -67,6 +67,8 @@ async function main() {
   const rewardsGuardian = process.env.QWOOP_REWARDS_GUARDIAN ?? treasury
   if (network === 'mainnet' && rewardsPoster === rewardsGuardian) throw new Error('the rewards poster and guardian must be different accounts on mainnet')
   const d = await deployQwoop(algorand, { deployer, treasury, treasuryBps, tinyman, nfdRegistry, nodeOperator, rewardsPoster, rewardsGuardian })
+  // the apps exist from here on: print their ids before any check can stop the script, so they are never lost
+  console.info(`created (not yet verified, do not announce): burnVault ${d.burnVault.appId}, buyback ${d.buyback.appId}, rewards ${d.rewards.appId}, factory ${d.factory.appId}, startRound ${startRound}`)
   await verifyWiring(d, { treasury, treasuryBps, tinyman, nfdRegistry, nodeOperator, rewardsPoster, rewardsGuardian })
   const code = {
     factory: await verifyCode('factory', d.factory.appId, 'qwoop_factory/QwoopFactory'),

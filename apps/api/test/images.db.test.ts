@@ -159,6 +159,23 @@ describe('POST /v1/me/image', () => {
     expect(gatewayHits).toBe(hits)
   })
 
+  it('stops every upload once the day holds as many as the global cap', async () => {
+    const capped = await buildApp({
+      db,
+      algorand: AlgorandClient.defaultLocalNet(),
+      images: new ImageService(db, { gateways: ['https://gw.test'], pinataJwt: 'test-jwt', fetchFn: fakeFetch }),
+      config: { origins: [ORIGIN], domain: 'qwoop.test', genesisHash: 'x', factoryAppIds: [FACTORY], buybackAppId: 2n, tinymanAppId: 3n, secureCookies: false, ipSalt: 'test-salt', uploadsPerDayTotal: 1 },
+    })
+    try {
+      // the test above already uploaded one image today
+      const r = await capped.inject({ method: 'POST', url: '/v1/me/image', payload: png, headers: { origin: ORIGIN, 'content-type': 'image/png', cookie } })
+      expect(r.statusCode).toBe(429)
+      expect(r.json()).toMatchObject({ error: 'uploads_busy' })
+    } finally {
+      await capped.close()
+    }
+  })
+
   it('is off without a Pinata key', async () => {
     const off = new ImageService(db, { fetchFn: fakeFetch })
     expect(off.uploadsOn).toBe(false)

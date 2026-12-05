@@ -8,7 +8,7 @@ import { type KeeperSigner, QwoopKeeper } from './keeper.js'
 import { Leader } from './leader.js'
 import { LogoFinder } from './logos.js'
 import { MarketIndexer, pruneMarket, roundsAgo } from './market.js'
-import { consoleAlert } from './alert.js'
+import { alertSinkFromEnv } from './alert.js'
 import { PoolWatch } from './poolwatch.js'
 
 /**
@@ -42,8 +42,16 @@ import { PoolWatch } from './poolwatch.js'
  *   QWOOP_WATCH_EVERY_S    seconds between two passes of the reserve watch (default 60). The loop runs
  *                          every block (~2.8 s): a pass per block would be ~250,000 algod requests a
  *                          day, twice Nodely's free daily quota; one a minute is ~11,500.
- * No cron: it long-polls algod for the next block, syncs, re-reads the holders that are due, then
- * runs the keeper. Only one process sends transactions at a time (a Postgres advisory lock); a
+ *   QWOOP_ALERT_TG_TOKEN, QWOOP_ALERT_TG_CHAT  optional, both or neither: every alert also goes to
+ *                          this Telegram chat (same kind at most every 10 min, 20 an hour); the
+ *                          log line is written either way.
+ *   QWOOP_SYNC_EVERY_S     the least time between two passes of the launchpad's indexing (default 8).
+ *                          A pass costs ~5 indexer requests (one search per app, plus the indexer's
+ *                          tip) whatever the number of rounds it covers: one per block (~2.8 s) is
+ *                          ~155,000 a day, over Nodely's free 128,000 alone; one per 8 s is ~54,000.
+ *                          So a trade or a Window close shows up at most ~8 s after its block.
+ * No cron: it syncs, re-reads the holders that are due, runs the keeper, then waits for the next
+ * block and at least QWOOP_SYNC_EVERY_S since the pass began. Only one process sends transactions at a time (a Postgres advisory lock); a
  * second one pointed at the same database keeps indexing and sends nothing.
  */
 function env(name: string, fallback?: string): string {
@@ -51,6 +59,8 @@ function env(name: string, fallback?: string): string {
   if (v === undefined || v === '') throw new Error(`${name} is not set`)
   return v
 }
+
+const alert = alertSinkFromEnv()
 
 const pool = createPool({ connectionString: env('QWOOP_DATABASE_URL'), applicationName: 'qwoop-indexer' })
 const db = createDb(pool)
@@ -84,6 +94,9 @@ let watchAt = 0
 let marketAt = 0
 const marketEveryMs = Number(process.env.QWOOP_MARKET_EVERY_S ?? '10') * 1000
 const watchEveryMs = Number(process.env.QWOOP_WATCH_EVERY_S ?? '60') * 1000
+const syncEveryS = Number(process.env.QWOOP_SYNC_EVERY_S ?? '8')
+if (!Number.isFinite(syncEveryS) || syncEveryS < 0 || syncEveryS > 120) throw new Error('QWOOP_SYNC_EVERY_S must be 0..120 seconds')
+const syncEveryMs = syncEveryS * 1000
 if ((process.env.QWOOP_MARKET ?? 'on') !== 'off') {
   const startRound = process.env.QWOOP_MARKET_START_ROUND
     ? BigInt(process.env.QWOOP_MARKET_START_ROUND)
@@ -108,12 +121,12 @@ const posterSigner = signerOf(process.env.QWOOP_POSTER_MNEMONIC) ?? keeperSigner
 let keeper: QwoopKeeper | undefined
 let cashback: CashbackJob | undefined
 if (keeperSigner !== undefined) {
-  keeper = new QwoopKeeper({ db, algorand, factoryAppIds: apps.factories, buybackAppId: apps.buyback, tinymanAppId: apps.tinyman, signer: keeperSigner })
+  keeper = new QwoopKeeper({ db, algorand, factoryAppIds: apps.factories, buybackAppId: apps.buyback, tinymanAppId: apps.tinyman, signer: keeperSigner, alert })
   console.info(`keeper on, account ${keeperSigner.toString()}`)
 }
 const rewardsAppId = process.env.QWOOP_REWARDS_APP_ID
 if (rewardsAppId !== undefined && rewardsAppId !== '' && posterSigner !== undefined) {
-  cashback = new CashbackJob({ db, algorand, factoryAppIds: apps.factories, rewardsAppId: BigInt(rewardsAppId), buybackAppId: apps.buyback, signer: posterSigner })
+  cashback = new CashbackJob({ db, algorand, factoryAppIds: apps.factories, rewardsAppId: BigInt(rewardsAppId), buybackAppId: apps.buyback, signer: posterSigner, alert })
   console.info(`cashback on, rewards app ${rewardsAppId}, poster ${posterSigner.toString()}${posterSigner === keeperSigner ? ' (the keeper)' : ''}`)
 }
 // one process at a time sends transactions; the lock lives on its own connection
@@ -130,6 +143,7 @@ let pruned = 0
 /** The round the last statusAfterBlock returned: the keeper and the cashback reuse it. */
 let chainRound: bigint | undefined
 while (!stopping) {
+  const passAt = Date.now()
   try {
     const r = await qi.syncOnce()
     if (r.events > 0) console.info(`rounds ${r.from}..${r.to}: ${r.events} events`)
@@ -147,7 +161,7 @@ while (!stopping) {
       if (watch !== undefined && Date.now() - watchAt >= watchEveryMs) {
         watchAt = Date.now()
         try {
-          for (const a of await watch.pass()) consoleAlert({ kind: 'pool_drain', message: `Tinyman v2 pool ${a.pool} (asset ${a.assetId}): LP share value fell ${a.dropBps / 100}%`, pool: a.pool, assetId: a.assetId, dropBps: a.dropBps })
+          for (const a of await watch.pass()) alert({ kind: 'pool_drain', message: `Tinyman v2 pool ${a.pool} (asset ${a.assetId}): LP share value fell ${a.dropBps / 100}%`, pool: a.pool, assetId: a.assetId, dropBps: a.dropBps })
         } catch (e) {
           console.error('reserve watch failed:', (e as Error).message)
         }
@@ -217,7 +231,9 @@ while (!stopping) {
       console.error('heartbeat failed:', (e as Error).message)
     }
     backoff = 1_000
-    // wait for the next block past the lag (returns as soon as it exists, at most ~1 minute)
+    // pace: at least QWOOP_SYNC_EVERY_S per pass (the Nodely quota), then the next block past the lag
+    const rest = syncEveryMs - (Date.now() - passAt)
+    if (rest > 0) await new Promise((res) => setTimeout(res, rest))
     chainRound = BigInt((await algod.statusAfterBlock(Number(r.to) + qi.lag).do()).lastRound)
   } catch (e) {
     console.error('sync failed, retrying:', (e as Error).message)

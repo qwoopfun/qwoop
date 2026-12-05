@@ -394,6 +394,40 @@ describe('the API on LocalNet', () => {
     expect(alarm.body.message).toMatch(/several pools/)
     await db.deleteFrom('market_pool_watch').execute()
     expect((await post('/v1/tx/marketBuy', { sender: trader.addr.toString(), assetId: outside.toString(), algoIn: '1000000' })).status).toBe(200)
+
+    // referrals, three levels: grand brought mid, mid brought direct, and the new trader opens direct's link
+    const grand = await wallet(algo(1).microAlgo)
+    const mid = await wallet(algo(1).microAlgo)
+    const direct = await wallet(algo(1).microAlgo)
+    await db.insertInto('referrals').values([{ trader: mid.addr.toString(), referrer: grand.addr.toString() }, { trader: direct.addr.toString(), referrer: mid.addr.toString() }]).execute()
+    const code = (await get(`/v1/referrals/${direct.addr}`)).body.code as string
+    expect(code).toMatch(/^[a-z2-7]{8}$/)
+    expect((await get(`/v1/referrals/code/${code}`)).body.address).toBe(direct.addr.toString())
+    const before = { buyback: (await algod.accountInformation(buybackAddr).do()).amount, grand: await balance(grand), mid: await balance(mid), direct: await balance(direct) }
+    const newbie = await wallet(algo(120).microAlgo)
+    const rb = await run('marketBuy', { assetId: outside.toString(), algoIn: algo(100).microAlgo.toString(), ref: code }, newbie)
+    expect(rb.state).toBe('confirmed')
+    // the fee is still 0.5% (0.5 ALGO): 20% to direct, 3% to mid, 2% to grand, the rest to QwoopBuyback
+    expect((rb.quote as Json).terminalFeeMicro).toBe('500000')
+    expect((await balance(direct)) - before.direct).toBe(100_000n)
+    expect((await balance(mid)) - before.mid).toBe(15_000n)
+    expect((await balance(grand)) - before.grand).toBe(10_000n)
+    expect((await algod.accountInformation(buybackAddr).do()).amount - before.buyback).toBe(375_000n)
+    // the newbie is now direct's for good: another link changes nothing
+    const again = await quote('marketBuy', { sender: newbie.addr.toString(), assetId: outside.toString(), algoIn: algo(10).microAlgo.toString(), ref: (await get(`/v1/referrals/${grand.addr}`)).body.code })
+    const l1 = (again.txns as string[]).map((t) => algosdk.decodeUnsignedTransaction(Buffer.from(t, 'base64'))).find((t) => new TextDecoder().decode(t.note) === 'qwoop/ref/1')
+    expect(l1?.payment?.receiver.toString()).toBe(direct.addr.toString())
+    const stats = (await get(`/v1/referrals/${grand.addr}`)).body
+    expect((stats.levels as Json[]).map((l) => l.traders)).toEqual([1, 1, 1])
+    expect((stats.levels as Json[])[2]!.earnedMicro).toBe('10000')
+    expect((await get(`/v1/referrals/${direct.addr}`)).body.earnedMicro).toBe('100000')
+    // a referrer with an empty account gets nothing (a small payment would fail the trade), and binds nothing
+    const empty = algosdk.generateAccount()
+    const emptyCode = (await get(`/v1/referrals/${empty.addr}`)).body.code as string
+    const other = await wallet(algo(30).microAlgo)
+    const ob = await run('marketBuy', { assetId: outside.toString(), algoIn: algo(10).microAlgo.toString(), ref: emptyCode }, other)
+    expect((ob.quote as Json).signIndexes).toEqual([0, 1, 2, 3])
+    expect(await db.selectFrom('referrals').select('referrer').where('trader', '=', other.addr.toString()).executeTakeFirst()).toBeUndefined()
   })
 
   it('pays the creator fees through claimCreatorFees, and builds it for the creator only', async () => {

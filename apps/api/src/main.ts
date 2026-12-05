@@ -33,10 +33,20 @@ import { Sponsor, sponsorAccountFromSecret } from './sponsor.js'
  *   QWOOP_HOST              optional listen address (default 0.0.0.0 for Railway; 127.0.0.1 to keep it on this computer)
  *   QWOOP_IPFS_GATEWAYS     optional, comma-separated gateway origins for token images (a dedicated one first)
  *   QWOOP_PINATA_JWT        optional: Pinata JWT for the creator's image upload (a Railway secret, never in git)
+ *   QWOOP_UPLOADS_PER_DAY   optional: image uploads by everyone in a day (default 200; Pinata's free plan holds 500 files)
  */
 function env(name: string, fallback?: string): string {
   const v = process.env[name] ?? fallback
   if (v === undefined || v === '') throw new Error(`${name} is not set`)
+  return v
+}
+
+/** A whole number from the environment, within bounds: a typo stops the start instead of turning a limit off. */
+function intEnv(name: string, fallback: number, min: number, max: number): number {
+  const raw = process.env[name]
+  if (raw === undefined || raw.trim() === '') return fallback
+  const v = Number(raw)
+  if (!Number.isInteger(v) || v < min || v > max) throw new Error(`${name} must be a whole number from ${min} to ${max}`)
   return v
 }
 
@@ -81,13 +91,14 @@ const app = await buildApp({
     secureCookies: true,
     ...(process.env.QWOOP_COOKIE_DOMAIN ? { cookieDomain: process.env.QWOOP_COOKIE_DOMAIN } : {}),
     ipSalt: env('QWOOP_IP_SALT'),
-    trustedProxyHops: Number(process.env.QWOOP_PROXY_HOPS ?? '1'),
+    trustedProxyHops: intEnv('QWOOP_PROXY_HOPS', 1, 0, 5),
     ...(trustCloudflare ? { trustCloudflare, originSecret } : {}),
     pause: parsePause(process.env.QWOOP_PAUSE),
-    ...(process.env.QWOOP_SIMULATE_CONCURRENCY ? { simulateConcurrency: Number(process.env.QWOOP_SIMULATE_CONCURRENCY) } : {}),
+    ...(process.env.QWOOP_SIMULATE_CONCURRENCY ? { simulateConcurrency: intEnv('QWOOP_SIMULATE_CONCURRENCY', 8, 1, 64) } : {}),
     ...(process.env.QWOOP_NFD_API ? { nfdApi: process.env.QWOOP_NFD_API.replace(/\/$/, '') } : {}),
     ...(process.env.QWOOP_IPFS_GATEWAYS ? { ipfsGateways: process.env.QWOOP_IPFS_GATEWAYS.split(',').map((g) => g.trim().replace(/\/$/, '')).filter(Boolean) } : {}),
     ...(process.env.QWOOP_PINATA_JWT ? { pinataJwt: process.env.QWOOP_PINATA_JWT } : {}),
+    ...(process.env.QWOOP_UPLOADS_PER_DAY ? { uploadsPerDayTotal: intEnv('QWOOP_UPLOADS_PER_DAY', 200, 0, 10_000) } : {}),
   },
 })
 if (sponsor) app.log.info(`sponsor on, account ${sponsor.address}`)
