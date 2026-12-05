@@ -218,7 +218,7 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
   if (graduating && !exitOpen) {
     return (
       <aside className="panel buy">
-        <NotOfficial ticker={ticker} name={name} asset={asset} long />
+        <NotOfficial ticker={ticker} name={name} asset={asset} creator={creator} factoryAppId={factoryAppId} long />
         <p className="buy-lead">The curve is full. Trading moves to Tinyman v2 in a few blocks, with the liquidity locked forever. Anyone can trigger the graduation; our keeper does it within seconds.</p>
         {exitOpensAt !== null && (
           <p className="fine">
@@ -252,7 +252,7 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
 
   return (
     <aside className="panel buy">
-      <NotOfficial ticker={ticker} name={name} asset={asset} long />
+      <NotOfficial ticker={ticker} name={name} asset={asset} creator={creator} factoryAppId={factoryAppId} long />
       <p className="buy-lead">
         {stage === 'window'
           ? 'The Window is open. Deposit now and you pay the same price as everyone who joins before it closes.'

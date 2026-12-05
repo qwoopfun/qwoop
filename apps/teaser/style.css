@@ -75,9 +75,8 @@ main {
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 48px 24px;
+  padding: 88px 24px 8px;
   gap: 20px;
-  min-height: 100svh;
 }
 
 .wordmark {
@@ -290,7 +289,7 @@ footer a:hover { color: var(--mint); }
   z-index: 1;
   width: min(1080px, 100%);
   margin: 0 auto;
-  padding: 72px 24px 8px;
+  padding: 64px 24px 8px;
   text-align: center;
 }
 .block h2 { font-size: clamp(1.5rem, 3.6vw, 2.2rem); font-weight: 800; letter-spacing: -0.015em; line-height: 1.15; text-wrap: balance; }

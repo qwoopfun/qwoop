@@ -23,7 +23,7 @@ function Row({ r, now }: { r: CoinRow; now: number }) {
           <b>{t.ticker}</b> <span className="mut">{t.name}</span>
         </span>
         <span className="cp-meta">
-          <NotOfficial ticker={t.ticker} name={t.name} asset={t.asset} />
+          <NotOfficial ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} />
           <span>{fmtAge(now - t.launchTime)}</span>
           <span>
             {t.holders} {t.holders === 1 ? 'holder' : 'holders'}

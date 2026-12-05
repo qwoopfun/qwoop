@@ -22,6 +22,7 @@ export default async function Image({ params }: { params: Promise<{ asset: strin
     const price = t.price === null ? null : Number(t.price)
     const algo = (v: number) => (usd !== null ? fmtUsdCompact(v * usd) : `${fmtCompact(v)} ALGO`)
     const chips: OgChip[] = []
+    // no launch origin here: t.creator is the ASA creator (the factory app), and a pool exists only after graduation
     const fake = notOfficial(label, name, t.assetId)
     if (fake) chips.push({ text: `Not the official ${fake}`, tone: 'warn' })
     else if (t.verified) chips.push({ text: 'Verified by Tinyman', tone: 'ok' })

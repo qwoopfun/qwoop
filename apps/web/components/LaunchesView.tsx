@@ -31,7 +31,7 @@ export function Change({ v }: { v: number }) {
 function Badges({ t }: { t: TokenView }) {
   return (
     <>
-      <NotOfficial ticker={t.ticker} name={t.name} asset={t.asset} />
+      <NotOfficial ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} />
       {t.stage === 'window' && <span className="badge badge-window">Window · {t.windowSecondsLeft}s</span>}
       {t.stage === 'graduated' && <span className="badge">Graduated</span>}
       {t.stage === 'curve' && t.progress >= 60 && <span className="badge">{t.progress}% to graduation</span>}
@@ -52,7 +52,7 @@ export function TokenCard({ t, now, change, stats }: { t: TokenView; now: number
       <span className="tcard-name">
         {t.name} <span className="ticker">{t.ticker}</span>
       </span>
-      <NotOfficial ticker={t.ticker} name={t.name} asset={t.asset} />
+      <NotOfficial ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} />
       <span className="lmeta">
         <Creator address={t.creator} />
         <span>{fmtAge(now - t.launchTime)}</span>
@@ -115,7 +115,7 @@ export function LaunchesView({ all, sort, view, now, demo, notice }: Props) {
             <span className="tcard-name">
               <span className="pos">{i + 1}</span> {t.name}
             </span>
-            <NotOfficial ticker={t.ticker} name={t.name} asset={t.asset} />
+            <NotOfficial ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} />
             <span className="tcard-cap">
               <b>{fmtCompact(t.marketCap)} ALGO</b> <Change v={t.change24h} />
             </span>

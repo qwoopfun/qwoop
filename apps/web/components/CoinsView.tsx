@@ -351,7 +351,7 @@ export function CoinsView({ rows, query, now, demo, notice, buy, toast }: Props)
                             </Link>
                             <span className="coin-meta">
                               <span className="ticker">{t.ticker}</span>
-                              <NotOfficial ticker={t.ticker} name={t.name} asset={t.asset} />
+                              <NotOfficial ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} />
                               <button type="button" className="coin-copy" onClick={() => copy(t.asset)} aria-label={`Copy asset ID of ${t.ticker}`} title={`Copy asset ID ${t.asset}`}>
                                 <CopyIcon done={copied === t.asset} />
                               </button>

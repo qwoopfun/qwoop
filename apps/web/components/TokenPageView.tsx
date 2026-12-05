@@ -143,7 +143,7 @@ export function TokenPageView({ t, now, demo, panel, theses, graduating, calls, 
             <span>ALGO pair</span>
             <span className="tnum">ASA {t.asset}</span>
           </p>
-          <NotOfficial ticker={t.ticker} name={t.name} asset={t.asset} long />
+          <NotOfficial ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} long />
         </div>
         <dl className="tbar-stats">
           <div className="big">

@@ -62,6 +62,7 @@ export function summaryView(l: LaunchSummary, round: bigint | null): TokenView {
     about: '',
     hue: hueOf(l.assetId),
     creator: l.creator,
+    factoryAppId: l.factoryAppId,
     launchTime: l.launchedAt,
     stage,
     windowSecondsLeft: windowSecondsLeft(l, round),

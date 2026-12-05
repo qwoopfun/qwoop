@@ -45,6 +45,8 @@ export interface TokenView {
   readonly about: string
   readonly hue: readonly [number, number]
   readonly creator: string
+  /** The QwoopFactory the launch is on (live data only: the demo has no factory). */
+  readonly factoryAppId?: string
   readonly launchTime: number
   readonly stage: Stage
   /** Seconds left in the Window (stage 'window'). */

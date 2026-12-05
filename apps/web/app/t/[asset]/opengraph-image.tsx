@@ -26,11 +26,14 @@ interface Card {
   progress: number
   holders: number
   safety: { score: number; level: 'ok' | 'caution' | 'warning' } | null
+  /** The launch's creator and factory (live only): $QWOOP's own launch is known by them before its ASA id is set. */
+  creator?: string
+  factoryAppId?: string
 }
 
 function render(c: Card) {
   const chips: OgChip[] = [{ text: STAGE[c.stage], tone: 'sky' }]
-  const fake = notOfficial(c.ticker, c.name, c.asset)
+  const fake = notOfficial(c.ticker, c.name, c.asset, undefined, { creator: c.creator, factoryAppId: c.factoryAppId })
   if (fake) chips.unshift({ text: `Not the official ${fake}`, tone: 'warn' })
   // no score while the Window is open: nobody holds a token yet
   if (c.safety && c.stage !== 'window') chips.push({ text: `Safety ${c.safety.score}`, tone: c.safety.level === 'ok' ? 'ok' : 'warn' })
@@ -79,6 +82,8 @@ export default async function Image({ params }: { params: Promise<{ asset: strin
       progress: l.progressBps / 100,
       holders: l.holders,
       safety,
+      creator: l.creator,
+      factoryAppId: l.factoryAppId,
     })
   } catch {
     return card(<SiteCard />)
