@@ -24,9 +24,9 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   if (!valid(asset)) return {}
   if (LIVE) {
     try {
-      // cached for 5 minutes: a token's name and ticker never change
-      const ref = await api.launchOfAsset(asset, 300)
-      const d = await api.launch(ref, 300)
+      // cached for a day: a token's name and ticker never change
+      const ref = await api.launchOfAsset(asset, 86_400)
+      const d = await api.launch(ref, 86_400)
       return { title: `${d.launch.name} ($${d.launch.ticker})` }
     } catch {
       return {}
@@ -42,13 +42,15 @@ export default async function TokenPage({ params }: Params) {
   if (LIVE) return <LiveToken asset={asset} />
   const t = loadDemo(asset)
   if (!t) notFound()
+  const calls = demoCallsFor(t.asset)
   return (
     <TokenPageView
       t={t}
       now={DEMO_NOW}
       demo
       panel={<BuyPanel ticker={t.ticker} stage={t.stage} realAlgo={t.curve.realAlgo} tokenReserve={t.curve.tokenReserve} />}
-      calls={<DemoCalls calls={demoCallsFor(t.asset)} hues={{ [t.asset]: t.hue }} now={DEMO_NOW} variant="page" ticker={t.ticker} />}
+      calls={<DemoCalls calls={calls} hues={{ [t.asset]: t.hue }} now={DEMO_NOW} variant="page" ticker={t.ticker} />}
+      callList={calls}
     />
   )
 }

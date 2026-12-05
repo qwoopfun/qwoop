@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, WS_URL, api } from '@/lib/api'
 import { type LaunchRef, launchChannel, refOf } from '@/lib/launch'
 import { type LiveExtras, detailView } from '@/lib/live'
+import type { CallItem } from '@/lib/social'
 import type { TokenView } from '@/lib/view'
 import { LiveCalls } from './LiveCalls'
 import { TokenPageView } from './TokenPageView'
@@ -11,6 +12,13 @@ import { TradePanel } from './TradePanel'
 
 /** A fallback refresh when the WebSocket is down (it normally triggers the refreshes). */
 const FALLBACK_MS = 10_000
+/**
+ * Right after a launch the site opens this page before the indexer has seen the new launch: for this long
+ * after the page opens, a 404 means "not indexed yet" and the page asks again every RETRY_MS (the Window
+ * lasts only ~28 s, so waiting for the 10 s fallback would eat a third of it).
+ */
+const FRESH_MS = 45_000
+const RETRY_MS = 2_000
 
 /**
  * The token page on chain data: loads the launch from the API, then listens on the WebSocket
@@ -21,6 +29,8 @@ export function LiveToken({ asset }: { asset: string }) {
   const [data, setData] = useState<{ view: TokenView; extras: LiveExtras; round: string | null } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000))
+  // the coin's calls, as the calls feed loaded them: the chart draws them and the holders table shows them
+  const [callList, setCallList] = useState<readonly CallItem[]>([])
   // the asset's launch on chain: asset ids are unique, launch ids only within one factory
   const launch = useRef<LaunchRef | null>(null)
   const loadedAt = useRef(Math.floor(Date.now() / 1000))
@@ -28,6 +38,8 @@ export function LiveToken({ asset }: { asset: string }) {
   // reloads can overlap (socket event, fallback, after a trade): only the newest one may land
   const seq = useRef(0)
   const socketOpen = useRef(false)
+  const openedAt = useRef(Date.now())
+  const retry = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const load = useCallback(async () => {
     const mine = ++seq.current
@@ -48,7 +60,18 @@ export function LiveToken({ asset }: { asset: string }) {
       setError(null)
     } catch (e) {
       if (mine !== seq.current) return
-      setError(e instanceof ApiError && e.status === 404 ? 'not_found' : 'unreachable')
+      const missing = e instanceof ApiError && e.status === 404
+      if (missing && Date.now() - openedAt.current < FRESH_MS) {
+        setError('indexing')
+        if (retry.current === null) {
+          retry.current = setTimeout(() => {
+            retry.current = null
+            void load()
+          }, RETRY_MS)
+        }
+        return
+      }
+      setError(missing ? 'not_found' : 'unreachable')
     }
   }, [asset])
 
@@ -69,6 +92,8 @@ export function LiveToken({ asset }: { asset: string }) {
       clearInterval(fallback)
       if (pending.current) clearTimeout(pending.current)
       pending.current = null
+      if (retry.current) clearTimeout(retry.current)
+      retry.current = null
     }
   }, [load])
 
@@ -131,8 +156,12 @@ export function LiveToken({ asset }: { asset: string }) {
   if (!data) {
     return (
       <main className="wrap">
-        <p className="empty" role={error ? 'alert' : undefined}>
-          {error ? "Can't reach the Qwoop API right now. Retrying…" : 'Loading…'}
+        <p className="empty" role={error && error !== 'indexing' ? 'alert' : undefined}>
+          {error === 'indexing'
+            ? 'Finding this launch on chain… a new launch shows up here within a few seconds.'
+            : error
+              ? "Can't reach the Qwoop API right now. Retrying…"
+              : 'Loading…'}
         </p>
       </main>
     )
@@ -147,7 +176,8 @@ export function LiveToken({ asset }: { asset: string }) {
       demo={false}
       theses={data.extras.theses}
       graduating={data.extras.graduating}
-      calls={<LiveCalls variant="page" launch={refOf(data.extras)} ticker={t.ticker} theses={data.extras.theses} />}
+      calls={<LiveCalls variant="page" launch={refOf(data.extras)} ticker={t.ticker} theses={data.extras.theses} onCalls={setCallList} />}
+      callList={callList}
       panel={
         <TradePanel
           launchId={data.extras.launchId}

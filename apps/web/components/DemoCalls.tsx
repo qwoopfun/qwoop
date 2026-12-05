@@ -24,7 +24,7 @@ export function DemoCalls({ calls, hues, now, variant, ticker }: { calls: readon
       actions={NONE}
       empty={tab === 'following' ? 'In the demo nobody is signed in, so nobody is followed yet.' : 'No demo calls here.'}
       tabsLabel={ticker ? `Calls on ${ticker}` : 'Callouts feed'}
-      {...(variant === 'page' ? { heading: 'Calls' } : {})}
+      {...(variant === 'page' ? { heading: 'Calls', compact: true } : {})}
     />
   )
 }

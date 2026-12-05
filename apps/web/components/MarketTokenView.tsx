@@ -10,9 +10,11 @@ import { fmtAge, fmtAlgo, fmtCompact, fmtPct, fmtPrice, fmtUsd, fmtUsdCompact, s
 import { TERMINAL_FEE_BPS, estimateBuy, estimateSell, explorer, fromBase, priceImpactBps, toBase, tokenLabel, tokenWarnings, wholeTokens } from '@/lib/market'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
 import { useSwapSettings } from '@/lib/useSwapSettings'
+import { WalletDot } from './bits'
 import { Chart } from './Chart'
 import { Missing } from './CoinsView'
 import { Flags, TokenAvatar } from './MarketView'
+import { NotOfficial } from './NotOfficial'
 import { PresetRow, TradeHead } from './SwapSettings'
 import { openWallet, useIsFalcon } from './Wallet'
 
@@ -104,20 +106,25 @@ export function MarketTokenView({ asset }: { asset: string }) {
   const label = tokenLabel(t)
   const price = t.price !== null ? Number(t.price) : 0
   const warnings = tokenWarnings(t.flags)
+  const buyHeld = t.poolAlert ? 'Buys paused: pool alert' : alarm ? 'Buys paused: Tinyman alarm' : null
   return (
-    <main className="wrap wide mk-token">
-      <nav className="crumbs fine" aria-label="Breadcrumb">
-        <Link href="/market">Market</Link> / <span>{label}</span>
-      </nav>
-      <header className="mk-head">
-        <TokenAvatar t={t} size={56} />
-        <div>
+    <main className="tpage mk-token">
+      <header className="tbar">
+        <Link href="/market" className="tbar-back" aria-label="Back to the market">
+          ‹
+        </Link>
+        <TokenAvatar t={t} size={48} />
+        <div className="tbar-id">
+          <nav className="crumbs fine" aria-label="Breadcrumb">
+            <Link href="/market">Market</Link> / <span>{label}</span>
+          </nav>
           <h1>
             {t.name?.trim() || label} <span className="ticker">{label}</span>
           </h1>
           <p className="coin-meta">
             <span className="fine num">Asset {t.assetId}</span>
             <Flags t={t} />
+            {!t.verified && <NotOfficial ticker={label} name={t.name ?? ''} asset={t.assetId} />}
             <a className="linkish" href={explorer(NETWORK, 'asset', t.assetId)} target="_blank" rel="noopener noreferrer">
               Explorer
             </a>
@@ -126,6 +133,36 @@ export function MarketTokenView({ asset }: { asset: string }) {
             </a>
           </p>
         </div>
+        <dl className="tbar-stats">
+          <div className="big">
+            <dt>Price</dt>
+            <dd className="num">{t.price === null ? <Missing label="n/a" why="No trade with the pool's reserves yet" /> : usd !== null ? fmtUsd(price * usd) : `${fmtPrice(price)} ALGO`}</dd>
+            {t.price !== null && usd !== null && <dd className="fine num">{fmtPrice(price)} ALGO</dd>}
+          </div>
+          <div>
+            <dt>24h</dt>
+            <dd className="num">{t.change24hBps !== null ? <span className={t.change24hBps >= 0 ? 'up' : 'dn'}>{fmtPct(t.change24hBps / 100)}</span> : <Missing label="No trades" why="No trade in the last 24 hours" />}</dd>
+          </div>
+          <div>
+            <dt>Liquidity</dt>
+            <dd className="num">{t.liquidityAlgo !== null ? (usd !== null ? fmtUsdCompact((Number(t.liquidityAlgo) / 1e6) * usd) : `${fmtCompact(Number(t.liquidityAlgo) / 1e6)} ALGO`) : <Missing label="n/a" why="Reserves not known yet" />}</dd>
+            {t.liquidityAlgo !== null && usd !== null && <dd className="fine num">{fmtCompact(Number(t.liquidityAlgo) / 1e6)} ALGO</dd>}
+          </div>
+          <div>
+            <dt>Volume 24h</dt>
+            <dd className="num">{usd !== null ? fmtUsdCompact(Number(t.volume24hAlgo) * usd) : `${fmtCompact(Number(t.volume24hAlgo))} ALGO`}</dd>
+            {usd !== null && <dd className="fine num">{fmtCompact(Number(t.volume24hAlgo))} ALGO</dd>}
+          </div>
+          <div>
+            <dt>Traders 24h</dt>
+            <dd className="num">{int.format(t.traders24h)}</dd>
+          </div>
+          <div>
+            <dt title="Price times the total supply (fully diluted)">Market cap</dt>
+            <dd className="num">{t.total !== null && t.decimals !== null && t.price !== null ? (usd !== null ? fmtUsdCompact(wholeTokens(t.total, t.decimals) * price * usd) : `${fmtCompact(wholeTokens(t.total, t.decimals) * price)} ALGO`) : <Missing label="n/a" why="Asset parameters or price not read yet" />}</dd>
+            {t.total !== null && t.decimals !== null && <dd className="fine num">Supply {fmtCompact(wholeTokens(t.total, t.decimals))}</dd>}
+          </div>
+        </dl>
       </header>
 
       {t.poolAlert && (
@@ -133,40 +170,13 @@ export function MarketTokenView({ asset }: { asset: string }) {
           <b>Pool alert.</b> On {new Date(t.poolAlert.at * 1000).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}, the value behind each share of this token's Tinyman pool fell {(t.poolAlert.dropBps / 100).toFixed(1)}% without a matching withdrawal: value left the pool, which is what a drain looks like. Qwoop does not build buys into this pool for 7 days; selling still works. This is a reading of the chain by our reserve watch, not a verdict. <Link href="/risks">Risks</Link>
         </div>
       )}
-      <div className="tgrid">
-        <div className="tmain">
-          <dl className="mk-stats">
-            <div>
-              <dt>Price</dt>
-              <dd className="num">{t.price === null ? <Missing label="n/a" why="No trade with the pool's reserves yet" /> : usd !== null ? fmtUsd(price * usd) : `${fmtPrice(price)} ALGO`}</dd>
-              {t.price !== null && usd !== null && <dd className="fine num">{fmtPrice(price)} ALGO</dd>}
-            </div>
-            <div>
-              <dt>24h</dt>
-              <dd className="num">{t.change24hBps !== null ? <span className={t.change24hBps >= 0 ? 'up' : 'dn'}>{fmtPct(t.change24hBps / 100)}</span> : <Missing label="No trades" why="No trade in the last 24 hours" />}</dd>
-            </div>
-            <div>
-              <dt>Liquidity</dt>
-              <dd className="num">{t.liquidityAlgo !== null ? (usd !== null ? fmtUsdCompact((Number(t.liquidityAlgo) / 1e6) * usd) : `${fmtCompact(Number(t.liquidityAlgo) / 1e6)} ALGO`) : <Missing label="n/a" why="Reserves not known yet" />}</dd>
-              {t.liquidityAlgo !== null && usd !== null && <dd className="fine num">{fmtCompact(Number(t.liquidityAlgo) / 1e6)} ALGO</dd>}
-            </div>
-            <div>
-              <dt>Volume 24h</dt>
-              <dd className="num">{usd !== null ? fmtUsdCompact(Number(t.volume24hAlgo) * usd) : `${fmtCompact(Number(t.volume24hAlgo))} ALGO`}</dd>
-              {usd !== null && <dd className="fine num">{fmtCompact(Number(t.volume24hAlgo))} ALGO</dd>}
-            </div>
-            <div>
-              <dt>Traders 24h</dt>
-              <dd className="num">{int.format(t.traders24h)}</dd>
-            </div>
-            <div>
-              <dt title="Price times the total supply (fully diluted)">Market cap</dt>
-              <dd className="num">{t.total !== null && t.decimals !== null && t.price !== null ? (usd !== null ? fmtUsdCompact(wholeTokens(t.total, t.decimals) * price * usd) : `${fmtCompact(wholeTokens(t.total, t.decimals) * price)} ALGO`) : <Missing label="n/a" why="Asset parameters or price not read yet" />}</dd>
-              {t.total !== null && t.decimals !== null && <dd className="fine num">Supply {fmtCompact(wholeTokens(t.total, t.decimals))}</dd>}
-            </div>
-          </dl>
-          <Chart prints={[]} firstOpen={0} price={price} change24h={(t.change24hBps ?? 0) / 100} candles={candles} onInterval={setIv} usdPerAlgo={usd} emptyText="No trades in this interval yet. Pick a longer one." />
+      <div className="tlayout">
+        <section className="tchart" aria-label="Price chart">
+          <Chart prints={[]} firstOpen={0} price={price} change24h={(t.change24hBps ?? 0) / 100} candles={candles} onInterval={setIv} usdPerAlgo={usd} emptyText="No trades in this interval yet. Pick a longer one." tall />
+        </section>
 
+        <div className="tside">
+          <MarketTradePanel t={t} buyHeld={buyHeld} onDone={() => setRev((n) => n + 1)} />
           <section className="panel mk-facts">
             <h2>Before you trade</h2>
             {warnings.length === 0 ? (
@@ -192,67 +202,99 @@ export function MarketTokenView({ asset }: { asset: string }) {
               . They are not a verdict and not advice. <Link href="/risks">Risks</Link>
             </p>
           </section>
-
-          <section className="mk-trades">
-            <h2>Trades</h2>
-            {trades.length === 0 ? (
-              <p className="empty">No trade in the last 30 days.</p>
-            ) : (
-              <div className="ctable-wrap" tabIndex={0} role="region" aria-label="Latest trades">
-                <table className="ctable plain">
-                  <caption className="sr-only">Latest trades, newest first. Price in ALGO per token.</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Age</th>
-                      <th scope="col">Side</th>
-                      <th scope="col" className="r">
-                        ALGO
-                      </th>
-                      <th scope="col" className="r">
-                        {label}
-                      </th>
-                      <th scope="col" className="r">
-                        Price <span className="unit">(ALGO)</span>
-                      </th>
-                      <th scope="col">Trader</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {trades.map((x) => (
-                      <tr key={`${x.txid}`}>
-                        <td className="num mut">
-                          <a href={explorer(NETWORK, 'transaction', x.txid)} target="_blank" rel="noopener noreferrer" className="linkish" title={new Date(x.time * 1000).toISOString()}>
-                            {fmtAge(now - x.time)}
-                          </a>
-                        </td>
-                        <td className={x.side === 'buy' ? 'up' : 'dn'}>
-                          {x.side === 'buy' ? 'Buy' : 'Sell'}
-                          {x.via === 'qwoop' && (
-                            <span className="badge" title="Traded through Qwoop">
-                              Qwoop
-                            </span>
-                          )}
-                        </td>
-                        <td className="r num">{fmtAlgo(Number(x.algo) / 1e6)}</td>
-                        <td className="r num">{fmtCompact(wholeTokens(x.tokens, t.decimals))}</td>
-                        <td className="r num">{fmtPrice(Number(x.price))}</td>
-                        <td>
-                          <a className="linkish" href={explorer(NETWORK, 'account', x.trader)} target="_blank" rel="noopener noreferrer" title={x.trader}>
-                            {walletName(x.trader)}
-                          </a>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-          <HoldersSection asset={t.assetId} label={label} />
         </div>
-        <MarketTradePanel t={t} buyHeld={t.poolAlert ? 'Buys paused: pool alert' : alarm ? 'Buys paused: Tinyman alarm' : null} onDone={() => setRev((n) => n + 1)} />
+
+        <div className="tbottom solo">
+          <MarketTabs t={t} label={label} trades={trades} now={now} />
+        </div>
       </div>
     </main>
+  )
+}
+
+type MarketTab = 'holders' | 'trades'
+
+/** Under the chart: the biggest holders (read on demand) and the latest trades, in tabs. */
+function MarketTabs({ t, label, trades, now }: { t: MarketToken; label: string; trades: readonly MarketTrade[]; now: number }) {
+  const [tab, setTab] = useState<MarketTab>('holders')
+  return (
+    <section className="ttabs">
+      <div className="ttabs-bar">
+        <div className="utabs" role="tablist">
+          <button role="tab" id="mk-tab-holders" aria-controls="mk-panel" aria-selected={tab === 'holders'} className={tab === 'holders' ? 'on' : ''} onClick={() => setTab('holders')}>
+            Top holders
+          </button>
+          <button role="tab" id="mk-tab-trades" aria-controls="mk-panel" aria-selected={tab === 'trades'} className={tab === 'trades' ? 'on' : ''} onClick={() => setTab('trades')}>
+            Trades
+            <span className="tab-n tnum">{trades.length}</span>
+          </button>
+        </div>
+      </div>
+      <div role="tabpanel" id="mk-panel" aria-labelledby={`mk-tab-${tab}`}>
+        {tab === 'holders' ? <HoldersSection asset={t.assetId} label={label} /> : <TradesSection t={t} label={label} trades={trades} now={now} />}
+      </div>
+    </section>
+  )
+}
+
+/** The latest trades on the token's pool, newest first. */
+function TradesSection({ t, label, trades, now }: { t: MarketToken; label: string; trades: readonly MarketTrade[]; now: number }) {
+  return (
+    <section className="mk-trades">
+      {trades.length === 0 ? (
+        <p className="empty">No trade in the last 30 days.</p>
+      ) : (
+        <div className="ctable-wrap" tabIndex={0} role="region" aria-label="Latest trades">
+          <table className="ctable plain">
+            <caption className="sr-only">Latest trades, newest first. Price in ALGO per token.</caption>
+            <thead>
+              <tr>
+                <th scope="col">Age</th>
+                <th scope="col">Side</th>
+                <th scope="col" className="r">
+                  ALGO
+                </th>
+                <th scope="col" className="r">
+                  {label}
+                </th>
+                <th scope="col" className="r">
+                  Price <span className="unit">(ALGO)</span>
+                </th>
+                <th scope="col">Trader</th>
+              </tr>
+            </thead>
+            <tbody>
+              {trades.map((x) => (
+                <tr key={`${x.txid}`}>
+                  <td className="num mut">
+                    <a href={explorer(NETWORK, 'transaction', x.txid)} target="_blank" rel="noopener noreferrer" className="linkish" title={new Date(x.time * 1000).toISOString()}>
+                      {fmtAge(now - x.time)}
+                    </a>
+                  </td>
+                  <td className={x.side === 'buy' ? 'up' : 'dn'}>
+                    {x.side === 'buy' ? 'Buy' : 'Sell'}
+                    {x.via === 'qwoop' && (
+                      <span className="badge" title="Traded through Qwoop">
+                        Qwoop
+                      </span>
+                    )}
+                  </td>
+                  <td className="r num">{fmtAlgo(Number(x.algo) / 1e6)}</td>
+                  <td className="r num">{fmtCompact(wholeTokens(x.tokens, t.decimals))}</td>
+                  <td className="r num">{fmtPrice(Number(x.price))}</td>
+                  <td>
+                    <a className="linkish who-link" href={explorer(NETWORK, 'account', x.trader)} target="_blank" rel="noopener noreferrer" title={x.trader}>
+                      <WalletDot address={x.trader} />
+                      {walletName(x.trader)}
+                    </a>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   )
 }
 
@@ -273,10 +315,10 @@ function HoldersSection({ asset, label }: { asset: string; label: string }) {
       alive = false
     }
   }, [asset])
-  const pct = (bps: number) => `${(bps / 100).toFixed(bps < 100 ? 2 : 1)}%`
+  // a listed holder holds something: under one basis point reads "<0.01%", not "0.00%"
+  const pct = (bps: number) => (bps < 1 ? '<0.01%' : `${(bps / 100).toFixed(bps < 100 ? 2 : 1)}%`)
   return (
     <section className="mk-holders">
-      <h2>Top holders</h2>
       {h === null ? (
         <p className="empty">{failed ?? 'Reading the biggest wallets…'}</p>
       ) : h.holders.length === 0 ? (
@@ -307,7 +349,8 @@ function HoldersSection({ asset, label }: { asset: string; label: string }) {
                   <tr key={x.address}>
                     <td className="num mut">{i + 1}</td>
                     <td>
-                      <a className="linkish" href={explorer(NETWORK, 'account', x.address)} target="_blank" rel="noopener noreferrer" title={x.address}>
+                      <a className="linkish who-link" href={explorer(NETWORK, 'account', x.address)} target="_blank" rel="noopener noreferrer" title={x.address}>
+                        {x.label ? <span className="wdot wdot-none" aria-hidden /> : <WalletDot address={x.address} />}
                         {x.label ? HOLDER_LABEL[x.label] : walletName(x.address)}
                       </a>
                     </td>
@@ -384,7 +427,7 @@ function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: str
   }
   const fee = tx.quote?.terminalFeeMicro
   return (
-    <aside className="panel buy">
+    <section className="panel buy" aria-label={`Buy and sell ${label}`}>
       <p className="buy-lead">Trades on its Tinyman v2 pool. Tinyman takes 0.3%, Qwoop 0.5%; the network fee is on us for most trades.</p>
       <TradeHead side={side} onSide={switchSide} settings={settings} onSave={save} />
       <div className="pay">
@@ -447,6 +490,6 @@ function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: str
       <p className="fine panel-risks">
         <Link href="/risks">Risks</Link> · tokens can go to zero.
       </p>
-    </aside>
+    </section>
   )
 }

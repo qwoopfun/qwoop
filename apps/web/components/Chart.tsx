@@ -4,6 +4,19 @@ import { type Candle, INTERVALS, type IntervalName, buildCandles } from '@qwoop/
 import { type PointerEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { type Slot, fillGaps, niceTicks } from '@/lib/chart'
 import { fmtAlgo, fmtPct, fmtPrice, fmtUsd } from '@/lib/format'
+import { WalletDot } from './bits'
+import { Name } from './Name'
+
+/** A call (or an on-chain thesis) drawn on the chart: the author's picture above the candle of its time. */
+export interface ChartMarker {
+  /** The DOM id of the call's card, so a click can bring it into view. */
+  readonly id: string
+  readonly time: number
+  readonly author: string
+  readonly body: string
+  /** The writer's position in a word (profit %, "Window"…), tone up / dn / wait / flat. */
+  readonly badge?: { readonly text: string; readonly tone: string } | undefined
+}
 
 interface Props {
   readonly prints: readonly { time: number; price: number; volume: number }[]
@@ -24,6 +37,14 @@ interface ChartProps extends Props {
   /** USD per ALGO (from the USDC pool): with it the chart can show dollars. */
   readonly usdPerAlgo?: number | null
   readonly defaultInterval?: IntervalName
+  /** Calls to draw on the candles (several in one candle make one marker with a count). */
+  readonly markers?: readonly ChartMarker[]
+  /** A marker was clicked: the id of its newest call. */
+  readonly onMarker?: (id: string) => void
+  /** The token page's big chart: its height follows the window's (about half of it). */
+  readonly tall?: boolean
+  /** A fixed "now" (unix seconds) for the quiet buckets: the demo's simulated clock. */
+  readonly clock?: number
 }
 
 const PAD = { l: 6, r: 92, t: 18, b: 26 }
@@ -32,6 +53,8 @@ const SLOT_PX = 10
 const MIN_SLOTS = 30
 const MAX_SLOTS = 120
 const MAX_BODY = 12
+/** The smallest price range the axis shows, as a share of the price. */
+const MIN_SPAN = 0.06
 
 const dayFmt = (utc: boolean) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', ...(utc ? { timeZone: 'UTC' } : {}) })
 const timeFmt = (utc: boolean) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, ...(utc ? { timeZone: 'UTC' } : {}) })
@@ -57,7 +80,7 @@ function Money({ s }: { s: string }) {
  * right (a young token's few candles sit at the right edge at their normal size), quiet buckets drawn
  * flat, volume under the price, and a crosshair that reads out the slot and the price under the pointer.
  */
-export function Chart({ prints, firstOpen, price, change24h, candles: given, onInterval, emptyText, usdPerAlgo, defaultInterval = '5m' }: ChartProps) {
+export function Chart({ prints, firstOpen, price, change24h, candles: given, onInterval, emptyText, usdPerAlgo, defaultInterval = '5m', markers, onMarker, tall = false, clock }: ChartProps) {
   const [iv, setIvState] = useState<IntervalName>(defaultInterval)
   const setIv = (k: IntervalName) => {
     setIvState(k)
@@ -71,7 +94,8 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
   // local time once in the browser; UTC while the server renders, so both render the same text
   const [local, setLocal] = useState(false)
   // quiet buckets are drawn up to now only in the browser (the server draws up to the last candle)
-  const [now, setNow] = useState(0)
+  const [tick, setNow] = useState(0)
+  const now = clock ?? tick
   useEffect(() => {
     setLocal(true)
     setNow(Math.floor(Date.now() / 1000))
@@ -81,14 +105,23 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
   // drawn at the box's real width, so the axis text stays 12 px on a phone too
   const box = useRef<HTMLDivElement>(null)
   const [W, setW] = useState(900)
+  // the token page's chart follows the window's height: about half of it, so the holders and the calls
+  // under it start on the first screen
+  const [vh, setVh] = useState(0)
   useEffect(() => {
     const el = box.current
     if (!el) return
     const ro = new ResizeObserver(([e]) => e && setW(Math.max(300, Math.round(e.contentRect.width))))
     ro.observe(el)
-    return () => ro.disconnect()
+    const onResize = () => setVh(window.innerHeight)
+    onResize()
+    window.addEventListener('resize', onResize)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', onResize)
+    }
   }, [])
-  const H = W < 600 ? 300 : 400
+  const H = W < 600 ? 300 : tall && vh > 0 ? Math.min(560, Math.max(260, Math.round(vh * 0.58 - 265))) : 400
 
   const usd = usdPerAlgo != null && usdPerAlgo > 0 ? usdPerAlgo : null
   const inUsd = unit === 'usd' && usd !== null
@@ -161,9 +194,16 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
   const bottom = H - PAD.b
   const volH = Math.round((bottom - PAD.t) * 0.18)
   const priceBottom = bottom - volH - 6
-  const lo = Math.min(...slots.map((c) => c.low)) * k
-  const hi = Math.max(...slots.map((c) => c.high)) * k
-  const span = hi - lo || hi * 0.04 || 1
+  const lo0 = Math.min(...slots.map((c) => c.low)) * k
+  const hi0 = Math.max(...slots.map((c) => c.high)) * k
+  // the axis shows at least 6% of the price: a young token's first trades move it by a hair (1% between the
+  // Window and the curve), and stretched over the whole height that hair looked like a pump, with five axis
+  // labels all reading the same price
+  const minSpan = ((hi0 + lo0) / 2) * MIN_SPAN
+  const grow = Math.max(0, minSpan - (hi0 - lo0)) / 2
+  const lo = Math.max(0, lo0 - grow)
+  const hi = hi0 + grow
+  const span = hi - lo || 1
   const yMin = lo - span * 0.1
   const yMax = hi + span * 0.1
   const y = (v: number) => PAD.t + (1 - (v * k - yMin) / (yMax - yMin)) * (priceBottom - PAD.t)
@@ -207,6 +247,19 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
   const crossPrice = cross !== null ? yToPrice(cross.y) : null
   const lastY = y(last.close)
 
+  // calls by candle: each one goes on the candle its time falls in (a call after the last candle, on the last)
+  const marks: { i: number; list: ChartMarker[] }[] = []
+  if (markers && markers.length > 0) {
+    const bySlot = new Map<number, ChartMarker[]>()
+    for (const m of markers) {
+      if (m.time < first.time) continue
+      let i = slots.length - 1
+      while (i > 0 && slots[i]!.time > m.time) i--
+      bySlot.set(i, [...(bySlot.get(i) ?? []), m])
+    }
+    for (const [i, list] of bySlot) marks.push({ i, list: list.sort((a, b) => b.time - a.time) })
+  }
+
   return (
     <div className="chart" ref={box}>
       <div className="chart-bar">
@@ -227,6 +280,7 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
           </>
         )}
       </div>
+      <div className="chart-plot">
       <svg
         viewBox={`0 0 ${W} ${H}`}
         role="img"
@@ -306,6 +360,37 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
           </g>
         )}
       </svg>
+      {marks.length > 0 && (
+        <div className="chart-marks">
+          {marks.map(({ i, list }) => {
+            const c = slots[i]!
+            const top = Math.max(14, (mode === 'candles' && !c.gap ? y(c.high) : y(c.close)) - 18)
+            const x = xAt(i)
+            const head = list[0]!
+            return (
+              <div key={c.time} className={`cmark ${x > W * 0.62 ? 'tip-l' : ''} ${top < 120 ? 'tip-d' : ''}`} style={{ left: x, top }}>
+                <button type="button" className="cmark-btn" onClick={() => onMarker?.(head.id)} aria-label={`${list.length} ${list.length === 1 ? 'call' : 'calls'} on this candle: show in the feed`}>
+                  <WalletDot address={head.author} />
+                  {list.length > 1 && <span className="cmark-n tnum">{list.length}</span>}
+                </button>
+                <div className="cmark-tip" role="tooltip">
+                  {list.slice(0, 3).map((m) => (
+                    <div key={m.id} className="cmark-row">
+                      <span className="cmark-who">
+                        <Name address={m.author} />
+                        {m.badge && <span className={`call-pill ${m.badge.tone}`}>{m.badge.text}</span>}
+                      </span>
+                      <span className="cmark-body">{m.body}</span>
+                    </div>
+                  ))}
+                  {list.length > 3 && <span className="fine">+{list.length - 3} more on this candle</span>}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+      </div>
     </div>
   )
 }

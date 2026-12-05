@@ -18,9 +18,11 @@ interface Props {
   readonly theses?: readonly Thesis[]
   /** The home panel: the header with the tabs is drawn by the panel. */
   readonly variant: 'panel' | 'page'
+  /** Hands the loaded calls (newest first, the "Calls" tab) to the page: the token page draws them on the chart and in the holders table. Pass a stable function (a state setter). */
+  readonly onCalls?: (calls: readonly CallItem[]) => void
 }
 
-export function LiveCalls({ launch: launchProp, ticker, theses, variant }: Props) {
+export function LiveCalls({ launch: launchProp, ticker, theses, variant, onCalls }: Props) {
   // the parent may build a new object each render: keep one per launch, so the loads do not loop
   const key = launchProp ? launchKey(launchProp) : null
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -86,6 +88,10 @@ export function LiveCalls({ launch: launchProp, ticker, theses, variant }: Props
       alive = false
     }
   }, [me])
+
+  useEffect(() => {
+    if (tab === 'all' && calls !== null) onCalls?.(calls)
+  }, [calls, tab, onCalls])
 
   const loadMore = async () => {
     if (!next) return
@@ -220,7 +226,7 @@ export function LiveCalls({ launch: launchProp, ticker, theses, variant }: Props
       onMore={next ? () => void loadMore() : undefined}
       loadingMore={more}
       tabsLabel={launch ? `Calls on ${ticker ?? 'this coin'}` : 'Callouts feed'}
-      {...(variant === 'page' ? { heading: 'Calls' } : {})}
+      {...(variant === 'page' ? { heading: 'Calls', compact: true } : {})}
     />
   )
 }

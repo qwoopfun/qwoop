@@ -7,8 +7,8 @@ import { notOfficial } from '@/lib/reserved'
 export const alt = 'A token on the Qwoop Terminal'
 export const size = OG_SIZE
 export const contentType = OG_TYPE
-// a share card may be a few minutes old: the page itself is live
-export const revalidate = 600
+// a share card may be up to an hour old (it costs a render each time): the page itself is live
+export const revalidate = 3600
 
 /** The share card of a Terminal token: logo, name, price and its day, liquidity, the facts its settings allow. */
 export default async function Image({ params }: { params: Promise<{ asset: string }> }) {

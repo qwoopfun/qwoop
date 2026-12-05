@@ -34,8 +34,10 @@ const DEPLOYMENT = `${ROOT}contracts/deploy/deployments/${NET.name}.json`
 const DB_PORT = NET.dbPort
 const DB_CONTAINER = NET.dbContainer
 const DOCKER = process.platform === 'win32' ? 'C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe' : 'docker'
-// the site's port: 3000 unless another dev server holds it (QWOOP_REHEARSAL_WEB=http://localhost:3001)
-const WEB = process.env.QWOOP_REHEARSAL_WEB ?? 'http://localhost:3000'
+// the site's origin: open it on 127.0.0.1, the API's own host, or the browser treats the API as another site
+// and drops the session cookie (SameSite=Lax); port 3000 unless another dev server holds it
+// (QWOOP_REHEARSAL_WEB=http://127.0.0.1:3001)
+const WEB = process.env.QWOOP_REHEARSAL_WEB ?? 'http://127.0.0.1:3000'
 
 /** What each test account needs on testnet, in ALGO (fees, app minimum balances, a week of sponsoring). */
 const NEEDS = { deployer: 5, keeper: 5, sponsor: 5, treasury: 1 } as const
@@ -238,13 +240,15 @@ async function up(): Promise<void> {
     }),
     run('api', 'apps/api/src/main.ts', {
       QWOOP_DATABASE_URL: loginUrl('qwoop_api_rehearsal', e.REHEARSAL_API_PASSWORD!),
-      QWOOP_ORIGINS: `${WEB},${WEB.replace('localhost', '127.0.0.1')}`,
+      QWOOP_ORIGINS: `${WEB},${WEB.replace('127.0.0.1', 'localhost')}`,
       QWOOP_DOMAIN: 'localhost',
       QWOOP_IP_SALT: e.QWOOP_IP_SALT!,
       QWOOP_PROXY_HOPS: '0',
       QWOOP_SPONSOR_SK: e.QWOOP_SPONSOR_SK!,
       QWOOP_SPONSOR_DAILY_ALGO: '2',
       ...(NET.nfd ? { QWOOP_NFD_API: NET.nfd } : {}),
+      // image uploads to IPFS, when Lucian has put a Pinata key in .env.rehearsal (never printed)
+      ...(e.QWOOP_PINATA_JWT ? { QWOOP_PINATA_JWT: e.QWOOP_PINATA_JWT } : {}),
       PORT: '8787',
       // this computer only: the rehearsal API is not for the local network
       QWOOP_HOST: '127.0.0.1',

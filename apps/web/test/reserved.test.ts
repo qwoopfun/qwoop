@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { notOfficial } from '../lib/reserved'
+import { notOfficial, officialFor } from '../lib/reserved'
 
 describe('notOfficial', () => {
   it('names the well-known ticker a token copies', () => {
@@ -15,5 +15,18 @@ describe('notOfficial', () => {
     expect(notOfficial('QWOOP', 'Qwoop', '124', official)).toBe('QWOOP')
     expect(notOfficial('USDC', 'Qwoop', '123', official)).toBe('USDC')
     expect(notOfficial('QWOOP', 'Qwoop', null, official)).toBe('QWOOP')
+  })
+
+  it('knows the real assets of each network, and only there', () => {
+    const main = officialFor('mainnet')
+    expect(main.USDC).toBe('31566704')
+    expect(main.goBTC).toBe('386192725')
+    expect(notOfficial('USDC', 'USD Coin', '31566704', main)).toBeNull()
+    expect(notOfficial('USDC', 'USD Coin', '10458941', main)).toBe('USDC')
+    const test = officialFor('testnet')
+    expect(notOfficial('USDC', 'USDC', '10458941', test)).toBeNull()
+    expect(notOfficial('USDC', 'USDC', '31566704', test)).toBe('USDC')
+    expect(officialFor('localnet')).toEqual({})
+    expect(officialFor('mainnet', '999').QWOOP).toBe('999')
   })
 })

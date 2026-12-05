@@ -9,8 +9,8 @@ import { tokenView } from '@/lib/view'
 export const alt = 'A token launched on Qwoop'
 export const size = OG_SIZE
 export const contentType = OG_TYPE
-// a share card may be a few minutes old: the page itself is live
-export const revalidate = 600
+// a share card may be up to an hour old (it costs a render each time): the page itself is live
+export const revalidate = 3600
 
 const STAGE = { window: 'In the Window', curve: 'On the curve', completed: 'Curve full', graduated: 'On Tinyman' } as const
 

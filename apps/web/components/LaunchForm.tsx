@@ -1,7 +1,7 @@
 'use client'
 
 import * as C from '@qwoop/curve'
-import { reservedMatch } from '@qwoop/market'
+import { cidOfUrl, reservedMatch } from '@qwoop/market'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
@@ -60,14 +60,16 @@ export function LaunchForm() {
 
   const nameOk = name.trim().length >= 1 && new TextEncoder().encode(name.trim()).length <= 32
   const tickerOk = /^[A-Za-z0-9$]{1,8}$/.test(ticker)
-  const imageOk = /^(ipfs:\/\/|https:\/\/)\S{4,90}$/.test(image)
+  // the site shows a token's image only from IPFS (through the API's thumbnail cache), and the URL on chain
+  // never changes: any other link would leave the token with its initial for good, so it is refused here
+  const imageOk = image.length <= 96 && cidOfUrl(image) !== null
   const dep = deposit === '' ? 0 : Number(deposit)
   const depOk = deposit === '' || (Number.isFinite(dep) && (dep === 0 || (dep >= 0.1 && dep <= CAP)))
   const ok = nameOk && tickerOk && imageOk && depOk
   const busy = tx.phase === 'building' || tx.phase === 'signing' || tx.phase === 'sending'
   // sent but not yet confirmed: the form stays locked, so the launch fee is never paid twice
   const sent = tx.phase === 'done'
-  const problem = !nameOk && name !== '' ? 'The name needs 1 to 32 characters.' : !tickerOk && ticker !== '' ? 'The ticker needs 1 to 8 letters or digits.' : !imageOk && image !== '' ? 'The image link must start with ipfs:// or https://.' : !depOk ? `Your deposit must be 0, or 0.1 to ${fmtAlgo(CAP)} ALGO.` : null
+  const problem = !nameOk && name !== '' ? 'The name needs 1 to 32 characters.' : !tickerOk && ticker !== '' ? 'The ticker needs 1 to 8 letters or digits.' : !imageOk && image !== '' ? 'The image must be an IPFS link: ipfs://<CID> or https://<gateway>/ipfs/<CID>.' : !depOk ? `Your deposit must be 0, or 0.1 to ${fmtAlgo(CAP)} ALGO.` : null
   const total = 10 + 0.2 + (depOk ? dep : 0)
   // launching is permissionless, so a well-known name is allowed; the site marks the token instead
   const clash = reservedMatch(ticker, name)
@@ -134,7 +136,7 @@ export function LaunchForm() {
           placeholder="ipfs://bafy…"
           required
         />
-        <span className="fine">An ipfs:// or https:// link to the image. It becomes the token&apos;s URL on chain, the way explorers and Haystack read it.</span>
+        <span className="fine">An IPFS link to the image (ipfs://&lt;CID&gt;, or a gateway link ending in /ipfs/&lt;CID&gt;). It becomes the token&apos;s URL on chain for good, the way explorers and Haystack read it; Qwoop shows images from IPFS only.</span>
       </label>
       <label>
         <span>Why this token (optional)</span>

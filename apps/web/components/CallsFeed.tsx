@@ -46,6 +46,16 @@ function headline(p: CallPosition | null, x: number | null): { text: string; ton
   return { text: '—', tone: 'flat' }
 }
 
+/** A call's position in one short label (profit %, "Window", or the market cap multiple): the chart markers and the holders table use it. */
+export function callBadge(c: CallItem): { text: string; tone: Tone; title?: string } {
+  const called = c.calledMarketCap != null ? Number(c.calledMarketCap) : null
+  return headline(c.position, called !== null && called > 0 ? Number(c.marketCap) / called : null)
+}
+
+/** The DOM id of a feed item, so the chart's markers can scroll to it. */
+export const callDomId = (id: string) => `call-${id}`
+export const thesisDomId = (txid: string) => `thesis-${txid}`
+
 const fmtX = (x: number) => `${x >= 10 ? x.toFixed(0) : x >= 1.995 ? x.toFixed(1) : x.toFixed(2)}x`
 
 function Stats({ p, ticker }: { p: CallPosition | null; ticker: string }) {
@@ -204,7 +214,7 @@ function Head({ address, now, time, children }: { address: string; now: number; 
   )
 }
 
-export function CallCard({ call: c, hue, now, actions, demo }: { call: CallItem; hue?: readonly [number, number] | undefined; now: number; actions: FeedActions; demo: boolean }) {
+export function CallCard({ call: c, hue, now, actions, demo, compact = false }: { call: CallItem; hue?: readonly [number, number] | undefined; now: number; actions: FeedActions; demo: boolean; compact?: boolean }) {
   const [reporting, setReporting] = useState(false)
   const name = useDisplayName(c.author)
   const off = demo ? 'Opens when the app runs on chain' : undefined
@@ -213,8 +223,13 @@ export function CallCard({ call: c, hue, now, actions, demo }: { call: CallItem;
   const x = called !== null && called > 0 ? mc / called : null
   const head = headline(c.position, x)
   return (
-    <article className="call">
+    <article className={`call ${compact ? 'call-compact' : ''}`} id={callDomId(c.id)}>
       <Head address={c.author} now={now} time={c.time}>
+        {compact && (
+          <span className={`call-pill ${head.tone}`} title={head.title}>
+            {head.text}
+          </span>
+        )}
         {!c.mine && (
           <button
             type="button"
@@ -231,6 +246,20 @@ export function CallCard({ call: c, hue, now, actions, demo }: { call: CallItem;
         <Menu label={`${name}'s call`} onReport={actions.onReport ? () => setReporting(true) : null} onDelete={c.mine && actions.onDelete ? () => actions.onDelete?.(c) : null} />
       </Head>
       <p className="call-body">{c.body}</p>
+      {compact ? (
+        <p className="fine call-mc tnum">
+          {called !== null ? (
+            <>
+              Called at {fmtCompact(called)} MC <span aria-hidden>→</span> {fmtCompact(mc)} now
+              {x !== null && Math.abs(x - 1) >= 0.005 && <span className={`slip-x ${x > 1 ? 'up' : x < 1 ? 'dn' : ''}`}>{fmtX(x)}</span>}
+            </>
+          ) : (
+            <>
+              {c.position?.reason === 'window_open' ? 'Called in the Window' : 'Called before the first trade'} · {fmtCompact(mc)} MC now
+            </>
+          )}
+        </p>
+      ) : (
       <Link href={`/t/${c.launch.assetId}`} className={`slip slip-${head.tone}`} aria-label={`${c.launch.name} (${c.launch.ticker}): ${name}'s position`}>
         <span className="slip-top">
           <TokenImage t={{ hue: hue ?? hueOf(c.launch.assetId), ticker: c.launch.ticker, name: c.launch.name, imageCid: c.launch.imageCid ?? cidOfUrl(c.launch.url), ...(hue ? { image: demoImage(c.launch.ticker) } : {}) }} size={40} />
@@ -266,6 +295,7 @@ export function CallCard({ call: c, hue, now, actions, demo }: { call: CallItem;
           <Stats p={c.position} ticker={c.launch.ticker} />
         </span>
       </Link>
+      )}
       {c.position?.note && <p className="fine call-note">{c.position.note}</p>}
       {reporting && actions.onReport && <ReportForm onSend={(r) => actions.onReport!('post', c.id, r)} onClose={() => setReporting(false)} />}
       <footer className="call-foot">
@@ -283,9 +313,11 @@ export function CallCard({ call: c, hue, now, actions, demo }: { call: CallItem;
           </svg>
           <span className="tnum">{c.likes}</span>
         </button>
-        <Link href={`/t/${c.launch.assetId}`} className="call-trade">
-          Trade ${c.launch.ticker} <span aria-hidden>→</span>
-        </Link>
+        {!compact && (
+          <Link href={`/t/${c.launch.assetId}`} className="call-trade">
+            Trade ${c.launch.ticker} <span aria-hidden>→</span>
+          </Link>
+        )}
       </footer>
     </article>
   )
@@ -297,7 +329,7 @@ export function ThesisCard({ thesis: t, ticker, now, actions }: { thesis: Thesis
   const [reporting, setReporting] = useState(false)
   const author = useDisplayName(t.author)
   return (
-    <article className="call call-chain">
+    <article className="call call-chain" id={thesisDomId(t.txid)}>
       <Head address={t.author} now={now} time={t.time}>
         <span className="badge badge-chain" title="Written in the transaction itself: the amount next to it is proven on chain.">
           <span className="bc-long">on chain, with the trade</span>
@@ -433,6 +465,8 @@ interface ViewProps {
   /** The token page shows a heading next to the tabs; the home panel has its own header. */
   readonly heading?: string
   readonly tabsLabel?: string
+  /** The token page: smaller cards (the coin is the page's own, so no coin slip and no "Trade" link). */
+  readonly compact?: boolean
 }
 
 export function CallTabs({ tab, onTab, label = 'Calls feed' }: { tab: CallTab; onTab: (t: CallTab) => void; label?: string | undefined }) {
@@ -448,9 +482,9 @@ export function CallTabs({ tab, onTab, label = 'Calls feed' }: { tab: CallTab; o
 }
 
 /** The feed itself: composer, items, the footer line. Pure: data and actions come in as props. */
-export function CallsFeedView({ items, tab, onTab, composer, now, demo, actions, notice, empty, onMore, loadingMore, heading, tabsLabel }: ViewProps) {
+export function CallsFeedView({ items, tab, onTab, composer, now, demo, actions, notice, empty, onMore, loadingMore, heading, tabsLabel, compact = false }: ViewProps) {
   return (
-    <div className="calls">
+    <div className={`calls ${compact ? 'calls-compact' : ''}`}>
       <div className={`calls-head ${heading ? '' : 'bare'}`}>
         {heading && <h2>{heading}</h2>}
         <CallTabs tab={tab} onTab={onTab} label={tabsLabel} />
@@ -461,7 +495,7 @@ export function CallsFeedView({ items, tab, onTab, composer, now, demo, actions,
       {items !== null && items.length === 0 && !notice && <p className="empty">{empty}</p>}
       <div className="calls-list">
         {(items ?? []).map((i) =>
-          i.kind === 'call' ? <CallCard key={itemKey(i)} call={i.call} hue={i.hue} now={now} actions={actions} demo={demo} /> : <ThesisCard key={itemKey(i)} thesis={i.thesis} ticker={i.ticker} now={now} actions={actions} />,
+          i.kind === 'call' ? <CallCard key={itemKey(i)} call={i.call} hue={i.hue} now={now} actions={actions} demo={demo} compact={compact} /> : <ThesisCard key={itemKey(i)} thesis={i.thesis} ticker={i.ticker} now={now} actions={actions} />,
         )}
       </div>
       {onMore && (

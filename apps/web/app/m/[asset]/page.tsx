@@ -12,8 +12,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const asset = (await params).asset
   if (!LIVE || !valid(asset)) return {}
   try {
-    // cached for 5 minutes: a token's name and ticker never change
-    const { token } = await api.marketToken(asset, 300)
+    // cached for a day: a token's name and ticker never change
+    const { token } = await api.marketToken(asset, 86_400)
     const label = tokenLabel(token)
     return { title: token.name?.trim() && token.name.trim() !== label ? `${token.name.trim()} (${label})` : label }
   } catch {

@@ -154,7 +154,7 @@ export class ImageService {
 
   /** Pins the creator's image on IPFS and keeps its thumbnail. Returns the CID for ipfs://<cid>. */
   async upload(bytes: Uint8Array, uploader: string): Promise<{ cid: string }> {
-    if (!this.uploadsOn) throw new ImageError('upload_off', 'image uploads are not switched on: paste an ipfs:// or https:// link')
+    if (!this.uploadsOn) throw new ImageError('upload_off', 'image uploads are not switched on: paste an IPFS link (ipfs://<CID> or https://<gateway>/ipfs/<CID>)')
     if (bytes.length > MAX_UPLOAD_BYTES) throw new ImageError('too_large', `images up to ${MAX_UPLOAD_BYTES / 1_000_000} MB`)
     const kind = sniffImage(bytes)
     if (kind === null) throw new ImageError('not_an_image', 'PNG, JPEG, GIF or WebP only')

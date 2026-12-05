@@ -1,11 +1,16 @@
+'use client'
+
 import Link from 'next/link'
-import { Chart } from '@/components/Chart'
-import { TokenTabs } from '@/components/TokenTabs'
+import { useCallback, useMemo } from 'react'
+import { Chart, type ChartMarker } from '@/components/Chart'
+import { type HolderNote, TokenTabs } from '@/components/TokenTabs'
 import { NotOfficial } from '@/components/NotOfficial'
 import { Creator, DemoNote, Progress, SafetyCard, TokenImage } from '@/components/bits'
 import type { Thesis } from '@/lib/api'
-import { fmtAge, fmtAlgo, fmtCompact, fmtPrice } from '@/lib/format'
+import { fmtAge, fmtAlgo, fmtCompact, fmtPct, fmtPrice } from '@/lib/format'
+import type { CallItem } from '@/lib/social'
 import type { TokenView } from '@/lib/view'
+import { callBadge, callDomId, thesisDomId } from './CallsFeed'
 import { ThesisFeed } from './ThesisFeed'
 
 const launched = (s: number) =>
@@ -29,22 +34,108 @@ interface Props {
   readonly graduating?: boolean
   /** The coin's calls feed (posted calls and on-chain theses); without it, the on-chain theses alone. */
   readonly calls?: React.ReactNode
+  /** The coin's calls as data: drawn on the chart and shown next to their writers in the holders table. */
+  readonly callList?: readonly CallItem[]
 }
 
-/** The token page: chart or Window, facts, about, trades and holders, the panel and the safety card. */
-export function TokenPageView({ t, now, demo, panel, theses, graduating, calls }: Props) {
+/** Brings a call's card into view and flashes it (the chart's markers and the holders table link to it). */
+function showCard(id: string) {
+  const el = document.getElementById(id)
+  if (!el) return
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  el.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' })
+  el.classList.remove('flash')
+  // restart the CSS animation
+  void el.offsetWidth
+  el.classList.add('flash')
+  window.setTimeout(() => el.classList.remove('flash'), 1800)
+}
+
+/**
+ * The token page, a trading screen: the header with the numbers that matter, the chart (or the Window)
+ * across most of the width with the calls drawn on its candles, the trade panel on the right, and under
+ * the chart the holders (with each one's latest call), the trades and the facts, next to the calls feed.
+ */
+export function TokenPageView({ t, now, demo, panel, theses, graduating, calls, callList }: Props) {
+  const markers = useMemo<ChartMarker[]>(() => {
+    const list: ChartMarker[] = (callList ?? []).map((c) => {
+      const b = callBadge(c)
+      return { id: callDomId(c.id), time: c.time, author: c.author, body: c.body, badge: { text: b.text, tone: b.tone } }
+    })
+    for (const th of theses ?? []) list.push({ id: thesisDomId(th.txid), time: th.time, author: th.author, body: th.body })
+    return list
+  }, [callList, theses])
+
+  // each holder's newest note: a posted call or a thesis written in the trade
+  const notes = useMemo(() => {
+    const m = new Map<string, HolderNote>()
+    const put = (author: string, n: HolderNote) => {
+      const had = m.get(author)
+      if (!had || had.time < n.time) m.set(author, n)
+    }
+    for (const c of callList ?? []) put(c.author, { id: callDomId(c.id), body: c.body, time: c.time, likes: c.likes })
+    for (const th of theses ?? []) put(th.author, { id: thesisDomId(th.txid), body: th.body, time: th.time, likes: null })
+    return m
+  }, [callList, theses])
+
+  const onCard = useCallback((id: string) => showCard(id), [])
+
+  const curve = t.stage === 'graduated' ? 'complete, on Tinyman v2' : graduating ? 'complete, graduating…' : `${t.progress}%`
+
+  const about = (
+    <>
+      <section className="about">
+        <h2>About</h2>
+        {t.about ? <p>{t.about}</p> : <p className="mut">The creator left no note at launch.</p>}
+        {t.stage !== 'window' && (
+          <p className="mut">
+            The Window: {t.windowDepositors} {t.windowDepositors === 1 ? 'wallet' : 'wallets'} put in {fmtAlgo(t.windowAlgo)} ALGO {t.windowDepositors === 1 ? 'at' : 'and all paid the same price,'} {fmtPrice(t.windowPrice)} ALGO per token. No one can mint,
+            freeze or claw back.
+          </p>
+        )}
+      </section>
+      <dl className="facts tfacts">
+        <div>
+          <dt>Token</dt>
+          <dd className="tnum">ASA {t.asset}</dd>
+        </div>
+        <div>
+          <dt>Supply</dt>
+          <dd>1B</dd>
+        </div>
+        <div>
+          <dt>Creator</dt>
+          <dd>
+            <Creator address={t.creator} />
+          </dd>
+        </div>
+        <div>
+          <dt>Creator fees to claim</dt>
+          <dd>{fmtAlgo(t.creatorEarned)} ALGO</dd>
+        </div>
+        <div>
+          <dt>Launched</dt>
+          <dd>{launched(t.launchTime)}</dd>
+        </div>
+        <div>
+          <dt>Bonding curve</dt>
+          <dd>{curve}</dd>
+        </div>
+      </dl>
+    </>
+  )
+
   return (
-    <main className="wrap token">
-      <Link href="/" className="back">
-        ‹ Launches
-      </Link>
-      <header className="thead">
-        <TokenImage t={t} size={64} />
-        <div className="thead-id">
+    <main className="tpage token">
+      <header className="tbar">
+        <Link href="/" className="tbar-back" aria-label="Back to the launches">
+          ‹
+        </Link>
+        <TokenImage t={t} size={48} />
+        <div className="tbar-id">
           <h1>
             {t.name} <span className="ticker">{t.ticker}</span>
           </h1>
-          <NotOfficial ticker={t.ticker} name={t.name} asset={t.asset} long />
           <p className="lmeta">
             <span>by</span>
             <Creator address={t.creator} />
@@ -52,19 +143,43 @@ export function TokenPageView({ t, now, demo, panel, theses, graduating, calls }
             <span>ALGO pair</span>
             <span className="tnum">ASA {t.asset}</span>
           </p>
+          <NotOfficial ticker={t.ticker} name={t.name} asset={t.asset} long />
         </div>
-        <div className="thead-cap">
-          <span className="fine">Market cap</span>
-          <b className="tnum">{fmtAlgo(t.marketCap)} ALGO</b>
-          <span className="fine tnum">{fmtPrice(t.price)} ALGO price</span>
-        </div>
+        <dl className="tbar-stats">
+          <div className="big">
+            <dt>Market cap</dt>
+            <dd className="tnum">{fmtCompact(t.marketCap)} ALGO</dd>
+          </div>
+          <div>
+            <dt>Price (ALGO)</dt>
+            <dd className="tnum">{fmtPrice(t.price)}</dd>
+          </div>
+          {t.stage !== 'window' && (
+            <div>
+              <dt>24h</dt>
+              <dd className={`tnum ${t.change24h >= 0 ? 'up' : 'dn'}`}>{fmtPct(t.change24h)}</dd>
+            </div>
+          )}
+          <div>
+            <dt>24h volume</dt>
+            <dd className="tnum">{fmtCompact(t.volume24h)} ALGO</dd>
+          </div>
+          <div>
+            <dt>Holders</dt>
+            <dd className="tnum">{t.holders}</dd>
+          </div>
+          <div>
+            <dt>Trades</dt>
+            <dd className="tnum">{t.trades}</dd>
+          </div>
+        </dl>
       </header>
       {demo && <DemoNote />}
 
-      <div className="tgrid">
-        <div className="tmain">
+      <div className="tlayout">
+        <section className="tchart" aria-label={t.stage === 'window' ? 'The Window' : 'Price chart'}>
           {t.stage === 'window' ? (
-            <section className="window-live">
+            <div className="window-live">
               <div className="window-count">
                 <span className="live-dot" />
                 <b className="tnum">{t.windowSecondsLeft}s</b>
@@ -74,90 +189,46 @@ export function TokenPageView({ t, now, demo, panel, theses, graduating, calls }
                 {t.windowDepositors} {t.windowDepositors === 1 ? 'wallet' : 'wallets'} deposited {fmtAlgo(t.windowAlgo)} ALGO. Nobody has bought yet. When the 10 blocks end, every deposit goes in as one buy and everyone
                 gets the same price. The first candle prints then.
               </p>
-            </section>
+            </div>
           ) : (
-            <Chart prints={t.prints} firstOpen={t.firstOpen} price={t.price} change24h={t.change24h} />
+            <Chart prints={t.prints} firstOpen={t.firstOpen} price={t.price} change24h={t.change24h} markers={markers} onMarker={onCard} tall {...(demo ? { clock: now } : {})} />
           )}
+        </section>
 
-          <dl className="facts five">
-            <div>
-              <dt>Market cap</dt>
-              <dd>{fmtCompact(t.marketCap)} ALGO</dd>
-            </div>
-            <div>
-              <dt>Holders</dt>
-              <dd>{t.holders}</dd>
-            </div>
-            <div>
-              <dt>Trades</dt>
-              <dd>{t.trades}</dd>
-            </div>
-            <div>
-              <dt>Supply</dt>
-              <dd>1B</dd>
-            </div>
-            <div>
-              <dt>Creator fees to claim</dt>
-              <dd>{fmtAlgo(t.creatorEarned)} ALGO</dd>
-            </div>
-          </dl>
-          {t.stage !== 'window' && (
-            <dl className="facts four">
+        <aside className="tside">
+          {panel}
+          <section className="tstats" aria-label="Volume and the bonding curve">
+            <dl className="tstats-vol">
               <div>
-                <dt>5m volume (ALGO)</dt>
-                <dd>{fmtAlgo(t.volumes.m5)}</dd>
+                <dt>5m</dt>
+                <dd className="tnum">{fmtAlgo(t.volumes.m5)}</dd>
               </div>
               <div>
-                <dt>1h volume (ALGO)</dt>
-                <dd>{fmtAlgo(t.volumes.h1)}</dd>
+                <dt>1h</dt>
+                <dd className="tnum">{fmtAlgo(t.volumes.h1)}</dd>
               </div>
               <div>
-                <dt>6h volume (ALGO)</dt>
-                <dd>{fmtAlgo(t.volumes.h6)}</dd>
+                <dt>6h</dt>
+                <dd className="tnum">{fmtAlgo(t.volumes.h6)}</dd>
               </div>
               <div>
-                <dt>24h volume (ALGO)</dt>
-                <dd>{fmtAlgo(t.volume24h)}</dd>
+                <dt>24h</dt>
+                <dd className="tnum">{fmtAlgo(t.volume24h)}</dd>
               </div>
             </dl>
-          )}
-          <dl className="facts small">
-            <div>
-              <dt>Token</dt>
-              <dd className="tnum">ASA {t.asset}</dd>
+            <p className="fine">Volume traded (ALGO)</p>
+            <div className="tstats-curve">
+              <span className="fine">Bonding curve</span>
+              <Progress value={t.progress} />
+              <b className="tnum">{curve}</b>
             </div>
-            <div className="grow">
-              <dt>Bonding curve</dt>
-              <dd className="curve">
-                <Progress value={t.progress} />
-                <span>{t.stage === 'graduated' ? 'complete, on Tinyman v2' : graduating ? 'complete, graduating…' : `${t.progress}%`}</span>
-              </dd>
-            </div>
-            <div>
-              <dt>Launched</dt>
-              <dd>{launched(t.launchTime)}</dd>
-            </div>
-          </dl>
-
-          <section className="about">
-            <h2>About</h2>
-            {t.about ? <p>{t.about}</p> : <p className="mut">The creator left no note at launch.</p>}
-            {t.stage !== 'window' && (
-              <p className="mut">
-                The Window: {t.windowDepositors} {t.windowDepositors === 1 ? 'wallet' : 'wallets'} put in {fmtAlgo(t.windowAlgo)} ALGO {t.windowDepositors === 1 ? 'at' : 'and all paid the same price,'} {fmtPrice(t.windowPrice)} ALGO per token. No one can mint,
-                freeze or claw back.
-              </p>
-            )}
           </section>
-
-          {calls ?? (theses && theses.length > 0 && <ThesisFeed theses={theses} now={now} ticker={t.ticker} />)}
-
-          <TokenTabs ticker={t.ticker} now={now} trades={t.recentTrades} holders={t.topHolders} holderCount={t.holders} tradeCount={t.trades} />
-        </div>
-
-        <div className="tside">
-          {panel}
           <SafetyCard safety={t.safety} stage={t.stage} />
+        </aside>
+
+        <div className="tbottom">
+          <TokenTabs ticker={t.ticker} now={now} trades={t.recentTrades} holders={t.topHolders} holderCount={t.holders} tradeCount={t.trades} notes={notes} onNote={onCard} about={about} />
+          <div className="tcalls">{calls ?? (theses && theses.length > 0 ? <ThesisFeed theses={theses} now={now} ticker={t.ticker} /> : <p className="empty">No calls on this coin yet.</p>)}</div>
         </div>
       </div>
     </main>
