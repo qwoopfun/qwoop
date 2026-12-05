@@ -251,7 +251,15 @@ async function up(): Promise<void> {
     }),
   ]
   console.info(`indexer + keeper + API on ${NET.name} (factory ${d.factory.appId}). The web app, in another terminal:`)
-  console.info(`  cd apps/web && NEXT_PUBLIC_QWOOP_API=http://127.0.0.1:8787 NEXT_PUBLIC_QWOOP_NETWORK=${NET.name} npx next build && npx next start -p 3000`)
+  // the same public ids as the production build, so the browser checks every group exactly as on mainnet
+  const ids = [
+    `NEXT_PUBLIC_QWOOP_FACTORY_APP_IDS=${d.factory.appId}`,
+    `NEXT_PUBLIC_QWOOP_TINYMAN_APP_ID=${d.tinyman}`,
+    `NEXT_PUBLIC_QWOOP_BUYBACK_APP_ID=${d.buyback.appId}`,
+    ...(d.rewards ? [`NEXT_PUBLIC_QWOOP_REWARDS_APP_ID=${d.rewards.appId}`] : []),
+  ].join(' ')
+  const port = new URL(WEB).port || '3000'
+  console.info(`  cd apps/web && NEXT_PUBLIC_QWOOP_API=http://127.0.0.1:8787 NEXT_PUBLIC_QWOOP_NETWORK=${NET.name} ${ids} npx next build && npx next start -p ${port}`)
   console.info(`  then open ${WEB} and connect Pera (Settings > Developer settings > Node settings: TestNet)`)
   const stop = () => {
     for (const k of kids) k.kill()

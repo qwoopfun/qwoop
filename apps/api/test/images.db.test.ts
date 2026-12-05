@@ -107,6 +107,15 @@ describe('GET /v1/img/:cid', () => {
     expect(gatewayHits).toBe(1)
   })
 
+  it('serves the same image as a PNG for the share cards, from the same cached thumbnail', async () => {
+    const r = await app.inject({ method: 'GET', url: `/v1/img/${CID_A}?format=png` })
+    expect(r.statusCode).toBe(200)
+    expect(r.headers['content-type']).toBe('image/png')
+    const meta = await sharp(r.rawPayload).metadata()
+    expect([meta.format, meta.width, meta.height]).toEqual(['png', 256, 256])
+    expect(gatewayHits).toBe(1)
+  })
+
   it('serves nothing for a hidden launch, a CID no launch shows, or a malformed one', async () => {
     for (const cid of [CID_B, CID_C, 'not-a-cid']) {
       const r = await app.inject({ method: 'GET', url: `/v1/img/${cid}` })

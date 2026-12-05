@@ -136,6 +136,12 @@ describe('token logos', () => {
     expect(r.statusCode).toBe(200)
     expect(r.headers['content-type']).toBe('image/webp')
     expect(r.rawPayload.equals(webp)).toBe(true)
+    // the share cards ask for PNG: same picture, PNG bytes
+    const png = await app.inject({ method: 'GET', url: '/v1/market/logo/501?format=png' })
+    expect(png.statusCode).toBe(200)
+    expect(png.headers['content-type']).toBe('image/png')
+    expect([...png.rawPayload.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47])
+    expect((await app.inject({ method: 'GET', url: '/v1/market/logo/501?format=gif' })).statusCode).toBe(400)
     expect((await app.inject({ method: 'GET', url: '/v1/market/logo/503' })).statusCode).toBe(404)
     expect((await app.inject({ method: 'GET', url: '/v1/market/logo/999' })).statusCode).toBe(404)
   })

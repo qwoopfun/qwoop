@@ -1,0 +1,86 @@
+import { LIVE, api } from '@/lib/api'
+import { demoToken } from '@/lib/demo'
+import { fmtAlgo } from '@/lib/format'
+import { cidOfUrl } from '@/lib/image'
+import { OG_SIZE, OG_TYPE, OgPrice, SiteCard, TokenCard, card, logoData, type OgChip } from '@/lib/og'
+import { notOfficial } from '@/lib/reserved'
+import { tokenView } from '@/lib/view'
+
+export const alt = 'A token launched on Qwoop'
+export const size = OG_SIZE
+export const contentType = OG_TYPE
+// a share card may be a few minutes old: the page itself is live
+export const revalidate = 600
+
+const STAGE = { window: 'In the Window', curve: 'On the curve', completed: 'Curve full', graduated: 'On Tinyman' } as const
+
+interface Card {
+  src: string | null
+  asset: string
+  name: string
+  ticker: string
+  stage: keyof typeof STAGE
+  price: number
+  change: number
+  marketCap: number
+  progress: number
+  holders: number
+  safety: { score: number; level: 'ok' | 'caution' | 'warning' } | null
+}
+
+function render(c: Card) {
+  const chips: OgChip[] = [{ text: STAGE[c.stage], tone: 'sky' }]
+  const fake = notOfficial(c.ticker, c.name, c.asset)
+  if (fake) chips.unshift({ text: `Not the official ${fake}`, tone: 'warn' })
+  // no score while the Window is open: nobody holds a token yet
+  if (c.safety && c.stage !== 'window') chips.push({ text: `Safety ${c.safety.score}`, tone: c.safety.level === 'ok' ? 'ok' : 'warn' })
+  const open = c.stage === 'window' || c.stage === 'curve'
+  return card(
+    <TokenCard
+      src={c.src}
+      name={c.name}
+      ticker={`$${c.ticker}`}
+      price={c.price > 0 ? <OgPrice v={c.price} unit="ALGO" size={84} /> : 'Same price for all'}
+      change={c.stage === 'window' || c.price <= 0 ? null : c.change}
+      progress={open ? c.progress : null}
+      facts={[
+        { label: 'Market cap', value: `${fmtAlgo(c.marketCap)} ALGO` },
+        { label: 'Holders', value: c.holders.toLocaleString('en-US') },
+        { label: 'Curve', value: open ? `${Math.floor(c.progress)}%` : 'Filled' },
+      ]}
+      chips={chips.slice(0, 3)}
+      where={`ASA ${c.asset}`}
+    />,
+  )
+}
+
+/** The share card of a Qwoop launch: image, name, stage, price, how far the curve has filled. */
+export default async function Image({ params }: { params: Promise<{ asset: string }> }) {
+  const asset = (await params).asset
+  if (!/^\d{1,20}$/.test(asset)) return card(<SiteCard />)
+  if (!LIVE) {
+    const d = demoToken(BigInt(asset))
+    if (!d) return card(<SiteCard />)
+    const t = tokenView(d)
+    return render({ src: null, asset, name: t.name, ticker: t.ticker, stage: t.stage, price: t.price, change: t.change24h, marketCap: t.marketCap, progress: t.progress, holders: t.holders, safety: t.safety })
+  }
+  try {
+    const { launch: l, safety } = await api.launch(await api.launchOfAsset(asset, revalidate), revalidate)
+    const cid = cidOfUrl(l.url)
+    return render({
+      src: await logoData(cid ? `/v1/img/${cid}` : null),
+      asset,
+      name: l.name,
+      ticker: l.ticker,
+      stage: l.status,
+      price: Number(l.price),
+      change: l.change24hBps / 100,
+      marketCap: Number(l.marketCap),
+      progress: l.progressBps / 100,
+      holders: l.holders,
+      safety,
+    })
+  } catch {
+    return card(<SiteCard />)
+  }
+}

@@ -9,6 +9,16 @@ updates:
         patterns:
           - "*"
     open-pull-requests-limit: 5
+    ignore:
+      # the contract compiler (puya-ts) requires TypeScript 5.9; TypeScript 7 breaks the contract build
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      # types follow the Node.js runtime (.nvmrc: 22), not the newest Node.js
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # pinned in "overrides" for a security fix; a new major brings no fix we need
+      - dependency-name: "cross-spawn"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:

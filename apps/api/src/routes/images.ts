@@ -1,4 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify'
+import sharp from 'sharp'
 import { ImageError, type ImageService, MAX_UPLOAD_BYTES, isCid } from '../images.js'
 import { sessionAddress } from '../session.js'
 
@@ -6,7 +7,7 @@ import { sessionAddress } from '../session.js'
 const UPLOADS_PER_DAY = 20
 
 /**
- * GET  /img/:cid      the token image, 256 x 256 WebP, cached for a year (a CID never changes)
+ * GET  /img/:cid      the token image, 256 x 256 WebP, cached for a year (a CID never changes); ?format=png for the share cards
  * GET  /images        whether uploads are on, and their limits (the launch form reads it)
  * POST /me/image      the creator's image (raw PNG, JPEG, GIF or WebP body), pinned on IPFS; needs a session
  */
@@ -19,6 +20,8 @@ export function imagesRoutes(images: ImageService): FastifyPluginAsync {
       if (!isCid(cid)) return reply.code(404).header('cache-control', 'public, max-age=3600').send({ error: 'not_found' })
       try {
         const thumb = await images.thumb(cid)
+        // the share cards' renderer reads PNG, not WebP
+        if ((req.query as { format?: unknown }).format === 'png') return reply.type('image/png').header('cache-control', 'public, max-age=31536000, immutable').send(await sharp(thumb).png().toBuffer())
         return reply.type('image/webp').header('cache-control', 'public, max-age=31536000, immutable').send(thumb)
       } catch (e) {
         const code = e instanceof ImageError ? e.code : 'gateway_failed'

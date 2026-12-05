@@ -1,0 +1,48 @@
+import { LIVE, api, micro } from '@/lib/api'
+import { fmtCompact, fmtUsdCompact } from '@/lib/format'
+import { tokenLabel, tokenWarnings } from '@/lib/market'
+import { OG_SIZE, OG_TYPE, OgPrice, SiteCard, TokenCard, card, logoData, type OgChip } from '@/lib/og'
+import { notOfficial } from '@/lib/reserved'
+
+export const alt = 'A token on the Qwoop Terminal'
+export const size = OG_SIZE
+export const contentType = OG_TYPE
+// a share card may be a few minutes old: the page itself is live
+export const revalidate = 600
+
+/** The share card of a Terminal token: logo, name, price and its day, liquidity, the facts its settings allow. */
+export default async function Image({ params }: { params: Promise<{ asset: string }> }) {
+  const asset = (await params).asset
+  if (!LIVE || !/^\d{1,20}$/.test(asset)) return card(<SiteCard />)
+  try {
+    const { token: t, algoUsd } = await api.marketToken(asset, revalidate)
+    const label = tokenLabel(t)
+    const name = t.name?.trim() || label
+    const usd = algoUsd ?? null
+    const price = t.price === null ? null : Number(t.price)
+    const algo = (v: number) => (usd !== null ? fmtUsdCompact(v * usd) : `${fmtCompact(v)} ALGO`)
+    const chips: OgChip[] = []
+    const fake = notOfficial(label, name, t.assetId)
+    if (fake) chips.push({ text: `Not the official ${fake}`, tone: 'warn' })
+    else if (t.verified) chips.push({ text: 'Verified by Tinyman', tone: 'ok' })
+    for (const w of tokenWarnings(t.flags).filter((w) => w.code === 'clawback' || w.code === 'freeze')) chips.push({ text: w.short, tone: 'warn' })
+    return card(
+      <TokenCard
+        src={await logoData(t.logo)}
+        name={name}
+        ticker={label.startsWith('#') ? '' : `$${label}`}
+        price={price === null ? 'No trades yet' : usd !== null ? <OgPrice v={price * usd} unit="$" size={84} /> : <OgPrice v={price} unit="ALGO" size={84} />}
+        change={t.change24hBps === null ? null : t.change24hBps / 100}
+        facts={[
+          ...(t.liquidityAlgo !== null ? [{ label: 'Liquidity', value: algo(micro(t.liquidityAlgo)) }] : []),
+          { label: 'Volume 24h', value: algo(Number(t.volume24hAlgo)) },
+          { label: 'Traders 24h', value: t.traders24h.toLocaleString('en-US') },
+        ]}
+        chips={chips.slice(0, 3)}
+        where={`ASA ${t.assetId}`}
+      />,
+    )
+  } catch {
+    return card(<SiteCard />)
+  }
+}

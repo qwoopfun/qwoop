@@ -2,6 +2,7 @@ import type { CandleSpan } from '@qwoop/db'
 import { MAINNET_MAJORS, logoLocation } from '@qwoop/market'
 import type { FastifyPluginAsync, FastifyReply } from 'fastify'
 import { type RawBuilder, sql } from 'kysely'
+import sharp from 'sharp'
 import { z } from 'zod'
 import { type Holding, topHolders } from '../holders.js'
 import { makeThumb, readCapped, sniffImage } from '../images.js'
@@ -242,9 +243,12 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
 
   app.get('/market/logo/:assetId', async (req, reply) => {
     const { assetId } = z.object({ assetId: uint }).parse(req.params)
+    // ?format=png for the share cards: the image renderer behind them reads PNG, not WebP
+    const { format } = z.object({ format: z.enum(['webp', 'png']).default('webp') }).parse(req.query)
     const thumb = await logoThumb(assetId)
     if (thumb === null) return reply.code(404).header('cache-control', 'public, max-age=600').send({ error: 'no_logo' })
     // a token's logo rarely changes; a day keeps the CDN in front of the API
+    if (format === 'png') return reply.type('image/png').header('cache-control', 'public, max-age=86400').send(await sharp(thumb).png().toBuffer())
     return reply.type('image/webp').header('cache-control', 'public, max-age=86400').send(thumb)
   })
 
