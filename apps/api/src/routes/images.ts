@@ -11,7 +11,7 @@ const UPLOADS_PER_DAY = 20
  * GET  /images        whether uploads are on, and their limits (the launch form reads it)
  * POST /me/image      the creator's image (raw PNG, JPEG, GIF or WebP body), pinned on IPFS; needs a session
  */
-export function imagesRoutes(images: ImageService, uploadsPerDayTotal = 200): FastifyPluginAsync {
+export function imagesRoutes(images: ImageService, uploadsPerDayTotal = 50, uploadsTotal = 450): FastifyPluginAsync {
   return async (app) => {
     const { db } = app.deps
 
@@ -47,7 +47,9 @@ export function imagesRoutes(images: ImageService, uploadsPerDayTotal = 200): Fa
       if (who === null) return reply.code(401).send({ error: 'sign_in_required' })
       if (!Buffer.isBuffer(req.body)) return reply.code(415).send({ error: 'not_an_image', message: 'send the image itself as the body (PNG, JPEG, GIF or WebP)' })
       if ((await images.uploadsToday(who)) >= UPLOADS_PER_DAY) return reply.code(429).send({ error: 'too_many_uploads', message: `${UPLOADS_PER_DAY} images a day per wallet` })
-      // wallets are free, so the per-wallet cap alone would not stop one person filling the Pinata plan
+      // wallets are free, so the per-wallet cap alone would not stop one person filling the Pinata plan:
+      // a cap on all uploads ever (the plan's 500 files, minus room for the team) and one per day
+      if ((await images.uploadsAll()) >= uploadsTotal) return reply.code(429).send({ error: 'uploads_busy', message: 'image uploads are full: paste an IPFS link (ipfs://<CID>) instead' })
       if ((await images.uploadsTodayAll()) >= uploadsPerDayTotal) return reply.code(429).send({ error: 'uploads_busy', message: 'image uploads are full for today: paste an IPFS link (ipfs://<CID>) instead' })
       try {
         const { cid } = await images.upload(new Uint8Array(req.body), who)

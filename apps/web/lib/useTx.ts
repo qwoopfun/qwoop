@@ -5,7 +5,7 @@ import algosdk from 'algosdk'
 import { useCallback, useRef, useState } from 'react'
 import { ApiError, NETWORK, type TxQuote, type TxResult, api } from './api'
 import * as C from '@qwoop/curve'
-import { ChainUnreadable, GENESIS, readCurve, readPool } from './chain'
+import { ChainUnreadable, GENESIS, readCurve, readPool, tradeState } from './chain'
 import { GroupRefused, type Intent, KNOWN_APPS, checkGroup, minOutFloor, tinymanPool } from './guard'
 import { tinymanOut } from './market'
 import { storedRef } from './referral'
@@ -124,6 +124,16 @@ export async function intentFor(method: string, body: Record<string, unknown>, a
       }
     })
   }
+  // The floor of a curve trade. A trade the curve math refuses (curve complete, too small) gets
+  // floor 1 because the contract refuses it too; a curve the browser cannot price refuses the trade.
+  const curveFloor = (quote: () => bigint): bigint => {
+    try {
+      return quote()
+    } catch (e) {
+      if (e instanceof C.CurveError && e.code !== 'INVALID_STATE' && e.code !== 'INVALID_PARAMS') return 1n
+      throw new GroupRefused('This launch could not be priced from the chain, so the trade was not signed. Nothing was sent.')
+    }
+  }
   const curve = async (k: { factory: bigint; launchId: bigint }) => {
     if (!chain) return null
     const c = await readCurve(NETWORK, k.factory, k.launchId).catch((e) => {
@@ -141,14 +151,7 @@ export async function intentFor(method: string, body: Record<string, unknown>, a
       const c = await curve(k)
       if (c?.graduated || (c === null && callsTinyman())) return pool('buy', algoIn)
       let floor = 1n
-      // an unsettled Window is settled by this very trade, so its price is not known before it
-      if (c !== null && c.settled) {
-        try {
-          floor = minOutFloor(C.quoteBuy(C.DEFAULT_PARAMS, C.DEFAULT_FEES, { realAlgo: c.realAlgo, tokenReserve: c.tokenReserve }, algoIn).tokensOut, slip)
-        } catch {
-          floor = 1n // the contract refuses it anyway (curve complete)
-        }
-      }
+      if (c !== null) floor = curveFloor(() => minOutFloor(C.quoteBuy(C.DEFAULT_PARAMS, C.DEFAULT_FEES, tradeState(c), algoIn).tokensOut, slip))
       return { kind: 'curveBuy', ...k, algoIn, minOutFloor: floor }
     }
     case 'sell': {
@@ -157,13 +160,7 @@ export async function intentFor(method: string, body: Record<string, unknown>, a
       const c = await curve(k)
       if (c?.graduated || (c === null && callsTinyman())) return pool('sell', tokensIn)
       let floor = 1n
-      if (c !== null && c.settled) {
-        try {
-          floor = minOutFloor(C.quoteSell(C.DEFAULT_PARAMS, C.DEFAULT_FEES, { realAlgo: c.realAlgo, tokenReserve: c.tokenReserve }, tokensIn, { exitOpen: c.completed }).algoOut, slip)
-        } catch {
-          floor = 1n
-        }
-      }
+      if (c !== null) floor = curveFloor(() => minOutFloor(C.quoteSell(C.DEFAULT_PARAMS, C.DEFAULT_FEES, tradeState(c), tokensIn, { exitOpen: c.completed }).algoOut, slip))
       return { kind: 'curveSell', ...k, tokensIn, minOutFloor: floor }
     }
     case 'claimWindow':

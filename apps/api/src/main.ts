@@ -98,7 +98,8 @@ const app = await buildApp({
     ...(process.env.QWOOP_NFD_API ? { nfdApi: process.env.QWOOP_NFD_API.replace(/\/$/, '') } : {}),
     ...(process.env.QWOOP_IPFS_GATEWAYS ? { ipfsGateways: process.env.QWOOP_IPFS_GATEWAYS.split(',').map((g) => g.trim().replace(/\/$/, '')).filter(Boolean) } : {}),
     ...(process.env.QWOOP_PINATA_JWT ? { pinataJwt: process.env.QWOOP_PINATA_JWT } : {}),
-    ...(process.env.QWOOP_UPLOADS_PER_DAY ? { uploadsPerDayTotal: intEnv('QWOOP_UPLOADS_PER_DAY', 200, 0, 10_000) } : {}),
+    ...(process.env.QWOOP_UPLOADS_PER_DAY ? { uploadsPerDayTotal: intEnv('QWOOP_UPLOADS_PER_DAY', 50, 0, 10_000) } : {}),
+    ...(process.env.QWOOP_UPLOADS_TOTAL ? { uploadsTotal: intEnv('QWOOP_UPLOADS_TOTAL', 450, 0, 1_000_000) } : {}),
   },
 })
 if (sponsor) app.log.info(`sponsor on, account ${sponsor.address}`)

@@ -4,6 +4,8 @@
  * Terminal fee, inside the swap group, and binds the trader to the link's referrer once that swap
  * is confirmed (apps/api/src/referrals.ts). The guard checks every share before signing.
  */
+import { api } from './api'
+
 const KEY = 'qwoop.ref'
 const DAYS = 30
 
@@ -15,15 +17,36 @@ export const REF_LEVELS = [
 
 export const isRefCode = (s: unknown): s is string => typeof s === 'string' && /^[a-z2-7]{8}$/.test(s)
 
-/** Keeps the code of the link in the address bar, unless one is already kept (the first link wins). */
+/**
+ * Keeps the code of the link in the address bar, unless one is already kept (the first link wins).
+ * Only a code the API knows is kept, so a mistyped or made-up link cannot block a real one later.
+ */
 export function captureRef(search: string = typeof window === 'undefined' ? '' : window.location.search): void {
+  let code: string | undefined
   try {
-    const code = new URLSearchParams(search).get('ref')?.trim().toLowerCase()
-    if (!isRefCode(code)) return
-    if (storedRef() !== null) return
-    localStorage.setItem(KEY, JSON.stringify({ code, at: Date.now() }))
+    code = new URLSearchParams(search).get('ref')?.trim().toLowerCase()
+    if (!isRefCode(code) || storedRef() !== null) return
   } catch {
-    // storage off (private mode): no referral, nothing else changes
+    return // storage off (private mode): no referral, nothing else changes
+  }
+  const known = code
+  void api
+    .referralCode(known)
+    .then((r) => {
+      if (r.code !== known || storedRef() !== null) return
+      localStorage.setItem(KEY, JSON.stringify({ code: known, at: Date.now() }))
+    })
+    .catch(() => {
+      // unknown code, API down or storage off: nothing kept
+    })
+}
+
+/** Forgets a kept code, e.g. the visitor's own (their own link pays nobody). */
+export function forgetRef(code: string): void {
+  try {
+    if (storedRef() === code) localStorage.removeItem(KEY)
+  } catch {
+    // storage off
   }
 }
 

@@ -185,7 +185,13 @@ export class ImageService {
     return { cid }
   }
 
-  /** Uploads by everyone in the last day (the global cap: Pinata's free plan holds 500 files). */
+  /** Uploads ever pinned by this service. Pinata's free plan holds 500 files for the life of the account, and nothing is unpinned. */
+  async uploadsAll(): Promise<number> {
+    const r = await this.db.selectFrom('images').select(sql<number>`count(*)::int`.as('n')).where('source', '=', 'upload').executeTakeFirstOrThrow()
+    return r.n
+  }
+
+  /** Uploads by everyone in the last day (spreads the plan over days). */
   async uploadsTodayAll(): Promise<number> {
     const r = await this.db
       .selectFrom('images')

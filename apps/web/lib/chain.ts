@@ -1,3 +1,4 @@
+import * as C from '@qwoop/curve'
 import algosdk from 'algosdk'
 
 /**
@@ -44,6 +45,8 @@ export interface ChainCurve {
   readonly settled: boolean
   readonly realAlgo: bigint
   readonly tokenReserve: bigint
+  /** ALGO deposited in the Window; settling runs it as one buy on the fresh curve. */
+  readonly windowDeposits: bigint
   readonly completed: boolean
   readonly graduated: boolean
 }
@@ -62,9 +65,21 @@ export function decodeCurve(v: Uint8Array): ChainCurve {
     settled: (v[48]! & 0x80) !== 0,
     realAlgo: u64(v, 49),
     tokenReserve: u64(v, 57),
+    windowDeposits: u64(v, 89),
     completed: (v[129]! & 0x80) !== 0,
     graduated: (v[170]! & 0x80) !== 0,
   }
+}
+
+/**
+ * The curve a trade meets. A closed but unsettled Window is settled by the first trade, inside the
+ * same call, before the trade itself: the deposits run as one buy on the fresh curve (the factory's
+ * settleInternal). Nothing can change the deposits once the Window closes, so the price is known.
+ */
+export function tradeState(c: ChainCurve): C.CurveState {
+  const now = { realAlgo: c.realAlgo, tokenReserve: c.tokenReserve }
+  if (c.settled || c.windowDeposits === 0n) return now
+  return C.settleWindow(C.DEFAULT_PARAMS, C.DEFAULT_FEES, now, c.windowDeposits).next
 }
 
 /** A launch's curve, read from the factory's "c" + launch id box. */

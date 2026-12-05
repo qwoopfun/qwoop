@@ -302,6 +302,7 @@ export const api = {
   positions: (address: string) => call<Positions>(`/v1/accounts/${address}/positions`),
   rewards: (address: string) => call<RewardsView>(`/v1/rewards/${address}`),
   referrals: (address: string) => call<ReferralView>(`/v1/referrals/${address}`),
+  referralCode: (code: string) => call<{ code: string; address: string }>(`/v1/referrals/code/${encodeURIComponent(code)}`),
   poolQuote: (r: LaunchRef, side: 'buy' | 'sell', amount: string, signal?: AbortSignal) =>
     call<{ amountOut?: Micro; tokensOut?: Micro; algoOut?: Micro }>(
       `/v1/quote?${[`launchId=${encodeURIComponent(r.launchId)}`, factoryParam(r), `side=${side}`, `amount=${amount}`].filter(Boolean).join('&')}`,

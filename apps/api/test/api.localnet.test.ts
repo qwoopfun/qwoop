@@ -12,6 +12,7 @@ import { type Deployment, type Signer, deployQwoop, deployTinymanLocal, graduate
 import { QwoopIndexer } from '../../indexer/src/indexer.js'
 import { buildApp } from '../src/app.js'
 import { housekeeping } from '../src/housekeeping.js'
+import { chainFor } from '../src/referrals.js'
 import { Sponsor } from '../src/sponsor.js'
 
 /**
@@ -428,6 +429,18 @@ describe('the API on LocalNet', () => {
     const ob = await run('marketBuy', { assetId: outside.toString(), algoIn: algo(10).microAlgo.toString(), ref: emptyCode }, other)
     expect((ob.quote as Json).signIndexes).toEqual([0, 1, 2, 3])
     expect(await db.selectFrom('referrals').select('referrer').where('trader', '=', other.addr.toString()).executeTakeFirst()).toBeUndefined()
+    // a link that closes a loop binds nothing, however deep: grand is above newbie, four levels up
+    const newbieCode = (await get(`/v1/referrals/${newbie.addr}`)).body.code as string
+    expect((await chainFor(db, grand.addr.toString(), newbieCode)).pending).toBeNull()
+    expect((await chainFor(db, mid.addr.toString(), newbieCode)).pending).toBeNull()
+    expect((await chainFor(db, other.addr.toString(), newbieCode)).pending).toBe(newbie.addr.toString())
+    // an address's link is always the code stored for it: the same on every visit, and a code someone
+    // else holds is never shown as theirs
+    expect((await get(`/v1/referrals/${newbie.addr}`)).body.code).toBe(newbieCode)
+    const late = algosdk.generateAccount().addr.toString()
+    await db.insertInto('referral_codes').values({ code: 'aaaaaaaa', address: late }).execute()
+    expect((await get(`/v1/referrals/${late}`)).body.code).toBe('aaaaaaaa')
+    expect((await get('/v1/referrals/code/aaaaaaaa')).body.address).toBe(late)
   })
 
   it('pays the creator fees through claimCreatorFees, and builds it for the creator only', async () => {

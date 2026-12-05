@@ -79,6 +79,8 @@ export interface ApiConfig {
   pinataJwt?: string
   /** Uploads by everyone in a day (default 200). */
   uploadsPerDayTotal?: number
+  /** All uploads ever (Pinata's free plan holds 500 files). */
+  uploadsTotal?: number
 }
 
 export interface ApiDeps {
@@ -191,7 +193,7 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   await app.register(rewardsRoutes(deps.rewards), { prefix: '/v1' })
   await app.register(namesRoutes(deps.names ?? new NameService(deps.config.nfdApi)), { prefix: '/v1' })
   await app.register(
-    imagesRoutes(deps.images ?? new ImageService(deps.db, { ...(deps.config.ipfsGateways ? { gateways: deps.config.ipfsGateways } : {}), ...(deps.config.pinataJwt ? { pinataJwt: deps.config.pinataJwt } : {}) }), deps.config.uploadsPerDayTotal),
+    imagesRoutes(deps.images ?? new ImageService(deps.db, { ...(deps.config.ipfsGateways ? { gateways: deps.config.ipfsGateways } : {}), ...(deps.config.pinataJwt ? { pinataJwt: deps.config.pinataJwt } : {}) }), deps.config.uploadsPerDayTotal, deps.config.uploadsTotal),
     { prefix: '/v1' },
   )
   app.register(async (scope) => {

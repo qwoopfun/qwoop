@@ -1,6 +1,7 @@
 import algosdk from 'algosdk'
 import { describe, expect, it } from 'vitest'
-import { decodeCurve, poolFromLocalState } from '../lib/chain'
+import * as C from '@qwoop/curve'
+import { decodeCurve, poolFromLocalState, tradeState } from '../lib/chain'
 import { GroupRefused, type GuardOpts, type Intent, type KnownApps, checkGroup, minOutFloor, tinymanPool } from '../lib/guard'
 import { checkSignIn } from '../lib/useSession'
 
@@ -54,6 +55,14 @@ describe('the whole group', () => {
     algosdk.assignGroupID(a)
     const shown = [a[0]!, a[1]!].map(enc) // the group id covers a third transaction the browser never saw
     expect(() => checkGroup(shown, [0, 1], me, apps, true, ASSET, { genesisHash: GH_B64, intent: curveBuy })).toThrow(/not bound together/)
+    // a lone sell whose group id covers trades around it that the browser never saw
+    const sellI: Intent = { kind: 'curveSell', factory: 1001n, launchId: 5n, tokensIn: 1_000n, minOutFloor: 500n }
+    const hidden = [payTo(thief, 1n, thief), sellCall(5n, 1_000n, 600n), payTo(thief, 1n, thief)]
+    algosdk.assignGroupID(hidden)
+    expect(() => checkGroup([enc(hidden[1]!)], [0], me, apps, true, ASSET, { genesisHash: GH_B64, intent: sellI })).toThrow(/not bound together/)
+    // a lone transaction with no group id, or with its own, still goes through
+    expect(run([sellCall(5n, 1_000n, 600n)], [0], sellI, {}, false)).toBeNull()
+    expect(run([sellCall(5n, 1_000n, 600n)], [0], sellI)).toBeNull()
   })
 
   it('refuses any transaction from another account than the sponsor carrier', () => {
@@ -95,6 +104,9 @@ describe('the group does what the button asked', () => {
     // with a referral share the ALGO typed is still the whole of it: pool + fee + share
     const ref1 = algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender: me, receiver: thief, amount: 10_000n, note: new TextEncoder().encode('qwoop/ref/1'), suggestedParams: params() })
     expect(run([payTo(pool, 9_950_000n), swap(1_100n), payTo(buybackAddr, 40_000n), ref1], [0, 1, 2, 3], i)).toBeNull()
+    // the 1% cap is 1% of everything the buy takes: a 1% fee (the API's maximum) goes through, more does not
+    expect(run([payTo(pool, 9_900_000n), swap(1_100n), payTo(buybackAddr, 100_000n)], [0, 1, 2], i)).toBeNull()
+    expect(run([payTo(pool, 9_899_000n), swap(1_100n), payTo(buybackAddr, 101_000n)], [0, 1, 2], i)).toMatch(/above 1%/)
   })
 
   it('a pool sell: exactly the tokens typed, only the Qwoop fee paid', () => {
@@ -135,6 +147,22 @@ describe('the numbers the browser reads from the chain', () => {
     expect(minOutFloor(0n, 100)).toBe(1n)
   })
 
+  it('prices a closed, unsettled Window as the curve after its deposits settle, so the floor is never 1', () => {
+    const fresh = { realAlgo: 0n, tokenReserve: C.DEFAULT_PARAMS.supply }
+    const base = { asset: ASSET, settled: false, ...fresh, completed: false, graduated: false }
+    // no deposits: settling changes nothing
+    expect(tradeState({ ...base, windowDeposits: 0n })).toEqual(fresh)
+    // 5,000 ALGO deposited: the first trade meets the curve after that buy
+    const deposits = 5_000_000_000n
+    const after = C.settleWindow(C.DEFAULT_PARAMS, C.DEFAULT_FEES, fresh, deposits).next
+    expect(tradeState({ ...base, windowDeposits: deposits })).toEqual(after)
+    const buy = C.quoteBuy(C.DEFAULT_PARAMS, C.DEFAULT_FEES, tradeState({ ...base, windowDeposits: deposits }), 1_000_000_000n).tokensOut
+    expect(buy).toBeLessThan(C.quoteBuy(C.DEFAULT_PARAMS, C.DEFAULT_FEES, fresh, 1_000_000_000n).tokensOut)
+    expect(minOutFloor(buy, 100)).toBeGreaterThan(1n)
+    // a settled curve is read as it is
+    expect(tradeState({ ...base, settled: true, realAlgo: 123n, tokenReserve: 456n, windowDeposits: deposits })).toEqual({ realAlgo: 123n, tokenReserve: 456n })
+  })
+
   it('decodes a curve box and a Tinyman pool state', () => {
     const v = new Uint8Array(171)
     v.set(u64(ASSET), 0)
@@ -142,7 +170,7 @@ describe('the numbers the browser reads from the chain', () => {
     v.set(u64(123n), 49)
     v.set(u64(456n), 57)
     v[170] = 0x80
-    expect(decodeCurve(v)).toEqual({ asset: ASSET, settled: true, realAlgo: 123n, tokenReserve: 456n, completed: false, graduated: true })
+    expect(decodeCurve(v)).toEqual({ asset: ASSET, settled: true, realAlgo: 123n, tokenReserve: 456n, windowDeposits: 0n, completed: false, graduated: true })
     expect(() => decodeCurve(new Uint8Array(170))).toThrow()
     const k = (s: string) => btoa(s)
     const kv = [

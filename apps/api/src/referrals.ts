@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import type { QwoopDb } from '@qwoop/db'
 
 /**
@@ -28,11 +28,11 @@ const NOTE_RE = /^qwoop\/ref\/([123])$/
 
 const B32 = 'abcdefghijklmnopqrstuvwxyz234567'
 
-/** The 8-character code of an address's referral link (40 bits of sha256, base32). */
-export function refCode(address: string): string {
-  const h = createHash('sha256').update(`qwoop-ref:${address}`).digest()
+/** A fresh 8-character link code: 40 random bits, base32. Random, so nobody can work out (and take first) the code another address will get. */
+export function newRefCode(): string {
+  const b = randomBytes(5)
   let bits = 0n
-  for (let i = 0; i < 5; i++) bits = (bits << 8n) | BigInt(h[i]!)
+  for (let i = 0; i < 5; i++) bits = (bits << 8n) | BigInt(b[i]!)
   let out = ''
   for (let i = 7; i >= 0; i--) out += B32[Number((bits >> BigInt(i * 5)) & 31n)]
   return out
@@ -40,11 +40,17 @@ export function refCode(address: string): string {
 
 export const isRefCode = (s: unknown): s is string => typeof s === 'string' && /^[a-z2-7]{8}$/.test(s)
 
-/** The code of an address, kept so a link can be read back. */
+/**
+ * The code of an address's link: the one already stored for it, or a new random one. It always
+ * returns the code the table holds for this address, so a link shown to someone always pays them.
+ */
 export async function ensureCode(db: QwoopDb, address: string): Promise<string> {
-  const code = refCode(address)
-  await db.insertInto('referral_codes').values({ code, address }).onConflict((c) => c.doNothing()).execute()
-  return code
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const have = await db.selectFrom('referral_codes').select('code').where('address', '=', address).executeTakeFirst()
+    if (have !== undefined) return have.code
+    await db.insertInto('referral_codes').values({ code: newRefCode(), address }).onConflict((c) => c.doNothing()).execute()
+  }
+  throw new Error('referral code: no free code after 5 attempts')
 }
 
 export async function addressOfCode(db: QwoopDb, code: string): Promise<string | null> {
@@ -86,8 +92,19 @@ export async function chainFor(db: QwoopDb, trader: string, code: string | undef
     levels.push(at)
     at = await referrerOf(db, at)
   }
-  // a link that would close a loop (the referrer was brought in by this trader) binds nothing
-  if (pending !== null && levels.length === 0) pending = null
+  // a link that would close a loop (the link's referrer was brought in, at any depth, by this
+  // trader) binds nothing: walk the rest of the referrer's chain up to the top
+  if (pending !== null) {
+    const seen = new Set(levels)
+    for (let step = 0; at !== null && !seen.has(at) && step < 64; step++) {
+      if (at === trader) {
+        pending = null
+        break
+      }
+      seen.add(at)
+      at = await referrerOf(db, at)
+    }
+  }
   return { levels, pending }
 }
 

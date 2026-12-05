@@ -3,6 +3,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Wordmark } from '@/components/bits'
 import { fmtAlgo } from '@/lib/format'
+import { FOUNDER, FOUNDER_QUOTE, TEAM_LINK, TEAM_PAGE } from '@/lib/team'
 import './about.css'
 
 export const metadata: Metadata = {
@@ -23,6 +24,9 @@ const PLATFORM = `${Number(C.DEFAULT_FEES.platformShareBps) / 100}%`
 const LIQUIDITY = `${(10_000 - Number(C.DEFAULT_FEES.creatorShareBps) - Number(C.DEFAULT_FEES.platformShareBps)) / 100}%`
 
 const GITHUB = 'https://github.com/qwoopfun/qwoop'
+// LinkedIn's official mark: the white "in" drawn on its blue square
+const LINKEDIN_IN =
+  'M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.889 1.637-1.84 3.37-1.84 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452z'
 const RULES = `${GITHUB}/blob/main/docs/RULES.md`
 
 const STEPS = [
@@ -187,12 +191,34 @@ export default function AboutPage() {
       </section>
 
       <section className="ab-sec ab-team" aria-labelledby="ab-team">
-        <h2 id="ab-team">Who builds Qwoop</h2>
-        <p className="ab-p">
-          A public team of five: the people behind nextry, a digital agency in Romania. Qwoop has its own name and its own brand, and you know who is behind it. The code is on GitHub, and we post what we
-          ship on X and Telegram.
-        </p>
-        <div className="ab-links">
+        <h2 id="ab-team">
+          Built by{' '}
+          <a href={TEAM_PAGE} rel="noopener">
+            nextry
+          </a>
+        </h2>
+        <figure className="ab-founder">
+          {/* eslint-disable-next-line @next/next/no-img-element -- one small fixed portrait, lazy */}
+          <img src={FOUNDER.photo} alt={FOUNDER.name} width={480} height={600} loading="lazy" decoding="async" />
+          <figcaption>
+            <p className="ab-person-name">{FOUNDER.name}</p>
+            <p className="ab-person-role">{FOUNDER.role}</p>
+            <a className="ab-in" href={FOUNDER.linkedin} rel="noopener" aria-label={`${FOUNDER.name} on LinkedIn`}>
+              <svg viewBox="0 0 24 24" width={18} height={18} aria-hidden="true">
+                <rect width="24" height="24" rx="4" fill="#0A66C2" />
+                <path fill="#fff" d={LINKEDIN_IN} />
+              </svg>
+              LinkedIn
+            </a>
+          </figcaption>
+          <blockquote>
+            <p>{FOUNDER_QUOTE}</p>
+          </blockquote>
+        </figure>
+        <div className="ab-links ab-team-links">
+          <a className="ab-team-cta" href={TEAM_LINK} rel="noopener">
+            Meet the rest of the team
+          </a>
           <a href="https://x.com/qwoopfun" rel="noreferrer">
             X · @qwoopfun
           </a>

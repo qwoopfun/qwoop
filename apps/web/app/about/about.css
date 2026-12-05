@@ -51,6 +51,20 @@
 .ab-honest { margin-top: 16px; font-size: 14px; color: var(--mut); line-height: 1.5; }
 .ab-honest a, .ab-p a { color: var(--sky); }
 
+#ab-team a { color: var(--sky); }
+.ab-founder { margin: 26px auto 0; max-width: 680px; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.ab-founder img { display: block; width: 200px; height: auto; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 22px; border: 1px solid var(--line2); background: var(--s2); }
+.ab-founder figcaption { margin-top: 2px; display: flex; flex-direction: column; align-items: center; }
+.ab-person-name { margin-top: 12px; font-weight: 800; font-size: 17px; }
+.ab-person-role { margin-top: 2px; color: var(--mut); font-size: 13px; }
+.ab-founder figcaption a { display: inline-flex; align-items: center; gap: 7px; margin-top: 8px; font-size: 13px; font-weight: 800; color: var(--sky); }
+.ab-founder figcaption a svg { flex: none; display: block; border-radius: 4px; }
+.ab-founder figcaption a:hover { color: var(--up); }
+.ab-founder blockquote { position: relative; margin: 46px 0 0; padding: 28px 30px 24px; background: var(--s1); border: 1px solid var(--line2); border-radius: 22px; }
+.ab-founder blockquote::before { content: "\201C"; position: absolute; top: -26px; left: 50%; transform: translateX(-50%); color: var(--up); font-size: 64px; font-weight: 900; line-height: 1; }
+.ab-founder blockquote p { font-size: 18px; line-height: 1.6; color: var(--tx); text-wrap: pretty; }
+.ab-team-links { justify-content: center; }
+.ab-team-cta::after { content: " \2192"; }
 .ab-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .ab-links a { border: 1px solid var(--line2); background: var(--s1); border-radius: 99px; padding: 10px 16px; font-weight: 800; font-size: 14px; min-height: 44px; display: inline-flex; align-items: center; }
 .ab-links a:hover { border-color: var(--sky); }
@@ -78,3 +92,4 @@
   .ab-steps, .ab-checks { grid-template-columns: minmax(0, 1fr); }
   .ab-end { padding: 32px 20px; margin-top: 52px; }
 }
+.ab-team > h2 { text-align: center; }

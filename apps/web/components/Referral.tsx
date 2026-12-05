@@ -4,7 +4,7 @@ import { useWallet } from '@txnlab/use-wallet-react'
 import { useEffect, useState } from 'react'
 import { type ReferralView, api, micro } from '@/lib/api'
 import { shortAddress } from '@/lib/format'
-import { REF_LEVELS, refLink } from '@/lib/referral'
+import { REF_LEVELS, forgetRef, refLink } from '@/lib/referral'
 
 const algo = (v: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 4, minimumFractionDigits: 0 }).format(v)
 
@@ -21,6 +21,7 @@ export function Referral() {
     api
       .referrals(activeAddress)
       .then((v) => {
+        forgetRef(v.code) // a visitor who opened their own link is not their own referrer
         setView(v)
         setFailed(false)
       })
@@ -90,7 +91,7 @@ export function Referral() {
       )}
 
       <p className="fine cb-rules">
-        Share your link. On every swap a trader you brought in makes through Qwoop, you get 20% of the 0.5% Qwoop fee, straight to your wallet, in the same transaction. When they bring in others, you get 3% of those traders&apos; fee, and 2% one level further. The trader pays the same fee with or without a link. A trader stays with the first link they traded through. Shares under 0.002 ALGO, or to a wallet holding under 0.1 ALGO, go to the $QWOOP buyback instead.
+        Share your link. On every swap a trader you brought in makes through the Qwoop Terminal, you get 20% of the 0.5% Qwoop fee, straight to your wallet, in the same transaction. When they bring in others, you get 3% of those traders&apos; fee, and 2% one level further. The trader pays the same 0.5% Qwoop fee with or without a link; each share is one more small payment in their group, and its network fee is covered by Qwoop on most trades. A trader stays with the first link they traded through, for good; a link opened in a browser is kept there for 30 days. Shares worth under about 0.002 ALGO, or due to a wallet holding under 0.1 ALGO, go to the $QWOOP buyback instead.
       </p>
     </section>
   )

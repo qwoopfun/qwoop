@@ -189,7 +189,9 @@ export function checkGroup(blobs: Uint8Array[], signIndexes: number[], me: strin
   if (buybackAddr !== null && swapMinOut !== null) {
     const toPool = txns.filter((t) => t.type === algosdk.TransactionType.pay && t.sender.toString() === me && pools.has(t.payment!.receiver.toString())).reduce((s, t) => s + t.payment!.amount, 0n)
     const sell = txns.some((t) => t.type === algosdk.TransactionType.axfer && t.sender.toString() === me && pools.has(t.assetTransfer!.receiver.toString()))
-    feeCap = ((toPool > 0n ? toPool : sell ? swapMinOut : 0n) * MAX_TERMINAL_FEE_BPS) / 10_000n
+    // a buy: at most 1% of all the ALGO the trade takes (pool + fee), i.e. fee <= toPool * 1% / 99%;
+    // a sell: at most 1% of the least ALGO the swap pays out
+    feeCap = toPool > 0n ? (toPool * MAX_TERMINAL_FEE_BPS) / (10_000n - MAX_TERMINAL_FEE_BPS) : sell ? (swapMinOut * MAX_TERMINAL_FEE_BPS) / 10_000n : 0n
   }
   let feePaid = 0n
   const refPaid = new Map<number, bigint>()
@@ -247,7 +249,9 @@ export function checkGroup(blobs: Uint8Array[], signIndexes: number[], me: strin
 /** Group id, network, unsigned transactions and the total fee: rules for any group, whatever it does. */
 function checkWhole(txns: algosdk.Transaction[], signIndexes: number[], me: string, genesisHash: string | undefined): void {
   if (txns.length === 0) throw new GroupRefused('The group is empty. Nothing was sent.')
-  if (txns.length > 1) {
+  // a lone transaction may carry no group id but its own: one of a hidden larger group would run atomically with transactions the guard never saw
+  const lone = txns[0]!.group
+  if (txns.length > 1 || (lone !== undefined && lone.length > 0)) {
     const stripped = txns.map((t) => {
       const m = t.toEncodingData()
       m.delete('grp')

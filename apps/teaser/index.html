@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>qwoop · the launchpad algorand deserves</title>
-  <meta name="description" content="fair launches, immutable contracts, liquidity locked forever. we cover the network fee on most trades. coming soon on algorand.">
+  <meta name="description" content="fair launches, immutable contracts, liquidity locked forever. we cover the network fee on most trades. launching on algorand on sunday, dec 6, at 10:00 utc. built by nextry.">
   <meta name="theme-color" content="#000D1A">
   <meta property="og:title" content="qwoop">
-  <meta property="og:description" content="the launchpad algorand deserves. coming soon.">
+  <meta property="og:description" content="the launchpad algorand deserves. launching sunday, dec 6, 10:00 utc.">
   <meta property="og:url" content="https://qwoop.fun">
   <meta property="og:image" content="https://qwoop.fun/og.png">
   <meta property="og:image:width" content="1200">
@@ -16,6 +16,7 @@
   <meta name="twitter:image" content="https://qwoop.fun/og.png">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
+  <script src="countdown.js" defer></script>
 </head>
 <body>
   <main>
@@ -26,9 +27,102 @@
     <h1>the launchpad algorand deserves.</h1>
     <p class="lead">fair launches. immutable contracts. liquidity locked forever. we cover the network fee on most trades.</p>
 
-    <p class="soon"><span class="dot" aria-hidden="true"></span>coming soon</p>
+    <p class="soon"><span class="dot" aria-hidden="true"></span><span id="countdown" class="count" data-at="2026-12-06T10:00:00Z" aria-live="off">launching tomorrow</span></p>
+    <p class="when"><time datetime="2026-12-06T10:00:00Z">sunday, dec 6 · 12:00 romania time · 10:00 utc</time></p>
+    <nav class="jump" aria-label="on this page"><a href="#buy">how to buy</a><a href="#how">how a launch works</a><a href="#fees">where the fees go</a><a href="#team">team</a></nav>
   </main>
 
-  <footer>built on algorand · doxxed team · <a href="https://x.com/qwoopfun" rel="noopener">@qwoopfun</a></footer>
+  <section class="block" id="buy" aria-labelledby="buy-title">
+    <p class="kicker">sunday, 12:00 romania time · 10:00 utc</p>
+    <h2 id="buy-title">how to buy $QWOOP</h2>
+    <p class="block-lead">$QWOOP launches on qwoop like any other token, through the same window and the same curve. set up before the countdown ends.</p>
+    <ol class="steps">
+      <li class="step">
+        <span class="n" aria-hidden="true">1</span>
+        <h3>get a wallet</h3>
+        <p class="wallets"><img src="logos/pera.svg" alt="" width="28" height="28"> Pera <span class="or">or</span> <img src="logos/lute.svg" alt="" width="28" height="28"> Lute</p>
+        <p>on your phone or in the browser. write down the recovery words and keep them offline.</p>
+      </li>
+      <li class="step">
+        <span class="n" aria-hidden="true">2</span>
+        <h3>add ALGO</h3>
+        <p>buy ALGO on an exchange and send it to your wallet. keep a little extra for the account minimums that every algorand account holds.</p>
+      </li>
+      <li class="step">
+        <span class="n" aria-hidden="true">3</span>
+        <h3>connect on qwoop.fun</h3>
+        <p>when the countdown ends, this page opens the app. connect your wallet and open $QWOOP.</p>
+      </li>
+      <li class="step">
+        <span class="n" aria-hidden="true">4</span>
+        <h3>buy in the window</h3>
+        <p>for the first 10 blocks (~28 seconds) a buy is a deposit. when the window closes, all deposits fill as one buy and everyone gets the same price. one wallet can put in up to ~330 ALGO.</p>
+      </li>
+    </ol>
+    <p class="warn">the official $QWOOP asset id goes up here and on <a href="https://x.com/qwoopfun" rel="noopener">x</a> at launch. any other id is a copy. any token can go to zero, and nothing here is investment advice.</p>
+  </section>
+
+  <section class="block" id="how" aria-labelledby="how-title">
+    <h2 id="how-title">how a launch works</h2>
+    <p class="block-lead">every token on qwoop goes through the same four steps, written into contracts nobody can change.</p>
+    <ol class="timeline">
+      <li><span class="t-when">one transaction</span><h3>launch</h3><p>pick a name, a ticker and an image, and pay 10 ALGO. all 1,000,000,000 tokens are created inside the contract. the token's manager, freeze and clawback stay empty for good.</p></li>
+      <li><span class="t-when">10 blocks · ~28 s</span><h3>the window</h3><p>deposits fill as one buy at one price, so being first in the block gives no edge and bots have nothing to race for. the creator buys under the same cap as everyone else: 2% of the supply.</p></li>
+      <li><span class="t-when">until it fills</span><h3>the curve</h3><p>trading runs on a bonding curve. every buy and sell pays 1%: 60% to the creator, 30% to the platform and 10% to the token's own liquidity.</p></li>
+      <li><span class="t-when">at 40,000 ALGO</span><h3>graduation</h3><p>the token moves to tinyman v2 at the price where the curve ended. the LP tokens stay in the contract forever, so the liquidity cannot be pulled.</p></li>
+    </ol>
+  </section>
+
+  <section class="block" aria-labelledby="what-title">
+    <h2 id="what-title">more than a launchpad</h2>
+    <div class="cards">
+      <article class="card">
+        <h3>the terminal</h3>
+        <p>every algorand token with a tinyman v2 pool, not only the ones launched here. real logos, charts in USD or ALGO, top holders, and a flag when a token allows a clawback or a freeze.</p>
+        <p class="fine">a swap pays tinyman's 0.3% and a 0.5% qwoop fee, both shown before you sign.</p>
+      </article>
+      <article class="card">
+        <h3>referrals</h3>
+        <p>share your link. you get 20% of the qwoop fee on every swap of the traders you bring in, 3% on the traders they bring, and 2% one level further, paid to your wallet in the same transaction.</p>
+        <p class="fine">the trader pays the same fee with or without a link.</p>
+      </article>
+      <article class="card">
+        <h3>rules in code</h3>
+        <p>no update, no delete, no admin key that moves funds. the code is open source, and your browser checks every transaction before your wallet opens.</p>
+        <p class="fine">we cover the network fee on most trades, within daily caps.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="block" id="fees" aria-labelledby="fees-title">
+    <h2 id="fees-title">where the fees go</h2>
+    <p class="block-lead">the platform's share of every fee goes to a buyback app that nobody can change.</p>
+    <div class="flow" role="list">
+      <div class="flow-box" role="listitem"><b>platform fees</b><span>from every trade on the curves and the terminal</span></div>
+      <span class="flow-arrow" aria-hidden="true"></span>
+      <div class="flow-box flow-main" role="listitem"><b>80% buys $QWOOP</b><span>and locks it in the BurnVault, which has no way out</span></div>
+      <div class="flow-box" role="listitem"><b>20% to the treasury</b><span>for the team and the running costs, on a post-quantum Falcon account</span></div>
+    </div>
+    <p class="fine center">the ALGO waiting in the curves can earn algorand's block rewards. whatever it earns goes back to traders each week, up to half of the platform fee each one paid. it can be zero. it is a rebate, never yield.</p>
+  </section>
+
+  <section class="team" id="team" aria-labelledby="team-title">
+    <h2 id="team-title">built by <a href="https://nextry.ro/en" rel="noopener">nextry</a></h2>
+    <figure class="founder">
+      <img src="team/lucian.webp" alt="Lucian Budeanu" width="480" height="600" loading="lazy" decoding="async">
+      <figcaption>
+        <p class="name">Lucian Budeanu</p>
+        <p class="role">CEO</p>
+        <a class="in" href="https://www.linkedin.com/in/lucian-mihai-budeanu-69383321a/" rel="noopener" aria-label="Lucian Budeanu on LinkedIn"><svg class="li" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect width="24" height="24" rx="4" fill="#0A66C2"/><path fill="#fff" d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.889 1.637-1.84 3.37-1.84 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452z"/></svg><span>LinkedIn</span></a>
+      </figcaption>
+      <blockquote>
+        <p>algorand was my first love. then i left, because nobody was listening to us, and went to robinhood chain and solana. now we're taking everything we learned on those chains and bringing it back here, to bring people to algorand.</p>
+      </blockquote>
+    </figure>
+    <p class="team-more"><a class="team-cta" href="https://nextry.ro/en/about#team" rel="noopener">meet the rest of the team</a></p>
+    <p class="team-more">code on <a href="https://github.com/qwoopfun/qwoop" rel="noopener">github</a></p>
+  </section>
+
+  <footer>built on algorand · doxxed team · <a href="https://x.com/qwoopfun" rel="noopener">x @qwoopfun</a> · <a href="https://t.me/qwoopfun" rel="noopener">telegram @qwoopfun</a></footer>
 </body>
 </html>
