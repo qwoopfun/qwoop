@@ -1,0 +1,452 @@
+'use client'
+
+import type { Candle, IntervalName } from '@qwoop/market'
+import { useWallet } from '@txnlab/use-wallet-react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { type MarketCandle, type MarketHolders, type MarketToken, type MarketTrade, NETWORK, api } from '@/lib/api'
+import { fmtAge, fmtAlgo, fmtCompact, fmtPct, fmtPrice, fmtUsd, fmtUsdCompact, shortAddress, walletName } from '@/lib/format'
+import { TERMINAL_FEE_BPS, estimateBuy, estimateSell, explorer, fromBase, priceImpactBps, toBase, tokenLabel, tokenWarnings, wholeTokens } from '@/lib/market'
+import { PHASE_LABEL, useTx } from '@/lib/useTx'
+import { useSwapSettings } from '@/lib/useSwapSettings'
+import { Chart } from './Chart'
+import { Missing } from './CoinsView'
+import { Flags, TokenAvatar } from './MarketView'
+import { PresetRow, TradeHead } from './SwapSettings'
+import { openWallet, useIsFalcon } from './Wallet'
+
+const REFRESH_MS = 5_000
+const int = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
+const toCandle = (c: MarketCandle): Candle => ({ time: c.t, open: Number(c.o), high: Number(c.h), low: Number(c.l), close: Number(c.c), volume: BigInt(c.v), trades: c.buys + c.sells })
+
+/** The Terminal's page for one token launched anywhere on Algorand: chart, trades, the facts, buy and sell. */
+export function MarketTokenView({ asset }: { asset: string }) {
+  const router = useRouter()
+  const [t, setT] = useState<MarketToken | null>(null)
+  const [missing, setMissing] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [trades, setTrades] = useState<MarketTrade[]>([])
+  const [candles, setCandles] = useState<Partial<Record<IntervalName, Candle[]>>>({})
+  const [iv, setIv] = useState<IntervalName>('5m')
+  const [rev, setRev] = useState(0)
+  const [usd, setUsd] = useState<number | null>(null)
+  const [alarm, setAlarm] = useState(false)
+  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000))
+
+  useEffect(() => {
+    let alive = true
+    const load = async () => {
+      if (document.visibilityState !== 'visible') return
+      try {
+        const [d, tr] = await Promise.all([api.marketToken(asset), api.marketTrades(asset, 50)])
+        if (!alive) return
+        // a Qwoop launch has its own page, with the Window, the curve and the holders
+        if (d.token.qwoop) return router.replace(`/t/${asset}`)
+        setT(d.token)
+        setUsd(d.algoUsd ?? null)
+        setAlarm(d.alarm === true)
+        setTrades(tr.trades)
+        setNow(Math.floor(Date.now() / 1000))
+        setFailed(false)
+      } catch (e) {
+        if (!alive) return
+        if ((e as { status?: number }).status === 404) setMissing(true)
+        else setFailed(true)
+      }
+    }
+    void load()
+    const id = setInterval(() => void load(), REFRESH_MS)
+    document.addEventListener('visibilitychange', load)
+    return () => {
+      alive = false
+      clearInterval(id)
+      document.removeEventListener('visibilitychange', load)
+    }
+  }, [asset, router, rev])
+
+  useEffect(() => {
+    let alive = true
+    const load = () =>
+      api
+        .marketCandles(asset, iv)
+        .then((r) => alive && setCandles((c) => ({ ...c, [iv]: r.candles.map(toCandle) })))
+        .catch(() => undefined)
+    void load()
+    const id = setInterval(() => void load(), 15_000)
+    return () => {
+      alive = false
+      clearInterval(id)
+    }
+  }, [asset, iv, rev])
+
+  if (missing) {
+    return (
+      <main className="wrap">
+        <h1>No pool for this token</h1>
+        <p className="lead">The Terminal lists every token with a Tinyman v2 pool against ALGO that traded since it started reading the chain. Asset {asset} has none yet.</p>
+        <Link className="btn btn-brand" href="/market">
+          Back to the market
+        </Link>
+      </main>
+    )
+  }
+  if (t === null) {
+    return (
+      <main className="wrap wide">
+        <p className="empty" role={failed ? 'alert' : undefined}>
+          {failed ? "Can't reach the Qwoop API right now. The chain is fine; this page will retry by itself." : 'Loading…'}
+        </p>
+      </main>
+    )
+  }
+
+  const label = tokenLabel(t)
+  const price = t.price !== null ? Number(t.price) : 0
+  const warnings = tokenWarnings(t.flags)
+  return (
+    <main className="wrap wide mk-token">
+      <nav className="crumbs fine" aria-label="Breadcrumb">
+        <Link href="/market">Market</Link> / <span>{label}</span>
+      </nav>
+      <header className="mk-head">
+        <TokenAvatar t={t} size={56} />
+        <div>
+          <h1>
+            {t.name?.trim() || label} <span className="ticker">{label}</span>
+          </h1>
+          <p className="coin-meta">
+            <span className="fine num">Asset {t.assetId}</span>
+            <Flags t={t} />
+            <a className="linkish" href={explorer(NETWORK, 'asset', t.assetId)} target="_blank" rel="noopener noreferrer">
+              Explorer
+            </a>
+            <a className="linkish" href={explorer(NETWORK, 'account', t.pool)} target="_blank" rel="noopener noreferrer">
+              Pool
+            </a>
+          </p>
+        </div>
+      </header>
+
+      {t.poolAlert && (
+        <div className="panel mk-alert" role="alert">
+          <b>Pool alert.</b> On {new Date(t.poolAlert.at * 1000).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}, the value behind each share of this token's Tinyman pool fell {(t.poolAlert.dropBps / 100).toFixed(1)}% without a matching withdrawal: value left the pool, which is what a drain looks like. Qwoop does not build buys into this pool for 7 days; selling still works. This is a reading of the chain by our reserve watch, not a verdict. <Link href="/risks">Risks</Link>
+        </div>
+      )}
+      <div className="tgrid">
+        <div className="tmain">
+          <dl className="mk-stats">
+            <div>
+              <dt>Price</dt>
+              <dd className="num">{t.price === null ? <Missing label="n/a" why="No trade with the pool's reserves yet" /> : usd !== null ? fmtUsd(price * usd) : `${fmtPrice(price)} ALGO`}</dd>
+              {t.price !== null && usd !== null && <dd className="fine num">{fmtPrice(price)} ALGO</dd>}
+            </div>
+            <div>
+              <dt>24h</dt>
+              <dd className="num">{t.change24hBps !== null ? <span className={t.change24hBps >= 0 ? 'up' : 'dn'}>{fmtPct(t.change24hBps / 100)}</span> : <Missing label="No trades" why="No trade in the last 24 hours" />}</dd>
+            </div>
+            <div>
+              <dt>Liquidity</dt>
+              <dd className="num">{t.liquidityAlgo !== null ? (usd !== null ? fmtUsdCompact((Number(t.liquidityAlgo) / 1e6) * usd) : `${fmtCompact(Number(t.liquidityAlgo) / 1e6)} ALGO`) : <Missing label="n/a" why="Reserves not known yet" />}</dd>
+              {t.liquidityAlgo !== null && usd !== null && <dd className="fine num">{fmtCompact(Number(t.liquidityAlgo) / 1e6)} ALGO</dd>}
+            </div>
+            <div>
+              <dt>Volume 24h</dt>
+              <dd className="num">{usd !== null ? fmtUsdCompact(Number(t.volume24hAlgo) * usd) : `${fmtCompact(Number(t.volume24hAlgo))} ALGO`}</dd>
+              {usd !== null && <dd className="fine num">{fmtCompact(Number(t.volume24hAlgo))} ALGO</dd>}
+            </div>
+            <div>
+              <dt>Traders 24h</dt>
+              <dd className="num">{int.format(t.traders24h)}</dd>
+            </div>
+            <div>
+              <dt title="Price times the total supply (fully diluted)">Market cap</dt>
+              <dd className="num">{t.total !== null && t.decimals !== null && t.price !== null ? (usd !== null ? fmtUsdCompact(wholeTokens(t.total, t.decimals) * price * usd) : `${fmtCompact(wholeTokens(t.total, t.decimals) * price)} ALGO`) : <Missing label="n/a" why="Asset parameters or price not read yet" />}</dd>
+              {t.total !== null && t.decimals !== null && <dd className="fine num">Supply {fmtCompact(wholeTokens(t.total, t.decimals))}</dd>}
+            </div>
+          </dl>
+          <Chart prints={[]} firstOpen={0} price={price} change24h={(t.change24hBps ?? 0) / 100} candles={candles} onInterval={setIv} usdPerAlgo={usd} emptyText="No trades in this interval yet. Pick a longer one." />
+
+          <section className="panel mk-facts">
+            <h2>Before you trade</h2>
+            {warnings.length === 0 ? (
+              <p>No clawback, no freeze, no manager: nobody can take this token out of your wallet, freeze it or change those rules.</p>
+            ) : (
+              <ul>
+                {warnings.map((w) => (
+                  <li key={w.code} className={w.code === 'clawback' || w.code === 'freeze' ? 'dn' : ''}>
+                    {w.long}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="fine">
+              Anyone can create a token and a pool on Algorand. These facts come from the asset&apos;s parameters on chain{t.creator ? (
+                <>
+                  ; it was created by{' '}
+                  <a className="linkish" href={explorer(NETWORK, 'account', t.creator)} target="_blank" rel="noopener noreferrer">
+                    {shortAddress(t.creator)}
+                  </a>
+                </>
+              ) : null}
+              . They are not a verdict and not advice. <Link href="/risks">Risks</Link>
+            </p>
+          </section>
+
+          <section className="mk-trades">
+            <h2>Trades</h2>
+            {trades.length === 0 ? (
+              <p className="empty">No trade in the last 30 days.</p>
+            ) : (
+              <div className="ctable-wrap" tabIndex={0} role="region" aria-label="Latest trades">
+                <table className="ctable plain">
+                  <caption className="sr-only">Latest trades, newest first. Price in ALGO per token.</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Age</th>
+                      <th scope="col">Side</th>
+                      <th scope="col" className="r">
+                        ALGO
+                      </th>
+                      <th scope="col" className="r">
+                        {label}
+                      </th>
+                      <th scope="col" className="r">
+                        Price <span className="unit">(ALGO)</span>
+                      </th>
+                      <th scope="col">Trader</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {trades.map((x) => (
+                      <tr key={`${x.txid}`}>
+                        <td className="num mut">
+                          <a href={explorer(NETWORK, 'transaction', x.txid)} target="_blank" rel="noopener noreferrer" className="linkish" title={new Date(x.time * 1000).toISOString()}>
+                            {fmtAge(now - x.time)}
+                          </a>
+                        </td>
+                        <td className={x.side === 'buy' ? 'up' : 'dn'}>
+                          {x.side === 'buy' ? 'Buy' : 'Sell'}
+                          {x.via === 'qwoop' && (
+                            <span className="badge" title="Traded through Qwoop">
+                              Qwoop
+                            </span>
+                          )}
+                        </td>
+                        <td className="r num">{fmtAlgo(Number(x.algo) / 1e6)}</td>
+                        <td className="r num">{fmtCompact(wholeTokens(x.tokens, t.decimals))}</td>
+                        <td className="r num">{fmtPrice(Number(x.price))}</td>
+                        <td>
+                          <a className="linkish" href={explorer(NETWORK, 'account', x.trader)} target="_blank" rel="noopener noreferrer" title={x.trader}>
+                            {walletName(x.trader)}
+                          </a>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+          <HoldersSection asset={t.assetId} label={label} />
+        </div>
+        <MarketTradePanel t={t} buyHeld={t.poolAlert ? 'Buys paused: pool alert' : alarm ? 'Buys paused: Tinyman alarm' : null} onDone={() => setRev((n) => n + 1)} />
+      </div>
+    </main>
+  )
+}
+
+/** Buy and sell on the token's Tinyman v2 pool: one signature, the Qwoop fee shown before it. */
+const HOLDER_LABEL = { pool: 'Tinyman pool', creator: 'Creator', reserve: 'Reserve' } as const
+
+/** The biggest wallets, read from the chain on demand (the API keeps them 10 minutes). */
+function HoldersSection({ asset, label }: { asset: string; label: string }) {
+  const [h, setH] = useState<MarketHolders | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+  useEffect(() => {
+    let alive = true
+    api
+      .marketHolders(asset)
+      .then((r) => alive && setH(r))
+      .catch((e: { message?: string }) => alive && setFailed(e.message ?? 'The holder list could not be read right now.'))
+    return () => {
+      alive = false
+    }
+  }, [asset])
+  const pct = (bps: number) => `${(bps / 100).toFixed(bps < 100 ? 2 : 1)}%`
+  return (
+    <section className="mk-holders">
+      <h2>Top holders</h2>
+      {h === null ? (
+        <p className="empty">{failed ?? 'Reading the biggest wallets…'}</p>
+      ) : h.holders.length === 0 ? (
+        <p className="empty">Too many wallets hold the same amount to rank them here. The explorer lists them all.</p>
+      ) : (
+        <>
+          <p className="fine">
+            The 10 biggest wallets other than the pool and the reserve hold <b className={h.top10Bps >= 5_000 ? 'dn' : undefined}>{pct(h.top10Bps)}</b> of the supply{h.outsideReserve ? ' outside the reserve' : ''}.
+            {h.top10Bps >= 5_000 && ' A few wallets can move the price a lot.'}
+          </p>
+          <div className="ctable-wrap" tabIndex={0} role="region" aria-label="Top holders">
+            <table className="ctable plain">
+              <caption className="sr-only">The biggest holders of {label}, biggest first, with their share of the supply{h.outsideReserve ? ' outside the reserve' : ''}.</caption>
+              <thead>
+                <tr>
+                  <th scope="col">#</th>
+                  <th scope="col">Wallet</th>
+                  <th scope="col" className="r">
+                    {label}
+                  </th>
+                  <th scope="col" className="r">
+                    Share <span className="unit">(%)</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {h.holders.map((x, i) => (
+                  <tr key={x.address}>
+                    <td className="num mut">{i + 1}</td>
+                    <td>
+                      <a className="linkish" href={explorer(NETWORK, 'account', x.address)} target="_blank" rel="noopener noreferrer" title={x.address}>
+                        {x.label ? HOLDER_LABEL[x.label] : walletName(x.address)}
+                      </a>
+                    </td>
+                    <td className="r num">{h.decimals !== null ? fmtCompact(wholeTokens(x.amount, h.decimals)) : x.amount}</td>
+                    <td className="r num">{x.bps === null ? <span className="mut" title="The reserve holds the supply not issued yet">not circulating</span> : pct(x.bps)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
+
+function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: string | null; onDone: () => void }) {
+  const { activeAddress, algodClient } = useWallet()
+  const falcon = useIsFalcon()
+  const tx = useTx()
+  const { settings, save, slippageBps } = useSwapSettings()
+  const [side, setSide] = useState<'buy' | 'sell'>('buy')
+  const [amount, setAmount] = useState('10')
+  const [held, setHeld] = useState<bigint | null>(null)
+  const decimals = t.decimals ?? 0
+  const label = tokenLabel(t)
+
+  const loadBalance = useCallback(async () => {
+    if (!activeAddress) return setHeld(null)
+    try {
+      const r = await algodClient.accountAssetInformation(activeAddress, BigInt(t.assetId)).do()
+      setHeld(r.assetHolding?.amount ?? 0n)
+    } catch {
+      // not opted in: holds none
+      setHeld(0n)
+    }
+  }, [activeAddress, algodClient, t.assetId])
+  useEffect(() => {
+    void loadBalance()
+  }, [loadBalance])
+
+  const { reset, phase } = tx
+  useEffect(() => {
+    if (phase === 'error' || phase === 'done') reset()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [amount, side])
+
+  const inBase = side === 'buy' ? toBase(amount, 6) : toBase(amount, decimals)
+  const est = useMemo(() => (inBase === 0n ? null : side === 'buy' ? estimateBuy(inBase, t) : estimateSell(inBase, t)), [inBase, side, t])
+  const impact = priceImpactBps(inBase, BigInt(side === 'buy' ? (t.reserveAlgo ?? '0') : (t.reserveAsset ?? '0')))
+  const busy = tx.phase === 'building' || tx.phase === 'signing' || tx.phase === 'sending'
+  const over = side === 'sell' && held !== null && inBase > held
+  const unknown = t.decimals === null
+  const noLiquidity = t.reserveAlgo === null || t.reserveAlgo === '0'
+  // the reserve watch: the API would refuse the buy, so the button says why before anyone signs
+  const paused = side === 'buy' ? buyHeld : null
+
+  const submit = async () => {
+    if (!activeAddress) return openWallet()
+    if (inBase === 0n || over || unknown || paused !== null) return
+    const r =
+      side === 'buy'
+        ? await tx.run('marketBuy', { assetId: t.assetId, algoIn: inBase.toString(), slippageBps, falcon }, t.assetId)
+        : await tx.run('marketSell', { assetId: t.assetId, tokensIn: inBase.toString(), slippageBps, falcon }, t.assetId)
+    if (r) {
+      void loadBalance()
+      onDone()
+    }
+  }
+
+  const switchSide = (s: 'buy' | 'sell') => {
+    if (s !== side) setAmount('')
+    setSide(s)
+  }
+  const fee = tx.quote?.terminalFeeMicro
+  return (
+    <aside className="panel buy">
+      <p className="buy-lead">Trades on its Tinyman v2 pool. Tinyman takes 0.3%, Qwoop 0.5%; the network fee is on us for most trades.</p>
+      <TradeHead side={side} onSide={switchSide} settings={settings} onSave={save} />
+      <div className="pay">
+        <span className="pay-top">
+          <label htmlFor={`mk-amt-${t.assetId}`} className="fine">
+            {side === 'buy' ? 'Pay' : 'Sell'}
+          </label>
+          {side === 'sell' && held !== null ? (
+            <button type="button" className="linkish" onClick={() => setAmount(fromBase(held, decimals))}>
+              You have {fmtCompact(wholeTokens(held, decimals))}
+            </button>
+          ) : (
+            <span className="fine" aria-hidden="true">
+              Enter amount
+            </span>
+          )}
+        </span>
+        <span className="pay-row">
+          <input id={`mk-amt-${t.assetId}`} inputMode="decimal" placeholder="0" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value.replace(',', '.').replace(/[^0-9.]/g, ''))} aria-label={`Amount in ${side === 'buy' ? 'ALGO' : label}`} />
+          <b>{side === 'buy' ? 'ALGO' : label}</b>
+        </span>
+      </div>
+      {side === 'buy' ? (
+        <PresetRow values={settings.buy} kind="algo" active={null} onPick={(v) => setAmount(String(v))} />
+      ) : (
+        <PresetRow values={settings.sell} kind="pct" active={null} disabled={held === null || held === 0n} onPick={(p) => held !== null && setAmount(fromBase(p >= 100 ? held : (held * BigInt(Math.round(p * 100))) / 10_000n, decimals))} />
+      )}
+      <div className="receive">
+        <span className="fine">You receive (about)</span>
+        <b className="tnum">{est === null ? '0' : side === 'buy' ? `${fmtCompact(wholeTokens(est.out, decimals))} ${label}` : `${fmtAlgo(Number(est.out) / 1e6)} ALGO`}</b>
+      </div>
+      <dl className="quote">
+        <dt>Qwoop fee ({Number(TERMINAL_FEE_BPS) / 100}%)</dt>
+        <dd>{fee != null ? `${fmtAlgo(Number(fee) / 1e6)} ALGO` : est ? `about ${fmtAlgo(Number(est.fee) / 1e6)} ALGO` : '0 ALGO'}</dd>
+        <dt>Price impact</dt>
+        <dd className={impact >= 500 ? 'dn' : ''}>{(impact / 100).toFixed(2)}%</dd>
+        <dt>Max slippage</dt>
+        <dd>
+          {slippageBps / 100}%{settings.slippagePct === null ? ' (auto)' : ''}
+        </dd>
+      </dl>
+      {side === 'buy' && held === 0n && <p className="fine">Your first buy of {label} also opts your wallet in to it: Algorand keeps 0.1 ALGO of yours as the deposit for holding a token.</p>}
+      {impact >= 500 && <p className="fine dn">This trade moves the price by {(impact / 100).toFixed(1)}%: the pool is small for this amount.</p>}
+      <button type="button" className="btn btn-brand wide" disabled={busy || inBase === 0n || over || unknown || noLiquidity || paused !== null} onClick={() => void submit()}>
+        {busy ? PHASE_LABEL[tx.phase] : paused !== null ? paused : !activeAddress ? 'Connect wallet' : over ? `More than you hold` : unknown ? 'Reading the token…' : noLiquidity ? 'No liquidity' : side === 'buy' ? `Buy ${label}` : `Sell ${label}`}
+      </button>
+      {tx.phase === 'error' && (
+        <p className="fine dn" role="alert">
+          {tx.error}
+        </p>
+      )}
+      {tx.phase === 'done' && tx.result && (
+        <p className="fine up" role="status">
+          Done.{' '}
+          <a className="linkish" href={explorer(NETWORK, 'transaction', tx.result.txid)} target="_blank" rel="noopener noreferrer">
+            See it on chain
+          </a>
+        </p>
+      )}
+      <p className="fine panel-risks">
+        <Link href="/risks">Risks</Link> · tokens can go to zero.
+      </p>
+    </aside>
+  )
+}

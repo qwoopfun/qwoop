@@ -1,6 +1,6 @@
 import algosdk from 'algosdk'
 import { describe, expect, it } from 'vitest'
-import { GroupRefused, type KnownApps, checkGroup, parseFactories } from '../lib/guard'
+import { GroupRefused, type KnownApps, checkGroup, parseFactories, tinymanPool } from '../lib/guard'
 
 const params: algosdk.SuggestedParams = { fee: 0n, minFee: 1000n, firstValid: 1n, lastValid: 100n, genesisHash: new Uint8Array(32), genesisID: 'test' }
 const me = algosdk.generateAccount().addr.toString()
@@ -10,7 +10,11 @@ const factoryAddr = algosdk.getApplicationAddress(1001n).toString()
 /** A second factory version next to the first (1001 keeps trading, 2001 takes new launches). */
 const twoFactories: KnownApps = { factories: [1001n, 2001n], rewards: 1002n, tinyman: 1003n }
 const v2Addr = algosdk.getApplicationAddress(2001n).toString()
-const pool = algosdk.generateAccount().addr.toString()
+/** The token traded in these tests, and its Tinyman pool, computed the way the browser does. */
+const ASSET = 7n
+const pool = tinymanPool(1003n, ASSET)
+/** Someone else's pool: an account the API could name if it were compromised. */
+const strangerPool = algosdk.generateAccount().addr.toString()
 const enc = (t: algosdk.Transaction) => algosdk.encodeUnsignedTransaction(t)
 
 const pay = (o: Partial<{ sender: string; receiver: string; closeRemainderTo: string; rekeyTo: string }> = {}) =>
@@ -18,9 +22,9 @@ const pay = (o: Partial<{ sender: string; receiver: string; closeRemainderTo: st
 const call = (appIndex: bigint, accounts: string[] = [], onComplete = algosdk.OnApplicationComplete.NoOpOC) =>
   algosdk.makeApplicationCallTxnFromObject({ sender: me, appIndex, onComplete, accounts, suggestedParams: params })
 
-const refused = (blobs: Uint8Array[], sign: number[], requireIds = false, known = apps) => {
+const refused = (blobs: Uint8Array[], sign: number[], requireIds = false, known = apps, asset: bigint | null = ASSET) => {
   try {
-    checkGroup(blobs, sign, me, known, requireIds)
+    checkGroup(blobs, sign, me, known, requireIds, asset ?? undefined)
     return null
   } catch (e) {
     expect(e).toBeInstanceOf(GroupRefused)
@@ -48,6 +52,43 @@ describe('the group check before the wallet signs', () => {
     expect(refused([enc(keyreg)], [0])).toMatch(/never asks you to sign/)
     const close = algosdk.makeAssetTransferTxnWithSuggestedParamsFromObject({ sender: me, receiver: factoryAddr, closeRemainderTo: thief, assetIndex: 7n, amount: 1n, suggestedParams: params })
     expect(refused([enc(close)], [0])).toMatch(/close out your tokens/)
+  })
+
+  it('lets the Terminal fee to QwoopBuyback through up to 1% of the swap, read from the group itself', () => {
+    const withBuyback: KnownApps = { ...apps, buyback: 1004n }
+    const fee = algosdk.getApplicationAddress(1004n).toString()
+    const swap = (minOut: bigint) => algosdk.makeApplicationCallTxnFromObject({ sender: me, appIndex: 1003n, onComplete: algosdk.OnApplicationComplete.NoOpOC, accounts: [pool], appArgs: [new TextEncoder().encode('swap'), new TextEncoder().encode('fixed-input'), algosdk.bigIntToBytes(minOut, 8)], suggestedParams: params })
+    const feePay = (amount: bigint) => algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender: me, receiver: fee, amount, suggestedParams: params })
+    const toPool = (amount: bigint) => algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender: me, receiver: pool, amount, suggestedParams: params })
+    const tokensToPool = algosdk.makeAssetTransferTxnWithSuggestedParamsFromObject({ sender: me, receiver: pool, assetIndex: 7n, amount: 1_000n, suggestedParams: params })
+    // a buy of 10 ALGO: 9.95 to the pool, 0.05 fee
+    expect(refused([enc(toPool(9_950_000n)), enc(swap(1n)), enc(feePay(50_000n))], [0, 1, 2], false, withBuyback)).toBeNull()
+    // 2% of it is refused, whatever the quote says
+    expect(refused([enc(toPool(9_950_000n)), enc(swap(1n)), enc(feePay(200_000n))], [0, 1, 2], false, withBuyback)).toMatch(/above 1% of the trade/)
+    // a sell: the cap is 1% of the swap's minimum ALGO out
+    expect(refused([enc(tokensToPool), enc(swap(4_000_000n)), enc(feePay(20_000n))], [0, 1, 2], false, withBuyback)).toBeNull()
+    expect(refused([enc(tokensToPool), enc(swap(4_000_000n)), enc(feePay(40_001n))], [0, 1, 2], false, withBuyback)).toMatch(/above 1%/)
+    // without a swap in the group, nothing may go to QwoopBuyback
+    expect(refused([enc(feePay(1n))], [0], false, withBuyback)).toMatch(/above 1%/)
+    // and a build that does not know QwoopBuyback refuses the payment as a stranger's
+    expect(refused([enc(toPool(9_950_000n)), enc(swap(1n)), enc(feePay(50_000n))], [0, 1, 2])).toMatch(/not a Qwoop or Tinyman contract/)
+  })
+
+  it("trades only the chosen token, on that token's own pool", () => {
+    const optIn = (asset: bigint) => algosdk.makeAssetTransferTxnWithSuggestedParamsFromObject({ sender: me, receiver: me, assetIndex: asset, amount: 0n, suggestedParams: params })
+    const swapOn = (p: string, assets: bigint[] = [ASSET, 0n]) => algosdk.makeApplicationCallTxnFromObject({ sender: me, appIndex: 1003n, onComplete: algosdk.OnApplicationComplete.NoOpOC, accounts: [p], foreignAssets: assets, suggestedParams: params })
+    // the API's own shape: opt-in, ALGO to the pool, the swap naming [asset, ALGO]
+    expect(refused([enc(optIn(ASSET)), enc(pay({ receiver: pool })), enc(swapOn(pool))], [0, 1, 2])).toBeNull()
+    // a compromised API routes the ALGO into a pool of its own, for a junk token
+    expect(refused([enc(optIn(99n)), enc(pay({ receiver: strangerPool })), enc(swapOn(strangerPool, [99n, 0n]))], [0, 1, 2])).toMatch(/not the token's own Tinyman pool/)
+    // the pool of another token, even a real one, is not this token's
+    const other = tinymanPool(1003n, 99n)
+    expect(refused([enc(pay({ receiver: other })), enc(swapOn(other, [99n, 0n]))], [0, 1])).toMatch(/not the token's own Tinyman pool/)
+    expect(refused([enc(pay({ receiver: pool })), enc(swapOn(pool, [99n, 0n]))], [0, 1])).toMatch(/different token/)
+    // an opt-in or a transfer of another token
+    expect(refused([enc(optIn(99n)), enc(pay({ receiver: pool })), enc(swapOn(pool))], [0, 1, 2])).toMatch(/different token than the one you picked/)
+    // a Tinyman call when the site does not know which token the trade is for
+    expect(refused([enc(pay({ receiver: pool })), enc(swapOn(pool))], [0, 1], false, apps, null)).toMatch(/does not know which token/)
   })
 
   it('a pool named by a call to another app is not trusted', () => {

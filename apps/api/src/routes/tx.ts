@@ -10,11 +10,21 @@ import type { FastifyPluginAsync, FastifyReply } from 'fastify'
 import { z } from 'zod'
 import { type LaunchRef, factoryField, resolveFactory } from '../launch.js'
 import { hashIp } from '../session.js'
+import { poolAlert, tinymanAlarm } from '../poolwatch.js'
 import { address } from './public.js'
 
 /** The methods a client can ask a group for. */
-export const TX_METHODS = ['launch', 'deposit', 'buy', 'sell', 'claimWindow', 'claimTokens', 'claimCreatorFees', 'claimRewards'] as const
+export const TX_METHODS = ['launch', 'deposit', 'buy', 'sell', 'claimWindow', 'claimTokens', 'claimCreatorFees', 'claimRewards', 'marketBuy', 'marketSell'] as const
 export type TxMethod = (typeof TX_METHODS)[number]
+
+/**
+ * The Terminal fee on every Tinyman swap Qwoop builds (decided 3 Dec): 0.5%, on top of Tinyman's
+ * own 0.3%. It is a plain payment in the group, shown before signing, to QwoopBuyback, whose next
+ * poke splits it like the platform fees (treasury share, the rest buys $QWOOP for the BurnVault).
+ * Not in any contract: it can change with the volume.
+ */
+export const DEFAULT_TERMINAL_FEE_BPS = 50
+const SWAP_METHODS: ReadonlySet<TxMethod> = new Set(['buy', 'sell', 'marketBuy', 'marketSell'])
 
 /** A built group waits at most this long for the wallet's signature, and never past its validity. */
 const QUOTE_TTL_MS = 2 * 60_000
@@ -130,7 +140,7 @@ function swapOutput(r: algosdk.modelsv2.PendingTransactionResponse): bigint | nu
 }
 
 /** One part of a group: built again for each pass, with the fee and the minimum output of that pass. */
-type Compose = (o: { minOut: bigint; mainFee: bigint; carrier: { sender: string; fee: bigint } | null }) => Promise<{ txns: algosdk.Transaction[]; mainIdx: number }>
+type Compose = (o: { minOut: bigint; mainFee: bigint; carrier: { sender: string; fee: bigint } | null }) => Promise<{ txns: algosdk.Transaction[]; mainIdx: number; terminalFee?: bigint }>
 
 interface Plan {
   compose: Compose
@@ -274,13 +284,47 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
     return row
   }
 
-  async function poolSwap(sender: string, asset: bigint, side: 'buy' | 'sell', amountIn: bigint, n: Uint8Array | undefined): Promise<Compose> {
+  const terminalFeeBps = BigInt(config.terminalFeeBps ?? DEFAULT_TERMINAL_FEE_BPS)
+  if (terminalFeeBps < 0n || terminalFeeBps > 100n) throw new Error('terminalFeeBps must be between 0 and 100 (1%)')
+  const terminalFeeTo = algosdk.getApplicationAddress(config.buybackAppId).toString()
+
+  /** The Tinyman v2 pool of an ASA/ALGO pair, or a refusal when there is none (or it is empty). */
+  async function tinymanPool(asset: bigint): Promise<string> {
     const pool = algorand.account.logicsig(poolProgram(config.tinymanAppId, asset)).addr.toString()
+    let reserves = 0n
+    try {
+      const ls = await algod.accountApplicationInformation(pool, config.tinymanAppId).do()
+      for (const kv of ls.appLocalState?.keyValue ?? []) {
+        if (Buffer.from(kv.key).toString() === 'asset_2_reserves') reserves = BigInt(kv.value.uint)
+      }
+    } catch {
+      throw new Refused('This token has no Tinyman v2 pool with ALGO.')
+    }
+    if (reserves === 0n) throw new Refused('This token has no liquidity on Tinyman yet.')
+    return pool
+  }
+
+  /**
+   * A swap on the token's Tinyman v2 pool: [opt-in,] payment or transfer to the pool, the swap
+   * (fixed input, minimum output), then the Terminal fee, then the sponsor's carrier. A buy pays the
+   * fee out of the ALGO given (the pool gets the rest); a sell pays it on the minimum ALGO out, from
+   * the ALGO the swap has just paid, so it never takes more than its share of what arrives.
+   */
+  async function poolSwap(sender: string, asset: bigint, side: 'buy' | 'sell', amountIn: bigint, n: Uint8Array | undefined, pool?: string): Promise<Compose> {
+    pool ??= algorand.account.logicsig(poolProgram(config.tinymanAppId, asset)).addr.toString()
+    // the reserve watch: no buy into a pool that lost value, nor into any pool during a Tinyman-wide alarm
+    if (side === 'buy') {
+      if (await tinymanAlarm(db)) throw new Refused('Buys into Tinyman pools are paused: the reserve watch saw several pools lose value in the last hour. Selling still works.')
+      const alert = await poolAlert(db, pool)
+      if (alert !== null) throw new Refused(`Buys into this pool are paused: the value behind each of its pool shares fell ${(alert.dropBps / 100).toFixed(1)}% on ${new Date(alert.at * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC without a matching withdrawal. Selling still works.`)
+    }
     const needsOptIn = side === 'buy' && !(await optedIn(sender, asset))
+    const buyFee = side === 'buy' ? (amountIn * terminalFeeBps) / 10_000n : 0n
+    if (side === 'buy' && amountIn - buyFee <= 0n) throw new Refused('This amount buys nothing after fees.')
     return async ({ minOut, mainFee, carrier }) => {
       const g = composer()
       if (needsOptIn) g.addAssetOptIn({ sender, assetId: asset, ...fee(0n) })
-      if (side === 'buy') g.addPayment({ sender, receiver: pool, amount: microAlgo(amountIn), ...fee(0n) })
+      if (side === 'buy') g.addPayment({ sender, receiver: pool, amount: microAlgo(amountIn - buyFee), ...fee(0n) })
       else g.addAssetTransfer({ sender, receiver: pool, assetId: asset, amount: amountIn, ...fee(0n) })
       g.addAppCall({
         sender,
@@ -291,9 +335,13 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
         note: n ?? utf8('qwoop/swap'),
         ...fee(mainFee),
       })
+      // always there when the fee is on, so both passes have the same transactions (a sell's fee is
+      // 0 in the first pass, before the minimum output is known)
+      const terminalFee = side === 'buy' ? buyFee : (minOut * terminalFeeBps) / 10_000n
+      if (terminalFeeBps > 0n) g.addPayment({ sender, receiver: terminalFeeTo, amount: microAlgo(terminalFee), note: utf8('qwoop/terminal-fee'), ...fee(0n) })
       if (carrier) g.addPayment({ sender: carrier.sender, receiver: carrier.sender, amount: microAlgo(0), ...fee(carrier.fee) })
       const { transactions } = await g.buildTransactions()
-      return { txns: transactions, mainIdx: needsOptIn ? 2 : 1 }
+      return { txns: transactions, mainIdx: needsOptIn ? 2 : 1, terminalFee }
     }
   }
 
@@ -405,6 +453,17 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
         }
         return { compose, trade: () => null, claim: c.payout, slippage: false, output: abiUint64, launch: null }
       }
+      case 'marketBuy': {
+        // any token with a Tinyman v2 ASA/ALGO pool, launched on Qwoop or anywhere else
+        const b = base.extend({ assetId: z.coerce.bigint().min(1n).max(2n ** 63n - 1n), algoIn: amount, slippageBps: slippage, minOut: z.coerce.bigint().min(1n).max(2n ** 64n - 1n).optional() }).parse(body)
+        const pool = await tinymanPool(b.assetId)
+        return { compose: await poolSwap(b.sender, b.assetId, 'buy', b.algoIn, utf8('qwoop/terminal'), pool), trade: () => b.algoIn, slippage: true, output: swapOutput, launch: null }
+      }
+      case 'marketSell': {
+        const b = base.extend({ assetId: z.coerce.bigint().min(1n).max(2n ** 63n - 1n), tokensIn: z.coerce.bigint().min(1n).max(2n ** 64n - 1n), slippageBps: slippage, minOut: z.coerce.bigint().min(1n).max(2n ** 64n - 1n).optional() }).parse(body)
+        const pool = await tinymanPool(b.assetId)
+        return { compose: await poolSwap(b.sender, b.assetId, 'sell', b.tokensIn, utf8('qwoop/terminal'), pool), trade: (out) => out, slippage: true, output: swapOutput, launch: null }
+      }
       case 'launch': {
         const b = base
           .extend({
@@ -502,7 +561,7 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
     }
     await markRequest(q, 'confirmed', txid)
     const events = decodeFactoryLogs(confirmed.logs ?? [])
-    const result = q.method === 'buy' || q.method === 'sell' ? (abiUint64(confirmed) ?? swapOutput(confirmed)) : abiUint64(confirmed)
+    const result = SWAP_METHODS.has(q.method) ? (abiUint64(confirmed) ?? swapOutput(confirmed)) : abiUint64(confirmed)
     if (q.launch !== null) app.hub.fast(q.launch, { txid, round: confirmed.confirmedRound, method: q.method, sender: q.address, events })
     return { txid, state: 'confirmed', round: confirmed.confirmedRound, result, sponsored: q.carrierIdx !== null, events }
   })
@@ -636,6 +695,8 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       userFeeMicro: sponsored ? 0n : feeMicro,
       expectedOut: out,
       minOut: p.slippage ? minOut : null,
+      // the Terminal fee in this group (microAlgo), shown before signing; null: none
+      terminalFeeMicro: built.terminalFee ?? null,
     }
   })
 }

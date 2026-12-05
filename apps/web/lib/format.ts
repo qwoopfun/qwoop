@@ -40,10 +40,34 @@ export function fmtCompact(v: number): string {
   return new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(v)
 }
 
-/** Price in ALGO per token: tiny numbers, shown with 4 significant digits. */
+const SUB = '₀₁₂₃₄₅₆₇₈₉'
+
+/**
+ * A price per token, 4 significant digits. Below 0.0001 the run of zeros is written as a subscript
+ * count, as DEX screens do: 0.0000001124 is "0.0₆1124" (six zeros after the point).
+ */
 export function fmtPrice(v: number): string {
-  if (v === 0) return '0'
-  return new Intl.NumberFormat('en-US', { maximumSignificantDigits: 4 }).format(v)
+  if (v === 0 || !Number.isFinite(v)) return '0'
+  const a = Math.abs(v)
+  if (a >= 1e-4) return new Intl.NumberFormat('en-US', { maximumSignificantDigits: 4 }).format(v)
+  let zeros = Math.ceil(-Math.log10(a)) - 1
+  let digits = Math.round(a * 10 ** (zeros + 4))
+  // log10 of an exact power of ten can land either side: settle on four digits
+  while (digits >= 10_000) digits = Math.round(a * 10 ** (--zeros + 4))
+  while (digits < 1_000 && zeros < 30) digits = Math.round(a * 10 ** (++zeros + 4))
+  const tail = String(digits).replace(/0+$/, '') || '0'
+  return `${v < 0 ? '-' : ''}0.0${[...String(zeros)].map((c) => SUB[Number(c)]).join('')}${tail}`
+}
+
+/** Dollars: cents from 1 up, a price's 4 significant digits below (with the subscript zeros). */
+export function fmtUsd(v: number): string {
+  if (Math.abs(v) >= 1) return '$' + nf(2).format(v)
+  return '$' + fmtPrice(v)
+}
+
+/** Compact dollars for big numbers: $16.2K, $1.4M. */
+export function fmtUsdCompact(v: number): string {
+  return '$' + fmtCompact(v)
 }
 
 export function fmtTokens(v: number): string {
@@ -64,7 +88,9 @@ export function fmtAge(seconds: number): string {
 
 /** Signed percent change: one decimal under 10%, whole above. */
 export function fmtPct(v: number): string {
-  const sign = v > 0 ? '+' : v < 0 ? '-' : ''
   const a = Math.abs(v)
-  return `${sign}${nf(a < 10 ? 1 : 0).format(a)}%`
+  const d = a < 10 ? 1 : 0
+  // a change that rounds to zero is shown without a sign ("0%", never "-0%")
+  const sign = Math.round(a * 10 ** d) === 0 ? '' : v > 0 ? '+' : '-'
+  return `${sign}${nf(d).format(a)}%`
 }

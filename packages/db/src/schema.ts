@@ -487,6 +487,110 @@ export interface RewardEntriesTable {
   total: bigint
 }
 
+/**
+ * The Terminal for every Algorand token (0012): Tinyman v2 ASA/ALGO pools, whoever launched the
+ * token. ASA amounts are numeric(20,0) strings (an ASA can hold up to 2^64 - 1 base units); prices
+ * are raw, microAlgo per base unit, as decimal strings.
+ */
+export interface MarketAssetsTable {
+  asset_id: bigint
+  name: Defaulted<string>
+  unit_name: Defaulted<string>
+  decimals: number
+  total: string
+  creator: string | null
+  manager: string | null
+  reserve: string | null
+  freeze: string | null
+  clawback: string | null
+  default_frozen: Defaulted<boolean>
+  url: Defaulted<string>
+  deleted: Defaulted<boolean>
+  fetched_at: Defaulted<Date>
+}
+
+export interface MarketPoolsTable {
+  pool: string
+  asset_id: bigint
+  app_id: bigint
+  reserve_asset: string | null
+  reserve_algo: bigint | null
+  price: string | null
+  trades: Defaulted<bigint>
+  volume_micro: Defaulted<string>
+  first_round: bigint
+  first_trade_at: Timestamp
+  last_round: bigint
+  last_offset: number
+  last_event: number
+  last_trade_at: Timestamp
+}
+
+export interface MarketTradesTable {
+  txid: string
+  event_index: number
+  pool: string
+  asset_id: bigint
+  round: bigint
+  intra_round_offset: number
+  trader: string
+  side: 'buy' | 'sell'
+  algo_micro: bigint
+  tokens: string
+  price_after: string
+  via: Defaulted<'qwoop' | 'extern'>
+  signer: ColumnType<Signer | null, Signer | null | undefined, Signer | null>
+  block_time: Timestamp
+}
+
+export interface MarketCandlesTable {
+  asset_id: bigint
+  span: CandleSpan
+  start_at: Timestamp
+  open: string
+  high: string
+  low: string
+  close: string
+  volume_micro: Defaulted<string>
+  buys: Defaulted<number>
+  sells: Defaulted<number>
+  last_round: bigint
+  last_offset: number
+  last_event: number
+}
+
+/** Where a token's logo is (packages/market logos.ts) and the API's small copy of it. */
+export interface MarketLogosTable {
+  asset_id: bigint
+  source: 'tinyman' | 'arc19' | 'arc3' | 'arc69' | 'url' | null
+  location: string | null
+  verified: Defaulted<boolean>
+  checked_at: Timestamp
+  thumb: Buffer | null
+  thumb_of: string | null
+  thumb_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>
+}
+
+/**
+ * The reserve watch (apps/indexer/src/poolwatch.ts): each watched pool's state as last read from
+ * the chain and the value behind one LP share; a fall past the threshold is an alert.
+ */
+export interface MarketPoolWatchTable {
+  pool: string
+  asset_id: bigint
+  app_id: bigint
+  checked_at: Timestamp
+  reserve_algo: string
+  reserve_asset: string
+  issued: string
+  share_value: string
+  peak_value: string
+  alert_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>
+  alert_drop_bps: number | null
+  alert_from: string | null
+  alert_to: string | null
+}
+
 export interface Database {
   indexer_state: IndexerStateTable
   launches: LaunchesTable
@@ -526,6 +630,12 @@ export interface Database {
   reward_epochs: RewardEpochsTable
   reward_entries: RewardEntriesTable
   reward_claims: RewardClaimsTable
+  market_assets: MarketAssetsTable
+  market_pools: MarketPoolsTable
+  market_trades: MarketTradesTable
+  market_candles: MarketCandlesTable
+  market_logos: MarketLogosTable
+  market_pool_watch: MarketPoolWatchTable
 }
 
 /** Every table, with the role that writes it. */
@@ -568,6 +678,13 @@ export const TABLE_WRITERS: Record<keyof Database, 'indexer' | 'api' | 'both'> =
   reward_epochs: 'indexer',
   reward_entries: 'indexer',
   reward_claims: 'indexer',
+  market_assets: 'indexer',
+  market_pools: 'indexer',
+  market_trades: 'indexer',
+  market_candles: 'indexer',
+  // the indexer finds the logos, the API keeps the thumbnails
+  market_logos: 'both',
+  market_pool_watch: 'indexer',
 }
 
 export type Launch = Selectable<LaunchesTable>

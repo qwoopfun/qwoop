@@ -202,12 +202,12 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
     if (m === 0n) return
     const note = thesis.trim() ? { thesis: thesis.trim() } : {}
     const common = { launchId, factoryAppId, falcon, ...note }
-    if (stage === 'window') return done(await tx.run('deposit', { ...common, amount: m.toString() }))
-    if (side === 'buy') return done(await tx.run('buy', { ...common, algoIn: m.toString(), slippageBps }))
-    return done(await tx.run('sell', { ...common, tokensIn: m.toString(), slippageBps }))
+    if (stage === 'window') return done(await tx.run('deposit', { ...common, amount: m.toString() }, asset))
+    if (side === 'buy') return done(await tx.run('buy', { ...common, algoIn: m.toString(), slippageBps }, asset))
+    return done(await tx.run('sell', { ...common, tokensIn: m.toString(), slippageBps }, asset))
   }
 
-  const claim = async (method: 'claimWindow' | 'claimTokens' | 'claimCreatorFees') => done(await tx.run(method, { launchId, factoryAppId, falcon }))
+  const claim = async (method: 'claimWindow' | 'claimTokens' | 'claimCreatorFees') => done(await tx.run(method, { launchId, factoryAppId, falcon }, asset))
 
   const risks = (
     <p className="fine panel-risks">

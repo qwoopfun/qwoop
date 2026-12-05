@@ -9,13 +9,17 @@ import { LIVE, api } from '@/lib/api'
  */
 export function PauseBanner() {
   const [paused, setPaused] = useState(false)
+  const [alarm, setAlarm] = useState(false)
   useEffect(() => {
     if (!LIVE) return
     let stop = false
     const check = async () => {
       try {
         const s = await api.status()
-        if (!stop) setPaused((s.paused?.methods.length ?? 0) > 0)
+        if (!stop) {
+          setPaused((s.paused?.methods.length ?? 0) > 0)
+          setAlarm(s.tinymanAlarm === true)
+        }
       } catch {
         // an unreachable API is not a pause: the pages show their own errors
       }
@@ -27,6 +31,12 @@ export function PauseBanner() {
       clearInterval(t)
     }
   }, [])
+  if (alarm && !paused)
+    return (
+      <div className="pause-banner" role="status">
+        Buys into Tinyman pools are paused: our reserve watch saw several pools lose value in the last hour. Selling still works, and Qwoop curves are not affected.
+      </div>
+    )
   if (!paused) return null
   return (
     <div className="pause-banner" role="status">

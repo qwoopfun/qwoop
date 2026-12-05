@@ -28,7 +28,8 @@ export function useTx() {
   const inFlight = useRef(false)
 
   const run = useCallback(
-    async (method: string, body: Record<string, unknown> | (() => Promise<Record<string, unknown>>)): Promise<TxResult | null> => {
+    /** `asset`: the token being traded; the browser refuses a Tinyman trade of any other (lib/guard.ts). */
+    async (method: string, body: Record<string, unknown> | (() => Promise<Record<string, unknown>>), asset?: string | bigint): Promise<TxResult | null> => {
       if (inFlight.current) return null
       if (!activeAddress) {
         setState({ phase: 'error', quote: null, result: null, error: 'Connect a wallet first.' })
@@ -43,7 +44,7 @@ export function useTx() {
         setState({ phase: 'signing', quote, result: null, error: null })
         const group = quote.txns.map(b64)
         // the browser checks what the API built before the wallet sees it (lib/guard.ts)
-        checkGroup(group, quote.signIndexes, activeAddress, undefined, NETWORK === 'mainnet')
+        checkGroup(group, quote.signIndexes, activeAddress, undefined, NETWORK === 'mainnet', asset === undefined ? undefined : BigInt(asset))
         const signed = await signTransactions(group, quote.signIndexes)
         const mine = quote.signIndexes.map((i) => signed[i])
         if (mine.some((s) => s == null)) throw new Error('The wallet did not sign every transaction.')

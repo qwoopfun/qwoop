@@ -11,6 +11,8 @@ const securityHeaders = [
 ]
 
 const config: NextConfig = {
+  // a second build next to the main one (a local preview against other data), never on Vercel
+  ...(process.env.QWOOP_DIST_DIR ? { distDir: process.env.QWOOP_DIST_DIR } : {}),
   // the dev badge would sit on the wallet button (bottom left)
   devIndicators: { position: 'bottom-right' },
   poweredByHeader: false,

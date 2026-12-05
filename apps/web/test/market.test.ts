@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest'
+import { DEFAULT_MARKET_QUERY, estimateBuy, estimateSell, explorer, fromBase, marketApiQuery, marketHref, parseMarketQuery, priceImpactBps, tinymanOut, toBase, tokenLabel, tokenWarnings } from '../lib/market'
+import { activeEntry } from '../lib/nav'
+
+const from = (o: Record<string, string>) => (k: string) => o[k] ?? null
+
+describe('the market list state in the URL', () => {
+  it('reads the defaults from a bare URL and leaves them out of the link', () => {
+    expect(parseMarketQuery(from({}))).toEqual(DEFAULT_MARKET_QUERY)
+    expect(marketHref(DEFAULT_MARKET_QUERY)).toBe('/market')
+  })
+
+  it('round-trips a full state and ignores what it does not know', () => {
+    const q = parseMarketQuery(from({ sort: 'gainers', kind: 'memes', q: ' frog ', min: '1000', in: 'algo' }))
+    expect(q).toEqual({ sort: 'gainers', kind: 'memes', q: 'frog', min: 1000, cur: 'algo' })
+    expect(parseMarketQuery(from({ ...Object.fromEntries(new URL(`https://x${marketHref(q)}`).searchParams) }))).toEqual(q)
+    expect(parseMarketQuery(from({ sort: 'pump', kind: 'x', min: '7', in: 'eur' }))).toEqual(DEFAULT_MARKET_QUERY)
+    // "any size" is a real choice, not a missing one
+    expect(parseMarketQuery(from({ min: '0' })).min).toBe(0)
+  })
+
+  it('asks the API for the same list', () => {
+    expect(marketApiQuery({ sort: 'new', kind: 'memes', q: 'cat', min: 0, cur: 'usd' })).toBe('sort=new&kind=memes&minLiquidity=0&limit=100&q=cat')
+  })
+})
+
+describe('amounts of any token, whatever its decimals', () => {
+  it('turns a typed amount into base units exactly and back', () => {
+    expect(toBase('1.5', 8)).toBe(150_000_000n)
+    expect(toBase('12', 0)).toBe(12n)
+    expect(toBase('0.123456789', 6)).toBe(123_456n)
+    expect(toBase('', 6)).toBe(0n)
+    expect(toBase('1.2.3', 6)).toBe(0n)
+    expect(toBase('18446744073.709551615', 9)).toBe(18_446_744_073_709_551_615n)
+    expect(fromBase(150_000_000n, 8)).toBe('1.5')
+    expect(fromBase(12n, 0)).toBe('12')
+    expect(fromBase(100n, 2)).toBe('1')
+  })
+})
+
+describe('the trade box estimate', () => {
+  it('follows the constant product with Tinyman taking its fee from the input', () => {
+    // 1,000 ALGO against 1,000,000 tokens: 10 ALGO in, 0.3% off, then x*y=k
+    const out = tinymanOut(10_000_000n, 1_000_000_000n, 1_000_000_000_000n)
+    expect(out).toBe((1_000_000_000_000n * 9_970_000n) / (1_000_000_000n + 9_970_000n))
+    expect(tinymanOut(0n, 1n, 1n)).toBe(0n)
+    expect(tinymanOut(1n, 0n, 1n)).toBe(0n)
+  })
+
+  it('takes the Qwoop fee out of a buy before the pool, and out of what a sell pays', () => {
+    const t = { reserveAlgo: '1000000000', reserveAsset: '1000000000000' }
+    const b = estimateBuy(10_000_000n, t)
+    expect(b.fee).toBe(50_000n)
+    expect(b.out).toBe(tinymanOut(9_950_000n, 1_000_000_000n, 1_000_000_000_000n))
+    const s = estimateSell(10_000_000_000n, t)
+    const gross = tinymanOut(10_000_000_000n, 1_000_000_000_000n, 1_000_000_000n)
+    expect(s.fee).toBe((gross * 50n) / 10_000n)
+    expect(s.out).toBe(gross - s.fee)
+    expect(priceImpactBps(10_000_000n, 1_000_000_000n)).toBe(99)
+  })
+})
+
+describe('what a token page shows', () => {
+  it('names a token by ticker, then name, then asset id', () => {
+    expect(tokenLabel({ unitName: 'FROG', name: 'Frog', assetId: '1' })).toBe('FROG')
+    expect(tokenLabel({ unitName: ' ', name: 'Frog', assetId: '1' })).toBe('Frog')
+    expect(tokenLabel({ unitName: null, name: null, assetId: '77' })).toBe('#77')
+  })
+
+  it('lists the on-chain facts worst first, and none for a token without admin keys', () => {
+    expect(tokenWarnings({ clawback: false, freeze: false, manager: false, known: true })).toEqual([])
+    expect(tokenWarnings({ clawback: true, freeze: true, manager: true, known: true }).map((w) => w.code)).toEqual(['clawback', 'freeze', 'manager'])
+    expect(tokenWarnings({ clawback: false, freeze: false, manager: false, known: false }).map((w) => w.code)).toEqual(['unknown'])
+  })
+
+  it('links to the explorer of its network', () => {
+    expect(explorer('mainnet', 'asset', '31566704')).toBe('https://lora.algokit.io/mainnet/asset/31566704')
+  })
+
+  it('lights the Market entry of the menu on both market pages', () => {
+    expect(activeEntry('/market', '')).toBe('market')
+    expect(activeEntry('/m/31566704', '')).toBe('market')
+    expect(activeEntry('/me', '')).toBe('me')
+  })
+})

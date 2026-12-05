@@ -129,6 +129,8 @@ export interface Status {
   sponsor: { enabled: boolean; spentTodayMicro?: Micro; budgetMicro?: Micro }
   /** The incident switch: what the API refuses to build right now (absent on an older API). */
   paused?: { methods: string[]; sponsor: boolean }
+  /** The reserve watch: several Tinyman pools lost value in the last hour; buys into Tinyman are held. */
+  tinymanAlarm?: boolean
 }
 
 export interface TxQuote {
@@ -143,6 +145,80 @@ export interface TxQuote {
   userFeeMicro: Micro
   expectedOut: Micro | null
   minOut: Micro | null
+  /** The Terminal fee (0.5%) in this group, microALGO; null when there is none (absent on an older API). */
+  terminalFeeMicro?: Micro | null
+}
+
+/**
+ * A token on the Terminal (GET /v1/market/tokens): any ASA with a Tinyman v2 pool against ALGO,
+ * launched on Qwoop or anywhere else. Price in ALGO per whole token; amounts of the token in base
+ * units (with its decimals); ALGO amounts in micro, except the 24-hour volume (whole ALGO).
+ */
+export interface MarketToken {
+  assetId: string
+  pool: string
+  name: string | null
+  unitName: string | null
+  decimals: number | null
+  total: string | null
+  url: string | null
+  creator: string | null
+  price: string | null
+  change24hBps: number | null
+  liquidityAlgo: Micro | null
+  reserveAlgo: Micro | null
+  reserveAsset: string | null
+  volume24hAlgo: string
+  trades24h: number
+  traders24h: number
+  firstTradeAt: number
+  lastTradeAt: number
+  /** Facts from the asset's parameters, not verdicts: who can still take, freeze or reconfigure it. */
+  flags: { clawback: boolean; freeze: boolean; manager: boolean; known: boolean }
+  /** Launched on Qwoop: its own page is /t/<asset>. */
+  qwoop: { launchId: string; factoryAppId: string } | null
+  /** The API's copy of its logo (a path on the API), or null when none was found. */
+  logo?: string | null
+  /** In Tinyman's asset list: verified by Tinyman / Pera. */
+  verified?: boolean
+  /** The reserve watch: the value behind each pool share fell (unix seconds, basis points); buys paused. */
+  poolAlert?: { at: number; dropBps: number } | null
+}
+
+/** The biggest holders of a Terminal token (GET /v1/market/tokens/:id/holders). */
+export interface MarketHolders {
+  decimals: number | null
+  /** The list saw every holder (a token with at most a hundred). */
+  complete: boolean
+  /** The ten biggest wallets other than the pool and the reserve, in basis points of the supply. */
+  top10Bps: number
+  /** the shares are of the supply outside the reserve (the reserve holds some of it) */
+  outsideReserve: boolean
+  /** bps: share of the supply outside the reserve (null on the reserve's own row) */
+  holders: { address: string; amount: string; bps: number | null; label: 'pool' | 'creator' | 'reserve' | null }[]
+}
+
+export interface MarketTrade {
+  txid: string
+  round: string
+  time: number
+  trader: string
+  side: 'buy' | 'sell'
+  algo: Micro
+  tokens: string
+  price: string
+  via: 'qwoop' | 'extern'
+}
+
+export interface MarketCandle {
+  t: number
+  o: string
+  h: string
+  l: string
+  c: string
+  v: Micro
+  buys: number
+  sells: number
 }
 
 export interface TxResult {
@@ -221,6 +297,11 @@ export const api = {
       `/v1/quote?${[`launchId=${encodeURIComponent(r.launchId)}`, factoryParam(r), `side=${side}`, `amount=${amount}`].filter(Boolean).join('&')}`,
       signal ? { signal } : undefined,
     ),
+  marketTokens: (q: string) => call<{ tokens: MarketToken[]; algoUsd?: number | null; alarm?: boolean }>(`/v1/market/tokens${q ? `?${q}` : ''}`),
+  marketToken: (asset: string, revalidate?: number) => call<{ token: MarketToken; algoUsd?: number | null; alarm?: boolean }>(`/v1/market/tokens/${encodeURIComponent(asset)}`, cached(revalidate)),
+  marketTrades: (asset: string, limit = 50) => call<{ trades: MarketTrade[] }>(`/v1/market/tokens/${encodeURIComponent(asset)}/trades?limit=${limit}`),
+  marketHolders: (asset: string) => call<MarketHolders>(`/v1/market/tokens/${encodeURIComponent(asset)}/holders`),
+  marketCandles: (asset: string, span: string, limit = 500) => call<{ candles: MarketCandle[] }>(`/v1/market/tokens/${encodeURIComponent(asset)}/candles?span=${encodeURIComponent(span)}&limit=${limit}`),
   build: (method: string, body: Record<string, unknown>) => call<TxQuote>(`/v1/tx/${method}`, { method: 'POST', body: JSON.stringify(body), credentials: 'include' }),
   submit: (quoteId: string, signed: string[]) => call<TxResult>('/v1/tx/submit', { method: 'POST', body: JSON.stringify({ quoteId, signed }), credentials: 'include' }),
 }

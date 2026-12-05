@@ -6,6 +6,10 @@ import { HolderSync } from './holders.js'
 import { QwoopIndexer } from './indexer.js'
 import { type KeeperSigner, QwoopKeeper } from './keeper.js'
 import { Leader } from './leader.js'
+import { LogoFinder } from './logos.js'
+import { MarketIndexer, pruneMarket, roundsAgo } from './market.js'
+import { consoleAlert } from './alert.js'
+import { PoolWatch } from './poolwatch.js'
 
 /**
  * The long-running process (Railway "indexer" service). Everything comes from the environment:
@@ -25,6 +29,19 @@ import { Leader } from './leader.js'
  *                          root (the key must be the app's poster, else it only reconciles).
  *   QWOOP_POSTER_MNEMONIC  optional: the cashback poster's own key (a Railway secret, never in git);
  *                          unset, the keeper's key posts.
+ *   QWOOP_MARKET           the Terminal for every Algorand token: every Tinyman v2 ASA/ALGO pool
+ *                          (default on; "off" turns it off). Its own watermark, so it never holds
+ *                          back the launchpad's indexing.
+ *   QWOOP_MARKET_START_ROUND  where it starts on its first run (default: QWOOP_MARKET_DAYS back from
+ *                          the tip, 7 days). Ignored once it has a watermark.
+ *   QWOOP_MARKET_EVERY_S   seconds between two syncs of the Terminal's pools (default 10). Each sync is
+ *                          ~2 indexer requests whatever the number of rounds it covers: one per block
+ *                          would be ~62,000 a day, half of Nodely's free daily quota; one per 10 s ~17,000.
+ *   QWOOP_WATCH_PER_PASS   the reserve watch: Tinyman v2 pools read per pass (default 8; 0 turns it off).
+ *                          A drained pool is an alert; several at once hold the keeper's Tinyman jobs.
+ *   QWOOP_WATCH_EVERY_S    seconds between two passes of the reserve watch (default 60). The loop runs
+ *                          every block (~2.8 s): a pass per block would be ~250,000 algod requests a
+ *                          day, twice Nodely's free daily quota; one a minute is ~11,500.
  * No cron: it long-polls algod for the next block, syncs, re-reads the holders that are due, then
  * runs the keeper. Only one process sends transactions at a time (a Postgres advisory lock); a
  * second one pointed at the same database keeps indexing and sends nothing.
@@ -58,6 +75,25 @@ const qi = new QwoopIndexer({
   tipLagRounds: Number(env('QWOOP_TIP_LAG', '2')),
   rescanRounds: Number(env('QWOOP_RESCAN_ROUNDS', '8')),
 })
+// the Terminal: every Tinyman v2 pool, its own watermark and start round
+let market: MarketIndexer | undefined
+let logos: LogoFinder | undefined
+let watch: PoolWatch | undefined
+let logoListAt = 0
+let watchAt = 0
+let marketAt = 0
+const marketEveryMs = Number(process.env.QWOOP_MARKET_EVERY_S ?? '10') * 1000
+const watchEveryMs = Number(process.env.QWOOP_WATCH_EVERY_S ?? '60') * 1000
+if ((process.env.QWOOP_MARKET ?? 'on') !== 'off') {
+  const startRound = process.env.QWOOP_MARKET_START_ROUND
+    ? BigInt(process.env.QWOOP_MARKET_START_ROUND)
+    : roundsAgo(BigInt((await indexer.makeHealthCheck().do()).round), Number(process.env.QWOOP_MARKET_DAYS ?? '7'))
+  market = new MarketIndexer({ db, algod, indexer, tinyman: apps.tinyman, startRound, tipLagRounds: Number(env('QWOOP_TIP_LAG', '2')), rescanRounds: Number(env('QWOOP_RESCAN_ROUNDS', '8')) })
+  logos = new LogoFinder({ db, algod, indexer, ...(process.env.QWOOP_IPFS_GATEWAYS ? { gateways: process.env.QWOOP_IPFS_GATEWAYS.split(',').map((g) => g.trim().replace(/\/$/, '')).filter(Boolean) } : {}) })
+  const perPass = Number(process.env.QWOOP_WATCH_PER_PASS ?? '8')
+  if (perPass > 0) watch = new PoolWatch({ db, algod, tinyman: apps.tinyman, perPass })
+  console.info(`market on: every Tinyman v2 pool of app ${apps.tinyman} (watermark ${await market.watermark()})`)
+}
 const holders = new HolderSync({ db, algod, indexer, factoryAppIds: apps.factories, buybackAppId: apps.buyback })
 console.info(`factories ${apps.factories.join(', ')} (new launches: ${apps.factories.at(-1)})`)
 
@@ -97,6 +133,38 @@ while (!stopping) {
   try {
     const r = await qi.syncOnce()
     if (r.events > 0) console.info(`rounds ${r.from}..${r.to}: ${r.events} events`)
+    // the Terminal's pools: a failure here never stops the launchpad's indexing
+    if (market !== undefined && Date.now() - marketAt >= marketEveryMs) {
+      marketAt = Date.now()
+      try {
+        const m = await market.syncOnce()
+        if (m.trades > 0) console.info(`market rounds ${m.from}..${m.to}: ${m.trades} trades`)
+        await market.enrich()
+      } catch (e) {
+        console.error('market sync failed:', (e as Error).message)
+      }
+      // the reserve watch: a few pools read from the chain, once every QWOOP_WATCH_EVERY_S
+      if (watch !== undefined && Date.now() - watchAt >= watchEveryMs) {
+        watchAt = Date.now()
+        try {
+          for (const a of await watch.pass()) consoleAlert({ kind: 'pool_drain', message: `Tinyman v2 pool ${a.pool} (asset ${a.assetId}): LP share value fell ${a.dropBps / 100}%`, pool: a.pool, assetId: a.assetId, dropBps: a.dropBps })
+        } catch (e) {
+          console.error('reserve watch failed:', (e as Error).message)
+        }
+      }
+      // logos: Tinyman's list once an hour, then a few tokens per pass (each is looked at once)
+      if (logos !== undefined) {
+        try {
+          if (Date.now() - logoListAt > 3_600_000) {
+            logoListAt = Date.now()
+            console.info(`logos: ${await logos.refreshList()} from Tinyman's list`)
+          }
+          await logos.resolve(10)
+        } catch (e) {
+          console.error('logo pass failed:', (e as Error).message)
+        }
+      }
+    }
     // wallet balances of graduated tokens, re-read soon after activity; failures never stop the indexing
     try {
       await holders.pass()
@@ -132,6 +200,14 @@ while (!stopping) {
         await qi.pruneOutbox()
       } catch (e) {
         console.error('outbox prune failed:', (e as Error).message)
+      }
+      if (market !== undefined) {
+        try {
+          const p = await pruneMarket(db)
+          if (p.trades + p.candles > 0n) console.info(`market prune: ${p.trades} trades, ${p.candles} candles`)
+        } catch (e) {
+          console.error('market prune failed:', (e as Error).message)
+        }
       }
     }
     // liveness: a monitor alerts when this stops moving (/v1/status heartbeatAgeSeconds)

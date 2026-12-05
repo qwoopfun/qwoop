@@ -85,7 +85,7 @@ export function signerOf(tx: SubscribedTransaction): Signer | null {
 }
 
 /** The transaction and every inner transaction under it, depth first, in execution order. */
-function flatten(tx: SubscribedTransaction): SubscribedTransaction[] {
+export function flatten(tx: SubscribedTransaction): SubscribedTransaction[] {
   return [tx, ...(tx.innerTxns ?? []).flatMap(flatten)]
 }
 
@@ -108,7 +108,7 @@ export function isTinymanSwap(args: readonly Uint8Array[] | undefined): boolean 
   return args !== undefined && args.length > 0 && ascii(args[0]!) === 'swap'
 }
 
-function decodeSwap(tx: SubscribedTransaction): PoolSwap | null {
+export function decodeSwap(tx: SubscribedTransaction): PoolSwap | null {
   const app = tx.applicationTransaction
   if (app === undefined || !isTinymanSwap(app.applicationArgs)) return null
   const pool = app.accounts?.[0]

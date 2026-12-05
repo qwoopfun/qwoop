@@ -56,7 +56,16 @@ export default function RisksPage() {
           pool. Your wallet&apos;s screen is still the last word.
         </li>
         <li>
-          <b>Tinyman.</b> After graduation a token trades on its Tinyman v2 pool, a separate set of contracts that Qwoop does not control.
+          <b>Tinyman.</b> After graduation a token trades on its Tinyman v2 pool, a separate set of contracts that Qwoop does not control. Tinyman v2 cannot be changed by anyone, Tinyman included: if a flaw
+          were ever found in it, nobody could patch it, and the liquidity Qwoop locks there could not be moved out. Qwoop uses only Tinyman v2, never the older v1 pools. Our reserve watch reads the big
+          pools and every Qwoop pool from the chain every few minutes. When the value behind each pool share falls without a matching withdrawal (what a drain looks like), the site marks that pool and stops
+          building buys into it for 7 days; when several pools fall within an hour, it stops building buys into any Tinyman pool and holds graduations until that passes. Selling is never stopped. The watch
+          can warn, but it cannot stop a drain on chain.
+        </li>
+        <li>
+          <b>Tokens from anywhere.</b> The Market lists every token with a Tinyman v2 pool, whoever created it. Anyone can create a token and a pool. The flags show what the token&apos;s settings allow (a clawback can
+          take tokens out of any wallet, a freeze can stop them moving), and &quot;Verified&quot; means the token is in Tinyman&apos;s verified list. Neither is a judgement of the token. Trades there pay Tinyman&apos;s 0.3%
+          and a 0.5% Qwoop fee.
         </li>
         <li>
           <b>Balances before graduation.</b> On the curve your tokens are a balance inside the Qwoop contract, not yet in your wallet. You move them to your wallet after the token graduates.

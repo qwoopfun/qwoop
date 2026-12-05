@@ -76,6 +76,7 @@ const app = await buildApp({
     factoryAppIds: parseFactoryAppIds(process.env.QWOOP_FACTORY_APP_IDS, process.env.QWOOP_FACTORY_APP_ID),
     buybackAppId: BigInt(env('QWOOP_BUYBACK_APP_ID')),
     tinymanAppId: BigInt(env('QWOOP_TINYMAN_APP_ID')),
+    ...(process.env.QWOOP_TERMINAL_FEE_BPS ? { terminalFeeBps: Number(process.env.QWOOP_TERMINAL_FEE_BPS) } : {}),
     ...(process.env.QWOOP_REWARDS_APP_ID ? { rewardsAppId: BigInt(process.env.QWOOP_REWARDS_APP_ID) } : {}),
     secureCookies: true,
     ...(process.env.QWOOP_COOKIE_DOMAIN ? { cookieDomain: process.env.QWOOP_COOKIE_DOMAIN } : {}),

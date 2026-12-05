@@ -9,8 +9,9 @@ import './globals.css'
 const nunito = localFont({ src: './fonts/nunito-latin-wght.woff2', variable: '--font-nunito', weight: '200 1000', display: 'swap' })
 
 export const metadata: Metadata = {
-  title: { default: 'Qwoop: fair launches on Algorand', template: '%s · Qwoop' },
-  description: 'Launch a token in one transaction. For the first ~30 seconds everyone pays the same price, liquidity is locked forever, and every token shows a safety score.',
+  title: { default: 'Qwoop: trade any Algorand token, launch your own', template: '%s · Qwoop' },
+  description:
+    'Trade any Algorand token with a Tinyman v2 pool from one Terminal: real logos, what each token’s settings allow, and its top holders. Or launch your own in one transaction: for the first ~30 seconds everyone pays the same price, and liquidity is locked forever.',
 }
 
 export const viewport: Viewport = { themeColor: '#000d1a', colorScheme: 'dark' }

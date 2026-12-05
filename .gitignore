@@ -22,6 +22,7 @@ docs/marketing/**/sheet-*.jpg
 
 # next
 apps/web/.next/
+apps/web/.next-*/
 apps/web/tsconfig.tsbuildinfo
 apps/web/.shots/
 docs/marketing/**/*.wav

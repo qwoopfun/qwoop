@@ -1,0 +1,210 @@
+import { AlgorandClient } from '@algorandfoundation/algokit-utils'
+import { type MarketTrade, type QwoopDb, createDb, createPool, loadMigrations, migrateUp, recordMarketTrade } from '@qwoop/db'
+import type { FastifyInstance } from 'fastify'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { buildApp } from '../src/app.js'
+
+/**
+ * /v1/market: the Terminal for every Algorand token, against a throwaway Postgres. Trades go in
+ * through recordMarketTrade, the same path the market indexer takes, at times relative to now so
+ * the 24-hour numbers are fixed.
+ */
+const DB_URL = process.env.QWOOP_TEST_DATABASE_URL ?? 'postgres://postgres:qwoop_test@127.0.0.1:54329/qwoop'
+if (!/127\.0\.0\.1|localhost/.test(DB_URL)) throw new Error('QWOOP_TEST_DATABASE_URL must be a local database: the tests drop schema qwoop')
+
+const A = (c: string) => c.repeat(58)
+const ALICE = A('A')
+const BOB = A('B')
+const CARL = A('K')
+const OCAT = 501n // 8 decimals, launched elsewhere, clawback still set
+const KOI = 502n // a Qwoop launch that graduated: 6 decimals
+const DUST = 503n // 10 ALGO in its pool: dust
+const USDC = 31566704n // a major: in "all", not in "memes"
+const ago = (h: number) => new Date(Date.now() - h * 3_600_000)
+
+const pool = createPool({ connectionString: DB_URL, max: 4, applicationName: 'qwoop-market-api-test' })
+let db: QwoopDb
+let app: FastifyInstance
+
+type Json = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
+async function get(url: string) {
+  const r = await app.inject({ method: 'GET', url })
+  return { status: r.statusCode, body: r.json() as Json, headers: r.headers }
+}
+
+let n = 0
+const trade = (t: Partial<MarketTrade> & Pick<MarketTrade, 'asset_id' | 'pool' | 'trader' | 'side' | 'algo_micro' | 'tokens' | 'price_after' | 'block_time'>): MarketTrade => ({
+  txid: `TX${n}`, event_index: 0, app_id: 9n, round: BigInt(1_000 + n), intra_round_offset: n++, reserve_asset: null, reserve_algo: null, via: 'extern', signer: 'sig', ...t,
+})
+
+beforeAll(async () => {
+  await pool.query(`drop schema if exists qwoop cascade; drop schema if exists qwoop_meta cascade`)
+  const c = await pool.connect()
+  try {
+    await migrateUp(c, await loadMigrations())
+  } finally {
+    c.release()
+  }
+  db = createDb(pool)
+  // OCAT: 1 whole token = 0.4 ALGO, then 0.5 ALGO (raw: microAlgo per base unit, 8 decimals)
+  await recordMarketTrade(db, trade({ asset_id: OCAT, pool: A('O'), trader: ALICE, side: 'buy', algo_micro: 10_000_000n, tokens: 25n * 10n ** 8n, price_after: '0.004', block_time: ago(3), reserve_asset: 10n ** 13n, reserve_algo: 400_000_000n }))
+  await recordMarketTrade(db, trade({ asset_id: OCAT, pool: A('O'), trader: BOB, side: 'buy', algo_micro: 20_000_000n, tokens: 40n * 10n ** 8n, price_after: '0.005', block_time: ago(1), reserve_asset: 10n ** 13n, reserve_algo: 500_000_000n, via: 'qwoop' }))
+  // a trade two days ago: in the pool's totals, not in the last 24 hours
+  await recordMarketTrade(db, trade({ asset_id: KOI, pool: A('P'), trader: ALICE, side: 'sell', algo_micro: 1_000_000n, tokens: 10n, price_after: '0.0001', block_time: ago(48), round: 10n }))
+  await recordMarketTrade(db, trade({ asset_id: KOI, pool: A('P'), trader: CARL, side: 'buy', algo_micro: 100_000_000n, tokens: 500_000_000_000n, price_after: '0.0002', block_time: ago(2), reserve_asset: 25n * 10n ** 12n, reserve_algo: 5_000_000_000n }))
+  await recordMarketTrade(db, trade({ asset_id: DUST, pool: A('D'), trader: CARL, side: 'buy', algo_micro: 1_000_000n, tokens: 1n, price_after: '1', block_time: ago(1), reserve_asset: 10n, reserve_algo: 10_000_000n }))
+  await recordMarketTrade(db, trade({ asset_id: USDC, pool: A('U'), trader: ALICE, side: 'buy', algo_micro: 1_000_000n, tokens: 100_000n, price_after: '10', block_time: ago(5), reserve_asset: 10n ** 12n, reserve_algo: 10n ** 13n }))
+  await db.insertInto('market_assets').values([
+    { asset_id: USDC, name: 'USDC', unit_name: 'USDC', decimals: 6, total: '18446744073709551615', creator: A('U'), manager: A('U'), clawback: A('U'), freeze: A('U') },
+    { asset_id: OCAT, name: 'Outside Cat', unit_name: 'OCAT', decimals: 8, total: (10n ** 17n).toString(), creator: A('C'), manager: A('C'), clawback: A('C'), freeze: null },
+    { asset_id: KOI, name: 'Lucky Amber Koi', unit_name: 'KOI', decimals: 6, total: '1000000000000000', creator: A('Q'), manager: null, clawback: null, freeze: null },
+    { asset_id: DUST, name: 'Dust', unit_name: 'DUST', decimals: 0, total: '100', creator: A('Q'), manager: null, clawback: null, freeze: null },
+  ]).execute()
+  await db.insertInto('launches').values({ factory_app_id: 7n, launch_id: 3n, asset_id: KOI, creator: A('Q'), name: 'Lucky Amber Koi', unit_name: 'KOI', url: '', creator_deposit: 0n, launch_round: 1n, launch_txid: 'L', launched_at: ago(72), status: 'graduated' }).execute()
+  app = await buildApp({
+    db,
+    algorand: AlgorandClient.defaultLocalNet(),
+    config: { origins: ['http://localhost:3000'], domain: 'qwoop.test', genesisHash: 'x', factoryAppIds: [7n], buybackAppId: 2n, tinymanAppId: 9n, secureCookies: false, ipSalt: 'test-salt' },
+  })
+}, 60_000)
+
+afterAll(async () => {
+  await app?.close()
+  await pool.end()
+})
+
+describe('/v1/market/tokens', () => {
+  it('lists every token with a real pool, the crowd of the last day first, dust left out', async () => {
+    const r = await get('/v1/market/tokens')
+    expect(r.status).toBe(200)
+    expect(r.headers['cache-control']).toContain('s-maxage=5')
+    expect(r.body.tokens.map((t: Json) => t.unitName)).toEqual(['OCAT', 'KOI', 'USDC'])
+    // the meme lists leave the stablecoins and wrapped coins out
+    expect((await get('/v1/market/tokens?kind=memes')).body.tokens.map((t: Json) => t.unitName)).toEqual(['OCAT', 'KOI'])
+    const [ocat, koi] = r.body.tokens
+    // ALGO per whole token, whatever the decimals
+    expect(ocat).toMatchObject({ assetId: '501', decimals: 8, price: '0.5', change24hBps: 2_500, volume24hAlgo: '30', trades24h: 2, traders24h: 2, liquidityAlgo: '1000000000', qwoop: null })
+    expect(ocat.flags).toEqual({ clawback: true, freeze: false, manager: true, known: true })
+    // the trade two days ago counts in no 24-hour number
+    expect(koi).toMatchObject({ price: '0.0002', volume24hAlgo: '100', trades24h: 1, traders24h: 1, qwoop: { launchId: '3', factoryAppId: '7' } })
+    expect(koi.flags).toEqual({ clawback: false, freeze: false, manager: false, known: true })
+  })
+
+  it('sorts by volume, newest, gainers and liquidity', async () => {
+    const order = async (sort: string) => (await get(`/v1/market/tokens?sort=${sort}`)).body.tokens.map((t: Json) => t.unitName)
+    expect(await order('volume&kind=memes')).toEqual(['KOI', 'OCAT'])
+    expect(await order('new&kind=memes')).toEqual(['OCAT', 'KOI'])
+    expect(await order('liquidity')).toEqual(['USDC', 'KOI', 'OCAT'])
+    // KOI opened the day at its price from two days ago (0.0001) and is at 0.0002: +100%, ahead of OCAT +25%
+    const g = (await get('/v1/market/tokens?sort=gainers&kind=memes')).body.tokens
+    expect(g.map((t: Json) => [t.unitName, t.change24hBps])).toEqual([['KOI', 10_000], ['OCAT', 2_500]])
+  })
+
+  it('shows dust when asked, and finds a token by name, ticker or asset id', async () => {
+    expect((await get('/v1/market/tokens?minLiquidity=0')).body.tokens.map((t: Json) => t.unitName)).toContain('DUST')
+    expect((await get('/v1/market/tokens?q=cat')).body.tokens.map((t: Json) => t.unitName)).toEqual(['OCAT'])
+    expect((await get('/v1/market/tokens?q=502')).body.tokens.map((t: Json) => t.unitName)).toEqual(['KOI'])
+    // LIKE wildcards are literal
+    expect((await get('/v1/market/tokens?q=%25')).body.tokens).toEqual([])
+  })
+})
+
+describe('/v1/market/tokens/:id/holders', () => {
+  it('lists holders only for a pool worth reading, and says so for dust', async () => {
+    const dust = await get(`/v1/market/tokens/${DUST}/holders`)
+    expect(dust.status).toBe(422)
+    expect(dust.body.error).toBe('pool_too_small')
+    expect((await get('/v1/market/tokens/999/holders')).status).toBe(404)
+  })
+})
+
+describe('token logos', () => {
+  const CID = 'QmQZyq4b89RfaUw8GESPd2re4hJqB8bnm4kVHNtyQrHnnK'
+  it('links the logo the indexer found, says which tokens Tinyman lists, and serves the kept copy', async () => {
+    const webp = await (await import('sharp')).default({ create: { width: 4, height: 4, channels: 3, background: '#3d5afe' } }).webp().toBuffer()
+    await db.insertInto('market_logos').values([
+      { asset_id: USDC, source: 'tinyman', location: 'https://asa-list.tinyman.org/assets/31566704/icon.png', verified: true, checked_at: new Date() },
+      { asset_id: OCAT, source: 'arc3', location: `ipfs://${CID}`, verified: false, checked_at: new Date(), thumb: webp, thumb_of: `ipfs://${CID}`, thumb_at: new Date() },
+      { asset_id: DUST, source: null, location: null, verified: false, checked_at: new Date() },
+    ]).execute()
+    const list = (await get('/v1/market/tokens?minLiquidity=0')).body.tokens as Json[]
+    const by = (u: string) => list.find((t) => t.unitName === u)!
+    expect([by('USDC').logo, by('USDC').verified]).toEqual(['/v1/market/logo/31566704', true])
+    expect([by('OCAT').logo, by('OCAT').verified]).toEqual(['/v1/market/logo/501', false])
+    expect([by('DUST').logo, by('KOI').logo]).toEqual([null, null])
+    const r = await app.inject({ method: 'GET', url: '/v1/market/logo/501' })
+    expect(r.statusCode).toBe(200)
+    expect(r.headers['content-type']).toBe('image/webp')
+    expect(r.rawPayload.equals(webp)).toBe(true)
+    expect((await app.inject({ method: 'GET', url: '/v1/market/logo/503' })).statusCode).toBe(404)
+    expect((await app.inject({ method: 'GET', url: '/v1/market/logo/999' })).statusCode).toBe(404)
+  })
+
+  it('hides the logo of a token the moderators hid, and shows it again after an unhide', async () => {
+    const mod = { target: 'launch', target_id: OCAT.toString(), reason: 'test', moderator: A('M') }
+    await db.insertInto('moderation').values({ ...mod, action: 'hide', created_at: new Date(Date.now() - 2_000) }).execute()
+    expect(((await get('/v1/market/tokens?q=OCAT')).body.tokens as Json[])[0]!.logo).toBeNull()
+    expect((await app.inject({ method: 'GET', url: '/v1/market/logo/501' })).statusCode).toBe(404)
+    await db.insertInto('moderation').values({ ...mod, action: 'unhide', created_at: new Date() }).execute()
+    expect(((await get('/v1/market/tokens?q=OCAT')).body.tokens as Json[])[0]!.logo).toBe('/v1/market/logo/501')
+  })
+})
+
+describe('/v1/market/tokens/:assetId', () => {
+  it('returns one token, and 404 for a token with no pool', async () => {
+    const r = await get(`/v1/market/tokens/${OCAT}`)
+    expect(r.status).toBe(200)
+    expect(r.body.token).toMatchObject({ unitName: 'OCAT', pool: A('O'), reserveAlgo: '500000000', reserveAsset: '10000000000000' })
+    expect((await get('/v1/market/tokens/999')).status).toBe(404)
+  })
+
+  it('lists the trades newest first, prices per whole token', async () => {
+    const r = await get(`/v1/market/tokens/${OCAT}/trades`)
+    expect(r.body.trades.map((t: Json) => [t.trader, t.side, t.price, t.tokens, t.via])).toEqual([
+      [BOB, 'buy', '0.5', (40n * 10n ** 8n).toString(), 'qwoop'],
+      [ALICE, 'buy', '0.4', (25n * 10n ** 8n).toString(), 'extern'],
+    ])
+    expect((await get(`/v1/market/tokens/${OCAT}/trades?trader=${ALICE}`)).body.trades).toHaveLength(1)
+  })
+
+  it('returns candles old to new, prices per whole token', async () => {
+    const r = await get(`/v1/market/tokens/${OCAT}/candles?span=1d`)
+    const c = r.body.candles as Json[]
+    expect(c.length).toBeGreaterThanOrEqual(1)
+    expect(c.at(-1)!.c).toBe('0.5')
+    expect(c[0]!.o).toBe('0.4')
+    const ts = c.map((x) => x.t)
+    expect([...ts].sort((a, b) => a - b)).toEqual(ts)
+  })
+})
+
+describe('the reserve watch and the dollar price', () => {
+  const watchRow = (pool: string, asset: bigint, alertAt: Date | null) => ({
+    pool, asset_id: asset, app_id: 9n, reserve_algo: '1', reserve_asset: '1', issued: '1', share_value: '1', peak_value: '1',
+    alert_at: alertAt, alert_drop_bps: alertAt ? 3_675 : null, alert_from: alertAt ? '2' : null, alert_to: alertAt ? '1' : null,
+  })
+
+  it('gives USD per ALGO from the deep USDC pool', async () => {
+    // the USDC pool trades at 10 ALGO per USDC: one ALGO is 0.1 dollars
+    expect((await get('/v1/market/tokens')).body.algoUsd).toBe(0.1)
+    expect((await get(`/v1/market/tokens/${OCAT}`)).body.algoUsd).toBe(0.1)
+  })
+
+  it('shows an alert on the pool that lost value, for a week', async () => {
+    await db.insertInto('market_pool_watch').values([watchRow(A('O'), OCAT, ago(2)), watchRow(A('P'), KOI, ago(24 * 8))]).execute()
+    const r = await get(`/v1/market/tokens/${OCAT}`)
+    expect(r.body.token.poolAlert).toEqual({ at: expect.any(Number), dropBps: 3_675 })
+    expect(r.body.alarm).toBe(false)
+    // eight days old: no longer shown
+    expect((await get(`/v1/market/tokens/${KOI}`)).body.token.poolAlert).toBeNull()
+  })
+
+  it('calls a Tinyman-wide alarm when three pools fell in the last hour', async () => {
+    await db.updateTable('market_pool_watch').set({ alert_at: new Date(), alert_drop_bps: 500 }).where('pool', 'in', [A('O'), A('P')]).execute()
+    expect((await get('/v1/market/tokens')).body.alarm).toBe(false)
+    await db.insertInto('market_pool_watch').values(watchRow(A('U'), USDC, new Date())).execute()
+    expect((await get('/v1/market/tokens')).body.alarm).toBe(true)
+    expect((await get(`/v1/market/tokens/${KOI}`)).body.alarm).toBe(true)
+    await db.deleteFrom('market_pool_watch').execute()
+  })
+})

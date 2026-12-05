@@ -2,6 +2,7 @@ import { AlgorandClient, Config, algo, microAlgo } from '@algorandfoundation/alg
 import { nullLogger } from '@algorandfoundation/algokit-utils/types/logging'
 import * as C from '@qwoop/curve'
 import { type QwoopDb, createDb, createPool, loadMigrations, migrateUp } from '@qwoop/db'
+import { POOL_BOOTSTRAP_FUNDING, poolProgram } from '@qwoop/market'
 import algosdk from 'algosdk'
 import type { FastifyInstance } from 'fastify'
 import { sql } from 'kysely'
@@ -315,7 +316,9 @@ describe('the API on LocalNet', () => {
     const fresh = await wallet(algo(50).microAlgo)
     const pb = await run('buy', { launchId: launchId.toString(), algoIn: algo(5).microAlgo.toString(), thesis: 'Bought on the pool.' }, fresh)
     expect(pb.state).toBe('confirmed')
-    expect((pb.quote as Json).signIndexes).toEqual([0, 1, 2])
+    // opt-in, payment to the pool, swap, the Terminal fee (0.5% of the 5 ALGO) to QwoopBuyback
+    expect((pb.quote as Json).signIndexes).toEqual([0, 1, 2, 3])
+    expect((pb.quote as Json).terminalFeeMicro).toBe('25000')
     const got = (await algod.accountAssetInformation(fresh.addr, asset).do()).assetHolding?.amount ?? 0n
     expect(got).toBe(BigInt((pb.quote as Json).expectedOut as string))
     // and a pool sell back
@@ -326,6 +329,71 @@ describe('the API on LocalNet', () => {
     const pool = (trades.body.trades as Json[]).filter((t) => t.phase === 'pool')
     expect(pool.length).toBeGreaterThanOrEqual(2)
     expect(pool.every((t) => t.via === 'qwoop')).toBe(true)
+  })
+
+  it('trades any token with a Tinyman pool through marketBuy and marketSell, with the Terminal fee to QwoopBuyback', async () => {
+    // a token launched anywhere but Qwoop, and its Tinyman v2 pool with 300 ALGO in it
+    const maker = await wallet(algo(1_000).microAlgo)
+    algorand.setSigner(maker.addr, algosdk.makeBasicAccountTransactionSigner(maker))
+    const utf8 = (v: string) => new TextEncoder().encode(v)
+    const outside = (await algorand.send.assetCreate({ sender: maker.addr, total: 10n ** 15n, decimals: 6, assetName: 'Outside Frog', unitName: 'OFROG' })).assetId
+    const lsig = algorand.account.logicsig(poolProgram(tinyman, outside))
+    await algorand.newGroup()
+      .addPayment({ sender: maker.addr, receiver: lsig, amount: microAlgo(POOL_BOOTSTRAP_FUNDING), staticFee: microAlgo(10_000) })
+      .addAppCall({ sender: lsig, appId: tinyman, onComplete: algosdk.OnApplicationComplete.OptInOC, args: [utf8('bootstrap')], assetReferences: [outside, 0n], rekeyTo: algosdk.getApplicationAddress(tinyman), staticFee: microAlgo(0) })
+      .send()
+    const lp = ((await algorand.app.getLocalState(tinyman, lsig.addr)).pool_token_asset_id as { value: bigint }).value
+    await algorand.send.assetOptIn({ sender: maker.addr, assetId: lp })
+    await algorand.newGroup()
+      .addAssetTransfer({ sender: maker.addr, receiver: lsig.addr, assetId: outside, amount: 10n ** 14n })
+      .addPayment({ sender: maker.addr, receiver: lsig.addr, amount: algo(300) })
+      .addAppCall({ sender: maker.addr, appId: tinyman, args: [utf8('add_initial_liquidity')], accountReferences: [lsig.addr], assetReferences: [lp], extraFee: microAlgo(1_000) })
+      .send()
+
+    const buybackAddr = algosdk.getApplicationAddress(d.buyback.appId)
+    const feeBefore = (await algod.accountInformation(buybackAddr).do()).amount
+    const trader = await wallet(algo(30).microAlgo)
+    const b = await run('marketBuy', { assetId: outside.toString(), algoIn: algo(10).microAlgo.toString() }, trader)
+    expect(b.state).toBe('confirmed')
+    const q = b.quote as Json
+    expect(q.terminalFeeMicro).toBe('50000')
+    // the wallet signs the opt-in, the payment, the swap and the fee; the sponsor pays the network fee
+    expect(q.signIndexes).toEqual([0, 1, 2, 3])
+    expect(q.sponsored).toBe(true)
+    const got = (await algod.accountAssetInformation(trader.addr, outside).do()).assetHolding?.amount ?? 0n
+    expect(got).toBe(BigInt(q.expectedOut as string))
+    expect(BigInt(b.result as string)).toBe(got)
+    // the swap carries the Terminal's note, so the market indexer counts it as a Qwoop trade
+    const swap = algosdk.decodeUnsignedTransaction(Buffer.from((q.txns as string[])[2]!, 'base64'))
+    expect(new TextDecoder().decode(swap.note)).toBe('qwoop/terminal')
+
+    const s = await run('marketSell', { assetId: outside.toString(), tokensIn: (got / 2n).toString() }, trader)
+    expect(s.state).toBe('confirmed')
+    const sq = s.quote as Json
+    // a sell pays 0.5% of its minimum ALGO out, from the ALGO the swap has just paid
+    expect(BigInt(sq.terminalFeeMicro as string)).toBe((BigInt(sq.minOut as string) * 50n) / 10_000n)
+    expect((await algod.accountInformation(buybackAddr).do()).amount - feeBefore).toBe(50_000n + BigInt(sq.terminalFeeMicro as string))
+
+    // a token with no pool: refused before any simulation, with a plain message
+    const lonely = (await algorand.send.assetCreate({ sender: maker.addr, total: 1_000n, assetName: 'No Pool', unitName: 'NOPE' })).assetId
+    const r = await post('/v1/tx/marketBuy', { sender: trader.addr.toString(), assetId: lonely.toString(), algoIn: '1000000' })
+    expect(r.status).toBe(422)
+    expect(r.body.message).toMatch(/no Tinyman v2 pool/)
+
+    // the reserve watch saw this pool lose value: no buy into it, a sell still builds
+    const watchRow = (pool: string, asset: bigint) => ({ pool, asset_id: asset, app_id: tinyman, reserve_algo: '1', reserve_asset: '1', issued: '1', share_value: '1', peak_value: '1', alert_at: new Date(), alert_drop_bps: 3_675, alert_from: '2', alert_to: '1' })
+    await db.insertInto('market_pool_watch').values(watchRow(lsig.addr.toString(), outside)).execute()
+    const held = await post('/v1/tx/marketBuy', { sender: trader.addr.toString(), assetId: outside.toString(), algoIn: '1000000' })
+    expect(held.status).toBe(422)
+    expect(held.body.message).toMatch(/Buys into this pool are paused.*36.8%.*Selling still works/)
+    expect((await post('/v1/tx/marketSell', { sender: trader.addr.toString(), assetId: outside.toString(), tokensIn: (got / 4n).toString() })).status).toBe(200)
+    // three pools in the last hour: a Tinyman-wide alarm, no buy into any pool
+    await db.insertInto('market_pool_watch').values([watchRow('X'.repeat(58), 1n), watchRow('Y'.repeat(58), 2n)]).execute()
+    const alarm = await post('/v1/tx/marketBuy', { sender: trader.addr.toString(), assetId: outside.toString(), algoIn: '1000000' })
+    expect(alarm.status).toBe(422)
+    expect(alarm.body.message).toMatch(/several pools/)
+    await db.deleteFrom('market_pool_watch').execute()
+    expect((await post('/v1/tx/marketBuy', { sender: trader.addr.toString(), assetId: outside.toString(), algoIn: '1000000' })).status).toBe(200)
   })
 
   it('pays the creator fees through claimCreatorFees, and builds it for the creator only', async () => {

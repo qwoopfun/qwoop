@@ -1,0 +1,406 @@
+import type { CandleSpan } from '@qwoop/db'
+import { MAINNET_MAJORS, logoLocation } from '@qwoop/market'
+import type { FastifyPluginAsync, FastifyReply } from 'fastify'
+import { type RawBuilder, sql } from 'kysely'
+import { z } from 'zod'
+import { type Holding, topHolders } from '../holders.js'
+import { makeThumb, readCapped, sniffImage } from '../images.js'
+import { alertView, tinymanAlarm } from '../poolwatch.js'
+import { cache } from './public.js'
+
+/**
+ * The Terminal for every Algorand token: every Tinyman v2 ASA/ALGO pool the market indexer reads,
+ * whoever launched the token (apps/indexer/src/market.ts). Prices go out as ALGO per whole token
+ * (the stored price is microAlgo per base unit: times 10^(decimals - 6)); amounts of the token in
+ * base units, with its decimals alongside. The numbers are facts from the chain, never advice.
+ */
+
+export const MARKET_SORTS = ['trending', 'volume', 'new', 'gainers', 'liquidity'] as const
+const SPANS = ['1m', '5m', '15m', '1h', '4h', '1d'] as const satisfies readonly CandleSpan[]
+/** Below this much ALGO in the pool a token is dust: left out of the lists unless asked for. */
+const DEFAULT_MIN_LIQUIDITY_ALGO = 100
+/** Mainnet USDC (6 decimals, like ALGO): its pool price, ALGO per USDC, gives USD per ALGO. */
+const USDC_ASSET_ID = 31566704n
+/** A USDC pool thinner than this does not set the dollar price (a thin pool is easy to move). */
+const USD_POOL_MIN_ALGO = 50_000n * 1_000_000n
+const USD_TTL_MS = 30_000
+/** The top holders of a token are read again after this long (each read is up to 14 indexer pages). */
+const HOLDERS_TTL_MS = 10 * 60_000
+const HOLDERS_CACHE_MAX = 500
+/**
+ * New holder reads (cache misses) allowed per hour, for all clients together: up to 14 indexer pages
+ * each, so at most ~40,000 requests a day even under abuse (Nodely's free tier is 128,000 for
+ * everything). Past it, a kept list is served however old, or the API asks to come back later.
+ */
+const HOLDERS_MISSES_PER_HOUR = 120
+/** Holders are listed for pools with this much ALGO, and for every Qwoop launch. */
+const HOLDERS_MIN_ALGO = 100n * 1_000_000n
+const uint = z.coerce.bigint().min(0n)
+
+/** ALGO per whole token from a raw price column, as a decimal string without trailing zeros. */
+const wholePrice = (raw: RawBuilder<unknown>) => sql<string | null>`trim_scale(${raw} * power(10::numeric, coalesce(a.decimals, 6) - 6))::text`
+
+interface MarketRow {
+  asset_id: bigint
+  pool: string
+  name: string | null
+  unit_name: string | null
+  decimals: number | null
+  total: string | null
+  url: string | null
+  creator: string | null
+  reserve: string | null
+  manager: string | null
+  freeze: string | null
+  clawback: string | null
+  default_frozen: boolean | null
+  reserve_asset: string | null
+  reserve_algo: bigint | null
+  price: string | null
+  price_24h_ago: string | null
+  volume_24h: string | null
+  trades_24h: number | null
+  traders_24h: number | null
+  first_trade_at: Date
+  last_trade_at: Date
+  launch_id: bigint | null
+  factory_app_id: bigint | null
+  logo_location: string | null
+  logo_verified: boolean | null
+  alert_at: Date | null
+  alert_drop_bps: number | null
+}
+
+/**
+ * Facts a buyer of an outside token should see before the price: who can still take tokens back
+ * (clawback), freeze them, or change those roles (manager). Each is a fact read from the asset's
+ * parameters, not a verdict.
+ */
+function flags(r: MarketRow) {
+  return {
+    clawback: r.clawback !== null,
+    freeze: r.freeze !== null || r.default_frozen === true,
+    manager: r.manager !== null,
+    known: r.decimals !== null,
+  }
+}
+
+function changeBps(now: string | null, before: string | null): number | null {
+  if (now === null || before === null) return null
+  const b = Number(before)
+  if (!(b > 0)) return null
+  return Math.round(((Number(now) - b) / b) * 10_000)
+}
+
+function view(r: MarketRow) {
+  return {
+    assetId: r.asset_id,
+    pool: r.pool,
+    name: r.name,
+    unitName: r.unit_name,
+    decimals: r.decimals,
+    total: r.total,
+    url: r.url,
+    creator: r.creator,
+    price: r.price,
+    change24hBps: changeBps(r.price, r.price_24h_ago),
+    liquidityAlgo: r.reserve_algo !== null ? r.reserve_algo * 2n : null,
+    reserveAlgo: r.reserve_algo,
+    reserveAsset: r.reserve_asset,
+    volume24hAlgo: r.volume_24h ?? '0',
+    trades24h: r.trades_24h ?? 0,
+    traders24h: r.traders_24h ?? 0,
+    firstTradeAt: Math.floor(r.first_trade_at.getTime() / 1000),
+    lastTradeAt: Math.floor(r.last_trade_at.getTime() / 1000),
+    flags: flags(r),
+    // the API's small copy of the token's logo (GET /v1/market/logo/:assetId), when one was found
+    logo: r.logo_location !== null ? `/v1/market/logo/${r.asset_id}` : null,
+    // in Tinyman's asset list: verified by Tinyman / Pera (a name like USDC is then the real token)
+    verified: r.logo_verified === true,
+    // the reserve watch: the value behind each pool share fell (buys into this pool are paused)
+    poolAlert: alertView(r.alert_at, r.alert_drop_bps),
+    // launched on Qwoop: the site links to the launch's own page
+    qwoop: r.launch_id !== null ? { launchId: r.launch_id, factoryAppId: r.factory_app_id } : null,
+  }
+}
+
+/**
+ * A token the moderation log hides (target 'launch', the asset id, as for Qwoop launches): its logo
+ * is not shown. The latest hide/unhide decides.
+ */
+const HIDDEN_SQL = sql`
+  select p.asset_id from (
+    select m.action from qwoop.moderation m
+    where m.target = 'launch' and m.target_id = p.asset_id::text and m.action in ('hide', 'unhide')
+    order by m.created_at desc limit 1
+  ) last where last.action = 'hide'`
+// the lateral row exists only when the latest decision is a hide
+const LOGO_TIMEOUT_MS = 8_000
+const MAX_LOGO_BYTES = 5_000_000
+
+function notFound(reply: FastifyReply) {
+  return reply.code(404).send({ error: 'token_not_found' })
+}
+
+export const marketRoutes: FastifyPluginAsync = async (app) => {
+  const { db } = app.deps
+  const gateways = app.deps.config.ipfsGateways && app.deps.config.ipfsGateways.length > 0 ? app.deps.config.ipfsGateways : ['https://ipfs.io', 'https://dweb.link']
+  const inflight = new Map<bigint, Promise<Buffer | null>>()
+  let usd: { at: number; value: number | null } = { at: 0, value: null }
+  const holdersCache = new Map<bigint, { at: number; body: Promise<{ holders: Holding[]; complete: boolean }> }>()
+
+  const holderMisses: number[] = []
+
+  /**
+   * The biggest holders of an asset from the indexer, kept HOLDERS_TTL_MS; a failed read is not kept.
+   * Null when the hourly budget of new reads is spent and nothing is kept for this asset.
+   */
+  function holdersOf(assetId: bigint, total: bigint): Promise<{ holders: Holding[]; complete: boolean }> | null {
+    const hit = holdersCache.get(assetId)
+    if (hit && Date.now() - hit.at < HOLDERS_TTL_MS) return hit.body
+    while (holderMisses.length > 0 && Date.now() - holderMisses[0]! >= 3_600_000) holderMisses.shift()
+    if (holderMisses.length >= HOLDERS_MISSES_PER_HOUR) return hit ? hit.body : null
+    holderMisses.push(Date.now())
+    const indexer = app.deps.algorand.client.indexer
+    const body = topHolders(async (min, limit) => {
+      const r = await indexer.lookupAssetBalances(assetId).currencyGreaterThan(min).limit(limit).do()
+      const page = r.balances ?? []
+      // Nodely gives a next-token even under a full page: only a full page can have more after it
+      return { rows: page.filter((b) => !b.deleted).map((b) => ({ address: b.address.toString(), amount: BigInt(b.amount) })), more: page.length >= limit && Boolean(r.nextToken) }
+    }, total)
+    body.catch(() => holdersCache.delete(assetId))
+    if (holdersCache.size >= HOLDERS_CACHE_MAX) holdersCache.delete(holdersCache.keys().next().value!)
+    holdersCache.set(assetId, { at: Date.now(), body })
+    return body
+  }
+
+  /**
+   * USD per ALGO from the deepest USDC/ALGO pool, read again every 30 s; null when there is none
+   * deep enough (testnet, LocalNet). Shown next to the ALGO numbers, never instead of them.
+   */
+  async function algoUsd(): Promise<number | null> {
+    if (Date.now() - usd.at < USD_TTL_MS) return usd.value
+    const r = await sql<{ price: string | null }>`
+      select price::text as price from qwoop.market_pools
+      where asset_id = ${USDC_ASSET_ID} and reserve_algo >= ${USD_POOL_MIN_ALGO} and price > 0
+      order by reserve_algo desc limit 1`.execute(db)
+    const p = Number(r.rows[0]?.price ?? 0)
+    usd = { at: Date.now(), value: p > 0 ? Math.round((1 / p) * 1e6) / 1e6 : null }
+    return usd.value
+  }
+
+  /**
+   * The bytes at a logo location: ipfs through the gateways, https only on the allowed hosts (the
+   * location is checked again here, whatever the table says) and without following redirects.
+   */
+  async function fetchLogo(location: string): Promise<Uint8Array | null> {
+    const loc = logoLocation(location)
+    if (loc === null) return null
+    const urls = loc.startsWith('ipfs://') ? gateways.map((g) => `${g}/ipfs/${loc.slice(7)}`) : [loc]
+    for (const u of urls) {
+      try {
+        const r = await fetch(u, { signal: AbortSignal.timeout(LOGO_TIMEOUT_MS), redirect: loc.startsWith('ipfs://') ? 'follow' : 'error' })
+        if (!r.ok || Number(r.headers.get('content-length') ?? '0') > MAX_LOGO_BYTES) continue
+        const b = await readCapped(r, MAX_LOGO_BYTES)
+        if (b !== null && sniffImage(b) !== null) return b
+      } catch {
+        // next gateway
+      }
+    }
+    return null
+  }
+
+  /** The kept thumbnail of a token's logo, made once from its location (and again if the location changes). */
+  async function logoThumb(assetId: bigint): Promise<Buffer | null> {
+    const row = await sql<{ location: string | null; thumb: Buffer | null; thumb_of: string | null; thumb_at: Date | null; hidden: boolean }>`
+      select g.location, g.thumb, g.thumb_of, g.thumb_at, exists(${sql`select 1 from (${HIDDEN_SQL}) h`}) as hidden
+      from (select ${assetId}::bigint as asset_id) p join qwoop.market_logos g on g.asset_id = p.asset_id`.execute(db)
+    const g = row.rows[0]
+    if (g === undefined || g.location === null || g.hidden) return null
+    if (g.thumb !== null && g.thumb_of === g.location) return g.thumb
+    // a failed try is not repeated for ten minutes
+    if (g.thumb === null && g.thumb_of === g.location && g.thumb_at !== null && Date.now() - g.thumb_at.getTime() < 600_000) return null
+    let p = inflight.get(assetId)
+    if (p === undefined) {
+      p = (async () => {
+        const bytes = await fetchLogo(g.location!)
+        let thumb: Buffer | null = null
+        if (bytes !== null) {
+          try {
+            thumb = await makeThumb(bytes)
+          } catch {
+            thumb = null
+          }
+        }
+        await db.updateTable('market_logos').set({ thumb, thumb_of: g.location, thumb_at: new Date() }).where('asset_id', '=', assetId).execute()
+        return thumb
+      })().finally(() => inflight.delete(assetId))
+      inflight.set(assetId, p)
+    }
+    return p
+  }
+
+  app.get('/market/logo/:assetId', async (req, reply) => {
+    const { assetId } = z.object({ assetId: uint }).parse(req.params)
+    const thumb = await logoThumb(assetId)
+    if (thumb === null) return reply.code(404).header('cache-control', 'public, max-age=600').send({ error: 'no_logo' })
+    // a token's logo rarely changes; a day keeps the CDN in front of the API
+    return reply.type('image/webp').header('cache-control', 'public, max-age=86400').send(thumb)
+  })
+
+  /** One query for the list and the detail: pool, asset, the last 24 hours, the Qwoop launch. */
+  const rows = async (where: RawBuilder<unknown>, order: RawBuilder<unknown>, limit: number, offset: number): Promise<MarketRow[]> => {
+    const r = await sql<MarketRow>`
+      with day as (
+        select asset_id, sum(volume_micro) as volume, sum(buys + sells)::int as trades
+        from qwoop.market_candles where span = '1h' and start_at >= now() - interval '24 hours'
+        group by asset_id
+      ), opened as (
+        select distinct on (asset_id) asset_id, open
+        from qwoop.market_candles where span = '1h' and start_at >= now() - interval '24 hours'
+        order by asset_id, start_at
+      ), traders as (
+        select asset_id, count(distinct trader)::int as n
+        from qwoop.market_trades where block_time >= now() - interval '24 hours'
+        group by asset_id
+      )
+      select p.asset_id, p.pool, a.name, a.unit_name, a.decimals, a.total::text as total, a.url, a.creator, a.reserve, a.manager, a."freeze", a.clawback,
+        a.default_frozen, p.reserve_asset::text as reserve_asset, p.reserve_algo,
+        ${wholePrice(sql`p.price`)} as price, ${wholePrice(sql`o.open`)} as price_24h_ago,
+        trim_scale(d.volume / 1000000)::text as volume_24h, d.trades as trades_24h, t.n as traders_24h,
+        p.first_trade_at, p.last_trade_at, l.launch_id, l.factory_app_id,
+        case when hidden.asset_id is null then g.location end as logo_location, g.verified as logo_verified,
+        w.alert_at, w.alert_drop_bps
+      from qwoop.market_pools p
+      left join qwoop.market_assets a on a.asset_id = p.asset_id
+      left join day d on d.asset_id = p.asset_id
+      left join opened o on o.asset_id = p.asset_id
+      left join traders t on t.asset_id = p.asset_id
+      left join qwoop.launches l on l.asset_id = p.asset_id
+      left join qwoop.market_logos g on g.asset_id = p.asset_id
+      left join qwoop.market_pool_watch w on w.pool = p.pool
+      left join lateral (${HIDDEN_SQL}) hidden on true
+      where coalesce(a.deleted, false) = false and ${where}
+      order by ${order}
+      limit ${limit} offset ${offset}`.execute(db)
+    return r.rows
+  }
+
+  app.get('/market/tokens', async (req, reply) => {
+    const q = z
+      .object({
+        sort: z.enum(MARKET_SORTS).default('trending'),
+        limit: z.coerce.number().int().min(1).max(100).default(50),
+        offset: z.coerce.number().int().min(0).max(5_000).default(0),
+        q: z.string().trim().max(64).optional(),
+        minLiquidity: z.coerce.number().min(0).max(1e9).default(DEFAULT_MIN_LIQUIDITY_ALGO),
+        // memes: without the stablecoins, wrapped coins and liquid-staked ALGO (packages/market majors.ts)
+        kind: z.enum(['all', 'memes']).default('all'),
+      })
+      .parse(req.query)
+    const conds: RawBuilder<unknown>[] = [sql`coalesce(p.reserve_algo, 0) >= ${BigInt(Math.round(q.minLiquidity * 1e6))}`]
+    if (q.kind === 'memes') conds.push(sql`p.asset_id <> all(${[...MAINNET_MAJORS.keys()].map(String)}::bigint[])`)
+    if (q.q !== undefined && q.q !== '') {
+      const like = `%${q.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+      conds.push(/^\d+$/.test(q.q) ? sql`p.asset_id = ${BigInt(q.q)}` : sql`(a.name ilike ${like} or a.unit_name ilike ${like})`)
+    }
+    const where = sql.join(conds, sql` and `)
+    const order = {
+      // the most wallets trading it in the last day: a crowd, harder to fake with one bot than volume
+      trending: sql`coalesce(t.n, 0) desc, coalesce(d.volume, 0) desc, p.asset_id`,
+      volume: sql`coalesce(d.volume, 0) desc, p.asset_id`,
+      new: sql`p.first_trade_at desc, p.asset_id`,
+      gainers: sql`case when o.open > 0 then (p.price - o.open) / o.open end desc nulls last, p.asset_id`,
+      liquidity: sql`coalesce(p.reserve_algo, 0) desc, p.asset_id`,
+    }[q.sort]
+    const list = await rows(where, order, q.limit, q.offset)
+    cache(reply, 5)
+    return { sort: q.sort, kind: q.kind, algoUsd: await algoUsd(), alarm: await tinymanAlarm(db), tokens: list.map(view) }
+  })
+
+  app.get('/market/tokens/:assetId', async (req, reply) => {
+    const { assetId } = z.object({ assetId: uint }).parse(req.params)
+    // the deepest pool when an asset has more than one (one per Tinyman app)
+    const [r] = await rows(sql`p.asset_id = ${assetId}`, sql`coalesce(p.reserve_algo, 0) desc`, 1, 0)
+    if (r === undefined) return notFound(reply)
+    cache(reply, 3)
+    return { token: view(r), algoUsd: await algoUsd(), alarm: await tinymanAlarm(db) }
+  })
+
+  app.get('/market/tokens/:assetId/trades', async (req, reply) => {
+    const { assetId } = z.object({ assetId: uint }).parse(req.params)
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(200).default(50), beforeRound: uint.optional(), trader: z.string().regex(/^[A-Z2-7]{58}$/).optional() }).parse(req.query)
+    const r = await sql<{ txid: string; event_index: number; round: bigint; intra_round_offset: number; trader: string; side: 'buy' | 'sell'; algo_micro: bigint; tokens: string; price: string; via: string; block_time: Date }>`
+      select t.txid, t.event_index, t.round, t.intra_round_offset, t.trader, t.side, t.algo_micro, t.tokens::text as tokens,
+        ${wholePrice(sql`t.price_after`)} as price, t.via, t.block_time
+      from qwoop.market_trades t left join qwoop.market_assets a on a.asset_id = t.asset_id
+      where t.asset_id = ${assetId}
+        ${q.beforeRound !== undefined ? sql`and t.round < ${q.beforeRound}` : sql``}
+        ${q.trader !== undefined ? sql`and t.trader = ${q.trader}` : sql``}
+      order by t.round desc, t.intra_round_offset desc, t.event_index desc
+      limit ${q.limit}`.execute(db)
+    cache(reply, 2)
+    return {
+      trades: r.rows.map((t) => ({
+        txid: t.txid, eventIndex: t.event_index, round: t.round, offset: t.intra_round_offset, time: Math.floor(t.block_time.getTime() / 1000),
+        trader: t.trader, side: t.side, algo: t.algo_micro, tokens: t.tokens, price: t.price, via: t.via,
+      })),
+    }
+  })
+
+  // each read that misses the cache costs up to 14 indexer pages: a tighter limit than the API's
+  app.get('/market/tokens/:assetId/holders', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const { assetId } = z.object({ assetId: uint }).parse(req.params)
+    const [r] = await rows(sql`p.asset_id = ${assetId}`, sql`coalesce(p.reserve_algo, 0) desc`, 1, 0)
+    if (r === undefined) return notFound(reply)
+    if (r.total === null) return reply.code(503).send({ error: 'not_read_yet', message: 'The asset parameters are being read: try again in a minute.' })
+    if (r.launch_id === null && (r.reserve_algo ?? 0n) < HOLDERS_MIN_ALGO)
+      return reply.code(422).send({ error: 'pool_too_small', message: 'Top holders are listed for tokens whose pool holds at least 100 ALGO. The explorer lists them all.' })
+    const total = BigInt(r.total)
+    let found: { holders: Holding[]; complete: boolean }
+    try {
+      const read = holdersOf(assetId, total)
+      if (read === null) return reply.code(503).header('retry-after', '300').send({ error: 'busy', message: 'Too many holder lists were read in the last hour: try again in a few minutes.' })
+      found = await read
+    } catch {
+      return reply.code(503).send({ error: 'indexer_unavailable', message: 'The holder list could not be read right now.' })
+    }
+    // who each big holder is, when the chain says so: the pool, the creator, the reserve
+    // the reserve first: on tokens like USDC the creator is also the reserve, and "reserve" says more
+    const label = (a: string) => (a === r.pool ? 'pool' : a === r.reserve ? 'reserve' : a === r.creator ? 'creator' : null)
+    const share = (x: bigint, of: bigint) => (of > 0n ? Number((x * 10_000n) / of) : 0)
+    // the pool and the reserve (by convention the supply not out yet, as with USDC) are not wallets that can sell into it
+    const outsidePool = found.holders.filter((h) => h.address !== r.pool && h.address !== r.reserve)
+    const inReserve = found.holders.find((h) => r.reserve !== null && h.address === r.reserve)?.amount ?? 0n
+    cache(reply, 60)
+    return {
+      decimals: r.decimals,
+      complete: found.complete,
+      // the ten biggest wallets other than the pool and the reserve, as a share of the supply outside the reserve
+      top10Bps: share(outsidePool.slice(0, 10).reduce((s, h) => s + h.amount, 0n), total - inReserve),
+      outsideReserve: inReserve > 0n,
+      // shares of the supply outside the reserve, like top10Bps; the reserve's own row has none
+      holders: found.holders.map((h) => ({ address: h.address, amount: h.amount.toString(), bps: h.address === r.reserve ? null : share(h.amount, total - inReserve), label: label(h.address) })),
+    }
+  })
+
+  app.get('/market/tokens/:assetId/candles', async (req, reply) => {
+    const { assetId } = z.object({ assetId: uint }).parse(req.params)
+    const q = z.object({ span: z.enum(SPANS).default('5m'), from: z.coerce.number().int().min(0).optional(), to: z.coerce.number().int().min(0).optional(), limit: z.coerce.number().int().min(1).max(1_500).default(500) }).parse(req.query)
+    const r = await sql<{ start_at: Date; o: string; h: string; l: string; c: string; v: string; buys: number; sells: number }>`
+      select * from (
+        select c.start_at, ${wholePrice(sql`c.open`)} as o, ${wholePrice(sql`c.high`)} as h, ${wholePrice(sql`c.low`)} as l,
+          ${wholePrice(sql`c.close`)} as c, c.volume_micro::text as v, c.buys, c.sells
+        from qwoop.market_candles c left join qwoop.market_assets a on a.asset_id = c.asset_id
+        where c.asset_id = ${assetId} and c.span = ${q.span}
+          ${q.from !== undefined ? sql`and c.start_at >= ${new Date(q.from * 1000)}` : sql``}
+          ${q.to !== undefined ? sql`and c.start_at < ${new Date(q.to * 1000)}` : sql``}
+        order by c.start_at desc
+        limit ${q.limit}
+      ) x order by start_at`.execute(db)
+    // a range that ended a day ago never changes again
+    if (q.to !== undefined && q.to * 1000 < Date.now() - 86_400_000) reply.header('cache-control', 'public, max-age=31536000, immutable')
+    else cache(reply, 5)
+    return { span: q.span, candles: r.rows.map((c) => ({ t: Math.floor(c.start_at.getTime() / 1000), o: c.o, h: c.h, l: c.l, c: c.c, v: c.v, buys: c.buys, sells: c.sells })) }
+  })
+}

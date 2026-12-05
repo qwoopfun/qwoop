@@ -5,6 +5,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { sql } from 'kysely'
 import { z } from 'zod'
 import { type LaunchRef, factoryField, launchKey, resolveFactory } from '../launch.js'
+import { tinymanAlarm } from '../poolwatch.js'
 import { INTERVALS, SORTS, exitOpensAt, getLaunch, launchOfAsset, listLaunches, listSafety } from '../views.js'
 
 const P = C.DEFAULT_PARAMS
@@ -62,6 +63,8 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
       heartbeatAgeSeconds: beat !== null ? Math.max(0, Math.round((Date.now() - beat.getTime()) / 1_000)) : null,
       sponsor: app.deps.sponsor ? await app.deps.sponsor.status() : { enabled: false, reason: 'not configured' },
       // the incident switch: the site shows a banner while anything is paused
+      // the reserve watch: several Tinyman pools lost value in the last hour (buys into Tinyman held)
+      tinymanAlarm: await tinymanAlarm(db),
       paused: { methods: [...(app.deps.config.pause?.methods ?? [])], sponsor: app.deps.config.pause?.sponsor ?? false },
     }
   }

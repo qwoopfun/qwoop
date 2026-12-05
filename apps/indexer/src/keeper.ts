@@ -8,6 +8,7 @@ import { POOL_BOOTSTRAP_FUNDING, decodeFactoryLog, poolProgram } from '@qwoop/ma
 import algosdk from 'algosdk'
 import { sql } from 'kysely'
 import { type AlertSink, consoleAlert } from './alert.js'
+import { ALARM_POOLS, recentAlerts } from './poolwatch.js'
 
 export type KeeperSigner = algosdk.Address & { signer: algosdk.TransactionSigner }
 export type JobKind = 'settle' | 'graduate' | 'harvest' | 'poke'
@@ -56,6 +57,8 @@ export interface JobOutcome {
 
 /** The buyback's pacing (contract constant): one poke per this many rounds. */
 const POKE_INTERVAL = 300n
+/** While a reserve-watch alarm lasts, the alert is repeated this often. */
+const ALARM_REMIND_MS = 15 * 60_000
 
 /**
  * Assertions that mean "nothing to do (any more)", not "broken": someone else got there first, the
@@ -121,6 +124,8 @@ export class QwoopKeeper {
   private readonly alert: AlertSink
   /** No need to read the buyback's state before this round (M4: one read per pacing interval). */
   private pokeCheckAt = 0n
+  /** When the current Tinyman-wide alarm was last reported (null: no alarm). */
+  private alarmAlertedAt: number | null = null
 
   constructor(private readonly o: KeeperOptions) {
     o.algorand.setSigner(o.signer, o.signer.signer)
@@ -144,14 +149,31 @@ export class QwoopKeeper {
   async tick(round?: bigint): Promise<JobOutcome[]> {
     const now = round ?? BigInt((await this.o.algorand.client.algod.status().do()).lastRound)
     const out: JobOutcome[] = []
+    // a Tinyman-wide alarm from the reserve watch: nothing goes into Tinyman until it passes
+    // (graduations, harvests and buyback pokes stay due and run once it is over; settles go on)
+    const alarm = (await recentAlerts(this.o.db)) >= ALARM_POOLS
+    let held = 0
 
     for (const j of await this.due(now)) {
+      if (alarm && j.kind !== 'settle') {
+        held++
+        continue
+      }
       const f = this.factoryClient(j.factory_app_id)
       const run =
         j.kind === 'settle' ? () => this.settle(f, j.launch_id) : j.kind === 'graduate' ? () => this.graduate(f, j.launch_id, j.asset_id) : () => this.harvest(f, j.launch_id)
       out.push(await this.job(j, run))
     }
 
+    if (alarm) {
+      // once when the alarm starts, then a reminder every ALARM_REMIND_MS, not once per block
+      if (held > 0 && (this.alarmAlertedAt === null || Date.now() - this.alarmAlertedAt >= ALARM_REMIND_MS)) {
+        this.alarmAlertedAt = Date.now()
+        this.alert({ kind: 'tinyman_alarm', message: `reserve watch alarm: ${held} Tinyman job(s) held until it passes`, held })
+      }
+      return out
+    }
+    this.alarmAlertedAt = null
     if (await this.pokeDue(now)) {
       const slot = now - (now % POKE_INTERVAL)
       const row = await this.o.db

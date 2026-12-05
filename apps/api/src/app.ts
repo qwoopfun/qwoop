@@ -17,6 +17,7 @@ import { authRoutes } from './routes/auth.js'
 import { callsMeRoutes, callsRoutes } from './routes/calls.js'
 import { leaderboardRoutes } from './routes/leaderboard.js'
 import { meRoutes } from './routes/me.js'
+import { marketRoutes } from './routes/market.js'
 import { publicRoutes } from './routes/public.js'
 import { rewardsRoutes } from './routes/rewards.js'
 import { statsRoutes } from './routes/stats.js'
@@ -43,6 +44,8 @@ export interface ApiConfig {
   factoryAppIds: readonly bigint[]
   buybackAppId: bigint
   tinymanAppId: bigint
+  /** The Terminal fee on the Tinyman swaps Qwoop builds, in bps, paid to QwoopBuyback (default 50 = 0.5%, at most 100). */
+  terminalFeeBps?: number
   /** QwoopRewards (the traders' cashback); unset: the rewards routes answer { enabled: false }. */
   rewardsAppId?: bigint
   /** Session cookie flags: Secure everywhere but local tests. */
@@ -178,6 +181,7 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   await app.register(callsRoutes, { prefix: '/v1' })
   await app.register(leaderboardRoutes, { prefix: '/v1' })
   await app.register(statsRoutes, { prefix: '/v1' })
+  await app.register(marketRoutes, { prefix: '/v1' })
   await app.register(callsMeRoutes, { prefix: '/v1/me' })
   await app.register(txRoutes, { prefix: '/v1/tx' })
   await app.register(rewardsRoutes(deps.rewards), { prefix: '/v1' })

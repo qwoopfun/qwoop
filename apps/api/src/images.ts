@@ -30,6 +30,31 @@ export const MAX_UPLOAD_BYTES = 2_000_000
 const MAX_GATEWAY_BYTES = 5_000_000
 const THUMB = 256
 
+/** A response body read up to `max` bytes; null (and the rest left unread) when it is longer. */
+export async function readCapped(r: Response, max: number): Promise<Uint8Array | null> {
+  if (r.body === null) return new Uint8Array(0)
+  const reader = r.body.getReader()
+  const parts: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.length
+    if (size > max) {
+      await reader.cancel().catch(() => {})
+      return null
+    }
+    parts.push(value)
+  }
+  const out = new Uint8Array(size)
+  let at = 0
+  for (const p of parts) {
+    out.set(p, at)
+    at += p.length
+  }
+  return out
+}
+
 /** The 256 x 256 WebP copy (first frame of an animation), or an error when the bytes do not decode as an image. */
 export async function makeThumb(bytes: Uint8Array): Promise<Buffer> {
   return sharp(bytes, { limitInputPixels: 40_000_000, animated: false })
@@ -113,8 +138,8 @@ export class ImageService {
         if (!r.ok) continue
         const len = Number(r.headers.get('content-length') ?? '0')
         if (len > MAX_GATEWAY_BYTES) break
-        const bytes = new Uint8Array(await r.arrayBuffer())
-        if (bytes.length > MAX_GATEWAY_BYTES || sniffImage(bytes) === null) break
+        const bytes = await readCapped(r, MAX_GATEWAY_BYTES)
+        if (bytes === null || sniffImage(bytes) === null) break
         const thumb = await makeThumb(bytes)
         await this.db.insertInto('images').values({ cid, thumb, source: 'gateway', uploader: null }).onConflict((c) => c.column('cid').doNothing()).execute()
         if (this.misses.size > 10_000) this.misses.clear()

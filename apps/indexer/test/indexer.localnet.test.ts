@@ -439,6 +439,39 @@ describe('the indexer on LocalNet', () => {
     await db.deleteFrom('launches').where('launch_id', '=', ghost).execute()
   })
 
+  it('holds the Tinyman jobs during a reserve-watch alarm and reports it once per alarm', async () => {
+    const signer = await funded(algo(5).microAlgo)
+    const alerts: Alert[] = []
+    const keeper = new QwoopKeeper({
+      db, algorand, factoryAppIds: [d.factory.appId], buybackAppId: d.buyback.appId, tinymanAppId: tinyman, signer,
+      harvestEveryRounds: 1n, harvestMinAlgo: 1n, alert: (a) => alerts.push(a),
+    })
+    const raise = async () => {
+      const now = new Date()
+      await db
+        .insertInto('market_pool_watch')
+        .values([0, 1, 2].map((i) => ({ pool: `${'W'.repeat(57)}${'ABC'[i]}`, asset_id: 1n + BigInt(i), app_id: tinyman, checked_at: now, reserve_algo: '1', reserve_asset: '1', issued: '1', share_value: '1', peak_value: '1', alert_at: now, alert_drop_bps: 5000, alert_from: '2', alert_to: '1' })))
+        .execute()
+    }
+    const alarms = () => alerts.filter((a) => a.kind === 'tinyman_alarm').length
+    await raise()
+    await nextRound() // a new harvest slot for the graduated launch
+    await syncToChain()
+    const held = await keeper.tick()
+    expect(held.filter((j) => j.kind !== 'settle')).toEqual([])
+    await nextRound()
+    await keeper.tick()
+    expect(alarms()).toBe(1) // not once per block
+    // the alarm passes, then a new one starts: reported again
+    await db.deleteFrom('market_pool_watch').execute()
+    await keeper.tick()
+    await raise()
+    await nextRound()
+    await keeper.tick()
+    expect(alarms()).toBe(2)
+    await db.deleteFrom('market_pool_watch').execute()
+  })
+
   it('lets one process at a time hold the keeper lock', async () => {
     const a = new Leader(pool)
     const b = new Leader(pool)

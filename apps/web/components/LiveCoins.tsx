@@ -78,7 +78,7 @@ export function LiveCoins() {
     setTarget({ asset: row.t.asset, ticker: row.t.ticker, amount: amountText, deposit })
     const launch = { launchId: row.launch.launchId, factoryAppId: row.launch.factoryAppId }
     const body = deposit ? { ...launch, falcon, amount: amountMicro.toString() } : { ...launch, falcon, algoIn: amountMicro.toString(), slippageBps: QUICK_SLIPPAGE_BPS }
-    void tx.run(deposit ? 'deposit' : 'buy', body)
+    void tx.run(deposit ? 'deposit' : 'buy', body, row.t.asset)
   }
 
   // a confirmed buy says so for a few seconds, then the toast goes

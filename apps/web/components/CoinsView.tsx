@@ -32,7 +32,7 @@ interface Props {
 const int = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
 
 /** The quick buy amount, kept in this browser between visits. */
-function useQuickBuy(): [string, (v: string) => void] {
+export function useQuickBuy(): [string, (v: string) => void] {
   const [v, setV] = useState(QUICKBUY_DEFAULT)
   useEffect(() => {
     try {
@@ -54,7 +54,7 @@ function useQuickBuy(): [string, (v: string) => void] {
 }
 
 /** A value that is not there: a short word, and why in the tooltip (never a bare dash). */
-function Missing({ label, why }: { label: string; why: string }) {
+export function Missing({ label, why }: { label: string; why: string }) {
   return (
     <span className="miss" title={why}>
       {label}
@@ -86,7 +86,7 @@ function CoinSpark({ points, iv }: { points: readonly number[]; iv: string }) {
   )
 }
 
-function Bolt() {
+export function Bolt() {
   return (
     <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden fill="currentColor">
       <path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12L13 2Z" />
@@ -94,7 +94,7 @@ function Bolt() {
   )
 }
 
-function CopyIcon({ done }: { done: boolean }) {
+export function CopyIcon({ done }: { done: boolean }) {
   return (
     <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       {done ? <path d="m5 12 5 5 9-10" /> : <path d="M9 9h10v10H9zM5 15V5h10" />}
