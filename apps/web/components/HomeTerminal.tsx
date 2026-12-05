@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import type { CoinRow } from '@/lib/coins'
 import type { CallItem, LeaderKind, LeaderRow, Period } from '@/lib/social'
@@ -60,7 +61,8 @@ function TickerBand({ period, demo }: { period: Period; demo?: HomeDemo['leaders
   return (
     <section className="tickerband" aria-label={`Top traders, ${label}, estimated profit at the last price${demo ? ', demo' : ''}`} title="Estimated profit at the last indexed price. Past results say nothing about the future.">
       <span className="tickerband-tag">
-        Top traders · {label} · est.
+        <span className="tb-long">Top traders · </span>
+        {label} · est.
         {demo ? ' · demo' : ''}
       </span>
       <div className="tickerband-view">
@@ -95,7 +97,13 @@ export function HomeTerminal({ demo }: { demo?: HomeDemo | undefined }) {
   return (
     <main className="term-page">
       <h1 className="sr-only">Qwoop terminal</h1>
-      <TickerBand period={period} demo={demo?.leaders} />
+      <div className="term-top">
+        <TickerBand period={period} demo={demo?.leaders} />
+        <Link href="/about" className="newhere">
+          <span className="newhere-q">New here?</span> <span className="nh-long">How Qwoop works</span>
+          <span className="nh-short">What&apos;s Qwoop?</span>
+        </Link>
+      </div>
       <div className="term-switch" role="tablist" aria-label="Panels">
         {PANELS.map((p) => (
           <button key={p.id} type="button" role="tab" id={`tab-${p.id}`} aria-controls={p.id === 'leaderboard' ? 'leaderboard' : `panel-${p.id}`} aria-selected={show === p.id} className={show === p.id ? 'on' : ''} onClick={() => setShow(p.id)}>

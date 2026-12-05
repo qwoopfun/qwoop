@@ -30,3 +30,7 @@ docs/marketing/**/*-sheet.jpg
 
 # LocalNet deploy ids change on every reset
 contracts/deploy/deployments/localnet.json
+
+# TradingView Advanced Charts: licensed, never in a public repository (pulled at build time)
+apps/web/public/charting_library/
+apps/web/public/datafeeds/
