@@ -40,7 +40,7 @@ function txLink(id: string): string | null {
 function BurnChart({ hourly }: { hourly: BurnsResponse['hourly'] }) {
   if (hourly.length < 2) return null
   const W = 800
-  const H = 180
+  const H = 260
   let sum = 0
   const pts = hourly.map((h) => (sum += tok(h.burned)))
   const max = pts[pts.length - 1] || 1
@@ -136,7 +136,8 @@ export function BurnView() {
         <div className="bn-w bn-w-main">
           <h2>Burned for good</h2>
           <p className="bn-v tnum">{data ? fmtCompact(shown) : '…'} QWOOP</p>
-          <p className="bn-c tnum">{data ? `${pct.toFixed(3)}% of the supply` : ''}</p>
+          <p className="bn-c tnum">{data ? `${pct.toFixed(2)}% of the supply` : ''}</p>
+          {data && inVault !== null && inVault > burned && <p className="bn-c tnum">{fmtCompact(burned)} by buybacks, {fmtCompact(inVault - burned)} at graduation</p>}
         </div>
         <div className="bn-w">
           <h2>Worth now</h2>

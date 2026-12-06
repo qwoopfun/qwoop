@@ -1,8 +1,8 @@
 /* /burn: the $QWOOP buyback's burns. Flat panels like /stats, bn- prefixed. */
-.bn { max-width: 1000px; }
+.bn { max-width: none; }
 .bn-head { margin-bottom: 18px; display: grid; gap: 8px; }
 .bn-head h1 { font-size: 44px; font-weight: 900; letter-spacing: -.035em; }
-.bn-head .fine { max-width: 70ch; }
+.bn-head .fine { max-width: 90ch; }
 .bn-error { color: var(--warn); background: rgba(255, 197, 61, .08); border: 1px solid rgba(255, 197, 61, .3); border-radius: 14px; padding: 12px 14px; margin-bottom: 16px; }
 .bn-widgets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
 .bn-w { display: flex; flex-direction: column; gap: 6px; background: var(--s1); border: 1px solid var(--line2); border-radius: 18px; padding: 16px; min-width: 0; }
@@ -17,7 +17,7 @@
 .bn-links { display: flex; gap: 14px; font-size: 13px; font-weight: 800; }
 .bn-links a { color: var(--sky); }
 .bn-links a:hover { text-decoration: underline; }
-.bn-chart { display: block; width: 100%; height: 180px; }
+.bn-chart { display: block; width: 100%; height: 260px; }
 .bn-table { display: grid; }
 .bn-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, .8fr); gap: 10px; padding: 11px 4px; border-top: 1px solid var(--line2); font-size: 14px; font-weight: 700; align-items: center; animation: swap-in .25s ease-out; }
 .bn-th { border-top: 0; color: var(--mut); font-size: 12px; font-weight: 800; animation: none; }
