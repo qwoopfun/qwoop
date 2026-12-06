@@ -56,3 +56,14 @@
 @media (pointer: coarse) {
   .pf .seg2 button { min-height: 40px; min-width: 44px; }
 }
+
+/* the wallet's own bio and the owner's editor (ProfileEditor.tsx) */
+.pf-bio { color: var(--mut, inherit); font-size: 15px; line-height: 1.45; max-width: 60ch; overflow-wrap: anywhere; }
+.pf-edit { display: grid; gap: 14px; margin-top: 16px; padding: 18px; border: 1px solid var(--line2); border-radius: 14px; background: var(--s1); max-width: 560px; }
+.pf-edit-pic { display: flex; align-items: center; gap: 14px; }
+.pf-edit-pic-btns { display: flex; align-items: center; gap: 12px; }
+.pf-edit-field { display: grid; gap: 6px; }
+.pf-edit-field > span { font-weight: 700; font-size: 14px; }
+.pf-edit-field input, .pf-edit-field textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line2); border-radius: 10px; background: var(--bg); color: inherit; font: inherit; resize: vertical; }
+.pf-edit-field input[aria-invalid='true'] { border-color: var(--dn, #e5484d); }
+.pf-edit-actions { display: flex; gap: 8px; }

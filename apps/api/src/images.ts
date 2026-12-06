@@ -9,7 +9,8 @@ import sharp from 'sharp'
  *     in Postgres, so browsers never hit a gateway (free ones allow a few thousand requests a month);
  *   - upload(bytes): the creator's image pinned on IPFS (Pinata), before the launch, so the token's
  *     URL on chain can be ipfs://<cid>. Off until QWOOP_PINATA_JWT is set.
- * Only CIDs that a launch points to, and that the moderation log does not hide, are ever served:
+ * Only CIDs that a launch points to (and the moderation log does not hide) or that a profile shows
+ * as its picture are ever served:
  * the API is not an open IPFS proxy.
  */
 
@@ -151,6 +152,10 @@ export class ImageService {
           select 1 from qwoop.moderation m where m.target = 'launch' and m.target_id = l.asset_id::text and m.action = 'hide'
             and m.created_at = (select max(m2.created_at) from qwoop.moderation m2
                                 where m2.target = 'launch' and m2.target_id = l.asset_id::text and m2.action in ('hide', 'unhide')))
+      union all
+      -- a wallet's profile picture, unless the wallet is banned
+      select 1 as ok from qwoop.profiles p join qwoop.accounts a on a.address = p.address
+      where p.avatar_cid = ${cid} and a.banned_at is null
       limit 1`.execute(this.db)
     return r.rows.length > 0
   }

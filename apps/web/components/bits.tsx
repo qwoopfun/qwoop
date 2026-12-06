@@ -1,17 +1,14 @@
 import Link from 'next/link'
 import type { SignalView, TokenView } from '@/lib/view'
-import { fmtBps, walletPicture } from '@/lib/format'
+import { fmtBps } from '@/lib/format'
 import { PauseBanner } from './PauseBanner'
 import { RailNav } from './RailNav'
 import { Name } from './Name'
+import { WalletDot } from './WalletDot'
+
+export { WalletDot }
 
 export { TokenImage } from './TokenImage'
-
-/** A wallet's picture: the animal and colour of its readable name, so the two always match. */
-export function WalletDot({ address }: { address: string }) {
-  const p = walletPicture(address)
-  return <span className="wdot" style={{ backgroundColor: p.color, backgroundImage: `url(${p.src})` }} aria-hidden />
-}
 
 export function Creator({ address }: { address: string }) {
   return (

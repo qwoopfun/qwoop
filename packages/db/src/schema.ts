@@ -370,6 +370,16 @@ export interface FollowsTable {
   created_at: Timestamp
 }
 
+/** A wallet's own name, bio and picture (migrations/0016_profiles.up.sql). */
+export interface ProfilesTable {
+  address: string
+  name: string | null
+  name_key: ColumnType<string | null, never, never>
+  bio: string | null
+  avatar_cid: string | null
+  updated_at: Timestamp
+}
+
 /** A referral link's code (migrations/0015_referrals.up.sql). */
 export interface ReferralCodesTable {
   code: string
@@ -664,6 +674,7 @@ export interface Database {
   referral_codes: ReferralCodesTable
   referrals: ReferralsTable
   referral_payouts: ReferralPayoutsTable
+  profiles: ProfilesTable
 }
 
 /** Every table, with the role that writes it. */
@@ -716,6 +727,7 @@ export const TABLE_WRITERS: Record<keyof Database, 'indexer' | 'api' | 'both'> =
   referral_codes: 'api',
   referrals: 'api',
   referral_payouts: 'api',
+  profiles: 'api',
 }
 
 export type Launch = Selectable<LaunchesTable>

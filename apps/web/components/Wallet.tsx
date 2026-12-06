@@ -61,6 +61,29 @@ export function ConnectButton({ label = 'Connect a wallet' }: { label?: string }
   )
 }
 
+/**
+ * The home's connect button, top right next to "How Qwoop works": opens the wallet menu, or once a
+ * wallet is connected shows it and links to its profile. Off in the demo.
+ */
+export function TopConnect() {
+  const { activeAddress } = useWallet()
+  if (!LIVE) return null
+  if (activeAddress)
+    return (
+      <Link href={`/u/${activeAddress}`} className="topconnect on" title={activeAddress}>
+        <WalletDot address={activeAddress} />
+        <span className="topconnect-name">
+          <Name address={activeAddress} />
+        </span>
+      </Link>
+    )
+  return (
+    <button type="button" className="topconnect" onClick={openWallet}>
+      Connect
+    </button>
+  )
+}
+
 export function WalletButton() {
   if (!LIVE) {
     return (

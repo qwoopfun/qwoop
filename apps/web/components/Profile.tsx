@@ -17,6 +17,7 @@ import { CoinListRow } from './CoinsPanel'
 import { PERIODS, signedAlgo } from './LeaderboardPanel'
 import { PositionsTable } from './MyTokens'
 import { Name } from './Name'
+import { ProfileBio, ProfileEditor, useProfile } from './ProfileEditor'
 import { openWallet } from './Wallet'
 
 /** A list that is loading (null), failed, or here. */
@@ -97,7 +98,10 @@ function Header({ address, me, follow, demo }: { address: string; me: boolean; f
   const name = useDisplayName(address)
   const [copied, setCopied] = useState(false)
   const link = accountLink(address)
+  const [profile, setProfile] = useProfile(address)
+  const [editing, setEditing] = useState(false)
   return (
+    <>
     <header className="pf-head">
       <span className="pf-av">
         <WalletDot address={address} />
@@ -131,8 +135,14 @@ function Header({ address, me, follow, demo }: { address: string; me: boolean; f
           )}
           {me && <span className="badge">You</span>}
         </p>
+        <ProfileBio bio={profile?.bio} />
       </div>
       <div className="pf-actions">
+        {me && !demo && profile !== null && !editing && (
+          <button type="button" className="btn btn-sm pf-btn" onClick={() => setEditing(true)}>
+            Edit profile
+          </button>
+        )}
         {me ? (
           <Link href="/me" className="btn btn-sm pf-btn">
             Your tokens
@@ -143,6 +153,18 @@ function Header({ address, me, follow, demo }: { address: string; me: boolean; f
         <ShareButton name={name} />
       </div>
     </header>
+    {editing && profile !== null && (
+      <ProfileEditor
+        address={address}
+        profile={profile}
+        onSaved={(p) => {
+          setProfile(p)
+          setEditing(false)
+        }}
+        onClose={() => setEditing(false)}
+      />
+    )}
+    </>
   )
 }
 

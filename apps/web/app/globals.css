@@ -549,10 +549,18 @@ a.lrow:hover { background: var(--s1); }
 .newhere:hover { background: var(--brand-h); }
 .newhere-q { color: rgba(255, 255, 255, .7); }
 .nh-short { display: none; }
+.topconnect { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 99px; border: 1px solid var(--line2); background: var(--s1); color: inherit; font: inherit; font-size: 14px; font-weight: 800; white-space: nowrap; cursor: pointer; }
+.topconnect:hover { background: var(--s2); }
+.topconnect.on { padding: 0 14px 0 6px; max-width: 220px; }
+.topconnect.on .wdot { width: 24px; height: 24px; }
+.topconnect-name { overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 760px) {
   .newhere-q, .nh-long, .term-top .tb-long { display: none; }
   .nh-short { display: inline; }
   .newhere { padding: 0 12px; font-size: 13px; }
+  .topconnect { padding: 0 12px; font-size: 13px; }
+  .topconnect.on .topconnect-name { display: none; }
+  .topconnect.on { padding: 0 6px; }
   .term-top .tickerband { padding-left: 12px; gap: 8px; }
   .term-top .tickerband-tag { font-size: 11px; letter-spacing: .04em; }
 }

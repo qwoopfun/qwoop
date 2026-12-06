@@ -10,6 +10,7 @@ import { DemoCalls } from './DemoCalls'
 import { LeaderboardBody, PERIODS, signedAlgo, useLeaders } from './LeaderboardPanel'
 import { LiveCalls } from './LiveCalls'
 import { Name } from './Name'
+import { TopConnect } from './Wallet'
 
 export interface HomeDemo {
   coins: CoinRow[]
@@ -106,6 +107,7 @@ export function HomeTerminal({ demo }: { demo?: HomeDemo | undefined }) {
           <span className="newhere-q">New here?</span> <span className="nh-long">How Qwoop works</span>
           <span className="nh-short">What&apos;s Qwoop?</span>
         </Link>
+        <TopConnect />
       </div>
       <div className="term-switch" role="tablist" aria-label="Panels">
         {PANELS.map((p) => (

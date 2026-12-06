@@ -17,6 +17,7 @@ import { authRoutes } from './routes/auth.js'
 import { callsMeRoutes, callsRoutes } from './routes/calls.js'
 import { leaderboardRoutes } from './routes/leaderboard.js'
 import { meRoutes } from './routes/me.js'
+import { profilesRoutes } from './routes/profiles.js'
 import { profileRoutes } from './routes/profile.js'
 import { marketRoutes } from './routes/market.js'
 import { publicRoutes } from './routes/public.js'
@@ -195,6 +196,7 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   await app.register(callsRoutes, { prefix: '/v1' })
   await app.register(leaderboardRoutes, { prefix: '/v1' })
   await app.register(profileRoutes, { prefix: '/v1' })
+  await app.register(profilesRoutes, { prefix: '/v1' })
   await app.register(statsRoutes, { prefix: '/v1' })
   await app.register(marketRoutes, { prefix: '/v1' })
   await app.register(referralsRoutes, { prefix: '/v1' })
