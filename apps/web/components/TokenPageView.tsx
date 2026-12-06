@@ -10,6 +10,7 @@ import type { Thesis } from '@/lib/api'
 import { fmtAge, fmtAlgo, fmtCompact, fmtPct, fmtPrice } from '@/lib/format'
 import type { CallItem } from '@/lib/social'
 import type { TokenView } from '@/lib/view'
+import { vestingWords } from '@/lib/vesting'
 import { callBadge, callDomId, thesisDomId } from './CallsFeed'
 import { ThesisFeed } from './ThesisFeed'
 
@@ -91,6 +92,13 @@ export function TokenPageView({ t, now, demo, panel, theses, graduating, calls, 
           <p className="mut">
             The Window: {t.windowDepositors} {t.windowDepositors === 1 ? 'wallet' : 'wallets'} put in {fmtAlgo(t.windowAlgo)} ALGO {t.windowDepositors === 1 ? 'at' : 'and all paid the same price,'} {fmtPrice(t.windowPrice)} ALGO per token. No one can mint,
             freeze or claw back.
+          </p>
+        )}
+        {t.windowVesting && (
+          <p className="mut">
+            Window shares on this launch vest: {vestingWords(t.windowVesting)}
+            {t.windowVesting.endsAt !== null ? `, so every Window token is unlocked by ${launched(t.windowVesting.endsAt)}` : ''}. Unlocked tokens can be sold on the curve, or moved to the wallet after
+            graduation, as often as you like.
           </p>
         )}
       </section>
@@ -191,6 +199,7 @@ export function TokenPageView({ t, now, demo, panel, theses, graduating, calls, 
                 every depositor gets the same price, at or above the curve&apos;s price shown above, and the chart opens. The creator&apos;s first buy, if any, was made at launch, before the Window, on the
                 fresh curve from the start price, and stays locked until graduation.
               </p>
+              {t.windowVesting && <p>On this launch the Window tokens unlock over time: {vestingWords(t.windowVesting)}.</p>}
             </div>
           ) : (
             <Chart prints={t.prints} firstOpen={t.firstOpen} price={t.price} change24h={t.change24h} markers={markers} onMarker={onCard} tall {...(demo ? { clock: now } : {})} />

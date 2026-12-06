@@ -4,8 +4,8 @@ import { nullLogger } from '@algorandfoundation/algokit-utils/types/logging'
 import { type QwoopDb, createDb, createPool, loadMigrations, migrateUp } from '@qwoop/db'
 import { CLAIM_BOX_MBR, buildRewardTree, decodeRewardsGlobals, toHex } from '@qwoop/market'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { QwoopFactoryClient } from '../../../contracts/clients/QwoopFactoryClient'
-import { type Deployment, type Signer, deployFactoryVersion, deployQwoop, deployTinymanLocal } from '../../../contracts/deploy/deploy'
+import type { QwoopFactoryV2Client } from '../../../contracts/clients/QwoopFactoryV2Client'
+import { type Deployment, type Signer, deployFactoryV2, deployQwoop, deployTinymanLocal } from '../../../contracts/deploy/deploy'
 import type { Alert } from '../src/alert.js'
 import { CashbackJob, weekStartOf } from '../src/cashback.js'
 import { decodeRewardsLog } from '../src/events.js'
@@ -28,8 +28,8 @@ let dispenser: Signer
 let keeper: Signer
 let guardian: Signer
 let d: Deployment
-/** A second factory version next to v1: the cashback counts the fees paid on both. */
-let v2: QwoopFactoryClient
+/** qwoop-factory/2 next to 1.1: the cashback counts the fees paid on both. */
+let v2: QwoopFactoryV2Client
 let now = new Date()
 let job: CashbackJob
 const alerts: Alert[] = []
@@ -102,7 +102,7 @@ beforeAll(async () => {
     rewardsPoster: keeper.toString(),
     rewardsGuardian: guardian.toString(),
   })
-  v2 = await deployFactoryVersion(algorand, { deployer, tinyman, nfdRegistry: 0n, nodeOperator: treasury, version: 'v2' }, d)
+  v2 = await deployFactoryV2(algorand, { deployer, tinyman, nfdRegistry: 0n, nodeOperator: treasury }, d)
   // launch 0 on each factory
   for (const [factory, asset] of [[d.factory.appId, 1n], [v2.appId, 2n]] as const) {
     await db
@@ -110,7 +110,7 @@ beforeAll(async () => {
       .values({ factory_app_id: factory, launch_id: 0n, asset_id: asset, creator: keeper.toString(), creator_deposit: 0n, launch_round: 1n, launch_txid: `L${asset}`, launched_at: new Date(0) } as never)
       .execute()
   }
-  job = new CashbackJob({ db, algorand, factoryAppIds: [d.factory.appId, v2.appId], rewardsAppId: d.rewards.appId, buybackAppId: d.buyback.appId, signer: keeper, now: () => now, alert: (a) => alerts.push(a) })
+  job = new CashbackJob({ db, algorand, factoryAppIds: [d.factory.appId, v2.appId], rewardsAppId: d.rewards.appId, buybackAppId: d.buyback.appId, signer: keeper, now: () => now, alert: (a) => alerts.push(a), factoryVersions: new Map([[d.factory.appId, '1.1'], [v2.appId, '2']]) })
   // the indexer is caught up unless a test says otherwise
   await indexedUntil(new Date(8.64e15))
 }, 300_000)

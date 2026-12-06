@@ -3,6 +3,7 @@ import algosdk from 'algosdk'
 import { BurnVaultClient, BurnVaultFactory } from '../clients/BurnVaultClient'
 import { QwoopBuybackClient, QwoopBuybackFactory } from '../clients/QwoopBuybackClient'
 import { QwoopFactoryClient, QwoopFactoryFactory } from '../clients/QwoopFactoryClient'
+import { QwoopFactoryV2Client, QwoopFactoryV2Factory } from '../clients/QwoopFactoryV2Client'
 import { QwoopRewardsClient, QwoopRewardsFactory } from '../clients/QwoopRewardsClient'
 import { POOL_BOOTSTRAP_FUNDING, poolProgram } from '../integration/helpers'
 
@@ -106,6 +107,26 @@ export async function deployFactoryVersion(
       args: { platform: live.buyback.appAddress.toString(), burnVault: live.burnVault.appId, tinyman: p.tinyman, nfdRegistry: p.nfdRegistry, nodeOperator: p.nodeOperator, rewards: live.rewards.appAddress.toString() },
       // names the version on chain, and keeps the create distinct from the first factory's (same sender and arguments)
       note: `qwoop:factory:${p.version}`,
+    })
+  ).appClient
+  await algorand.send.payment({ sender: p.deployer, receiver: factory.appAddress, amount: microAlgo(APP_ACCOUNT_MBR) })
+  return factory
+}
+
+/**
+ * QwoopFactoryV2 (`qwoop-factory/2`, vested window shares) next to a live deployment, wired exactly
+ * like deployFactoryVersion: same buyback as platform, same QwoopRewards, BurnVault and Tinyman.
+ * Its own ARC-56 and typed client: the 1.1 client keeps talking to the 1.1 factory unchanged.
+ */
+export async function deployFactoryV2(
+  algorand: AlgorandClient,
+  p: { deployer: Signer; tinyman: bigint; nfdRegistry: bigint; nodeOperator: string },
+  live: Deployment,
+): Promise<QwoopFactoryV2Client> {
+  const factory = (
+    await algorand.client.getTypedAppFactory(QwoopFactoryV2Factory, { defaultSender: p.deployer }).send.create.createApplication({
+      args: { platform: live.buyback.appAddress.toString(), burnVault: live.burnVault.appId, tinyman: p.tinyman, nfdRegistry: p.nfdRegistry, nodeOperator: p.nodeOperator, rewards: live.rewards.appAddress.toString() },
+      note: 'qwoop:factory:2',
     })
   ).appClient
   await algorand.send.payment({ sender: p.deployer, receiver: factory.appAddress, amount: microAlgo(APP_ACCOUNT_MBR) })

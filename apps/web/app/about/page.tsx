@@ -1,6 +1,7 @@
 import * as C from '@qwoop/curve'
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { VestingNote } from '@/components/VestingNote'
 import { Wordmark } from '@/components/bits'
 import { fmtAlgo } from '@/lib/format'
 import { FOUNDER, FOUNDER_QUOTE, TEAM_LINK, TEAM_PAGE } from '@/lib/team'
@@ -141,6 +142,15 @@ export default function AboutPage() {
                   {s.title} <small>{s.time}</small>
                 </h3>
                 <p>{s.body}</p>
+                {s.n === '2' && (
+                  <VestingNote>
+                    <p>
+                      Launches on Qwoop&apos;s v2 factory vest their Window shares: 25% unlocks when the Window settles, right after it closes, and the rest unlocks linearly over the next 48 hours.
+                      Unlocked tokens can be sold on the curve, or moved to the wallet after graduation, as often as needed. Launches on the earlier factory, $QWOOP included, hand out the whole share at
+                      once. Each token page says which applies.
+                    </p>
+                  </VestingNote>
+                )}
               </div>
             </li>
           ))}

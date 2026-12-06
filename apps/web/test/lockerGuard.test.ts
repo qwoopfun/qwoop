@@ -1,0 +1,157 @@
+import algosdk from 'algosdk'
+import { describe, expect, it } from 'vitest'
+import lockerSpec from '../../../contracts/smart_contracts/artifacts/qwoop_locker/QwoopLocker.arc56.json' with { type: 'json' }
+import { GroupRefused } from '../lib/guard'
+import { addPreset, fromBase, humanLocker, toBase } from '../lib/locker'
+import { LOCKER_SELECTOR, type LockerIntent, MAX_LOCK_BOX_PAY, checkLockerGroup, lockerIntent } from '../lib/lockerGuard'
+
+/**
+ * The browser's check of QwoopLocker groups: the shapes the API builds (apps/api/src/locker.ts) go
+ * through, and every way a compromised API could bend them is refused before the wallet opens.
+ */
+const GH = new Uint8Array(32).fill(7)
+const GH_B64 = btoa(String.fromCharCode(...GH))
+const params = (fee = 0n): algosdk.SuggestedParams => ({ fee, flatFee: true, minFee: 1000n, firstValid: 1n, lastValid: 100n, genesisHash: GH, genesisID: 'test' })
+const me = algosdk.generateAccount().addr.toString()
+const thief = algosdk.generateAccount().addr.toString()
+const sponsor = algosdk.generateAccount().addr.toString()
+const LOCKER = 4242n
+const OTHER_APP = 4343n
+const lockerAddr = algosdk.getApplicationAddress(LOCKER).toString()
+const ASSET = 77n
+const UNLOCK = 1_900_000_000n
+const u64 = (v: bigint) => algosdk.bigIntToBytes(v, 8)
+
+const pay = (receiver: string, amount: bigint, extra: Partial<{ sender: string; closeRemainderTo: string; rekeyTo: string; fee: bigint }> = {}) =>
+  algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender: extra.sender ?? me, receiver, amount, suggestedParams: params(extra.fee), ...(extra.closeRemainderTo ? { closeRemainderTo: extra.closeRemainderTo } : {}), ...(extra.rekeyTo ? { rekeyTo: extra.rekeyTo } : {}) })
+const axfer = (receiver: string, amount: bigint, extra: Partial<{ assetIndex: bigint; closeRemainderTo: string; assetSender: string }> = {}) =>
+  algosdk.makeAssetTransferTxnWithSuggestedParamsFromObject({ sender: me, receiver, amount, assetIndex: extra.assetIndex ?? ASSET, suggestedParams: params(), ...(extra.closeRemainderTo ? { closeRemainderTo: extra.closeRemainderTo } : {}), ...(extra.assetSender ? { assetSender: extra.assetSender } : {}) })
+const call = (appArgs: Uint8Array[], extra: Partial<{ appIndex: bigint; onComplete: algosdk.OnApplicationComplete }> = {}) =>
+  algosdk.makeApplicationCallTxnFromObject({ sender: me, appIndex: extra.appIndex ?? LOCKER, onComplete: extra.onComplete ?? algosdk.OnApplicationComplete.NoOpOC, appArgs, suggestedParams: params(), foreignAssets: [ASSET] })
+const carrier = () => pay(sponsor, 0n, { sender: sponsor, fee: 5_000n })
+
+const optInPay = () => pay(lockerAddr, 109_300n)
+const optInCall = (asset = ASSET) => call([LOCKER_SELECTOR.optIn, u64(asset)])
+const lockAxfer = (amount = 5_000_000n, assetIndex = ASSET) => axfer(lockerAddr, amount, { assetIndex })
+const boxPay = (amount = 31_700n) => pay(lockerAddr, amount)
+const lockCall = (unlockAt = UNLOCK) => call([LOCKER_SELECTOR.lock, u64(unlockAt)])
+
+const lockIntent: LockerIntent = { kind: 'lock', asset: ASSET, amount: 5_000_000n, unlockAt: UNLOCK }
+
+/** Groups the transactions (a sponsor carrier last unless told not to) and runs the guard; null when it lets them through. */
+function run(txns: algosdk.Transaction[], intent: LockerIntent, sign?: number[], o: { carrier?: boolean; locker?: bigint | null; group?: boolean } = {}) {
+  const all = o.carrier === false ? txns : [...txns, carrier()]
+  if (o.group !== false) algosdk.assignGroupID(all)
+  const signIndexes = sign ?? txns.map((_, i) => i)
+  try {
+    checkLockerGroup(all.map((t) => algosdk.encodeUnsignedTransaction(t)), signIndexes, me, intent, { locker: o.locker === undefined ? LOCKER : o.locker, genesisHash: GH_B64 })
+    return null
+  } catch (e) {
+    expect(e).toBeInstanceOf(GroupRefused)
+    return (e as Error).message
+  }
+}
+
+describe('the locker selectors', () => {
+  it('are the ARC-56 spec methods, with the same arguments', () => {
+    const spec = Object.fromEntries((lockerSpec.methods as { name: string; args: { type: string }[]; returns: { type: string } }[]).map((m) => [m.name, `${m.name}(${m.args.map((a) => a.type).join(',')})${m.returns.type}`]))
+    for (const [name, selector] of Object.entries(LOCKER_SELECTOR)) {
+      expect(algosdk.ABIMethod.fromSignature(spec[name]!).getSelector()).toEqual(selector)
+    }
+  })
+})
+
+describe('a lock', () => {
+  it('lets the first lock of a token through (opt-in, tokens, deposit, call), and a later one', () => {
+    expect(run([optInPay(), optInCall(), lockAxfer(), boxPay(), lockCall()], lockIntent)).toBeNull()
+    expect(run([lockAxfer(), boxPay(), lockCall()], lockIntent)).toBeNull()
+    // without a sponsor the user pays the fee: no carrier
+    expect(run([lockAxfer(), boxPay(), lockCall()], lockIntent, undefined, { carrier: false })).toBeNull()
+  })
+
+  it('refuses another token, amount or unlock date than the one shown', () => {
+    expect(run([lockAxfer(4_000_000n), boxPay(), lockCall()], lockIntent)).toMatch(/different amount/)
+    expect(run([lockAxfer(5_000_000n, 78n), boxPay(), lockCall()], lockIntent)).toMatch(/different token/)
+    expect(run([lockAxfer(), boxPay(), lockCall(UNLOCK - 1n)], lockIntent)).toMatch(/different unlock date/)
+    expect(run([optInPay(), optInCall(78n), lockAxfer(), boxPay(), lockCall()], lockIntent)).toMatch(/opts the locker in to a different token/)
+  })
+
+  it('refuses tokens or ALGO going anywhere but the locker', () => {
+    expect(run([axfer(thief, 5_000_000n), boxPay(), lockCall()], lockIntent)).toMatch(/not the Qwoop locker/)
+    expect(run([lockAxfer(), pay(thief, 31_700n), lockCall()], lockIntent)).toMatch(/not the Qwoop locker/)
+    expect(run([lockAxfer(), boxPay(), lockCall(), pay(lockerAddr, 1_000_000n)], lockIntent)).toMatch(/pays more than a lock takes/)
+    expect(run([lockAxfer(), boxPay(), lockAxfer(1n), lockCall()], lockIntent)).toMatch(/tokens of this lock|moves more tokens/)
+  })
+
+  it('caps the deposits', () => {
+    expect(run([lockAxfer(), boxPay(MAX_LOCK_BOX_PAY + 1n), lockCall()], lockIntent)).toMatch(/far above what a lock takes/)
+    expect(run([pay(lockerAddr, 5_000_000n), optInCall(), lockAxfer(), boxPay(), lockCall()], lockIntent)).toMatch(/far above what it takes/)
+  })
+
+  it('refuses close-outs, rekeys, clawbacks and other apps', () => {
+    expect(run([lockAxfer(), pay(lockerAddr, 31_700n, { closeRemainderTo: thief }), lockCall()], lockIntent)).toMatch(/empty your account/)
+    expect(run([lockAxfer(), pay(lockerAddr, 31_700n, { rekeyTo: thief }), lockCall()], lockIntent)).toMatch(/hand control/)
+    expect(run([axfer(lockerAddr, 5_000_000n, { closeRemainderTo: thief }), boxPay(), lockCall()], lockIntent)).toMatch(/close out your tokens/)
+    expect(run([axfer(lockerAddr, 5_000_000n, { assetSender: thief }), boxPay(), lockCall()], lockIntent)).toMatch(/clawback/)
+    expect(run([lockAxfer(), boxPay(), call([LOCKER_SELECTOR.lock, u64(UNLOCK)], { appIndex: OTHER_APP })], lockIntent)).toMatch(/not to the Qwoop locker/)
+    expect(run([lockAxfer(), boxPay(), call([LOCKER_SELECTOR.lock, u64(UNLOCK)], { onComplete: algosdk.OnApplicationComplete.OptInOC })], lockIntent)).toMatch(/more than a plain call/)
+    expect(run([lockAxfer(), boxPay(), lockCall(), call([LOCKER_SELECTOR.withdraw, u64(0n)])], lockIntent)).toMatch(/exactly one lock/)
+  })
+
+  it('refuses a group that is not bound together, or a transaction from someone else', () => {
+    expect(run([lockAxfer(), boxPay(), lockCall()], lockIntent, undefined, { group: false })).toMatch(/not bound together/)
+    expect(run([lockAxfer(), boxPay(), lockCall(), pay(thief, 1n, { sender: thief })], lockIntent, [0, 1, 2])).toMatch(/not the fee sponsor/)
+  })
+
+  it('refuses everything when the build has no locker id', () => {
+    expect(run([lockAxfer(), boxPay(), lockCall()], lockIntent, undefined, { locker: null })).toMatch(/without the locker id/)
+  })
+})
+
+describe('a withdrawal and an extension', () => {
+  const w: LockerIntent = { kind: 'withdrawLock', lockId: 3n, asset: ASSET }
+  const x: LockerIntent = { kind: 'extendLock', lockId: 3n, unlockAt: UNLOCK + 86_400n }
+
+  it('let the API shapes through: a withdrawal (with the opt-in back to the token when needed), an extension', () => {
+    expect(run([call([LOCKER_SELECTOR.withdraw, u64(3n)])], w)).toBeNull()
+    expect(run([axfer(me, 0n), call([LOCKER_SELECTOR.withdraw, u64(3n)])], w)).toBeNull()
+    expect(run([call([LOCKER_SELECTOR.extend, u64(3n), u64(UNLOCK + 86_400n)])], x)).toBeNull()
+  })
+
+  it('refuse another lock, another date, a payment or tokens leaving the wallet', () => {
+    expect(run([call([LOCKER_SELECTOR.withdraw, u64(4n)])], w)).toMatch(/another lock/)
+    expect(run([axfer(me, 0n, { assetIndex: 78n }), call([LOCKER_SELECTOR.withdraw, u64(3n)])], w)).toMatch(/does not send tokens/)
+    expect(run([axfer(lockerAddr, 1n), call([LOCKER_SELECTOR.withdraw, u64(3n)])], w)).toMatch(/does not send tokens/)
+    expect(run([pay(lockerAddr, 1n), call([LOCKER_SELECTOR.withdraw, u64(3n)])], w)).toMatch(/should not pay/)
+    expect(run([call([LOCKER_SELECTOR.extend, u64(3n), u64(UNLOCK)])], x)).toMatch(/different unlock date/)
+    expect(run([call([LOCKER_SELECTOR.extend, u64(4n), u64(UNLOCK + 86_400n)])], x)).toMatch(/another lock/)
+    expect(run([call([LOCKER_SELECTOR.withdraw, u64(3n)])], x)).toMatch(/not the extension/)
+    expect(run([pay(lockerAddr, 1n), call([LOCKER_SELECTOR.extend, u64(3n), u64(UNLOCK + 86_400n)])], x)).toMatch(/should not pay or move/)
+  })
+})
+
+describe('the request and the helpers', () => {
+  it('reads the intent from the button, and refuses what it cannot read', () => {
+    expect(lockerIntent('lock', { assetId: '77', amount: '5000000', unlockAt: '1900000000' })).toEqual(lockIntent)
+    expect(lockerIntent('withdrawLock', { lockId: '3', assetId: '77' })).toEqual({ kind: 'withdrawLock', lockId: 3n, asset: ASSET })
+    expect(() => lockerIntent('lock', { assetId: '77', amount: '-1', unlockAt: '1' })).toThrow(GroupRefused)
+    expect(() => lockerIntent('sell', {})).toThrow(GroupRefused)
+  })
+
+  it('counts months on the calendar and amounts in the token\'s decimals', () => {
+    const aug31 = Date.UTC(2027, 7, 31, 12) / 1000
+    expect(new Date(addPreset(aug31, { label: '6 months', months: 6 }) * 1000).toISOString()).toBe('2028-02-29T12:00:00.000Z')
+    expect(addPreset(aug31, { label: '30 days', days: 30 }) - aug31).toBe(30 * 86_400)
+    expect(toBase('1.5', 6)).toBe(1_500_000n)
+    expect(toBase('1.1234567', 6)).toBe(0n)
+    expect(toBase('3', 0)).toBe(3n)
+    expect(fromBase(1_500_000n, 6)).toBe('1.5')
+    expect(fromBase(2n ** 64n - 1n, 0)).toBe('18446744073709551615')
+  })
+
+  it('says the contract messages plainly', () => {
+    expect(humanLocker('still locked')).toMatch(/Nobody can withdraw it before the unlock date/)
+    expect(humanLocker('only later')).toMatch(/never shortened/)
+    expect(humanLocker('something else')).toBe('something else')
+  })
+})

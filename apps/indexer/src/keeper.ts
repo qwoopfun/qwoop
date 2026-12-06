@@ -1,13 +1,13 @@
 import { type AlgorandClient, microAlgo } from '@algorandfoundation/algokit-utils'
 import type { AppClient } from '@algorandfoundation/algokit-utils/types/app-client'
 import buybackSpec from '@qwoop/contracts/artifacts/qwoop_buyback/QwoopBuyback.arc56.json' with { type: 'json' }
-import factorySpec from '@qwoop/contracts/artifacts/qwoop_factory/QwoopFactory.arc56.json' with { type: 'json' }
 import { WINDOW_ROUNDS } from '@qwoop/curve'
 import type { QwoopDb } from '@qwoop/db'
 import { POOL_BOOTSTRAP_FUNDING, decodeFactoryLog, poolProgram } from '@qwoop/market'
 import algosdk from 'algosdk'
 import { sql } from 'kysely'
 import { type AlertSink, consoleAlert } from './alert.js'
+import { type FactoryVersions, specOf } from './factories.js'
 import { ALARM_POOLS, recentAlerts } from './poolwatch.js'
 
 export type KeeperSigner = algosdk.Address & { signer: algosdk.TransactionSigner }
@@ -18,6 +18,8 @@ export interface KeeperOptions {
   algorand: AlgorandClient
   /** Every factory served, oldest first: each launch's calls go to the factory that holds it. */
   factoryAppIds: readonly bigint[]
+  /** The version each factory runs (the startup checks): each is called through its own ARC-56. */
+  factoryVersions?: FactoryVersions
   buybackAppId: bigint
   tinymanAppId: bigint
   /** A hot account holding only fee money: the contracts have no admin, it can move nothing but its own ALGO. */
@@ -152,8 +154,9 @@ export class QwoopKeeper {
     const client = (spec: unknown, appId: bigint) =>
       o.algorand.client.getAppClientById({ appSpec: JSON.stringify(spec), appId, defaultSender: o.signer })
     if (o.factoryAppIds.length === 0) throw new Error('the keeper needs at least one factory')
-    // every version is called through its own ARC-56; v1's is the only one so far
-    this.factories = new Map(o.factoryAppIds.map((id) => [id, client(factorySpec, id)]))
+    // every version is called through its own ARC-56 (settleWindow, graduationCost, graduate,
+    // harvest, sweepPlatformFees keep their signatures across versions, but the spec follows the code)
+    this.factories = new Map(o.factoryAppIds.map((id) => [id, client(specOf(id, o.factoryVersions), id)]))
     this.buyback = client(buybackSpec, o.buybackAppId)
     this.harvestEvery = o.harvestEveryRounds ?? 30_000n
     this.harvestMin = o.harvestMinAlgo ?? 1_000_000n

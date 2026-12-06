@@ -181,6 +181,61 @@ describe('the creator first buy at launch (factories from 1.1)', () => {
   })
 })
 
+describe('vested window shares (qwoop-factory/2)', () => {
+  const applier = new Applier()
+  const V2_FACTORY = 3_003n
+  const ASSET = 7_000n
+  const deposit = C.windowWalletCap(P, F)
+
+  it('counts the whole share once, takes sells and partial claims off it, and keeps what still vests', async () => {
+    await apply(applier, at(V2_FACTORY, 'V2LAUNCH', 600n, [{ name: 'Launched', launchId: 0n, asset: ASSET, creator: CREATOR, creatorBuy: 0n, round: 600n }]))
+    await apply(applier, at(V2_FACTORY, 'V2DEP', 601n, [{ name: 'Deposited', asset: ASSET, depositor: DEPOSITOR, amount: deposit, walletTotal: deposit, windowTotal: deposit }], { sender: DEPOSITOR }))
+    const s = C.settleWindow(P, F, C.initialState(P), deposit)
+    await apply(applier, at(V2_FACTORY, 'V2SETTLE', 611n, [
+      { name: 'WindowSettled', asset: ASSET, deposits: deposit, algoSpent: s.algoSpent, tokens: s.tokensOut, refund: s.refund, ...fees(s), realAlgo: s.next.realAlgo, tokenReserve: s.next.tokenReserve },
+    ], { sender: STRANGER }))
+    const share = s.tokensOut
+    const instant = C.windowVested(share, 0n, 0n)
+    // the first sell opens the share (WindowClaimed: the whole share, owned) and sells its unlocked 25%
+    const out = C.quoteSell(P, F, s.next, instant)
+    await apply(applier, at(V2_FACTORY, 'V2SELL', 612n, [
+      { name: 'WindowClaimed', asset: ASSET, holder: DEPOSITOR, deposit, tokens: share, refund: 0n, locked: false },
+      { name: 'WindowUnlocked', asset: ASSET, holder: DEPOSITOR, amount: instant, released: instant, share },
+      { name: 'Traded', asset: ASSET, trader: DEPOSITOR, isBuy: false, algo: out.algoOut, tokens: instant, feeCreator: out.fee.creator, feePlatform: out.fee.platform, feeLiquidity: out.fee.liquidity, realAlgo: out.next.realAlgo, tokenReserve: out.next.tokenReserve },
+    ], { sender: DEPOSITOR }))
+    expect(await holderOf(V2_FACTORY, 0n, DEPOSITOR)).toEqual({ balance: share - instant, locked: 0n, balance_asa: 0n })
+    expect(await db.selectFrom('window_claims').select('tokens').where('factory_app_id', '=', V2_FACTORY).execute()).toEqual([{ tokens: share }])
+
+    // after graduation: a claim at 24 h sends what unlocked since, the rest keeps vesting in the factory
+    const day = C.windowVested(share, 0n, C.WINDOW_VEST_SECONDS / 2n) - instant
+    const vesting1 = share - instant - day
+    await apply(applier, at(V2_FACTORY, 'V2CLAIM1', 900n, [
+      { name: 'WindowUnlocked', asset: ASSET, holder: DEPOSITOR, amount: day, released: instant + day, share },
+      { name: 'TokensClaimedVested', asset: ASSET, holder: DEPOSITOR, amount: day, vesting: vesting1 },
+    ], { sender: DEPOSITOR }))
+    expect(await holderOf(V2_FACTORY, 0n, DEPOSITOR)).toEqual({ balance: vesting1, locked: 0n, balance_asa: day })
+    // replaying the round changes nothing
+    await apply(new Applier(), at(V2_FACTORY, 'V2CLAIM1', 900n, [
+      { name: 'WindowUnlocked', asset: ASSET, holder: DEPOSITOR, amount: day, released: instant + day, share },
+      { name: 'TokensClaimedVested', asset: ASSET, holder: DEPOSITOR, amount: day, vesting: vesting1 },
+    ], { sender: DEPOSITOR }))
+    expect(await holderOf(V2_FACTORY, 0n, DEPOSITOR)).toEqual({ balance: vesting1, locked: 0n, balance_asa: day })
+
+    // at 48 h the last claim empties the position
+    await apply(applier, at(V2_FACTORY, 'V2CLAIM2', 1_000n, [
+      { name: 'WindowUnlocked', asset: ASSET, holder: DEPOSITOR, amount: vesting1, released: share, share },
+      { name: 'TokensClaimedVested', asset: ASSET, holder: DEPOSITOR, amount: vesting1, vesting: 0n },
+    ], { sender: DEPOSITOR }))
+    expect(await holderOf(V2_FACTORY, 0n, DEPOSITOR)).toEqual({ balance: 0n, locked: 0n, balance_asa: share - instant })
+    const claims = await db.selectFrom('token_claims').select('amount').where('factory_app_id', '=', V2_FACTORY).orderBy('round').execute()
+    expect(claims).toEqual([{ amount: day }, { amount: vesting1 }])
+    const topics = await db.selectFrom('outbox').select('topic').where(sql<boolean>`payload::jsonb->>'factoryAppId' = ${V2_FACTORY.toString()}`).orderBy('id').execute()
+    // published once each, never on a replay; WindowUnlocked has no row of its own and is not published
+    expect(topics.map((t) => t.topic).filter((t) => t === 'chain.TokensClaimedVested')).toHaveLength(2)
+    expect(topics.map((t) => t.topic).filter((t) => t === 'chain.WindowUnlocked')).toHaveLength(0)
+  })
+})
+
 describe('the creator window deposit on a factory before 1.1', () => {
   const applier = new Applier()
   const ASSET = 6_000n

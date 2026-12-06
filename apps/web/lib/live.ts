@@ -125,6 +125,7 @@ export function detailView(d: LaunchDetail, trades: TradeRow[], holders: HolderR
     ...base,
     about,
     windowPrice: d.window.settlement?.price ? Number(d.window.settlement.price) : 0,
+    windowVesting: d.window.vesting ?? null,
     volumes: candles.length > 0 ? vol : base.volumes,
     creatorEarned: micro(l.creatorFees),
     prints: candlePrints(candles),

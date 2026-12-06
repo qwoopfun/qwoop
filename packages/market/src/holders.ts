@@ -90,6 +90,7 @@ export class HolderBook {
         this.pool = e.pool
         break
       case 'TokensClaimed':
+      case 'TokensClaimedVested':
         // The tokens move to the holder's wallet as the ASA: the balance stays theirs, and the
         // creator's locked tokens become free. After graduation the ASA holdings are the truth.
         if (e.holder === this.creator && this.creatorLocked > 0n) {

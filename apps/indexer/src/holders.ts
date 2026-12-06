@@ -9,6 +9,8 @@ export interface HolderSyncOptions {
   /** Every factory served: their accounts (and their BurnVaults) are never counted as wallets. */
   factoryAppIds: readonly bigint[]
   buybackAppId: bigint
+  /** QwoopLocker, when set: its account holds other people's locked tokens, never counted as a wallet (locks are in qwoop.locks). */
+  lockerAppId?: bigint
   /** A token with activity is re-read at most this often (default 30 s). */
   minIntervalMs?: number
   /** Every graduated token is re-read at least this often, for transfers no trade announced (default 1 h). */
@@ -46,6 +48,7 @@ export class HolderSync {
     if (this.systemAccounts !== undefined) return this.systemAccounts
     const m = new Map<string, HolderKind>()
     m.set(algosdk.getApplicationAddress(this.o.buybackAppId).toString(), 'app')
+    if (this.o.lockerAppId !== undefined) m.set(algosdk.getApplicationAddress(this.o.lockerAppId).toString(), 'app')
     for (const factory of this.o.factoryAppIds) {
       m.set(algosdk.getApplicationAddress(factory).toString(), 'app')
       const app = await this.o.algod.getApplicationByID(factory).do()

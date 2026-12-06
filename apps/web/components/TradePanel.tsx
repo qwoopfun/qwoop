@@ -5,12 +5,14 @@ import { cleanLabel } from '@qwoop/market'
 import { useWallet } from '@txnlab/use-wallet-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { type Positions, api, micro, quoteErrorText } from '@/lib/api'
+import { NETWORK, type Positions, api, micro, quoteErrorText } from '@/lib/api'
+import { type ChainCurve, type ChainWindowShare, readCurve, readWindowShare } from '@/lib/chain'
 import { fmtAlgo, fmtTokens } from '@/lib/format'
 import { findLaunch } from '@/lib/launch'
 import { TERMINAL_FEE_BPS, poolBuyInput, poolSellNet } from '@/lib/market'
 import { decimalToMicro, shareOf, useSwapSettings } from '@/lib/useSwapSettings'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
+import { VEST_CLOCK_MARGIN_S, type VestingTerms, freeInApp, shareVesting, vestingWords } from '@/lib/vesting'
 import type { Stage } from '@/lib/view'
 import { Label, NotOfficial } from './NotOfficial'
 import { PresetRow, TradeHead } from './SwapSettings'
@@ -37,6 +39,8 @@ interface Props {
   readonly windowLeft: number | null
   /** The indexed round the page data comes from: positions reload when it moves. */
   readonly rev: string | null
+  /** qwoop-factory/2: how the Window shares vest (from the API); null or absent: they do not (1.1). */
+  readonly vesting?: VestingTerms | null
   /** Called after a confirmed transaction, so the page reloads its data. */
   readonly onDone: () => void
 }
@@ -63,7 +67,7 @@ const QUOTE_RETRY_MS = 10_000
 const fmtDate = (t: number) => new Date(t * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 
 /** Deposit in the Window, buy and sell on the curve or the pool, claim: one wallet signature each. */
-export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, stage, graduating, exitOpensAt = null, creator, creatorFees, realAlgo, tokenReserve, windowLeft, rev, onDone }: Props) {
+export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, stage, graduating, exitOpensAt = null, creator, creatorFees, realAlgo, tokenReserve, windowLeft, rev, vesting = null, onDone }: Props) {
   const { activeAddress } = useWallet()
   const falcon = useIsFalcon()
   const tx = useTx()
@@ -112,10 +116,43 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
   const ref = useMemo(() => ({ factoryAppId, launchId }), [factoryAppId, launchId])
   const mine = findLaunch(pos?.positions, ref)
   const deposit = findLaunch(pos?.windowDeposits, ref)
+
+  // qwoop-factory/2: the wallet's Window share vests. Its state comes from the chain (the curve box and
+  // the share box, the same state the factory reads), and only for a wallet with a stake in this launch
+  const staked = Boolean(deposit) || mine !== undefined
+  const [vestState, setVestState] = useState<{ curve: ChainCurve; box: ChainWindowShare | null } | null>(null)
+  const loadVesting = useCallback(() => {
+    if (vesting === null || !activeAddress || !staked || stage === 'window') return setVestState(null)
+    let live = true
+    const f = BigInt(factoryAppId)
+    const id = BigInt(launchId)
+    Promise.all([readCurve(NETWORK, f, id), readWindowShare(NETWORK, f, id, activeAddress)])
+      .then(([curve, box]) => live && setVestState({ curve, box }))
+      .catch(() => live && setVestState(null))
+    return () => {
+      live = false
+    }
+  }, [vesting, activeAddress, staked, stage, factoryAppId, launchId])
+  useEffect(loadVesting, [loadVesting, rev])
+  const vest = vestState?.box ? shareVesting(vestState.curve, vestState.box, nowSec) : null
+  // what may be signed for now: a little behind the browser's clock, never ahead of the block's
+  const vestSafe = vestState?.box ? shareVesting(vestState.curve, vestState.box, nowSec - VEST_CLOCK_MARGIN_S) : null
+  // the unlock moves with time: the panel's clock ticks while part of the share is still locked
+  const stillVesting = vest !== null && vest.locked > 0n
+  useEffect(() => {
+    if (!stillVesting) return
+    const t = setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 30_000)
+    return () => clearInterval(t)
+  }, [stillVesting])
+
   // tokens the user can sell: in the app on the curve, in the wallet on the pool
   // after the exit opens the creator can also sell the locked tokens of the first buy (the contract takes them first)
   const lockedSellable = exitOpen && mine && activeAddress === creator ? big(mine.locked) : 0n
-  const sellMicro = mine ? big(stage === 'graduated' ? mine.wallet : mine.inApp) + lockedSellable : 0n
+  // on the curve a vesting launch sells only the unlocked part of the Window share (plus any balance)
+  const inAppFree = vesting !== null ? freeInApp(mine ? big(mine.inApp) : 0n, vestSafe) : mine ? big(mine.inApp) : 0n
+  const sellMicro = stage === 'graduated' ? (mine ? big(mine.wallet) : 0n) : inAppFree + lockedSellable
+  // after graduation: what claimTokens sends now (on a vesting launch, without the part still locked)
+  const claimMicro = mine === undefined && vestSafe === null ? 0n : vesting !== null ? inAppFree + (mine ? big(mine.locked) : 0n) : mine ? big(mine.claimable) : 0n
   const sellable = Number(sellMicro) / 1e6
 
   const state: C.CurveState = useMemo(() => ({ realAlgo: BigInt(realAlgo), tokenReserve: BigInt(tokenReserve) }), [realAlgo, tokenReserve])
@@ -335,6 +372,14 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
             <dd>same for every depositor</dd>
             <dt>Per wallet</dt>
             <dd className={bad ? 'dn' : ''}>0.1 to {CAP_TEXT} ALGO</dd>
+            {vesting !== null && (
+              <>
+                <dt>Unlock</dt>
+                <dd>
+                  {vesting.instantBps / 100}% at the close, the rest over {vesting.seconds / 3600} h
+                </dd>
+              </>
+            )}
           </>
         )}
         {(quote?.kind === 'buy' || quote?.kind === 'sell') && (
@@ -397,16 +442,26 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
       )}
       {risks}
 
-      {activeAddress && (deposit || (mine && stage === 'graduated' && micro(mine.claimable) > 0) || (isCreator && creatorFees > 0)) && (
+      {activeAddress && vesting !== null && stage !== 'window' && vest !== null && vest.share > 0n && (
+        <p className="fine" role="status">
+          Your Window share: {fmtTokens(Number(vest.vested) / 1e6)} of {fmtTokens(Number(vest.share) / 1e6)} {shown} unlocked
+          {vest.locked > 0n ? `; the rest unlocks gradually until ${fmtDate(vest.endsAt)}` : ''}.
+          {vest.locked > 0n && (stage === 'graduated' ? ' Claim again later for the rest.' : ' Only the unlocked part can be sold.')}
+        </p>
+      )}
+      {vesting !== null && stage === 'window' && (
+        <p className="fine">Window tokens on this launch unlock over time: {vestingWords(vesting)}.</p>
+      )}
+      {activeAddress && (deposit || (stage === 'graduated' && claimMicro > 0n) || (isCreator && creatorFees > 0)) && (
         <div className="claims">
           {deposit && (
             <button className="btn wide" disabled={busy || !deposit.claimable} onClick={() => void claim('claimWindow')} title={deposit.claimable ? '' : 'The Window is still open'}>
               {deposit.claimable ? `Claim your Window share (${fmtAlgo(micro(deposit.deposited))} ALGO in)` : `In the Window: ${fmtAlgo(micro(deposit.deposited))} ALGO`}
             </button>
           )}
-          {mine && stage === 'graduated' && micro(mine.claimable) > 0 && (
+          {stage === 'graduated' && claimMicro > 0n && (
             <button className="btn wide" disabled={busy} onClick={() => void claim('claimTokens')}>
-              Move {fmtTokens(micro(mine.claimable))} <Label s={ticker} /> to your wallet
+              Move {fmtTokens(Number(claimMicro) / 1e6)} <Label s={ticker} /> to your wallet
             </button>
           )}
           {isCreator && creatorFees > 0 && (

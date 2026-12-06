@@ -108,12 +108,13 @@ export class QwoopIndexer {
     // One filter per app: the subscriber passes `application-id` to the indexer only for a single
     // id, and a list would make it page through every transaction of every round. Every factory is
     // read in the same pass, so their events land in one transaction with the one watermark.
-    const { factories, buyback, tinyman, rewards } = this.o.apps
+    const { factories, buyback, tinyman, rewards, locker } = this.o.apps
     const filters: NamedTransactionFilter[] = [
       ...factories.map((appId) => ({ name: `factory:${appId}`, filter: { appId } })),
       { name: 'buyback', filter: { appId: buyback } },
     ]
     if (rewards !== undefined) filters.push({ name: 'rewards', filter: { appId: rewards } })
+    if (locker !== undefined) filters.push({ name: 'locker', filter: { appId: locker } })
     // every Tinyman swap in the range (the indexer cannot filter by pool); the applier keeps ours
     if (tinyman !== undefined) filters.push({ name: 'pools', filter: { appId: tinyman, customFilter: (t) => isTinymanSwap(t.applicationTransaction?.applicationArgs) } })
     const r = await getSubscribedTransactions(
@@ -157,7 +158,7 @@ export class QwoopIndexer {
   /** Re-reads the whole history: the chain tables are derived data. */
   async rebuild(): Promise<void> {
     await this.o.db.transaction().execute(async (trx) => {
-      for (const t of ['theses', 'pokes', 'platform_sweeps', 'creator_claims', 'token_claims', 'harvests', 'graduations', 'holders', 'candles', 'trades', 'window_claims', 'window_settlements', 'window_deposits', 'curves', 'risk_scores', 'keeper_jobs', 'launches'] as const) {
+      for (const t of ['locks', 'theses', 'pokes', 'platform_sweeps', 'creator_claims', 'token_claims', 'harvests', 'graduations', 'holders', 'candles', 'trades', 'window_claims', 'window_settlements', 'window_deposits', 'curves', 'risk_scores', 'keeper_jobs', 'launches'] as const) {
         await trx.deleteFrom(t).execute()
       }
       await trx.deleteFrom('indexer_state').where('name', '=', this.name).execute()

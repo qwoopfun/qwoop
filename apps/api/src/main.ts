@@ -1,21 +1,26 @@
 import { AlgorandClient, microAlgo } from '@algorandfoundation/algokit-utils'
-import factorySpec from '@qwoop/contracts/artifacts/qwoop_factory/QwoopFactory.arc56.json' with { type: 'json' }
 import { createDb, createPool, currentFactory, parseFactoryAppIds } from '@qwoop/db'
 import algosdk from 'algosdk'
 import { buildApp } from './app.js'
+import { factoryKind } from './factories.js'
 import { parsePause } from './pause.js'
 import { housekeeping } from './housekeeping.js'
 import { Sponsor, sponsorAccountFromSecret } from './sponsor.js'
 import { startupChecks, withRetry } from './startup.js'
+import { lockerStartupCheck } from './locker.js'
 
 /**
  * The "api" service (Railway). Everything comes from the environment:
  *   QWOOP_DATABASE_URL      the qwoop_api login (never the owner)
  *   ALGOD_SERVER, ALGOD_TOKEN, INDEXER_SERVER, INDEXER_TOKEN   (Nodely)
  *   QWOOP_FACTORY_APP_IDS   every QwoopFactory, comma-separated, oldest first; the last one takes the new
- *                           launches (the single QWOOP_FACTORY_APP_ID still works as a list of one)
+ *                           launches (the single QWOOP_FACTORY_APP_ID still works as a list of one).
+ *                           Versions are mixed freely (1.1 and 2): each factory's version is read from
+ *                           its code on chain at start, never configured
  *   QWOOP_BUYBACK_APP_ID, QWOOP_TINYMAN_APP_ID
  *   QWOOP_REWARDS_APP_ID    optional: QwoopRewards (the cashback card and its claim)
+ *   QWOOP_LOCKER_APP_ID     optional: QwoopLocker (token locks: the /v1/locks reads and the lock, withdrawLock
+ *                           and extendLock groups); the API does not start when that app is not this build's locker
  *   QWOOP_ORIGINS           comma-separated web origins (https://qwoop.fun,https://www.qwoop.fun)
  *   QWOOP_PROXY_HOPS        proxies in front of the API (default 1, Railway's edge); 0 when exposed directly
  *   QWOOP_CLIENT_IP_HEADER  optional: the header the edge overwrites with the client IP (Railway: x-real-ip);
@@ -42,7 +47,8 @@ import { startupChecks, withRetry } from './startup.js'
  *   QWOOP_UPLOADS_PER_DAY   optional: image uploads by everyone in a day (default 50; Pinata's free plan holds 500 files)
  *
  * At start, the API refuses to serve when the node is on another network than QWOOP_GENESIS_HASH, when
- * the current factory runs other code than this build's artifact, or when the Tinyman app is missing.
+ * a configured factory runs code that is no factory version this build knows (src/factories.ts), or
+ * when the Tinyman app is missing.
  */
 function env(name: string, fallback?: string): string {
   const v = process.env[name] ?? fallback
@@ -74,8 +80,12 @@ const algorand = AlgorandClient.fromClients({ algod, indexer })
 const genesisHash = Buffer.from((await withRetry(() => algod.getTransactionParams().do())).genesisHash ?? new Uint8Array()).toString('base64')
 const factoryAppIds = parseFactoryAppIds(process.env.QWOOP_FACTORY_APP_IDS, process.env.QWOOP_FACTORY_APP_ID)
 const tinymanAppId = BigInt(env('QWOOP_TINYMAN_APP_ID'))
-// the wrong network, or a factory deployed from another branch than this build: stop before serving
-await startupChecks(algod, { genesisHash, expectedGenesisHash: process.env.QWOOP_GENESIS_HASH?.trim(), factoryAppId: currentFactory(factoryAppIds), artifactApprovalBase64: factorySpec.byteCode.approval, tinymanAppId })
+// the wrong network, or a factory this build does not know: stop before serving. The versions found
+// (by each factory's code on chain) decide how each one is called
+const factoryVersions = await startupChecks(algod, { genesisHash, expectedGenesisHash: process.env.QWOOP_GENESIS_HASH?.trim(), factoryAppIds, tinymanAppId })
+// the token locks: off until QwoopLocker is deployed and its id set
+const lockerAppId = process.env.QWOOP_LOCKER_APP_ID ? BigInt(process.env.QWOOP_LOCKER_APP_ID) : undefined
+if (lockerAppId !== undefined) await lockerStartupCheck(algod, lockerAppId)
 
 const trustCloudflare = process.env.QWOOP_TRUST_CF === '1' || process.env.QWOOP_TRUST_CF === 'true'
 const originSecret = process.env.QWOOP_ORIGIN_SECRET ?? ''
@@ -98,10 +108,12 @@ const app = await buildApp({
     domain: env('QWOOP_DOMAIN'),
     genesisHash,
     factoryAppIds,
+    factoryVersions,
     buybackAppId: BigInt(env('QWOOP_BUYBACK_APP_ID')),
     tinymanAppId,
     ...(process.env.QWOOP_TERMINAL_FEE_BPS ? { terminalFeeBps: Number(process.env.QWOOP_TERMINAL_FEE_BPS) } : {}),
     ...(process.env.QWOOP_REWARDS_APP_ID ? { rewardsAppId: BigInt(process.env.QWOOP_REWARDS_APP_ID) } : {}),
+    ...(lockerAppId !== undefined ? { lockerAppId } : {}),
     secureCookies: true,
     ...(process.env.QWOOP_COOKIE_DOMAIN ? { cookieDomain: process.env.QWOOP_COOKIE_DOMAIN } : {}),
     ipSalt: env('QWOOP_IP_SALT'),
@@ -118,11 +130,12 @@ const app = await buildApp({
   },
 })
 if (sponsor) app.log.info(`sponsor on, account ${sponsor.address}`)
+app.log.info(`factories ${factoryAppIds.map((f) => `${f} (v${factoryVersions.get(f)})`).join(', ')}; new launches: ${currentFactory(factoryAppIds)}`)
 
 // what the current factory says it is (a simulated readonly call, nothing is sent); a log line only
 try {
   const current = currentFactory(factoryAppIds)
-  const client = algorand.client.getAppClientById({ appSpec: JSON.stringify(factorySpec), appId: current })
+  const client = algorand.client.getAppClientById({ appSpec: JSON.stringify(factoryKind(factoryVersions.get(current)!).spec), appId: current })
   const sender = sponsor?.address ?? client.appAddress.toString()
   const r = await algorand
     .newGroup()

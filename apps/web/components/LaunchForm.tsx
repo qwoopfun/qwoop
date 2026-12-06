@@ -10,6 +10,7 @@ import { type ImageUploads, imageUploads, uploadImage } from '@/lib/image'
 import { useSession } from '@/lib/useSession'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
 import { ConnectButton, useIsFalcon } from './Wallet'
+import { VestingNote } from './VestingNote'
 
 // the creator's first buy is capped like a Window wallet: at most 2% of the supply, bought on the fresh curve
 const CAP_MICRO = C.windowWalletCap(C.DEFAULT_PARAMS, C.DEFAULT_FEES)
@@ -244,6 +245,9 @@ export function LaunchForm() {
         1,000,000,000 tokens, 6 decimals. Nobody can mint more, freeze or claw back. Your first buy, if any, comes first, on the fresh curve from the start price. Then the first 10 blocks (~28 s) are the Window, where every
         deposit gets the same price. Then the bonding curve, then Tinyman v2 with the liquidity locked forever. Nothing about the token can be changed after launch. Read the <Link href="/risks">risks</Link> first.
       </p>
+      <VestingNote current>
+        <p className="fine">Window shares on a new launch unlock over time: 25% when the Window settles, right after it closes, and the rest linearly over the next 48 hours.</p>
+      </VestingNote>
     </form>
   )
 }

@@ -4,9 +4,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, WS_URL, api } from '@/lib/api'
 import { type LaunchRef, launchChannel, refOf } from '@/lib/launch'
 import { type LiveExtras, detailView } from '@/lib/live'
+import { LOCKER_ON } from '@/lib/locker'
 import type { CallItem } from '@/lib/social'
 import type { TokenView } from '@/lib/view'
 import { LiveCalls } from './LiveCalls'
+import { LocksPanel } from './LocksPanel'
 import { TokenPageView } from './TokenPageView'
 import { TradePanel } from './TradePanel'
 
@@ -179,24 +181,29 @@ export function LiveToken({ asset }: { asset: string }) {
       calls={<LiveCalls variant="page" launch={refOf(data.extras)} ticker={t.ticker} theses={data.extras.theses} onCalls={setCallList} />}
       callList={callList}
       panel={
-        <TradePanel
-          launchId={data.extras.launchId}
-          factoryAppId={data.extras.factoryAppId}
-          ticker={t.ticker}
-          name={t.name}
-          // the route's asset, not the API's answer: the browser then checks the launch's curve box names it (lib/useTx.ts)
-          asset={asset}
-          stage={t.stage}
-          graduating={data.extras.graduating}
-          exitOpensAt={data.extras.exitOpensAt}
-          creator={t.creator}
-          creatorFees={t.creatorEarned}
-          realAlgo={t.curve.realAlgo}
-          tokenReserve={t.curve.tokenReserve}
-          windowLeft={t.stage === 'window' ? t.windowSecondsLeft : null}
-          rev={data.round}
-          onDone={soon}
-        />
+        <>
+          <TradePanel
+            launchId={data.extras.launchId}
+            factoryAppId={data.extras.factoryAppId}
+            ticker={t.ticker}
+            name={t.name}
+            // the route's asset, not the API's answer: the browser then checks the launch's curve box names it (lib/useTx.ts)
+            asset={asset}
+            stage={t.stage}
+            graduating={data.extras.graduating}
+            exitOpensAt={data.extras.exitOpensAt}
+            creator={t.creator}
+            creatorFees={t.creatorEarned}
+            realAlgo={t.curve.realAlgo}
+            tokenReserve={t.curve.tokenReserve}
+            windowLeft={t.stage === 'window' ? t.windowSecondsLeft : null}
+            rev={data.round}
+            vesting={t.windowVesting ?? null}
+            onDone={soon}
+          />
+          {/* token locks (QwoopLocker), only when the build names the locker */}
+          {LOCKER_ON && <LocksPanel asset={asset} ticker={t.ticker} rev={data.round} />}
+        </>
       }
     />
   )

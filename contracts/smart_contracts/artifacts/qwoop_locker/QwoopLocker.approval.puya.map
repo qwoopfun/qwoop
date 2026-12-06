@@ -1,0 +1,6180 @@
+{
+  "version": 3,
+  "sources": [
+    "../../qwoop_locker/contract.algo.ts"
+  ],
+  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAiGc;;AAA8C;AAA1D;AAEY;AAA8C;AAA1D;AAJF;;AAAA;;;AAAA;;AAAA;AAAA;AAAA;;AAAA;AAAA;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAAA;;;AAAA;;;;;;;;;;;;;;;;;;;;;;AAAA;AAoBE;;;;;;;;;;;;;;AAAA;AAAA;AAAA;AANA;;;;;;;;;;;;;;;;;;;;;;AAAA;AAAA;AAAA;AAdF;;AAAA;AAAA;;AAAA;AAAA;AAAA;AAHS;;AALA;;;AAKA;AA6BP;AAAA;AAAA;AAAA;AAAA;AAAA;AAAA;AAMA;;;AAAA;AAAA;AAAA;AAAA;AAAA;AAAA;AAEqB;AAzBZ;AAAA;AAAA;AAyBA;AAAA;;AAFT;;;AAAA;AAAA;;AAAA;AAAA;AAAA;AAAA;AAAA;AAAA;AAAA;AAKA;;;AAAA;AAAA;AAAA;AAAA;AAAA;AAAA;AAEoB;AAhCZ;AAAA;AAAA;AAgCC;AAAA;AAAA;;AAAP;AACa;AAAA;AAHf;AAAA;AAAA;AAAA;AAAA;AAAA;AAOA;;;AAAA;AAAA;AAAA;AAAA;AAAA;AAAA;AAEqB;AArCZ;AAAA;AAAA;AAqCA;AAAA;AAAA;AAAqC;AAArC;AAAA;;AAAA;AAFT;AAAA;AAAA;AAAA;AAAA;AAAA;AAAA;AAQA;;AAAA;AAAA;AAAA;AAAA;;AAAA;AAAA;AAAA;AAAA;;;AAAA;AAAA;AAAA;AAAA;AAAA;AAAA;AACe;;AACb;;AAAA;;;AACO;;AAAA;;AA1DF;;AALA;;;AAKA;AA0DE;AAAP;AACQ;AAAA;;AAAA;;AAAA;;AAAD;AAAP;AACoB;;AAAA;AAhDb;AAAA;;AAAA;AAgDC;AAAA;AAAA;;AAAD;AAAP;AAC8B;AAA9B;AAAA;AACA;AAAyE;;;;;;;;;AAAzE;;;AAAiF;;;AAAjF;AACA;;;;;;AAAA;AAAA;AAAA;AARF;AAAA;AAeA;;AAAA;;AAAA;AAAA;AAAA;;AAAA;AAAA;AAAA;AAAA;;AAAA;AAAA;AAAA;AAAA;;AAAA;AAAA;AAAA;AAAA;;;AAAA;AAAA;AAAA;AAAA;AAAA;AAAA;AACe;;AACN;;AAAA;;AAAA;AAAP;AACO;;AAAA;;AAAiB;;AAAjB;AAAP;AAEO;;AAAA;;AAAsB;;AAAtB;AAAP;AACO;;AAAA;;AAAuB;;AAAvB;AAAP;AACO;;AAAA;;AAAkB;;AAAlB;AAAP;AACO;;AAAA;;AAAP;AAAA;AACA;;AAAA;;;AACO;;AAAA;;AA1FF;;AA0FE;AAAP;AACA;;AAAA;;;AAEc;;AAAA;;AAEK;AAzEZ;AAAA;;AAAA;AAyEA;AAAA;AAAA;;AAAP;AAEW;AAlFD;;AAkFC;AAAA;AACQ;AAAA;AA9Eb;AAAA;;AAAA;AA8EE;AAAA;AAAA;;AAAD;AAAP;AAMa;;AAJJ;;AADc;;AAAA;AAAA;;AAAA;AAAA;AAAA;;AAAA;AAAA;;AAAA;AAAA;AAAA;;AAAA;AAAA;;AAAA;AAAA;AAAvB;;AAAA;AAAA;AAO8B;;AAAA;AAAA;AAAA;AAAA;;AAAA;AAA9B;AAAA;;AAAA;AAAA;AACuB;;AAAK;AAAL;AA5Fb;;AA4FV;AAAA;AACuB;AA3Fb;AA2Fa;AAAA;AAAuB;AAAvB;AA3Fb;AA2FV;AAAA;AACa;;AAAiB;;AAAjB;AAAA;;AAAA;AAAA;;AAAA;AAAA;AAAA;AAAb;;;;;;AAAA;AAAA;AAAA;AA7BF;AAAA;AAAA;AAAA;AAAA;AAAA;AAkCA;;;AAAA;AAAA;AAAA;AAAA;AAAA;AAAA;AACoB;AA/FZ;AAAA;;AAAA;AA+FC;AAAA;AAAA;;AAAP;AACkB;AAAA;AAAA;AACX;;AAAe;;AAAA;;;AAAf;AAAA;;AAAA;AAAP;AACO;;AAA0B;;AAAA;;AAAA;AAA1B;AAAP;AAGA;;AAAA;;AAC2C;;AAAA;;AAAA;AAAA;AAAA;AApGpC;AAAA;;AAAA;AAoGwB;AAAA;AAAA;AAAA;AAA+B;;AAAA;;AAAA;AAA/B;AAAA;;AAAA;AAA/B;AAAA;;AAAA;AAAA;AACuB;AA1Gb;AA0Ga;AAAA;AAAuB;AAAvB;AA1Gb;AA0GV;AAAA;AACA;;;;;;;;;;;;AACE;;;AAA0G;;;AAC1G;AA9HG;;;;;;;;AA8HH;;;AAA+D;;;AAFjE;AAIe;;AAAA;;AAAA;AAAA;;AAAA;AAAA;AAAA;AAAA;AAAf;;;;;;AAAA;AAAA;AAAA;AAdF;AAAA;AAkBA;;;AAAA;AAAA;AAAA;AAAA;AAAA;AAAA;AAAA;;;AAAA;AAAA;AAAA;AAAA;AAAA;AAAA;AAAA;AACoB;;AAAA;AAjHZ;AAAA;;AAAA;AAiHC;AAAA;AAAA;;AAAP;AACkB;AAAA;AAAA;AACX;;AAAe;;AAAA;;;AAAf;AAAP;AACqB;AAAA;;AAAA;AAAd;;AAAA;;AAAA;AAAP;AACA;;AAAA;;;AAEA;AAAA;;AAAA;;AAAA;;AAAA;;AAAA;;AAAA;AAEgC;;;AAAjB;;AAAA;AAAA;AAAA;AAAA;AAAA;AAAA;AAAA;AAAA;AAAf;;;;;;AAAA;AAAA;AAAA;AATF;AAAA;AAcA;;;AACS;;AAAA;;AAAiB;;AAAjB;AAAP;AACO;;AAAA;;AAAe;;AAAf;AAAP;AACO;;AAAA;;AAAyB;;AAAzB;AAAP;AACO;;AAAA;;AAAgB;;AAAhB;AAAP;;AAGF;;;AACc;;AACL;;AAAA;;AAAA;AAAP;AACyB;;;;;;AAAN;AAAZ;;AAAA;AAAP;",
+  "op_pc_offset": 0,
+  "pc_events": {
+    "1": {
+      "subroutine": "@algorandfoundation/algorand-typescript/arc4/index.d.ts::Contract.approvalProgram",
+      "params": {},
+      "block": "main",
+      "stack_in": [],
+      "op": "intcblock 1 0 8 4 31700"
+    },
+    "10": {
+      "op": "bytecblock \"o\" 0x151f7c75 \"t\" \"l\" \"n\""
+    },
+    "25": {
+      "op": "txn ApplicationID",
+      "defined_out": [
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0"
+      ]
+    },
+    "27": {
+      "op": "bnz main_after_if_else@2",
+      "stack_out": []
+    },
+    "30": {
+      "op": "bytec 4 // \"n\"",
+      "defined_out": [
+        "\"n\""
+      ],
+      "stack_out": [
+        "\"n\""
+      ]
+    },
+    "32": {
+      "op": "intc_1 // 0",
+      "defined_out": [
+        "\"n\"",
+        "0"
+      ],
+      "stack_out": [
+        "\"n\"",
+        "0"
+      ]
+    },
+    "33": {
+      "op": "app_global_put",
+      "stack_out": []
+    },
+    "34": {
+      "op": "bytec_0 // \"o\"",
+      "defined_out": [
+        "\"o\""
+      ],
+      "stack_out": [
+        "\"o\""
+      ]
+    },
+    "35": {
+      "op": "intc_1 // 0",
+      "stack_out": [
+        "\"o\"",
+        "0"
+      ]
+    },
+    "36": {
+      "op": "app_global_put",
+      "stack_out": []
+    },
+    "37": {
+      "block": "main_after_if_else@2",
+      "stack_in": [],
+      "op": "txn NumAppArgs",
+      "defined_out": [
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0"
+      ]
+    },
+    "39": {
+      "op": "bz main___algots__.defaultCreate@19",
+      "stack_out": []
+    },
+    "42": {
+      "op": "txn OnCompletion",
+      "defined_out": [
+        "tmp%2#0"
+      ],
+      "stack_out": [
+        "tmp%2#0"
+      ]
+    },
+    "44": {
+      "op": "!",
+      "defined_out": [
+        "tmp%3#0"
+      ],
+      "stack_out": [
+        "tmp%3#0"
+      ]
+    },
+    "45": {
+      "op": "assert",
+      "stack_out": []
+    },
+    "46": {
+      "op": "txn ApplicationID",
+      "defined_out": [
+        "tmp%4#0"
+      ],
+      "stack_out": [
+        "tmp%4#0"
+      ]
+    },
+    "48": {
+      "op": "assert",
+      "stack_out": []
+    },
+    "49": {
+      "op": "pushbytess 0xc88cbe85 0xadf8afe0 0x2235a683 0xceb0ab19 0x887b922f 0x387bbd49 0x394eaeb2 0xd7b53e84 0x21f1ddff 0x37426504 // method \"version()string\", method \"lockBoxMbr()uint64\", method \"optInCost()uint64\", method \"isOptedIn(uint64)bool\", method \"getLock(uint64)(address,uint64,uint64,uint64,uint64)\", method \"totalLocked(uint64)uint64\", method \"optIn(pay,uint64)void\", method \"lock(axfer,pay,uint64)uint64\", method \"withdraw(uint64)void\", method \"extend(uint64,uint64)void\"",
+      "defined_out": [
+        "Method(extend(uint64,uint64)void)",
+        "Method(getLock(uint64)(address,uint64,uint64,uint64,uint64))",
+        "Method(isOptedIn(uint64)bool)",
+        "Method(lock(axfer,pay,uint64)uint64)",
+        "Method(lockBoxMbr()uint64)",
+        "Method(optIn(pay,uint64)void)",
+        "Method(optInCost()uint64)",
+        "Method(totalLocked(uint64)uint64)",
+        "Method(version()string)",
+        "Method(withdraw(uint64)void)"
+      ],
+      "stack_out": [
+        "Method(version()string)",
+        "Method(lockBoxMbr()uint64)",
+        "Method(optInCost()uint64)",
+        "Method(isOptedIn(uint64)bool)",
+        "Method(getLock(uint64)(address,uint64,uint64,uint64,uint64))",
+        "Method(totalLocked(uint64)uint64)",
+        "Method(optIn(pay,uint64)void)",
+        "Method(lock(axfer,pay,uint64)uint64)",
+        "Method(withdraw(uint64)void)",
+        "Method(extend(uint64,uint64)void)"
+      ]
+    },
+    "101": {
+      "op": "txna ApplicationArgs 0",
+      "defined_out": [
+        "Method(extend(uint64,uint64)void)",
+        "Method(getLock(uint64)(address,uint64,uint64,uint64,uint64))",
+        "Method(isOptedIn(uint64)bool)",
+        "Method(lock(axfer,pay,uint64)uint64)",
+        "Method(lockBoxMbr()uint64)",
+        "Method(optIn(pay,uint64)void)",
+        "Method(optInCost()uint64)",
+        "Method(totalLocked(uint64)uint64)",
+        "Method(version()string)",
+        "Method(withdraw(uint64)void)",
+        "tmp%6#0"
+      ],
+      "stack_out": [
+        "Method(version()string)",
+        "Method(lockBoxMbr()uint64)",
+        "Method(optInCost()uint64)",
+        "Method(isOptedIn(uint64)bool)",
+        "Method(getLock(uint64)(address,uint64,uint64,uint64,uint64))",
+        "Method(totalLocked(uint64)uint64)",
+        "Method(optIn(pay,uint64)void)",
+        "Method(lock(axfer,pay,uint64)uint64)",
+        "Method(withdraw(uint64)void)",
+        "Method(extend(uint64,uint64)void)",
+        "tmp%6#0"
+      ]
+    },
+    "104": {
+      "op": "match main_version_route@6 main_lockBoxMbr_route@7 optInCost isOptedIn getLock totalLocked optIn lock withdraw extend",
+      "stack_out": []
+    },
+    "126": {
+      "op": "err"
+    },
+    "127": {
+      "block": "main_lockBoxMbr_route@7",
+      "stack_in": [],
+      "op": "pushbytes 0x151f7c750000000000007bd4",
+      "defined_out": [
+        "0x151f7c750000000000007bd4"
+      ],
+      "stack_out": [
+        "0x151f7c750000000000007bd4"
+      ]
+    },
+    "141": {
+      "op": "log",
+      "stack_out": []
+    },
+    "142": {
+      "op": "intc_0 // 1",
+      "defined_out": [
+        "1"
+      ],
+      "stack_out": [
+        "1"
+      ]
+    },
+    "143": {
+      "op": "return",
+      "stack_out": []
+    },
+    "144": {
+      "block": "main_version_route@6",
+      "stack_in": [],
+      "op": "pushbytes 0x151f7c75000e71776f6f702d6c6f636b65722f31",
+      "defined_out": [
+        "0x151f7c75000e71776f6f702d6c6f636b65722f31"
+      ],
+      "stack_out": [
+        "0x151f7c75000e71776f6f702d6c6f636b65722f31"
+      ]
+    },
+    "166": {
+      "op": "log",
+      "stack_out": []
+    },
+    "167": {
+      "op": "intc_0 // 1",
+      "defined_out": [
+        "1"
+      ],
+      "stack_out": [
+        "1"
+      ]
+    },
+    "168": {
+      "op": "return",
+      "stack_out": []
+    },
+    "169": {
+      "block": "main___algots__.defaultCreate@19",
+      "stack_in": [],
+      "op": "txn OnCompletion",
+      "defined_out": [
+        "tmp%7#0"
+      ],
+      "stack_out": [
+        "tmp%7#0"
+      ]
+    },
+    "171": {
+      "op": "!",
+      "defined_out": [
+        "tmp%8#0"
+      ],
+      "stack_out": [
+        "tmp%8#0"
+      ]
+    },
+    "172": {
+      "op": "txn ApplicationID",
+      "defined_out": [
+        "tmp%8#0",
+        "tmp%9#0"
+      ],
+      "stack_out": [
+        "tmp%8#0",
+        "tmp%9#0"
+      ]
+    },
+    "174": {
+      "op": "!",
+      "defined_out": [
+        "tmp%10#0",
+        "tmp%8#0"
+      ],
+      "stack_out": [
+        "tmp%8#0",
+        "tmp%10#0"
+      ]
+    },
+    "175": {
+      "op": "&&",
+      "defined_out": [
+        "tmp%11#0"
+      ],
+      "stack_out": [
+        "tmp%11#0"
+      ]
+    },
+    "176": {
+      "op": "return",
+      "defined_out": [],
+      "stack_out": []
+    },
+    "177": {
+      "subroutine": "smart_contracts/qwoop_locker/contract.algo.ts::QwoopLocker.optInCost[routing]",
+      "params": {},
+      "block": "optInCost",
+      "stack_in": [],
+      "op": "global AssetOptInMinBalance",
+      "defined_out": [
+        "tmp%0#2"
+      ],
+      "stack_out": [
+        "tmp%0#2"
+      ]
+    },
+    "179": {
+      "op": "pushint 9300",
+      "defined_out": [
+        "9300",
+        "tmp%0#2"
+      ],
+      "stack_out": [
+        "tmp%0#2",
+        "9300"
+      ]
+    },
+    "182": {
+      "op": "+",
+      "defined_out": [
+        "tmp%2#1"
+      ],
+      "stack_out": [
+        "tmp%2#1"
+      ]
+    },
+    "183": {
+      "op": "itob",
+      "defined_out": [
+        "aggregate%val_as_bytes%0#0"
+      ],
+      "stack_out": [
+        "aggregate%val_as_bytes%0#0"
+      ]
+    },
+    "184": {
+      "op": "bytec_1 // 0x151f7c75",
+      "defined_out": [
+        "0x151f7c75",
+        "aggregate%val_as_bytes%0#0"
+      ],
+      "stack_out": [
+        "aggregate%val_as_bytes%0#0",
+        "0x151f7c75"
+      ]
+    },
+    "185": {
+      "op": "swap",
+      "stack_out": [
+        "0x151f7c75",
+        "aggregate%val_as_bytes%0#0"
+      ]
+    },
+    "186": {
+      "op": "concat",
+      "defined_out": [
+        "tmp%2#0"
+      ],
+      "stack_out": [
+        "tmp%2#0"
+      ]
+    },
+    "187": {
+      "op": "log",
+      "stack_out": []
+    },
+    "188": {
+      "op": "intc_0 // 1",
+      "defined_out": [
+        "1"
+      ],
+      "stack_out": [
+        "1"
+      ]
+    },
+    "189": {
+      "op": "return",
+      "stack_out": []
+    },
+    "190": {
+      "subroutine": "smart_contracts/qwoop_locker/contract.algo.ts::QwoopLocker.isOptedIn[routing]",
+      "params": {},
+      "block": "isOptedIn",
+      "stack_in": [],
+      "op": "txna ApplicationArgs 1",
+      "defined_out": [
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0"
+      ]
+    },
+    "193": {
+      "op": "dup",
+      "defined_out": [
+        "tmp%0#0",
+        "tmp%0#0 (copy)"
+      ],
+      "stack_out": [
+        "tmp%0#0",
+        "tmp%0#0 (copy)"
+      ]
+    },
+    "194": {
+      "op": "len",
+      "defined_out": [
+        "len%0#0",
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0",
+        "len%0#0"
+      ]
+    },
+    "195": {
+      "op": "intc_2 // 8",
+      "defined_out": [
+        "8",
+        "len%0#0",
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0",
+        "len%0#0",
+        "8"
+      ]
+    },
+    "196": {
+      "op": "==",
+      "defined_out": [
+        "eq%0#0",
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0",
+        "eq%0#0"
+      ]
+    },
+    "197": {
+      "error": "invalid number of bytes for arc4.uint64",
+      "op": "assert // invalid number of bytes for arc4.uint64",
+      "stack_out": [
+        "tmp%0#0"
+      ]
+    },
+    "198": {
+      "op": "btoi",
+      "defined_out": [
+        "asset#0"
+      ],
+      "stack_out": [
+        "asset#0"
+      ]
+    },
+    "199": {
+      "op": "itob",
+      "defined_out": [
+        "encoded_value%0#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0"
+      ]
+    },
+    "200": {
+      "op": "bytec_2 // \"t\"",
+      "defined_out": [
+        "\"t\"",
+        "encoded_value%0#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "\"t\""
+      ]
+    },
+    "201": {
+      "op": "swap",
+      "stack_out": [
+        "\"t\"",
+        "encoded_value%0#0"
+      ]
+    },
+    "202": {
+      "op": "concat",
+      "defined_out": [
+        "map_prefixed_key%0#0"
+      ],
+      "stack_out": [
+        "map_prefixed_key%0#0"
+      ]
+    },
+    "203": {
+      "op": "box_len",
+      "defined_out": [
+        "_%0#0",
+        "maybe_exists%0#0"
+      ],
+      "stack_out": [
+        "_%0#0",
+        "maybe_exists%0#0"
+      ]
+    },
+    "204": {
+      "op": "bury 1",
+      "stack_out": [
+        "maybe_exists%0#0"
+      ]
+    },
+    "206": {
+      "op": "pushbytes 0x00",
+      "defined_out": [
+        "0x00",
+        "maybe_exists%0#0"
+      ],
+      "stack_out": [
+        "maybe_exists%0#0",
+        "0x00"
+      ]
+    },
+    "209": {
+      "op": "intc_1 // 0",
+      "defined_out": [
+        "0",
+        "0x00",
+        "maybe_exists%0#0"
+      ],
+      "stack_out": [
+        "maybe_exists%0#0",
+        "0x00",
+        "0"
+      ]
+    },
+    "210": {
+      "op": "uncover 2",
+      "stack_out": [
+        "0x00",
+        "0",
+        "maybe_exists%0#0"
+      ]
+    },
+    "212": {
+      "op": "setbit",
+      "defined_out": [
+        "aggregate%encoded_bool%0#0"
+      ],
+      "stack_out": [
+        "aggregate%encoded_bool%0#0"
+      ]
+    },
+    "213": {
+      "op": "bytec_1 // 0x151f7c75",
+      "defined_out": [
+        "0x151f7c75",
+        "aggregate%encoded_bool%0#0"
+      ],
+      "stack_out": [
+        "aggregate%encoded_bool%0#0",
+        "0x151f7c75"
+      ]
+    },
+    "214": {
+      "op": "swap",
+      "stack_out": [
+        "0x151f7c75",
+        "aggregate%encoded_bool%0#0"
+      ]
+    },
+    "215": {
+      "op": "concat",
+      "defined_out": [
+        "tmp%4#0"
+      ],
+      "stack_out": [
+        "tmp%4#0"
+      ]
+    },
+    "216": {
+      "op": "log",
+      "stack_out": []
+    },
+    "217": {
+      "op": "intc_0 // 1",
+      "defined_out": [
+        "1"
+      ],
+      "stack_out": [
+        "1"
+      ]
+    },
+    "218": {
+      "op": "return",
+      "stack_out": []
+    },
+    "219": {
+      "subroutine": "smart_contracts/qwoop_locker/contract.algo.ts::QwoopLocker.getLock[routing]",
+      "params": {},
+      "block": "getLock",
+      "stack_in": [],
+      "op": "txna ApplicationArgs 1",
+      "defined_out": [
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0"
+      ]
+    },
+    "222": {
+      "op": "dup",
+      "defined_out": [
+        "tmp%0#0",
+        "tmp%0#0 (copy)"
+      ],
+      "stack_out": [
+        "tmp%0#0",
+        "tmp%0#0 (copy)"
+      ]
+    },
+    "223": {
+      "op": "len",
+      "defined_out": [
+        "len%0#0",
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0",
+        "len%0#0"
+      ]
+    },
+    "224": {
+      "op": "intc_2 // 8",
+      "defined_out": [
+        "8",
+        "len%0#0",
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0",
+        "len%0#0",
+        "8"
+      ]
+    },
+    "225": {
+      "op": "==",
+      "defined_out": [
+        "eq%0#0",
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0",
+        "eq%0#0"
+      ]
+    },
+    "226": {
+      "error": "invalid number of bytes for arc4.uint64",
+      "op": "assert // invalid number of bytes for arc4.uint64",
+      "stack_out": [
+        "tmp%0#0"
+      ]
+    },
+    "227": {
+      "op": "btoi",
+      "defined_out": [
+        "id#0"
+      ],
+      "stack_out": [
+        "id#0"
+      ]
+    },
+    "228": {
+      "op": "itob",
+      "defined_out": [
+        "encoded_value%0#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0"
+      ]
+    },
+    "229": {
+      "op": "bytec_3 // \"l\"",
+      "defined_out": [
+        "\"l\"",
+        "encoded_value%0#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "\"l\""
+      ]
+    },
+    "230": {
+      "op": "swap",
+      "stack_out": [
+        "\"l\"",
+        "encoded_value%0#0"
+      ]
+    },
+    "231": {
+      "op": "concat",
+      "defined_out": [
+        "map_prefixed_key%0#0"
+      ],
+      "stack_out": [
+        "map_prefixed_key%0#0"
+      ]
+    },
+    "232": {
+      "op": "dup",
+      "defined_out": [
+        "map_prefixed_key%0#0",
+        "map_prefixed_key%0#0 (copy)"
+      ],
+      "stack_out": [
+        "map_prefixed_key%0#0",
+        "map_prefixed_key%0#0 (copy)"
+      ]
+    },
+    "233": {
+      "op": "box_len",
+      "defined_out": [
+        "_%0#0",
+        "map_prefixed_key%0#0",
+        "maybe_exists%0#0"
+      ],
+      "stack_out": [
+        "map_prefixed_key%0#0",
+        "_%0#0",
+        "maybe_exists%0#0"
+      ]
+    },
+    "234": {
+      "op": "bury 1",
+      "stack_out": [
+        "map_prefixed_key%0#0",
+        "maybe_exists%0#0"
+      ]
+    },
+    "236": {
+      "error": "unknown lock",
+      "op": "assert // unknown lock",
+      "stack_out": [
+        "map_prefixed_key%0#0"
+      ]
+    },
+    "237": {
+      "op": "box_get",
+      "defined_out": [
+        "aggregate%box_get%0#0",
+        "aggregate%box_get%1#0"
+      ],
+      "stack_out": [
+        "aggregate%box_get%0#0",
+        "aggregate%box_get%1#0"
+      ]
+    },
+    "238": {
+      "op": "pop",
+      "stack_out": [
+        "aggregate%box_get%0#0"
+      ]
+    },
+    "239": {
+      "op": "bytec_1 // 0x151f7c75",
+      "defined_out": [
+        "0x151f7c75",
+        "aggregate%box_get%0#0"
+      ],
+      "stack_out": [
+        "aggregate%box_get%0#0",
+        "0x151f7c75"
+      ]
+    },
+    "240": {
+      "op": "swap",
+      "stack_out": [
+        "0x151f7c75",
+        "aggregate%box_get%0#0"
+      ]
+    },
+    "241": {
+      "op": "concat",
+      "defined_out": [
+        "tmp%3#0"
+      ],
+      "stack_out": [
+        "tmp%3#0"
+      ]
+    },
+    "242": {
+      "op": "log",
+      "stack_out": []
+    },
+    "243": {
+      "op": "intc_0 // 1",
+      "defined_out": [
+        "1"
+      ],
+      "stack_out": [
+        "1"
+      ]
+    },
+    "244": {
+      "op": "return",
+      "stack_out": []
+    },
+    "245": {
+      "subroutine": "smart_contracts/qwoop_locker/contract.algo.ts::QwoopLocker.totalLocked[routing]",
+      "params": {},
+      "block": "totalLocked",
+      "stack_in": [],
+      "op": "txna ApplicationArgs 1",
+      "defined_out": [
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0"
+      ]
+    },
+    "248": {
+      "op": "dup",
+      "defined_out": [
+        "tmp%0#0",
+        "tmp%0#0 (copy)"
+      ],
+      "stack_out": [
+        "tmp%0#0",
+        "tmp%0#0 (copy)"
+      ]
+    },
+    "249": {
+      "op": "len",
+      "defined_out": [
+        "len%0#0",
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0",
+        "len%0#0"
+      ]
+    },
+    "250": {
+      "op": "intc_2 // 8",
+      "defined_out": [
+        "8",
+        "len%0#0",
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0",
+        "len%0#0",
+        "8"
+      ]
+    },
+    "251": {
+      "op": "==",
+      "defined_out": [
+        "eq%0#0",
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0",
+        "eq%0#0"
+      ]
+    },
+    "252": {
+      "error": "invalid number of bytes for arc4.uint64",
+      "op": "assert // invalid number of bytes for arc4.uint64",
+      "stack_out": [
+        "tmp%0#0"
+      ]
+    },
+    "253": {
+      "op": "btoi",
+      "defined_out": [
+        "asset#0"
+      ],
+      "stack_out": [
+        "asset#0"
+      ]
+    },
+    "254": {
+      "op": "itob",
+      "defined_out": [
+        "encoded_value%0#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0"
+      ]
+    },
+    "255": {
+      "op": "bytec_2 // \"t\"",
+      "defined_out": [
+        "\"t\"",
+        "encoded_value%0#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "\"t\""
+      ]
+    },
+    "256": {
+      "op": "swap",
+      "stack_out": [
+        "\"t\"",
+        "encoded_value%0#0"
+      ]
+    },
+    "257": {
+      "op": "concat",
+      "defined_out": [
+        "map_prefixed_key%0#0"
+      ],
+      "stack_out": [
+        "map_prefixed_key%0#0"
+      ]
+    },
+    "258": {
+      "op": "box_get",
+      "defined_out": [
+        "maybe_exists%0#0",
+        "maybe_value%0#0"
+      ],
+      "stack_out": [
+        "maybe_value%0#0",
+        "maybe_exists%0#0"
+      ]
+    },
+    "259": {
+      "op": "swap",
+      "stack_out": [
+        "maybe_exists%0#0",
+        "maybe_value%0#0"
+      ]
+    },
+    "260": {
+      "op": "btoi",
+      "defined_out": [
+        "maybe_exists%0#0",
+        "maybe_value_converted%0#0"
+      ],
+      "stack_out": [
+        "maybe_exists%0#0",
+        "maybe_value_converted%0#0"
+      ]
+    },
+    "261": {
+      "op": "intc_1 // 0",
+      "defined_out": [
+        "0",
+        "maybe_exists%0#0",
+        "maybe_value_converted%0#0"
+      ],
+      "stack_out": [
+        "maybe_exists%0#0",
+        "maybe_value_converted%0#0",
+        "0"
+      ]
+    },
+    "262": {
+      "op": "swap",
+      "stack_out": [
+        "maybe_exists%0#0",
+        "0",
+        "maybe_value_converted%0#0"
+      ]
+    },
+    "263": {
+      "op": "uncover 2",
+      "stack_out": [
+        "0",
+        "maybe_value_converted%0#0",
+        "maybe_exists%0#0"
+      ]
+    },
+    "265": {
+      "op": "select",
+      "defined_out": [
+        "state_get%0#0"
+      ],
+      "stack_out": [
+        "state_get%0#0"
+      ]
+    },
+    "266": {
+      "op": "itob",
+      "defined_out": [
+        "aggregate%val_as_bytes%0#0"
+      ],
+      "stack_out": [
+        "aggregate%val_as_bytes%0#0"
+      ]
+    },
+    "267": {
+      "op": "bytec_1 // 0x151f7c75",
+      "defined_out": [
+        "0x151f7c75",
+        "aggregate%val_as_bytes%0#0"
+      ],
+      "stack_out": [
+        "aggregate%val_as_bytes%0#0",
+        "0x151f7c75"
+      ]
+    },
+    "268": {
+      "op": "swap",
+      "stack_out": [
+        "0x151f7c75",
+        "aggregate%val_as_bytes%0#0"
+      ]
+    },
+    "269": {
+      "op": "concat",
+      "defined_out": [
+        "tmp%4#0"
+      ],
+      "stack_out": [
+        "tmp%4#0"
+      ]
+    },
+    "270": {
+      "op": "log",
+      "stack_out": []
+    },
+    "271": {
+      "op": "intc_0 // 1",
+      "defined_out": [
+        "1"
+      ],
+      "stack_out": [
+        "1"
+      ]
+    },
+    "272": {
+      "op": "return",
+      "stack_out": []
+    },
+    "273": {
+      "subroutine": "smart_contracts/qwoop_locker/contract.algo.ts::QwoopLocker.optIn[routing]",
+      "params": {},
+      "block": "optIn",
+      "stack_in": [],
+      "op": "txn GroupIndex",
+      "defined_out": [
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0"
+      ]
+    },
+    "275": {
+      "op": "intc_0 // 1",
+      "defined_out": [
+        "1",
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0",
+        "1"
+      ]
+    },
+    "276": {
+      "op": "-",
+      "defined_out": [
+        "pay#0"
+      ],
+      "stack_out": [
+        "pay#0"
+      ]
+    },
+    "277": {
+      "op": "dup",
+      "defined_out": [
+        "pay#0",
+        "pay#0 (copy)"
+      ],
+      "stack_out": [
+        "pay#0",
+        "pay#0 (copy)"
+      ]
+    },
+    "278": {
+      "op": "gtxns TypeEnum",
+      "defined_out": [
+        "gtxn_type%0#0",
+        "pay#0"
+      ],
+      "stack_out": [
+        "pay#0",
+        "gtxn_type%0#0"
+      ]
+    },
+    "280": {
+      "op": "intc_0 // pay",
+      "defined_out": [
+        "gtxn_type%0#0",
+        "pay",
+        "pay#0"
+      ],
+      "stack_out": [
+        "pay#0",
+        "gtxn_type%0#0",
+        "pay"
+      ]
+    },
+    "281": {
+      "op": "==",
+      "defined_out": [
+        "gtxn_type_matches%0#0",
+        "pay#0"
+      ],
+      "stack_out": [
+        "pay#0",
+        "gtxn_type_matches%0#0"
+      ]
+    },
+    "282": {
+      "error": "transaction type is pay",
+      "op": "assert // transaction type is pay",
+      "stack_out": [
+        "pay#0"
+      ]
+    },
+    "283": {
+      "op": "txna ApplicationArgs 1",
+      "defined_out": [
+        "pay#0",
+        "tmp%1#0"
+      ],
+      "stack_out": [
+        "pay#0",
+        "tmp%1#0"
+      ]
+    },
+    "286": {
+      "op": "dup",
+      "defined_out": [
+        "pay#0",
+        "tmp%1#0",
+        "tmp%1#0 (copy)"
+      ],
+      "stack_out": [
+        "pay#0",
+        "tmp%1#0",
+        "tmp%1#0 (copy)"
+      ]
+    },
+    "287": {
+      "op": "len",
+      "defined_out": [
+        "len%0#0",
+        "pay#0",
+        "tmp%1#0"
+      ],
+      "stack_out": [
+        "pay#0",
+        "tmp%1#0",
+        "len%0#0"
+      ]
+    },
+    "288": {
+      "op": "intc_2 // 8",
+      "defined_out": [
+        "8",
+        "len%0#0",
+        "pay#0",
+        "tmp%1#0"
+      ],
+      "stack_out": [
+        "pay#0",
+        "tmp%1#0",
+        "len%0#0",
+        "8"
+      ]
+    },
+    "289": {
+      "op": "==",
+      "defined_out": [
+        "eq%0#0",
+        "pay#0",
+        "tmp%1#0"
+      ],
+      "stack_out": [
+        "pay#0",
+        "tmp%1#0",
+        "eq%0#0"
+      ]
+    },
+    "290": {
+      "error": "invalid number of bytes for arc4.uint64",
+      "op": "assert // invalid number of bytes for arc4.uint64",
+      "stack_out": [
+        "pay#0",
+        "tmp%1#0"
+      ]
+    },
+    "291": {
+      "op": "btoi",
+      "defined_out": [
+        "asset#0",
+        "pay#0"
+      ],
+      "stack_out": [
+        "pay#0",
+        "asset#0"
+      ]
+    },
+    "292": {
+      "op": "global CurrentApplicationAddress",
+      "defined_out": [
+        "asset#0",
+        "pay#0",
+        "self#0"
+      ],
+      "stack_out": [
+        "pay#0",
+        "asset#0",
+        "self#0"
+      ]
+    },
+    "294": {
+      "op": "dig 2",
+      "stack_out": [
+        "pay#0",
+        "asset#0",
+        "self#0",
+        "pay#0 (copy)"
+      ]
+    },
+    "296": {
+      "callsub": "smart_contracts/qwoop_locker/contract.algo.ts::QwoopLocker.checkPayment",
+      "op": "callsub checkPayment",
+      "stack_out": [
+        "pay#0",
+        "asset#0",
+        "self#0"
+      ]
+    },
+    "299": {
+      "op": "uncover 2",
+      "stack_out": [
+        "asset#0",
+        "self#0",
+        "pay#0"
+      ]
+    },
+    "301": {
+      "op": "gtxns Amount",
+      "defined_out": [
+        "asset#0",
+        "self#0",
+        "tmp%1#1"
+      ],
+      "stack_out": [
+        "asset#0",
+        "self#0",
+        "tmp%1#1"
+      ]
+    },
+    "303": {
+      "op": "global AssetOptInMinBalance",
+      "stack_out": [
+        "asset#0",
+        "self#0",
+        "tmp%1#1",
+        "tmp%0#0"
+      ]
+    },
+    "305": {
+      "op": "pushint 9300",
+      "defined_out": [
+        "9300",
+        "asset#0",
+        "self#0",
+        "tmp%0#0",
+        "tmp%1#1"
+      ],
+      "stack_out": [
+        "asset#0",
+        "self#0",
+        "tmp%1#1",
+        "tmp%0#0",
+        "9300"
+      ]
+    },
+    "308": {
+      "op": "+",
+      "defined_out": [
+        "asset#0",
+        "self#0",
+        "tmp%1#1",
+        "tmp%2#2"
+      ],
+      "stack_out": [
+        "asset#0",
+        "self#0",
+        "tmp%1#1",
+        "tmp%2#2"
+      ]
+    },
+    "309": {
+      "op": "==",
+      "defined_out": [
+        "asset#0",
+        "self#0",
+        "tmp%3#0"
+      ],
+      "stack_out": [
+        "asset#0",
+        "self#0",
+        "tmp%3#0"
+      ]
+    },
+    "310": {
+      "error": "payment must be exactly optInCost",
+      "op": "assert // payment must be exactly optInCost",
+      "stack_out": [
+        "asset#0",
+        "self#0"
+      ]
+    },
+    "311": {
+      "op": "dup",
+      "defined_out": [
+        "asset#0",
+        "self#0",
+        "self#0 (copy)"
+      ],
+      "stack_out": [
+        "asset#0",
+        "self#0",
+        "self#0 (copy)"
+      ]
+    },
+    "312": {
+      "op": "dig 2",
+      "defined_out": [
+        "asset#0",
+        "asset#0 (copy)",
+        "self#0",
+        "self#0 (copy)"
+      ],
+      "stack_out": [
+        "asset#0",
+        "self#0",
+        "self#0 (copy)",
+        "asset#0 (copy)"
+      ]
+    },
+    "314": {
+      "op": "asset_holding_get AssetBalance",
+      "defined_out": [
+        "asset#0",
+        "self#0",
+        "tmp%4#0",
+        "tmp%5#0"
+      ],
+      "stack_out": [
+        "asset#0",
+        "self#0",
+        "tmp%4#0",
+        "tmp%5#0"
+      ]
+    },
+    "316": {
+      "op": "bury 1",
+      "stack_out": [
+        "asset#0",
+        "self#0",
+        "tmp%5#0"
+      ]
+    },
+    "318": {
+      "op": "!",
+      "defined_out": [
+        "asset#0",
+        "self#0",
+        "tmp%6#0"
+      ],
+      "stack_out": [
+        "asset#0",
+        "self#0",
+        "tmp%6#0"
+      ]
+    },
+    "319": {
+      "error": "already opted in",
+      "op": "assert // already opted in",
+      "stack_out": [
+        "asset#0",
+        "self#0"
+      ]
+    },
+    "320": {
+      "op": "dig 1",
+      "stack_out": [
+        "asset#0",
+        "self#0",
+        "asset#0 (copy)"
+      ]
+    },
+    "322": {
+      "op": "itob",
+      "defined_out": [
+        "asset#0",
+        "encoded_value%0#0",
+        "self#0"
+      ],
+      "stack_out": [
+        "asset#0",
+        "self#0",
+        "encoded_value%0#0"
+      ]
+    },
+    "323": {
+      "op": "bytec_2 // \"t\"",
+      "defined_out": [
+        "\"t\"",
+        "asset#0",
+        "encoded_value%0#0",
+        "self#0"
+      ],
+      "stack_out": [
+        "asset#0",
+        "self#0",
+        "encoded_value%0#0",
+        "\"t\""
+      ]
+    },
+    "324": {
+      "op": "dig 1",
+      "defined_out": [
+        "\"t\"",
+        "asset#0",
+        "encoded_value%0#0",
+        "encoded_value%0#0 (copy)",
+        "self#0"
+      ],
+      "stack_out": [
+        "asset#0",
+        "self#0",
+        "encoded_value%0#0",
+        "\"t\"",
+        "encoded_value%0#0 (copy)"
+      ]
+    },
+    "326": {
+      "op": "concat",
+      "defined_out": [
+        "asset#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "self#0"
+      ],
+      "stack_out": [
+        "asset#0",
+        "self#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0"
+      ]
+    },
+    "327": {
+      "op": "dup",
+      "defined_out": [
+        "asset#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "map_prefixed_key%0#0 (copy)",
+        "self#0"
+      ],
+      "stack_out": [
+        "asset#0",
+        "self#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "map_prefixed_key%0#0 (copy)"
+      ]
+    },
+    "328": {
+      "op": "box_len",
+      "defined_out": [
+        "_%0#0",
+        "asset#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "maybe_exists%0#0",
+        "self#0"
+      ],
+      "stack_out": [
+        "asset#0",
+        "self#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "_%0#0",
+        "maybe_exists%0#0"
+      ]
+    },
+    "329": {
+      "op": "bury 1",
+      "stack_out": [
+        "asset#0",
+        "self#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "maybe_exists%0#0"
+      ]
+    },
+    "331": {
+      "op": "!",
+      "defined_out": [
+        "asset#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "self#0",
+        "tmp%7#0"
+      ],
+      "stack_out": [
+        "asset#0",
+        "self#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "tmp%7#0"
+      ]
+    },
+    "332": {
+      "error": "already opted in",
+      "op": "assert // already opted in",
+      "stack_out": [
+        "asset#0",
+        "self#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0"
+      ]
+    },
+    "333": {
+      "op": "intc_1 // 0",
+      "defined_out": [
+        "0",
+        "asset#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "self#0"
+      ],
+      "stack_out": [
+        "asset#0",
+        "self#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "0"
+      ]
+    },
+    "334": {
+      "op": "itob",
+      "defined_out": [
+        "asset#0",
+        "encoded_value%0#0",
+        "encoded_value%2#0",
+        "map_prefixed_key%0#0",
+        "self#0"
+      ],
+      "stack_out": [
+        "asset#0",
+        "self#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "encoded_value%2#0"
+      ]
+    },
+    "335": {
+      "op": "box_put",
+      "stack_out": [
+        "asset#0",
+        "self#0",
+        "encoded_value%0#0"
+      ]
+    },
+    "336": {
+      "op": "itxn_begin"
+    },
+    "337": {
+      "op": "intc_1 // 0",
+      "stack_out": [
+        "asset#0",
+        "self#0",
+        "encoded_value%0#0",
+        "0"
+      ]
+    },
+    "338": {
+      "op": "itxn_field AssetAmount",
+      "stack_out": [
+        "asset#0",
+        "self#0",
+        "encoded_value%0#0"
+      ]
+    },
+    "340": {
+      "op": "swap",
+      "stack_out": [
+        "asset#0",
+        "encoded_value%0#0",
+        "self#0"
+      ]
+    },
+    "341": {
+      "op": "itxn_field AssetReceiver",
+      "stack_out": [
+        "asset#0",
+        "encoded_value%0#0"
+      ]
+    },
+    "343": {
+      "op": "swap",
+      "stack_out": [
+        "encoded_value%0#0",
+        "asset#0"
+      ]
+    },
+    "344": {
+      "op": "itxn_field XferAsset",
+      "stack_out": [
+        "encoded_value%0#0"
+      ]
+    },
+    "346": {
+      "op": "intc_3 // 4",
+      "defined_out": [
+        "4",
+        "encoded_value%0#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "4"
+      ]
+    },
+    "347": {
+      "op": "itxn_field TypeEnum",
+      "stack_out": [
+        "encoded_value%0#0"
+      ]
+    },
+    "349": {
+      "op": "intc_1 // 0",
+      "stack_out": [
+        "encoded_value%0#0",
+        "0"
+      ]
+    },
+    "350": {
+      "op": "itxn_field Fee",
+      "stack_out": [
+        "encoded_value%0#0"
+      ]
+    },
+    "352": {
+      "op": "itxn_submit"
+    },
+    "353": {
+      "op": "pushbytes 0x397b8c1c // method \"AssetOptedIn(uint64)\"",
+      "defined_out": [
+        "Method(AssetOptedIn(uint64))",
+        "encoded_value%0#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "Method(AssetOptedIn(uint64))"
+      ]
+    },
+    "359": {
+      "op": "swap",
+      "stack_out": [
+        "Method(AssetOptedIn(uint64))",
+        "encoded_value%0#0"
+      ]
+    },
+    "360": {
+      "op": "concat",
+      "defined_out": [
+        "event%0#0"
+      ],
+      "stack_out": [
+        "event%0#0"
+      ]
+    },
+    "361": {
+      "op": "log",
+      "stack_out": []
+    },
+    "362": {
+      "op": "intc_0 // 1",
+      "stack_out": [
+        "1"
+      ]
+    },
+    "363": {
+      "op": "return",
+      "stack_out": []
+    },
+    "364": {
+      "subroutine": "smart_contracts/qwoop_locker/contract.algo.ts::QwoopLocker.lock[routing]",
+      "params": {},
+      "block": "lock",
+      "stack_in": [],
+      "op": "txn GroupIndex",
+      "defined_out": [
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0"
+      ]
+    },
+    "366": {
+      "op": "pushint 2",
+      "defined_out": [
+        "2",
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0",
+        "2"
+      ]
+    },
+    "368": {
+      "op": "-",
+      "defined_out": [
+        "axfer#0"
+      ],
+      "stack_out": [
+        "axfer#0"
+      ]
+    },
+    "369": {
+      "op": "dup",
+      "defined_out": [
+        "axfer#0",
+        "axfer#0 (copy)"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "axfer#0 (copy)"
+      ]
+    },
+    "370": {
+      "op": "gtxns TypeEnum",
+      "defined_out": [
+        "axfer#0",
+        "gtxn_type%0#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "gtxn_type%0#0"
+      ]
+    },
+    "372": {
+      "op": "intc_3 // axfer",
+      "defined_out": [
+        "axfer",
+        "axfer#0",
+        "gtxn_type%0#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "gtxn_type%0#0",
+        "axfer"
+      ]
+    },
+    "373": {
+      "op": "==",
+      "defined_out": [
+        "axfer#0",
+        "gtxn_type_matches%0#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "gtxn_type_matches%0#0"
+      ]
+    },
+    "374": {
+      "error": "transaction type is axfer",
+      "op": "assert // transaction type is axfer",
+      "stack_out": [
+        "axfer#0"
+      ]
+    },
+    "375": {
+      "op": "txn GroupIndex",
+      "defined_out": [
+        "axfer#0",
+        "tmp%1#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "tmp%1#0"
+      ]
+    },
+    "377": {
+      "op": "intc_0 // 1",
+      "defined_out": [
+        "1",
+        "axfer#0",
+        "tmp%1#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "tmp%1#0",
+        "1"
+      ]
+    },
+    "378": {
+      "op": "-",
+      "defined_out": [
+        "axfer#0",
+        "pay#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "pay#0"
+      ]
+    },
+    "379": {
+      "op": "dup",
+      "defined_out": [
+        "axfer#0",
+        "pay#0",
+        "pay#0 (copy)"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "pay#0 (copy)"
+      ]
+    },
+    "380": {
+      "op": "gtxns TypeEnum",
+      "defined_out": [
+        "axfer#0",
+        "gtxn_type%1#0",
+        "pay#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "gtxn_type%1#0"
+      ]
+    },
+    "382": {
+      "op": "intc_0 // pay",
+      "defined_out": [
+        "axfer#0",
+        "gtxn_type%1#0",
+        "pay",
+        "pay#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "gtxn_type%1#0",
+        "pay"
+      ]
+    },
+    "383": {
+      "op": "==",
+      "defined_out": [
+        "axfer#0",
+        "gtxn_type_matches%1#0",
+        "pay#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "gtxn_type_matches%1#0"
+      ]
+    },
+    "384": {
+      "error": "transaction type is pay",
+      "op": "assert // transaction type is pay",
+      "stack_out": [
+        "axfer#0",
+        "pay#0"
+      ]
+    },
+    "385": {
+      "op": "txna ApplicationArgs 1",
+      "defined_out": [
+        "axfer#0",
+        "pay#0",
+        "tmp%2#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "tmp%2#0"
+      ]
+    },
+    "388": {
+      "op": "dup",
+      "defined_out": [
+        "axfer#0",
+        "pay#0",
+        "tmp%2#0",
+        "tmp%2#0 (copy)"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "tmp%2#0",
+        "tmp%2#0 (copy)"
+      ]
+    },
+    "389": {
+      "op": "len",
+      "defined_out": [
+        "axfer#0",
+        "len%0#0",
+        "pay#0",
+        "tmp%2#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "tmp%2#0",
+        "len%0#0"
+      ]
+    },
+    "390": {
+      "op": "intc_2 // 8",
+      "defined_out": [
+        "8",
+        "axfer#0",
+        "len%0#0",
+        "pay#0",
+        "tmp%2#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "tmp%2#0",
+        "len%0#0",
+        "8"
+      ]
+    },
+    "391": {
+      "op": "==",
+      "defined_out": [
+        "axfer#0",
+        "eq%0#0",
+        "pay#0",
+        "tmp%2#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "tmp%2#0",
+        "eq%0#0"
+      ]
+    },
+    "392": {
+      "error": "invalid number of bytes for arc4.uint64",
+      "op": "assert // invalid number of bytes for arc4.uint64",
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "tmp%2#0"
+      ]
+    },
+    "393": {
+      "op": "btoi",
+      "defined_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0"
+      ]
+    },
+    "394": {
+      "op": "global CurrentApplicationAddress",
+      "defined_out": [
+        "axfer#0",
+        "pay#0",
+        "self#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0",
+        "self#0"
+      ]
+    },
+    "396": {
+      "op": "dig 3",
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0",
+        "self#0",
+        "axfer#0 (copy)"
+      ]
+    },
+    "398": {
+      "op": "gtxns AssetReceiver",
+      "defined_out": [
+        "axfer#0",
+        "pay#0",
+        "self#0",
+        "tmp%1#1",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0",
+        "self#0",
+        "tmp%1#1"
+      ]
+    },
+    "400": {
+      "op": "==",
+      "defined_out": [
+        "axfer#0",
+        "pay#0",
+        "tmp%2#1",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0",
+        "tmp%2#1"
+      ]
+    },
+    "401": {
+      "error": "tokens must go to the locker",
+      "op": "assert // tokens must go to the locker",
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0"
+      ]
+    },
+    "402": {
+      "op": "dig 2",
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0",
+        "axfer#0 (copy)"
+      ]
+    },
+    "404": {
+      "op": "gtxns Sender",
+      "defined_out": [
+        "axfer#0",
+        "pay#0",
+        "tmp%3#1",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0",
+        "tmp%3#1"
+      ]
+    },
+    "406": {
+      "op": "txn Sender",
+      "defined_out": [
+        "axfer#0",
+        "pay#0",
+        "tmp%3#1",
+        "tmp%4#1",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0",
+        "tmp%3#1",
+        "tmp%4#1"
+      ]
+    },
+    "408": {
+      "op": "==",
+      "defined_out": [
+        "axfer#0",
+        "pay#0",
+        "tmp%5#1",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0",
+        "tmp%5#1"
+      ]
+    },
+    "409": {
+      "error": "tokens must come from the caller",
+      "op": "assert // tokens must come from the caller",
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0"
+      ]
+    },
+    "410": {
+      "op": "dig 2",
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0",
+        "axfer#0 (copy)"
+      ]
+    },
+    "412": {
+      "op": "gtxns AssetSender",
+      "defined_out": [
+        "axfer#0",
+        "pay#0",
+        "tmp%6#1",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0",
+        "tmp%6#1"
+      ]
+    },
+    "414": {
+      "op": "global ZeroAddress",
+      "defined_out": [
+        "axfer#0",
+        "pay#0",
+        "tmp%6#1",
+        "tmp%7#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0",
+        "tmp%6#1",
+        "tmp%7#0"
+      ]
+    },
+    "416": {
+      "op": "==",
+      "defined_out": [
+        "axfer#0",
+        "pay#0",
+        "tmp%8#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0",
+        "tmp%8#0"
+      ]
+    },
+    "417": {
+      "error": "no clawback transfer",
+      "op": "assert // no clawback transfer",
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0"
+      ]
+    },
+    "418": {
+      "op": "dig 2",
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0",
+        "axfer#0 (copy)"
+      ]
+    },
+    "420": {
+      "op": "gtxns AssetCloseTo",
+      "defined_out": [
+        "axfer#0",
+        "pay#0",
+        "tmp%9#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0",
+        "tmp%9#0"
+      ]
+    },
+    "422": {
+      "op": "global ZeroAddress",
+      "defined_out": [
+        "axfer#0",
+        "pay#0",
+        "tmp%10#0",
+        "tmp%9#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0",
+        "tmp%9#0",
+        "tmp%10#0"
+      ]
+    },
+    "424": {
+      "op": "==",
+      "defined_out": [
+        "axfer#0",
+        "pay#0",
+        "tmp%11#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0",
+        "tmp%11#0"
+      ]
+    },
+    "425": {
+      "error": "no close",
+      "op": "assert // no close",
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0"
+      ]
+    },
+    "426": {
+      "op": "dig 2",
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0",
+        "axfer#0 (copy)"
+      ]
+    },
+    "428": {
+      "op": "gtxns RekeyTo",
+      "defined_out": [
+        "axfer#0",
+        "pay#0",
+        "tmp%12#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0",
+        "tmp%12#0"
+      ]
+    },
+    "430": {
+      "op": "global ZeroAddress",
+      "defined_out": [
+        "axfer#0",
+        "pay#0",
+        "tmp%12#0",
+        "tmp%13#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0",
+        "tmp%12#0",
+        "tmp%13#0"
+      ]
+    },
+    "432": {
+      "op": "==",
+      "defined_out": [
+        "axfer#0",
+        "pay#0",
+        "tmp%14#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0",
+        "tmp%14#0"
+      ]
+    },
+    "433": {
+      "error": "no rekey",
+      "op": "assert // no rekey",
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0"
+      ]
+    },
+    "434": {
+      "op": "dig 2",
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0",
+        "axfer#0 (copy)"
+      ]
+    },
+    "436": {
+      "op": "gtxns AssetAmount",
+      "defined_out": [
+        "axfer#0",
+        "pay#0",
+        "tmp%15#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0",
+        "tmp%15#0"
+      ]
+    },
+    "438": {
+      "op": "dup",
+      "defined_out": [
+        "axfer#0",
+        "pay#0",
+        "tmp%15#0",
+        "tmp%15#0 (copy)",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0",
+        "tmp%15#0",
+        "tmp%15#0 (copy)"
+      ]
+    },
+    "439": {
+      "error": "nothing to lock",
+      "op": "assert // nothing to lock",
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0",
+        "tmp%15#0"
+      ]
+    },
+    "440": {
+      "op": "dig 2",
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0",
+        "tmp%15#0",
+        "pay#0 (copy)"
+      ]
+    },
+    "442": {
+      "callsub": "smart_contracts/qwoop_locker/contract.algo.ts::QwoopLocker.checkPayment",
+      "op": "callsub checkPayment",
+      "stack_out": [
+        "axfer#0",
+        "pay#0",
+        "unlockAt#0",
+        "tmp%15#0"
+      ]
+    },
+    "445": {
+      "op": "uncover 2",
+      "stack_out": [
+        "axfer#0",
+        "unlockAt#0",
+        "tmp%15#0",
+        "pay#0"
+      ]
+    },
+    "447": {
+      "op": "gtxns Amount",
+      "defined_out": [
+        "axfer#0",
+        "tmp%15#0",
+        "tmp%17#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "unlockAt#0",
+        "tmp%15#0",
+        "tmp%17#0"
+      ]
+    },
+    "449": {
+      "op": "intc 4 // 31700",
+      "defined_out": [
+        "31700",
+        "axfer#0",
+        "tmp%15#0",
+        "tmp%17#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "unlockAt#0",
+        "tmp%15#0",
+        "tmp%17#0",
+        "31700"
+      ]
+    },
+    "451": {
+      "op": "==",
+      "defined_out": [
+        "axfer#0",
+        "tmp%15#0",
+        "tmp%19#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "unlockAt#0",
+        "tmp%15#0",
+        "tmp%19#0"
+      ]
+    },
+    "452": {
+      "error": "payment must be exactly lockBoxMbr",
+      "op": "assert // payment must be exactly lockBoxMbr",
+      "stack_out": [
+        "axfer#0",
+        "unlockAt#0",
+        "tmp%15#0"
+      ]
+    },
+    "453": {
+      "op": "dig 1",
+      "defined_out": [
+        "axfer#0",
+        "tmp%15#0",
+        "unlockAt#0",
+        "unlockAt#0 (copy)"
+      ],
+      "stack_out": [
+        "axfer#0",
+        "unlockAt#0",
+        "tmp%15#0",
+        "unlockAt#0 (copy)"
+      ]
+    },
+    "455": {
+      "callsub": "smart_contracts/qwoop_locker/contract.algo.ts::QwoopLocker.checkUnlockAt",
+      "op": "callsub checkUnlockAt",
+      "stack_out": [
+        "axfer#0",
+        "unlockAt#0",
+        "tmp%15#0"
+      ]
+    },
+    "458": {
+      "op": "uncover 2",
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "axfer#0"
+      ]
+    },
+    "460": {
+      "op": "gtxns XferAsset",
+      "defined_out": [
+        "asset#0",
+        "tmp%15#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "asset#0"
+      ]
+    },
+    "462": {
+      "op": "itob",
+      "defined_out": [
+        "encoded_value%0#0",
+        "tmp%15#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0"
+      ]
+    },
+    "463": {
+      "op": "bytec_2 // \"t\"",
+      "defined_out": [
+        "\"t\"",
+        "encoded_value%0#0",
+        "tmp%15#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "\"t\""
+      ]
+    },
+    "464": {
+      "op": "dig 1",
+      "defined_out": [
+        "\"t\"",
+        "encoded_value%0#0",
+        "encoded_value%0#0 (copy)",
+        "tmp%15#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "\"t\"",
+        "encoded_value%0#0 (copy)"
+      ]
+    },
+    "466": {
+      "op": "concat",
+      "defined_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "tmp%15#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0"
+      ]
+    },
+    "467": {
+      "op": "dup",
+      "defined_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "map_prefixed_key%0#0 (copy)",
+        "tmp%15#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "map_prefixed_key%0#0 (copy)"
+      ]
+    },
+    "468": {
+      "op": "box_len",
+      "defined_out": [
+        "_%0#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "maybe_exists%0#0",
+        "tmp%15#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "_%0#0",
+        "maybe_exists%0#0"
+      ]
+    },
+    "469": {
+      "op": "bury 1",
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "maybe_exists%0#0"
+      ]
+    },
+    "471": {
+      "error": "asset not opted in",
+      "op": "assert // asset not opted in",
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0"
+      ]
+    },
+    "472": {
+      "op": "intc_1 // 0",
+      "defined_out": [
+        "0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "tmp%15#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "0"
+      ]
+    },
+    "473": {
+      "op": "bytec 4 // \"n\"",
+      "defined_out": [
+        "\"n\"",
+        "0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "tmp%15#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "0",
+        "\"n\""
+      ]
+    },
+    "475": {
+      "op": "app_global_get_ex",
+      "defined_out": [
+        "encoded_value%0#0",
+        "id#0",
+        "map_prefixed_key%0#0",
+        "maybe_exists%1#0",
+        "tmp%15#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "maybe_exists%1#0"
+      ]
+    },
+    "476": {
+      "error": "check GlobalState exists",
+      "op": "assert // check GlobalState exists",
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0"
+      ]
+    },
+    "477": {
+      "op": "dup",
+      "defined_out": [
+        "encoded_value%0#0",
+        "id#0",
+        "id#0 (copy)",
+        "map_prefixed_key%0#0",
+        "tmp%15#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "id#0 (copy)"
+      ]
+    },
+    "478": {
+      "op": "itob",
+      "defined_out": [
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "id#0",
+        "map_prefixed_key%0#0",
+        "tmp%15#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0"
+      ]
+    },
+    "479": {
+      "op": "bytec_3 // \"l\"",
+      "defined_out": [
+        "\"l\"",
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "id#0",
+        "map_prefixed_key%0#0",
+        "tmp%15#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "\"l\""
+      ]
+    },
+    "480": {
+      "op": "dig 1",
+      "defined_out": [
+        "\"l\"",
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "encoded_value%1#0 (copy)",
+        "id#0",
+        "map_prefixed_key%0#0",
+        "tmp%15#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "\"l\"",
+        "encoded_value%1#0 (copy)"
+      ]
+    },
+    "482": {
+      "op": "concat",
+      "defined_out": [
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "id#0",
+        "map_prefixed_key%0#0",
+        "map_prefixed_key%1#0",
+        "tmp%15#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "map_prefixed_key%1#0"
+      ]
+    },
+    "483": {
+      "op": "dup",
+      "defined_out": [
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "id#0",
+        "map_prefixed_key%0#0",
+        "map_prefixed_key%1#0",
+        "map_prefixed_key%1#0 (copy)",
+        "tmp%15#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "map_prefixed_key%1#0",
+        "map_prefixed_key%1#0 (copy)"
+      ]
+    },
+    "484": {
+      "op": "box_len",
+      "defined_out": [
+        "_%1#0",
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "id#0",
+        "map_prefixed_key%0#0",
+        "map_prefixed_key%1#0",
+        "maybe_exists%2#0",
+        "tmp%15#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "map_prefixed_key%1#0",
+        "_%1#0",
+        "maybe_exists%2#0"
+      ]
+    },
+    "485": {
+      "op": "bury 1",
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "map_prefixed_key%1#0",
+        "maybe_exists%2#0"
+      ]
+    },
+    "487": {
+      "op": "!",
+      "defined_out": [
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "id#0",
+        "map_prefixed_key%0#0",
+        "map_prefixed_key%1#0",
+        "tmp%15#0",
+        "tmp%21#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "map_prefixed_key%1#0",
+        "tmp%21#0"
+      ]
+    },
+    "488": {
+      "error": "lock id taken",
+      "op": "assert // lock id taken",
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "map_prefixed_key%1#0"
+      ]
+    },
+    "489": {
+      "op": "global LatestTimestamp",
+      "defined_out": [
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "id#0",
+        "map_prefixed_key%0#0",
+        "map_prefixed_key%1#0",
+        "tmp%15#0",
+        "tmp%24#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "map_prefixed_key%1#0",
+        "tmp%24#0"
+      ]
+    },
+    "491": {
+      "op": "txn Sender",
+      "defined_out": [
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "id#0",
+        "map_prefixed_key%0#0",
+        "map_prefixed_key%1#0",
+        "tmp%15#0",
+        "tmp%22#0",
+        "tmp%24#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "map_prefixed_key%1#0",
+        "tmp%24#0",
+        "tmp%22#0"
+      ]
+    },
+    "493": {
+      "op": "dig 6",
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "map_prefixed_key%1#0",
+        "tmp%24#0",
+        "tmp%22#0",
+        "encoded_value%0#0 (copy)"
+      ]
+    },
+    "495": {
+      "op": "concat",
+      "defined_out": [
+        "aggregate%head%1#0",
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "id#0",
+        "map_prefixed_key%0#0",
+        "map_prefixed_key%1#0",
+        "tmp%15#0",
+        "tmp%24#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "map_prefixed_key%1#0",
+        "tmp%24#0",
+        "aggregate%head%1#0"
+      ]
+    },
+    "496": {
+      "op": "dig 7",
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "map_prefixed_key%1#0",
+        "tmp%24#0",
+        "aggregate%head%1#0",
+        "tmp%15#0 (copy)"
+      ]
+    },
+    "498": {
+      "op": "itob",
+      "defined_out": [
+        "aggregate%head%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "id#0",
+        "map_prefixed_key%0#0",
+        "map_prefixed_key%1#0",
+        "tmp%15#0",
+        "tmp%24#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "map_prefixed_key%1#0",
+        "tmp%24#0",
+        "aggregate%head%1#0",
+        "aggregate%val_as_bytes%1#0"
+      ]
+    },
+    "499": {
+      "op": "swap",
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "map_prefixed_key%1#0",
+        "tmp%24#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%head%1#0"
+      ]
+    },
+    "500": {
+      "op": "dig 1",
+      "defined_out": [
+        "aggregate%head%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%1#0 (copy)",
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "id#0",
+        "map_prefixed_key%0#0",
+        "map_prefixed_key%1#0",
+        "tmp%15#0",
+        "tmp%24#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "map_prefixed_key%1#0",
+        "tmp%24#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%head%1#0",
+        "aggregate%val_as_bytes%1#0 (copy)"
+      ]
+    },
+    "502": {
+      "op": "concat",
+      "defined_out": [
+        "aggregate%head%2#0",
+        "aggregate%val_as_bytes%1#0",
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "id#0",
+        "map_prefixed_key%0#0",
+        "map_prefixed_key%1#0",
+        "tmp%15#0",
+        "tmp%24#0",
+        "unlockAt#0"
+      ],
+      "stack_out": [
+        "unlockAt#0",
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "map_prefixed_key%1#0",
+        "tmp%24#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%head%2#0"
+      ]
+    },
+    "503": {
+      "op": "uncover 9",
+      "stack_out": [
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "map_prefixed_key%1#0",
+        "tmp%24#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%head%2#0",
+        "unlockAt#0"
+      ]
+    },
+    "505": {
+      "op": "itob",
+      "defined_out": [
+        "aggregate%head%2#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "id#0",
+        "map_prefixed_key%0#0",
+        "map_prefixed_key%1#0",
+        "tmp%15#0",
+        "tmp%24#0"
+      ],
+      "stack_out": [
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "map_prefixed_key%1#0",
+        "tmp%24#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%head%2#0",
+        "aggregate%val_as_bytes%2#0"
+      ]
+    },
+    "506": {
+      "op": "swap",
+      "stack_out": [
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "map_prefixed_key%1#0",
+        "tmp%24#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "aggregate%head%2#0"
+      ]
+    },
+    "507": {
+      "op": "dig 1",
+      "defined_out": [
+        "aggregate%head%2#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "aggregate%val_as_bytes%2#0 (copy)",
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "id#0",
+        "map_prefixed_key%0#0",
+        "map_prefixed_key%1#0",
+        "tmp%15#0",
+        "tmp%24#0"
+      ],
+      "stack_out": [
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "map_prefixed_key%1#0",
+        "tmp%24#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "aggregate%head%2#0",
+        "aggregate%val_as_bytes%2#0 (copy)"
+      ]
+    },
+    "509": {
+      "op": "concat",
+      "defined_out": [
+        "aggregate%head%3#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "id#0",
+        "map_prefixed_key%0#0",
+        "map_prefixed_key%1#0",
+        "tmp%15#0",
+        "tmp%24#0"
+      ],
+      "stack_out": [
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "map_prefixed_key%1#0",
+        "tmp%24#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "aggregate%head%3#0"
+      ]
+    },
+    "510": {
+      "op": "uncover 3",
+      "stack_out": [
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "map_prefixed_key%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "aggregate%head%3#0",
+        "tmp%24#0"
+      ]
+    },
+    "512": {
+      "op": "itob",
+      "defined_out": [
+        "aggregate%head%3#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "aggregate%val_as_bytes%3#0",
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "id#0",
+        "map_prefixed_key%0#0",
+        "map_prefixed_key%1#0",
+        "tmp%15#0"
+      ],
+      "stack_out": [
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "map_prefixed_key%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "aggregate%head%3#0",
+        "aggregate%val_as_bytes%3#0"
+      ]
+    },
+    "513": {
+      "op": "concat",
+      "defined_out": [
+        "aggregate%head%4#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "id#0",
+        "map_prefixed_key%0#0",
+        "map_prefixed_key%1#0",
+        "tmp%15#0"
+      ],
+      "stack_out": [
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "map_prefixed_key%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "aggregate%head%4#0"
+      ]
+    },
+    "514": {
+      "op": "uncover 3",
+      "stack_out": [
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "aggregate%head%4#0",
+        "map_prefixed_key%1#0"
+      ]
+    },
+    "516": {
+      "op": "swap",
+      "stack_out": [
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "map_prefixed_key%1#0",
+        "aggregate%head%4#0"
+      ]
+    },
+    "517": {
+      "op": "box_put",
+      "stack_out": [
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0"
+      ]
+    },
+    "518": {
+      "op": "dig 4",
+      "stack_out": [
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "map_prefixed_key%0#0 (copy)"
+      ]
+    },
+    "520": {
+      "op": "box_get",
+      "defined_out": [
+        "aggregate%box_get%0#0",
+        "aggregate%box_get%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "id#0",
+        "map_prefixed_key%0#0",
+        "tmp%15#0"
+      ],
+      "stack_out": [
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "aggregate%box_get%0#0",
+        "aggregate%box_get%1#0"
+      ]
+    },
+    "521": {
+      "op": "pop",
+      "stack_out": [
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "aggregate%box_get%0#0"
+      ]
+    },
+    "522": {
+      "op": "btoi",
+      "defined_out": [
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "id#0",
+        "map_prefixed_key%0#0",
+        "maybe_value_converted%0#0",
+        "tmp%15#0"
+      ],
+      "stack_out": [
+        "tmp%15#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "maybe_value_converted%0#0"
+      ]
+    },
+    "523": {
+      "op": "uncover 7",
+      "stack_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "maybe_value_converted%0#0",
+        "tmp%15#0"
+      ]
+    },
+    "525": {
+      "op": "+",
+      "defined_out": [
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "id#0",
+        "map_prefixed_key%0#0",
+        "tmp%27#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "tmp%27#0"
+      ]
+    },
+    "526": {
+      "op": "itob",
+      "defined_out": [
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "encoded_value%5#0",
+        "id#0",
+        "map_prefixed_key%0#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "encoded_value%5#0"
+      ]
+    },
+    "527": {
+      "op": "uncover 5",
+      "stack_out": [
+        "encoded_value%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "encoded_value%5#0",
+        "map_prefixed_key%0#0"
+      ]
+    },
+    "529": {
+      "op": "swap",
+      "stack_out": [
+        "encoded_value%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "map_prefixed_key%0#0",
+        "encoded_value%5#0"
+      ]
+    },
+    "530": {
+      "op": "box_put",
+      "stack_out": [
+        "encoded_value%0#0",
+        "id#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0"
+      ]
+    },
+    "531": {
+      "op": "uncover 3",
+      "stack_out": [
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "id#0"
+      ]
+    },
+    "533": {
+      "op": "intc_0 // 1",
+      "stack_out": [
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "id#0",
+        "1"
+      ]
+    },
+    "534": {
+      "op": "+",
+      "defined_out": [
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "tmp%28#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "tmp%28#0"
+      ]
+    },
+    "535": {
+      "op": "bytec 4 // \"n\"",
+      "stack_out": [
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "tmp%28#0",
+        "\"n\""
+      ]
+    },
+    "537": {
+      "op": "swap",
+      "stack_out": [
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "\"n\"",
+        "tmp%28#0"
+      ]
+    },
+    "538": {
+      "op": "app_global_put",
+      "stack_out": [
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0"
+      ]
+    },
+    "539": {
+      "op": "intc_1 // 0",
+      "stack_out": [
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "0"
+      ]
+    },
+    "540": {
+      "op": "bytec_0 // \"o\"",
+      "defined_out": [
+        "\"o\"",
+        "0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "encoded_value%0#0",
+        "encoded_value%1#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "0",
+        "\"o\""
+      ]
+    },
+    "541": {
+      "op": "app_global_get_ex",
+      "defined_out": [
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "maybe_exists%3#0",
+        "maybe_value%1#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "maybe_value%1#0",
+        "maybe_exists%3#0"
+      ]
+    },
+    "542": {
+      "error": "check GlobalState exists",
+      "op": "assert // check GlobalState exists",
+      "stack_out": [
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "maybe_value%1#0"
+      ]
+    },
+    "543": {
+      "op": "intc_0 // 1",
+      "stack_out": [
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "maybe_value%1#0",
+        "1"
+      ]
+    },
+    "544": {
+      "op": "+",
+      "defined_out": [
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "tmp%29#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "tmp%29#0"
+      ]
+    },
+    "545": {
+      "op": "bytec_0 // \"o\"",
+      "stack_out": [
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "tmp%29#0",
+        "\"o\""
+      ]
+    },
+    "546": {
+      "op": "swap",
+      "stack_out": [
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "\"o\"",
+        "tmp%29#0"
+      ]
+    },
+    "547": {
+      "op": "app_global_put",
+      "stack_out": [
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0"
+      ]
+    },
+    "548": {
+      "op": "dig 2",
+      "stack_out": [
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "encoded_value%1#0 (copy)"
+      ]
+    },
+    "550": {
+      "op": "txn Sender",
+      "defined_out": [
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "encoded_value%1#0 (copy)",
+        "tmp%30#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "encoded_value%1#0 (copy)",
+        "tmp%30#0"
+      ]
+    },
+    "552": {
+      "op": "concat",
+      "defined_out": [
+        "aggregate%head%6#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "encoded_value%0#0",
+        "encoded_value%1#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "aggregate%head%6#0"
+      ]
+    },
+    "553": {
+      "op": "uncover 4",
+      "stack_out": [
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "aggregate%head%6#0",
+        "encoded_value%0#0"
+      ]
+    },
+    "555": {
+      "op": "concat",
+      "defined_out": [
+        "aggregate%head%7#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "encoded_value%1#0"
+      ],
+      "stack_out": [
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "aggregate%head%7#0"
+      ]
+    },
+    "556": {
+      "op": "uncover 2",
+      "stack_out": [
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "aggregate%head%7#0",
+        "aggregate%val_as_bytes%1#0"
+      ]
+    },
+    "558": {
+      "op": "concat",
+      "defined_out": [
+        "aggregate%head%8#0",
+        "aggregate%val_as_bytes%2#0",
+        "encoded_value%1#0"
+      ],
+      "stack_out": [
+        "encoded_value%1#0",
+        "aggregate%val_as_bytes%2#0",
+        "aggregate%head%8#0"
+      ]
+    },
+    "559": {
+      "op": "swap",
+      "stack_out": [
+        "encoded_value%1#0",
+        "aggregate%head%8#0",
+        "aggregate%val_as_bytes%2#0"
+      ]
+    },
+    "560": {
+      "op": "concat",
+      "defined_out": [
+        "aggregate%head%9#0",
+        "encoded_value%1#0"
+      ],
+      "stack_out": [
+        "encoded_value%1#0",
+        "aggregate%head%9#0"
+      ]
+    },
+    "561": {
+      "op": "pushbytes 0xad8e7e7b // method \"Locked(uint64,address,uint64,uint64,uint64)\"",
+      "defined_out": [
+        "Method(Locked(uint64,address,uint64,uint64,uint64))",
+        "aggregate%head%9#0",
+        "encoded_value%1#0"
+      ],
+      "stack_out": [
+        "encoded_value%1#0",
+        "aggregate%head%9#0",
+        "Method(Locked(uint64,address,uint64,uint64,uint64))"
+      ]
+    },
+    "567": {
+      "op": "swap",
+      "stack_out": [
+        "encoded_value%1#0",
+        "Method(Locked(uint64,address,uint64,uint64,uint64))",
+        "aggregate%head%9#0"
+      ]
+    },
+    "568": {
+      "op": "concat",
+      "defined_out": [
+        "encoded_value%1#0",
+        "event%0#0"
+      ],
+      "stack_out": [
+        "encoded_value%1#0",
+        "event%0#0"
+      ]
+    },
+    "569": {
+      "op": "log",
+      "stack_out": [
+        "encoded_value%1#0"
+      ]
+    },
+    "570": {
+      "op": "bytec_1 // 0x151f7c75",
+      "defined_out": [
+        "0x151f7c75",
+        "encoded_value%1#0"
+      ],
+      "stack_out": [
+        "encoded_value%1#0",
+        "0x151f7c75"
+      ]
+    },
+    "571": {
+      "op": "swap",
+      "stack_out": [
+        "0x151f7c75",
+        "encoded_value%1#0"
+      ]
+    },
+    "572": {
+      "op": "concat",
+      "defined_out": [
+        "tmp%6#0"
+      ],
+      "stack_out": [
+        "tmp%6#0"
+      ]
+    },
+    "573": {
+      "op": "log",
+      "stack_out": []
+    },
+    "574": {
+      "op": "intc_0 // 1",
+      "stack_out": [
+        "1"
+      ]
+    },
+    "575": {
+      "op": "return",
+      "stack_out": []
+    },
+    "576": {
+      "subroutine": "smart_contracts/qwoop_locker/contract.algo.ts::QwoopLocker.withdraw[routing]",
+      "params": {},
+      "block": "withdraw",
+      "stack_in": [],
+      "op": "txna ApplicationArgs 1",
+      "defined_out": [
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0"
+      ]
+    },
+    "579": {
+      "op": "dup",
+      "defined_out": [
+        "tmp%0#0",
+        "tmp%0#0 (copy)"
+      ],
+      "stack_out": [
+        "tmp%0#0",
+        "tmp%0#0 (copy)"
+      ]
+    },
+    "580": {
+      "op": "len",
+      "defined_out": [
+        "len%0#0",
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0",
+        "len%0#0"
+      ]
+    },
+    "581": {
+      "op": "intc_2 // 8",
+      "defined_out": [
+        "8",
+        "len%0#0",
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0",
+        "len%0#0",
+        "8"
+      ]
+    },
+    "582": {
+      "op": "==",
+      "defined_out": [
+        "eq%0#0",
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0",
+        "eq%0#0"
+      ]
+    },
+    "583": {
+      "error": "invalid number of bytes for arc4.uint64",
+      "op": "assert // invalid number of bytes for arc4.uint64",
+      "stack_out": [
+        "tmp%0#0"
+      ]
+    },
+    "584": {
+      "op": "btoi",
+      "defined_out": [
+        "id#0"
+      ],
+      "stack_out": [
+        "id#0"
+      ]
+    },
+    "585": {
+      "op": "itob",
+      "defined_out": [
+        "encoded_value%0#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0"
+      ]
+    },
+    "586": {
+      "op": "bytec_3 // \"l\"",
+      "defined_out": [
+        "\"l\"",
+        "encoded_value%0#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "\"l\""
+      ]
+    },
+    "587": {
+      "op": "dig 1",
+      "defined_out": [
+        "\"l\"",
+        "encoded_value%0#0",
+        "encoded_value%0#0 (copy)"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "\"l\"",
+        "encoded_value%0#0 (copy)"
+      ]
+    },
+    "589": {
+      "op": "concat",
+      "defined_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0"
+      ]
+    },
+    "590": {
+      "op": "dup",
+      "defined_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "map_prefixed_key%0#0 (copy)"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "map_prefixed_key%0#0 (copy)"
+      ]
+    },
+    "591": {
+      "op": "box_len",
+      "defined_out": [
+        "_%0#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "maybe_exists%0#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "_%0#0",
+        "maybe_exists%0#0"
+      ]
+    },
+    "592": {
+      "op": "bury 1",
+      "stack_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "maybe_exists%0#0"
+      ]
+    },
+    "594": {
+      "error": "unknown lock",
+      "op": "assert // unknown lock",
+      "stack_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0"
+      ]
+    },
+    "595": {
+      "op": "dup",
+      "stack_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "map_prefixed_key%0#0 (copy)"
+      ]
+    },
+    "596": {
+      "op": "box_get",
+      "defined_out": [
+        "aggregate%box_get%1#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "aggregate%box_get%1#0"
+      ]
+    },
+    "597": {
+      "op": "pop",
+      "stack_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0"
+      ]
+    },
+    "598": {
+      "op": "txn Sender",
+      "defined_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "tmp%0#1"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "tmp%0#1"
+      ]
+    },
+    "600": {
+      "op": "dig 1",
+      "defined_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "rec#0 (copy)",
+        "tmp%0#1"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "tmp%0#1",
+        "rec#0 (copy)"
+      ]
+    },
+    "602": {
+      "op": "extract 0 32",
+      "defined_out": [
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "tmp%0#1"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "tmp%0#1",
+        "aggregate%extract%0#0"
+      ]
+    },
+    "605": {
+      "op": "swap",
+      "stack_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "aggregate%extract%0#0",
+        "tmp%0#1"
+      ]
+    },
+    "606": {
+      "op": "dig 1",
+      "defined_out": [
+        "aggregate%extract%0#0",
+        "aggregate%extract%0#0 (copy)",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "tmp%0#1"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "aggregate%extract%0#0",
+        "tmp%0#1",
+        "aggregate%extract%0#0 (copy)"
+      ]
+    },
+    "608": {
+      "op": "==",
+      "defined_out": [
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "tmp%2#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "aggregate%extract%0#0",
+        "tmp%2#0"
+      ]
+    },
+    "609": {
+      "error": "only the owner",
+      "op": "assert // only the owner",
+      "stack_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "aggregate%extract%0#0"
+      ]
+    },
+    "610": {
+      "op": "global LatestTimestamp",
+      "defined_out": [
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "tmp%3#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "aggregate%extract%0#0",
+        "tmp%3#0"
+      ]
+    },
+    "612": {
+      "op": "dig 2",
+      "stack_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "aggregate%extract%0#0",
+        "tmp%3#0",
+        "rec#0 (copy)"
+      ]
+    },
+    "614": {
+      "op": "pushint 48",
+      "defined_out": [
+        "48",
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "rec#0 (copy)",
+        "tmp%3#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "aggregate%extract%0#0",
+        "tmp%3#0",
+        "rec#0 (copy)",
+        "48"
+      ]
+    },
+    "616": {
+      "op": "extract_uint64",
+      "defined_out": [
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "tmp%3#0",
+        "tmp%4#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "aggregate%extract%0#0",
+        "tmp%3#0",
+        "tmp%4#0"
+      ]
+    },
+    "617": {
+      "op": ">=",
+      "defined_out": [
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "tmp%5#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "aggregate%extract%0#0",
+        "tmp%5#0"
+      ]
+    },
+    "618": {
+      "error": "still locked",
+      "op": "assert // still locked",
+      "stack_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "aggregate%extract%0#0"
+      ]
+    },
+    "619": {
+      "op": "uncover 2",
+      "stack_out": [
+        "encoded_value%0#0",
+        "rec#0",
+        "aggregate%extract%0#0",
+        "map_prefixed_key%0#0"
+      ]
+    },
+    "621": {
+      "op": "box_del",
+      "defined_out": [
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "rec#0",
+        "{box_del}"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "rec#0",
+        "aggregate%extract%0#0",
+        "{box_del}"
+      ]
+    },
+    "622": {
+      "op": "pop",
+      "stack_out": [
+        "encoded_value%0#0",
+        "rec#0",
+        "aggregate%extract%0#0"
+      ]
+    },
+    "623": {
+      "op": "dig 1",
+      "stack_out": [
+        "encoded_value%0#0",
+        "rec#0",
+        "aggregate%extract%0#0",
+        "rec#0 (copy)"
+      ]
+    },
+    "625": {
+      "op": "pushint 32",
+      "defined_out": [
+        "32",
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "rec#0",
+        "rec#0 (copy)"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "rec#0",
+        "aggregate%extract%0#0",
+        "rec#0 (copy)",
+        "32"
+      ]
+    },
+    "627": {
+      "op": "extract_uint64",
+      "defined_out": [
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "rec#0",
+        "tmp%6#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "rec#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0"
+      ]
+    },
+    "628": {
+      "op": "dup",
+      "defined_out": [
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "rec#0",
+        "tmp%6#0",
+        "tmp%6#0 (copy)"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "rec#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "tmp%6#0 (copy)"
+      ]
+    },
+    "629": {
+      "op": "itob",
+      "defined_out": [
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "encoded_value%3#0",
+        "rec#0",
+        "tmp%6#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "rec#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0"
+      ]
+    },
+    "630": {
+      "op": "bytec_2 // \"t\"",
+      "defined_out": [
+        "\"t\"",
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "encoded_value%3#0",
+        "rec#0",
+        "tmp%6#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "rec#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "\"t\""
+      ]
+    },
+    "631": {
+      "op": "dig 1",
+      "defined_out": [
+        "\"t\"",
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "encoded_value%3#0",
+        "encoded_value%3#0 (copy)",
+        "rec#0",
+        "tmp%6#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "rec#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "\"t\"",
+        "encoded_value%3#0 (copy)"
+      ]
+    },
+    "633": {
+      "op": "concat",
+      "defined_out": [
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "encoded_value%3#0",
+        "map_prefixed_key%3#0",
+        "rec#0",
+        "tmp%6#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "rec#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "map_prefixed_key%3#0"
+      ]
+    },
+    "634": {
+      "op": "dup",
+      "defined_out": [
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "encoded_value%3#0",
+        "map_prefixed_key%3#0",
+        "map_prefixed_key%3#0 (copy)",
+        "rec#0",
+        "tmp%6#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "rec#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "map_prefixed_key%3#0",
+        "map_prefixed_key%3#0 (copy)"
+      ]
+    },
+    "635": {
+      "op": "box_get",
+      "defined_out": [
+        "aggregate%box_get%2#0",
+        "aggregate%box_get%3#0",
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "encoded_value%3#0",
+        "map_prefixed_key%3#0",
+        "rec#0",
+        "tmp%6#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "rec#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "map_prefixed_key%3#0",
+        "aggregate%box_get%2#0",
+        "aggregate%box_get%3#0"
+      ]
+    },
+    "636": {
+      "error": "Box must have value",
+      "op": "assert // Box must have value",
+      "stack_out": [
+        "encoded_value%0#0",
+        "rec#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "map_prefixed_key%3#0",
+        "aggregate%box_get%2#0"
+      ]
+    },
+    "637": {
+      "op": "btoi",
+      "defined_out": [
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "encoded_value%3#0",
+        "map_prefixed_key%3#0",
+        "maybe_value_converted%0#0",
+        "rec#0",
+        "tmp%6#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "rec#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "map_prefixed_key%3#0",
+        "maybe_value_converted%0#0"
+      ]
+    },
+    "638": {
+      "op": "uncover 5",
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "map_prefixed_key%3#0",
+        "maybe_value_converted%0#0",
+        "rec#0"
+      ]
+    },
+    "640": {
+      "op": "pushint 40",
+      "defined_out": [
+        "40",
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "encoded_value%3#0",
+        "map_prefixed_key%3#0",
+        "maybe_value_converted%0#0",
+        "rec#0",
+        "tmp%6#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "map_prefixed_key%3#0",
+        "maybe_value_converted%0#0",
+        "rec#0",
+        "40"
+      ]
+    },
+    "642": {
+      "op": "extract_uint64",
+      "defined_out": [
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "encoded_value%3#0",
+        "map_prefixed_key%3#0",
+        "maybe_value_converted%0#0",
+        "tmp%6#0",
+        "tmp%7#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "map_prefixed_key%3#0",
+        "maybe_value_converted%0#0",
+        "tmp%7#0"
+      ]
+    },
+    "643": {
+      "op": "swap",
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "map_prefixed_key%3#0",
+        "tmp%7#0",
+        "maybe_value_converted%0#0"
+      ]
+    },
+    "644": {
+      "op": "dig 1",
+      "defined_out": [
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "encoded_value%3#0",
+        "map_prefixed_key%3#0",
+        "maybe_value_converted%0#0",
+        "tmp%6#0",
+        "tmp%7#0",
+        "tmp%7#0 (copy)"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "map_prefixed_key%3#0",
+        "tmp%7#0",
+        "maybe_value_converted%0#0",
+        "tmp%7#0 (copy)"
+      ]
+    },
+    "646": {
+      "op": "-",
+      "defined_out": [
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "encoded_value%3#0",
+        "map_prefixed_key%3#0",
+        "tmp%6#0",
+        "tmp%7#0",
+        "tmp%8#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "map_prefixed_key%3#0",
+        "tmp%7#0",
+        "tmp%8#0"
+      ]
+    },
+    "647": {
+      "op": "itob",
+      "defined_out": [
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "encoded_value%3#0",
+        "encoded_value%5#0",
+        "map_prefixed_key%3#0",
+        "tmp%6#0",
+        "tmp%7#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "map_prefixed_key%3#0",
+        "tmp%7#0",
+        "encoded_value%5#0"
+      ]
+    },
+    "648": {
+      "op": "uncover 2",
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "tmp%7#0",
+        "encoded_value%5#0",
+        "map_prefixed_key%3#0"
+      ]
+    },
+    "650": {
+      "op": "swap",
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "tmp%7#0",
+        "map_prefixed_key%3#0",
+        "encoded_value%5#0"
+      ]
+    },
+    "651": {
+      "op": "box_put",
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "tmp%7#0"
+      ]
+    },
+    "652": {
+      "op": "intc_1 // 0",
+      "defined_out": [
+        "0",
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "encoded_value%3#0",
+        "tmp%6#0",
+        "tmp%7#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "tmp%7#0",
+        "0"
+      ]
+    },
+    "653": {
+      "op": "bytec_0 // \"o\"",
+      "defined_out": [
+        "\"o\"",
+        "0",
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "encoded_value%3#0",
+        "tmp%6#0",
+        "tmp%7#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "tmp%7#0",
+        "0",
+        "\"o\""
+      ]
+    },
+    "654": {
+      "op": "app_global_get_ex",
+      "defined_out": [
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "encoded_value%3#0",
+        "maybe_exists%1#0",
+        "maybe_value%0#0",
+        "tmp%6#0",
+        "tmp%7#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "tmp%7#0",
+        "maybe_value%0#0",
+        "maybe_exists%1#0"
+      ]
+    },
+    "655": {
+      "error": "check GlobalState exists",
+      "op": "assert // check GlobalState exists",
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "tmp%7#0",
+        "maybe_value%0#0"
+      ]
+    },
+    "656": {
+      "op": "intc_0 // 1",
+      "defined_out": [
+        "1",
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "encoded_value%3#0",
+        "maybe_value%0#0",
+        "tmp%6#0",
+        "tmp%7#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "tmp%7#0",
+        "maybe_value%0#0",
+        "1"
+      ]
+    },
+    "657": {
+      "op": "-",
+      "defined_out": [
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "encoded_value%3#0",
+        "tmp%10#0",
+        "tmp%6#0",
+        "tmp%7#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "tmp%7#0",
+        "tmp%10#0"
+      ]
+    },
+    "658": {
+      "op": "bytec_0 // \"o\"",
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "tmp%7#0",
+        "tmp%10#0",
+        "\"o\""
+      ]
+    },
+    "659": {
+      "op": "swap",
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "tmp%7#0",
+        "\"o\"",
+        "tmp%10#0"
+      ]
+    },
+    "660": {
+      "op": "app_global_put",
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "tmp%7#0"
+      ]
+    },
+    "661": {
+      "op": "itxn_begin"
+    },
+    "662": {
+      "op": "dup",
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "tmp%7#0",
+        "tmp%7#0 (copy)"
+      ]
+    },
+    "663": {
+      "op": "itxn_field AssetAmount",
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "tmp%7#0"
+      ]
+    },
+    "665": {
+      "op": "dig 3",
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "tmp%7#0",
+        "aggregate%extract%0#0 (copy)"
+      ]
+    },
+    "667": {
+      "op": "itxn_field AssetReceiver",
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "tmp%6#0",
+        "encoded_value%3#0",
+        "tmp%7#0"
+      ]
+    },
+    "669": {
+      "op": "uncover 2",
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "encoded_value%3#0",
+        "tmp%7#0",
+        "tmp%6#0"
+      ]
+    },
+    "671": {
+      "op": "itxn_field XferAsset",
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "encoded_value%3#0",
+        "tmp%7#0"
+      ]
+    },
+    "673": {
+      "op": "intc_3 // 4",
+      "defined_out": [
+        "4",
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "encoded_value%3#0",
+        "tmp%7#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "encoded_value%3#0",
+        "tmp%7#0",
+        "4"
+      ]
+    },
+    "674": {
+      "op": "itxn_field TypeEnum",
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "encoded_value%3#0",
+        "tmp%7#0"
+      ]
+    },
+    "676": {
+      "op": "intc_1 // 0",
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "encoded_value%3#0",
+        "tmp%7#0",
+        "0"
+      ]
+    },
+    "677": {
+      "op": "itxn_field Fee",
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "encoded_value%3#0",
+        "tmp%7#0"
+      ]
+    },
+    "679": {
+      "op": "itxn_next"
+    },
+    "680": {
+      "op": "intc 4 // 31700",
+      "defined_out": [
+        "31700",
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "encoded_value%3#0",
+        "tmp%7#0"
+      ],
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "encoded_value%3#0",
+        "tmp%7#0",
+        "31700"
+      ]
+    },
+    "682": {
+      "op": "itxn_field Amount",
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "encoded_value%3#0",
+        "tmp%7#0"
+      ]
+    },
+    "684": {
+      "op": "dig 2",
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "encoded_value%3#0",
+        "tmp%7#0",
+        "aggregate%extract%0#0 (copy)"
+      ]
+    },
+    "686": {
+      "op": "itxn_field Receiver",
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "encoded_value%3#0",
+        "tmp%7#0"
+      ]
+    },
+    "688": {
+      "op": "intc_0 // 1",
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "encoded_value%3#0",
+        "tmp%7#0",
+        "1"
+      ]
+    },
+    "689": {
+      "op": "itxn_field TypeEnum",
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "encoded_value%3#0",
+        "tmp%7#0"
+      ]
+    },
+    "691": {
+      "op": "intc_1 // 0",
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "encoded_value%3#0",
+        "tmp%7#0",
+        "0"
+      ]
+    },
+    "692": {
+      "op": "itxn_field Fee",
+      "stack_out": [
+        "encoded_value%0#0",
+        "aggregate%extract%0#0",
+        "encoded_value%3#0",
+        "tmp%7#0"
+      ]
+    },
+    "694": {
+      "op": "itxn_submit"
+    },
+    "695": {
+      "op": "uncover 3",
+      "stack_out": [
+        "aggregate%extract%0#0",
+        "encoded_value%3#0",
+        "tmp%7#0",
+        "encoded_value%0#0"
+      ]
+    },
+    "697": {
+      "op": "uncover 3",
+      "stack_out": [
+        "encoded_value%3#0",
+        "tmp%7#0",
+        "encoded_value%0#0",
+        "aggregate%extract%0#0"
+      ]
+    },
+    "699": {
+      "op": "concat",
+      "defined_out": [
+        "aggregate%head%1#0",
+        "encoded_value%3#0",
+        "tmp%7#0"
+      ],
+      "stack_out": [
+        "encoded_value%3#0",
+        "tmp%7#0",
+        "aggregate%head%1#0"
+      ]
+    },
+    "700": {
+      "op": "uncover 2",
+      "stack_out": [
+        "tmp%7#0",
+        "aggregate%head%1#0",
+        "encoded_value%3#0"
+      ]
+    },
+    "702": {
+      "op": "concat",
+      "defined_out": [
+        "aggregate%head%2#0",
+        "tmp%7#0"
+      ],
+      "stack_out": [
+        "tmp%7#0",
+        "aggregate%head%2#0"
+      ]
+    },
+    "703": {
+      "op": "swap",
+      "stack_out": [
+        "aggregate%head%2#0",
+        "tmp%7#0"
+      ]
+    },
+    "704": {
+      "op": "itob",
+      "defined_out": [
+        "aggregate%head%2#0",
+        "aggregate%val_as_bytes%2#0"
+      ],
+      "stack_out": [
+        "aggregate%head%2#0",
+        "aggregate%val_as_bytes%2#0"
+      ]
+    },
+    "705": {
+      "op": "concat",
+      "defined_out": [
+        "aggregate%head%3#0"
+      ],
+      "stack_out": [
+        "aggregate%head%3#0"
+      ]
+    },
+    "706": {
+      "op": "pushbytes 0x59c2c02d // method \"Unlocked(uint64,address,uint64,uint64)\"",
+      "defined_out": [
+        "Method(Unlocked(uint64,address,uint64,uint64))",
+        "aggregate%head%3#0"
+      ],
+      "stack_out": [
+        "aggregate%head%3#0",
+        "Method(Unlocked(uint64,address,uint64,uint64))"
+      ]
+    },
+    "712": {
+      "op": "swap",
+      "stack_out": [
+        "Method(Unlocked(uint64,address,uint64,uint64))",
+        "aggregate%head%3#0"
+      ]
+    },
+    "713": {
+      "op": "concat",
+      "defined_out": [
+        "event%0#0"
+      ],
+      "stack_out": [
+        "event%0#0"
+      ]
+    },
+    "714": {
+      "op": "log",
+      "stack_out": []
+    },
+    "715": {
+      "op": "intc_0 // 1",
+      "stack_out": [
+        "1"
+      ]
+    },
+    "716": {
+      "op": "return",
+      "stack_out": []
+    },
+    "717": {
+      "subroutine": "smart_contracts/qwoop_locker/contract.algo.ts::QwoopLocker.extend[routing]",
+      "params": {},
+      "block": "extend",
+      "stack_in": [],
+      "op": "txna ApplicationArgs 1",
+      "defined_out": [
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0"
+      ]
+    },
+    "720": {
+      "op": "dup",
+      "defined_out": [
+        "tmp%0#0",
+        "tmp%0#0 (copy)"
+      ],
+      "stack_out": [
+        "tmp%0#0",
+        "tmp%0#0 (copy)"
+      ]
+    },
+    "721": {
+      "op": "len",
+      "defined_out": [
+        "len%0#0",
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0",
+        "len%0#0"
+      ]
+    },
+    "722": {
+      "op": "intc_2 // 8",
+      "defined_out": [
+        "8",
+        "len%0#0",
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0",
+        "len%0#0",
+        "8"
+      ]
+    },
+    "723": {
+      "op": "==",
+      "defined_out": [
+        "eq%0#0",
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0",
+        "eq%0#0"
+      ]
+    },
+    "724": {
+      "error": "invalid number of bytes for arc4.uint64",
+      "op": "assert // invalid number of bytes for arc4.uint64",
+      "stack_out": [
+        "tmp%0#0"
+      ]
+    },
+    "725": {
+      "op": "btoi",
+      "defined_out": [
+        "id#0"
+      ],
+      "stack_out": [
+        "id#0"
+      ]
+    },
+    "726": {
+      "op": "txna ApplicationArgs 2",
+      "defined_out": [
+        "id#0",
+        "tmp%2#0"
+      ],
+      "stack_out": [
+        "id#0",
+        "tmp%2#0"
+      ]
+    },
+    "729": {
+      "op": "dup",
+      "defined_out": [
+        "id#0",
+        "tmp%2#0",
+        "tmp%2#0 (copy)"
+      ],
+      "stack_out": [
+        "id#0",
+        "tmp%2#0",
+        "tmp%2#0 (copy)"
+      ]
+    },
+    "730": {
+      "op": "len",
+      "defined_out": [
+        "id#0",
+        "len%1#0",
+        "tmp%2#0"
+      ],
+      "stack_out": [
+        "id#0",
+        "tmp%2#0",
+        "len%1#0"
+      ]
+    },
+    "731": {
+      "op": "intc_2 // 8",
+      "stack_out": [
+        "id#0",
+        "tmp%2#0",
+        "len%1#0",
+        "8"
+      ]
+    },
+    "732": {
+      "op": "==",
+      "defined_out": [
+        "eq%1#0",
+        "id#0",
+        "tmp%2#0"
+      ],
+      "stack_out": [
+        "id#0",
+        "tmp%2#0",
+        "eq%1#0"
+      ]
+    },
+    "733": {
+      "error": "invalid number of bytes for arc4.uint64",
+      "op": "assert // invalid number of bytes for arc4.uint64",
+      "stack_out": [
+        "id#0",
+        "tmp%2#0"
+      ]
+    },
+    "734": {
+      "op": "dup",
+      "stack_out": [
+        "id#0",
+        "tmp%2#0",
+        "tmp%2#0 (copy)"
+      ]
+    },
+    "735": {
+      "op": "btoi",
+      "defined_out": [
+        "id#0",
+        "newUnlockAt#0",
+        "tmp%2#0"
+      ],
+      "stack_out": [
+        "id#0",
+        "tmp%2#0",
+        "newUnlockAt#0"
+      ]
+    },
+    "736": {
+      "op": "uncover 2",
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "id#0"
+      ]
+    },
+    "738": {
+      "op": "itob",
+      "defined_out": [
+        "encoded_value%0#0",
+        "newUnlockAt#0",
+        "tmp%2#0"
+      ],
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0"
+      ]
+    },
+    "739": {
+      "op": "bytec_3 // \"l\"",
+      "defined_out": [
+        "\"l\"",
+        "encoded_value%0#0",
+        "newUnlockAt#0",
+        "tmp%2#0"
+      ],
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "\"l\""
+      ]
+    },
+    "740": {
+      "op": "dig 1",
+      "defined_out": [
+        "\"l\"",
+        "encoded_value%0#0",
+        "encoded_value%0#0 (copy)",
+        "newUnlockAt#0",
+        "tmp%2#0"
+      ],
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "\"l\"",
+        "encoded_value%0#0 (copy)"
+      ]
+    },
+    "742": {
+      "op": "concat",
+      "defined_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "newUnlockAt#0",
+        "tmp%2#0"
+      ],
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0"
+      ]
+    },
+    "743": {
+      "op": "dup",
+      "defined_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "map_prefixed_key%0#0 (copy)",
+        "newUnlockAt#0",
+        "tmp%2#0"
+      ],
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "map_prefixed_key%0#0 (copy)"
+      ]
+    },
+    "744": {
+      "op": "box_len",
+      "defined_out": [
+        "_%0#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "maybe_exists%0#0",
+        "newUnlockAt#0",
+        "tmp%2#0"
+      ],
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "_%0#0",
+        "maybe_exists%0#0"
+      ]
+    },
+    "745": {
+      "op": "bury 1",
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "maybe_exists%0#0"
+      ]
+    },
+    "747": {
+      "error": "unknown lock",
+      "op": "assert // unknown lock",
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0"
+      ]
+    },
+    "748": {
+      "op": "dup",
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "map_prefixed_key%0#0 (copy)"
+      ]
+    },
+    "749": {
+      "op": "box_get",
+      "defined_out": [
+        "aggregate%box_get%1#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "newUnlockAt#0",
+        "rec#0",
+        "tmp%2#0"
+      ],
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "aggregate%box_get%1#0"
+      ]
+    },
+    "750": {
+      "op": "pop",
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0"
+      ]
+    },
+    "751": {
+      "op": "txn Sender",
+      "defined_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "newUnlockAt#0",
+        "rec#0",
+        "tmp%0#1",
+        "tmp%2#0"
+      ],
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "tmp%0#1"
+      ]
+    },
+    "753": {
+      "op": "dig 1",
+      "defined_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "newUnlockAt#0",
+        "rec#0",
+        "rec#0 (copy)",
+        "tmp%0#1",
+        "tmp%2#0"
+      ],
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "tmp%0#1",
+        "rec#0 (copy)"
+      ]
+    },
+    "755": {
+      "op": "extract 0 32",
+      "defined_out": [
+        "aggregate%extract%0#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "newUnlockAt#0",
+        "rec#0",
+        "tmp%0#1",
+        "tmp%2#0"
+      ],
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "tmp%0#1",
+        "aggregate%extract%0#0"
+      ]
+    },
+    "758": {
+      "op": "==",
+      "defined_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "newUnlockAt#0",
+        "rec#0",
+        "tmp%2#0",
+        "tmp%2#1"
+      ],
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "tmp%2#1"
+      ]
+    },
+    "759": {
+      "error": "only the owner",
+      "op": "assert // only the owner",
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0"
+      ]
+    },
+    "760": {
+      "op": "dup",
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "rec#0 (copy)"
+      ]
+    },
+    "761": {
+      "op": "pushint 48",
+      "defined_out": [
+        "48",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "newUnlockAt#0",
+        "rec#0",
+        "rec#0 (copy)",
+        "tmp%2#0"
+      ],
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "rec#0 (copy)",
+        "48"
+      ]
+    },
+    "763": {
+      "op": "extract_uint64",
+      "defined_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "newUnlockAt#0",
+        "previous#0",
+        "rec#0",
+        "tmp%2#0"
+      ],
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "previous#0"
+      ]
+    },
+    "764": {
+      "op": "dig 4",
+      "defined_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "newUnlockAt#0",
+        "newUnlockAt#0 (copy)",
+        "previous#0",
+        "rec#0",
+        "tmp%2#0"
+      ],
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "previous#0",
+        "newUnlockAt#0 (copy)"
+      ]
+    },
+    "766": {
+      "op": "dig 1",
+      "defined_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "newUnlockAt#0",
+        "newUnlockAt#0 (copy)",
+        "previous#0",
+        "previous#0 (copy)",
+        "rec#0",
+        "tmp%2#0"
+      ],
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "previous#0",
+        "newUnlockAt#0 (copy)",
+        "previous#0 (copy)"
+      ]
+    },
+    "768": {
+      "op": ">",
+      "defined_out": [
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "newUnlockAt#0",
+        "previous#0",
+        "rec#0",
+        "tmp%2#0",
+        "tmp%4#0"
+      ],
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "previous#0",
+        "tmp%4#0"
+      ]
+    },
+    "769": {
+      "error": "only later",
+      "op": "assert // only later",
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "previous#0"
+      ]
+    },
+    "770": {
+      "op": "dig 4",
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "previous#0",
+        "newUnlockAt#0 (copy)"
+      ]
+    },
+    "772": {
+      "callsub": "smart_contracts/qwoop_locker/contract.algo.ts::QwoopLocker.checkUnlockAt",
+      "op": "callsub checkUnlockAt",
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "rec#0",
+        "previous#0"
+      ]
+    },
+    "775": {
+      "op": "swap",
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "previous#0",
+        "rec#0"
+      ]
+    },
+    "776": {
+      "op": "dig 5",
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "previous#0",
+        "rec#0",
+        "tmp%2#0 (copy)"
+      ]
+    },
+    "778": {
+      "op": "replace2 48",
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "map_prefixed_key%0#0",
+        "previous#0",
+        "rec#0"
+      ]
+    },
+    "780": {
+      "op": "uncover 2",
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "previous#0",
+        "rec#0",
+        "map_prefixed_key%0#0"
+      ]
+    },
+    "782": {
+      "op": "pushint 48",
+      "stack_out": [
+        "tmp%2#0",
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "previous#0",
+        "rec#0",
+        "map_prefixed_key%0#0",
+        "48"
+      ]
+    },
+    "784": {
+      "op": "uncover 6",
+      "stack_out": [
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "previous#0",
+        "rec#0",
+        "map_prefixed_key%0#0",
+        "48",
+        "tmp%2#0"
+      ]
+    },
+    "786": {
+      "error": "index out of bounds",
+      "op": "box_replace // on error: index out of bounds",
+      "stack_out": [
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "previous#0",
+        "rec#0"
+      ]
+    },
+    "787": {
+      "op": "extract 0 32",
+      "defined_out": [
+        "aggregate%extract%2#0",
+        "encoded_value%0#0",
+        "newUnlockAt#0",
+        "previous#0"
+      ],
+      "stack_out": [
+        "newUnlockAt#0",
+        "encoded_value%0#0",
+        "previous#0",
+        "aggregate%extract%2#0"
+      ]
+    },
+    "790": {
+      "op": "uncover 2",
+      "stack_out": [
+        "newUnlockAt#0",
+        "previous#0",
+        "aggregate%extract%2#0",
+        "encoded_value%0#0"
+      ]
+    },
+    "792": {
+      "op": "swap",
+      "stack_out": [
+        "newUnlockAt#0",
+        "previous#0",
+        "encoded_value%0#0",
+        "aggregate%extract%2#0"
+      ]
+    },
+    "793": {
+      "op": "concat",
+      "defined_out": [
+        "aggregate%head%1#0",
+        "newUnlockAt#0",
+        "previous#0"
+      ],
+      "stack_out": [
+        "newUnlockAt#0",
+        "previous#0",
+        "aggregate%head%1#0"
+      ]
+    },
+    "794": {
+      "op": "swap",
+      "stack_out": [
+        "newUnlockAt#0",
+        "aggregate%head%1#0",
+        "previous#0"
+      ]
+    },
+    "795": {
+      "op": "itob",
+      "defined_out": [
+        "aggregate%head%1#0",
+        "aggregate%val_as_bytes%1#0",
+        "newUnlockAt#0"
+      ],
+      "stack_out": [
+        "newUnlockAt#0",
+        "aggregate%head%1#0",
+        "aggregate%val_as_bytes%1#0"
+      ]
+    },
+    "796": {
+      "op": "concat",
+      "defined_out": [
+        "aggregate%head%2#0",
+        "newUnlockAt#0"
+      ],
+      "stack_out": [
+        "newUnlockAt#0",
+        "aggregate%head%2#0"
+      ]
+    },
+    "797": {
+      "op": "swap",
+      "stack_out": [
+        "aggregate%head%2#0",
+        "newUnlockAt#0"
+      ]
+    },
+    "798": {
+      "op": "itob",
+      "defined_out": [
+        "aggregate%head%2#0",
+        "aggregate%val_as_bytes%2#0"
+      ],
+      "stack_out": [
+        "aggregate%head%2#0",
+        "aggregate%val_as_bytes%2#0"
+      ]
+    },
+    "799": {
+      "op": "concat",
+      "defined_out": [
+        "aggregate%head%3#0"
+      ],
+      "stack_out": [
+        "aggregate%head%3#0"
+      ]
+    },
+    "800": {
+      "op": "pushbytes 0xc631d528 // method \"Extended(uint64,address,uint64,uint64)\"",
+      "defined_out": [
+        "Method(Extended(uint64,address,uint64,uint64))",
+        "aggregate%head%3#0"
+      ],
+      "stack_out": [
+        "aggregate%head%3#0",
+        "Method(Extended(uint64,address,uint64,uint64))"
+      ]
+    },
+    "806": {
+      "op": "swap",
+      "stack_out": [
+        "Method(Extended(uint64,address,uint64,uint64))",
+        "aggregate%head%3#0"
+      ]
+    },
+    "807": {
+      "op": "concat",
+      "defined_out": [
+        "event%0#0"
+      ],
+      "stack_out": [
+        "event%0#0"
+      ]
+    },
+    "808": {
+      "op": "log",
+      "stack_out": []
+    },
+    "809": {
+      "op": "intc_0 // 1",
+      "defined_out": [
+        "1"
+      ],
+      "stack_out": [
+        "1"
+      ]
+    },
+    "810": {
+      "op": "return",
+      "stack_out": []
+    },
+    "811": {
+      "subroutine": "smart_contracts/qwoop_locker/contract.algo.ts::QwoopLocker.checkPayment",
+      "params": {
+        "pay#0": "uint64"
+      },
+      "block": "checkPayment",
+      "stack_in": [],
+      "op": "proto 1 0"
+    },
+    "814": {
+      "op": "frame_dig -1",
+      "defined_out": [
+        "pay#0 (copy)"
+      ],
+      "stack_out": [
+        "pay#0 (copy)"
+      ]
+    },
+    "816": {
+      "op": "gtxns Receiver",
+      "defined_out": [
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0"
+      ]
+    },
+    "818": {
+      "op": "global CurrentApplicationAddress",
+      "defined_out": [
+        "tmp%0#0",
+        "tmp%1#0"
+      ],
+      "stack_out": [
+        "tmp%0#0",
+        "tmp%1#0"
+      ]
+    },
+    "820": {
+      "op": "==",
+      "defined_out": [
+        "tmp%2#0"
+      ],
+      "stack_out": [
+        "tmp%2#0"
+      ]
+    },
+    "821": {
+      "error": "payment must go to the locker",
+      "op": "assert // payment must go to the locker",
+      "stack_out": []
+    },
+    "822": {
+      "op": "frame_dig -1",
+      "stack_out": [
+        "pay#0 (copy)"
+      ]
+    },
+    "824": {
+      "op": "gtxns Sender",
+      "defined_out": [
+        "tmp%3#0"
+      ],
+      "stack_out": [
+        "tmp%3#0"
+      ]
+    },
+    "826": {
+      "op": "txn Sender",
+      "defined_out": [
+        "tmp%3#0",
+        "tmp%4#0"
+      ],
+      "stack_out": [
+        "tmp%3#0",
+        "tmp%4#0"
+      ]
+    },
+    "828": {
+      "op": "==",
+      "defined_out": [
+        "tmp%5#0"
+      ],
+      "stack_out": [
+        "tmp%5#0"
+      ]
+    },
+    "829": {
+      "error": "payment must come from the caller",
+      "op": "assert // payment must come from the caller",
+      "stack_out": []
+    },
+    "830": {
+      "op": "frame_dig -1",
+      "stack_out": [
+        "pay#0 (copy)"
+      ]
+    },
+    "832": {
+      "op": "gtxns CloseRemainderTo",
+      "defined_out": [
+        "tmp%6#0"
+      ],
+      "stack_out": [
+        "tmp%6#0"
+      ]
+    },
+    "834": {
+      "op": "global ZeroAddress",
+      "defined_out": [
+        "tmp%6#0",
+        "tmp%7#0"
+      ],
+      "stack_out": [
+        "tmp%6#0",
+        "tmp%7#0"
+      ]
+    },
+    "836": {
+      "op": "==",
+      "defined_out": [
+        "tmp%8#0"
+      ],
+      "stack_out": [
+        "tmp%8#0"
+      ]
+    },
+    "837": {
+      "error": "no close",
+      "op": "assert // no close",
+      "stack_out": []
+    },
+    "838": {
+      "op": "frame_dig -1",
+      "stack_out": [
+        "pay#0 (copy)"
+      ]
+    },
+    "840": {
+      "op": "gtxns RekeyTo",
+      "defined_out": [
+        "tmp%9#0"
+      ],
+      "stack_out": [
+        "tmp%9#0"
+      ]
+    },
+    "842": {
+      "op": "global ZeroAddress",
+      "defined_out": [
+        "tmp%10#0",
+        "tmp%9#0"
+      ],
+      "stack_out": [
+        "tmp%9#0",
+        "tmp%10#0"
+      ]
+    },
+    "844": {
+      "op": "==",
+      "defined_out": [
+        "tmp%11#0"
+      ],
+      "stack_out": [
+        "tmp%11#0"
+      ]
+    },
+    "845": {
+      "error": "no rekey",
+      "op": "assert // no rekey",
+      "stack_out": []
+    },
+    "846": {
+      "retsub": true,
+      "op": "retsub"
+    },
+    "847": {
+      "subroutine": "smart_contracts/qwoop_locker/contract.algo.ts::QwoopLocker.checkUnlockAt",
+      "params": {
+        "unlockAt#0": "uint64"
+      },
+      "block": "checkUnlockAt",
+      "stack_in": [],
+      "op": "proto 1 0"
+    },
+    "850": {
+      "op": "global LatestTimestamp",
+      "defined_out": [
+        "now#0"
+      ],
+      "stack_out": [
+        "now#0"
+      ]
+    },
+    "852": {
+      "op": "frame_dig -1",
+      "defined_out": [
+        "now#0",
+        "unlockAt#0 (copy)"
+      ],
+      "stack_out": [
+        "now#0",
+        "unlockAt#0 (copy)"
+      ]
+    },
+    "854": {
+      "op": "dig 1",
+      "defined_out": [
+        "now#0",
+        "now#0 (copy)",
+        "unlockAt#0 (copy)"
+      ],
+      "stack_out": [
+        "now#0",
+        "unlockAt#0 (copy)",
+        "now#0 (copy)"
+      ]
+    },
+    "856": {
+      "op": ">",
+      "defined_out": [
+        "now#0",
+        "tmp%1#0"
+      ],
+      "stack_out": [
+        "now#0",
+        "tmp%1#0"
+      ]
+    },
+    "857": {
+      "error": "unlock time must be in the future",
+      "op": "assert // unlock time must be in the future",
+      "stack_out": [
+        "now#0"
+      ]
+    },
+    "858": {
+      "op": "pushint 315532800",
+      "defined_out": [
+        "315532800",
+        "now#0"
+      ],
+      "stack_out": [
+        "now#0",
+        "315532800"
+      ]
+    },
+    "864": {
+      "op": "+",
+      "defined_out": [
+        "tmp%2#0"
+      ],
+      "stack_out": [
+        "tmp%2#0"
+      ]
+    },
+    "865": {
+      "op": "frame_dig -1",
+      "stack_out": [
+        "tmp%2#0",
+        "unlockAt#0 (copy)"
+      ]
+    },
+    "867": {
+      "op": ">=",
+      "defined_out": [
+        "tmp%3#0"
+      ],
+      "stack_out": [
+        "tmp%3#0"
+      ]
+    },
+    "868": {
+      "error": "unlock time more than 10 years ahead",
+      "op": "assert // unlock time more than 10 years ahead",
+      "stack_out": []
+    },
+    "869": {
+      "retsub": true,
+      "op": "retsub"
+    }
+  }
+}

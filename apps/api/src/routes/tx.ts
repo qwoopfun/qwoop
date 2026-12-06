@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import { type AlgorandClient, microAlgo, populateAppCallResources } from '@algorandfoundation/algokit-utils'
 import type { AppClient } from '@algorandfoundation/algokit-utils/types/app-client'
-import factorySpec from '@qwoop/contracts/artifacts/qwoop_factory/QwoopFactory.arc56.json' with { type: 'json' }
 import rewardsSpec from '@qwoop/contracts/artifacts/qwoop_rewards/QwoopRewards.arc56.json' with { type: 'json' }
 import { currentFactory } from '@qwoop/db'
 import { decodeFactoryLogs, parseThesis, poolProgram, thesisNote, type ThesisKind } from '@qwoop/market'
 import algosdk from 'algosdk'
 import type { FastifyPluginAsync, FastifyReply } from 'fastify'
 import { z } from 'zod'
+import { FACTORY_KINDS, type FactoryKind, type FactoryVersion, factoryKinds } from '../factories.js'
 import { type LaunchRef, factoryField, resolveFactory } from '../launch.js'
+import { LOCKER_METHODS, isLockerMethod, lockerPlanner, lockerSpec } from '../locker.js'
 import { hashIp } from '../session.js'
 import { poolAlert, tinymanAlarm } from '../poolwatch.js'
 import { chainFor, isRefCode, payableLevels, recordConfirmed, refNote, refPayments, shareOf } from '../referrals.js'
@@ -16,7 +17,7 @@ import { MIN_SPENDABLE_MICRO, SIM_FEE } from '../sponsor.js'
 import { address } from './public.js'
 
 /** The methods a client can ask a group for. */
-export const TX_METHODS = ['launch', 'deposit', 'buy', 'sell', 'claimWindow', 'claimTokens', 'claimCreatorFees', 'claimRewards', 'marketBuy', 'marketSell'] as const
+export const TX_METHODS = ['launch', 'deposit', 'buy', 'sell', 'claimWindow', 'claimTokens', 'claimCreatorFees', 'claimRewards', 'marketBuy', 'marketSell', ...LOCKER_METHODS] as const
 export type TxMethod = (typeof TX_METHODS)[number]
 
 /**
@@ -187,7 +188,7 @@ export function concurrencyLimit(max: number, queue = max * 4): <T>(fn: () => Pr
 
 type ErrorMap = Map<number, string>
 
-function errorMap(spec: unknown = factorySpec): ErrorMap {
+function errorMap(spec: unknown): ErrorMap {
   const m: ErrorMap = new Map()
   const info = (spec as { sourceInfo?: { approval?: { sourceInfo?: { pc: number[]; errorMessage?: string }[] } } }).sourceInfo?.approval?.sourceInfo ?? []
   for (const s of info) if (s.errorMessage) for (const pc of s.pc) m.set(pc, s.errorMessage)
@@ -276,17 +277,33 @@ interface Plan {
  * or leaves it out for the current one. New launches always go to the current factory. Before a
  * group is kept (and so before the sponsor can pay for it), every app it calls must be one this
  * API serves: a configured factory, QwoopRewards or Tinyman.
+ *
+ * Several versions: each factory is called through the ARC-56 of the version it runs (found from
+ * its code on chain, src/factories.ts), its refusals are read with that artifact's source map, and
+ * the groups follow its rules. On qwoop-factory/2 a first deposit pays the bigger deposit box
+ * (depositBoxMbr), and a depositor's first buy pays a balance box of its own: the vesting share
+ * stays in the deposit box and never becomes the balance, as it does on 1.1.
  */
 export const txRoutes: FastifyPluginAsync = async (app) => {
   const { db, algorand, config, sponsor, rewards } = app.deps
   const algod = algorand.client.algod
   const factories = config.factoryAppIds
   const current = currentFactory(factories)
-  // the messages come from this artifact's source map (qwoop-factory/1.1, same ABI as 1.0): a served
-  // factory deployed from another artifact needs its own spec here, or its refusals read wrong
-  const errors = errorMap()
-  const others = new Map<bigint, ErrorMap>([...factories.filter((f) => f !== current).map((f): [bigint, ErrorMap] => [f, errors]), ...(config.rewardsAppId !== undefined ? [[config.rewardsAppId, errorMap(rewardsSpec)] as [bigint, ErrorMap]] : [])])
-  const why = (failure: string, method?: string) => explain(failure, errors, current, others, method)
+  // each factory's refusals read through the source map of the version it runs; a factory's map is
+  // known once its version is (every group asks for it before it simulates anything)
+  const errorsByVersion = new Map<FactoryVersion, ErrorMap>(FACTORY_KINDS.map((k) => [k.version, errorMap(k.spec)]))
+  const errorsOf = new Map<bigint, ErrorMap>()
+  const rewardsErrors: [bigint, ErrorMap][] = config.rewardsAppId !== undefined ? [[config.rewardsAppId, errorMap(rewardsSpec)]] : []
+  if (config.lockerAppId !== undefined) rewardsErrors.push([config.lockerAppId, errorMap(lockerSpec)])
+  const why = (failure: string, method?: string) => explain(failure, errorsOf.get(current) ?? new Map(), current, new Map([...errorsOf, ...rewardsErrors]), method)
+  const kinds = factoryKinds(algod, config.factoryVersions)
+  /** The version a served factory runs (its ARC-56, its rules). */
+  async function kindOf(f: bigint): Promise<FactoryKind> {
+    if (!factories.includes(f)) throw Object.assign(new Error('unknown_factory'), { statusCode: 400 })
+    const k = await kinds(f)
+    errorsOf.set(f, errorsByVersion.get(k.version)!)
+    return k
+  }
   const quotes = new Map<string, Quote>()
   const sweep = setInterval(() => {
     const now = Date.now()
@@ -295,16 +312,20 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
   sweep.unref()
   app.addHook('onClose', async () => clearInterval(sweep))
 
-  const factoryClients = new Map<bigint, AppClient>(factories.map((f) => [f, algorand.client.getAppClientById({ appSpec: JSON.stringify(factorySpec), appId: f })]))
-  const factoryOf = (f: bigint): AppClient => {
-    const c = factoryClients.get(f)
-    if (c === undefined) throw Object.assign(new Error('unknown_factory'), { statusCode: 400 })
+  const factoryClients = new Map<bigint, AppClient>()
+  /** The factory's app client, through the ARC-56 of its version. */
+  async function factoryOf(f: bigint): Promise<AppClient> {
+    let c = factoryClients.get(f)
+    if (c === undefined) {
+      c = algorand.client.getAppClientById({ appSpec: JSON.stringify((await kindOf(f)).spec), appId: f })
+      factoryClients.set(f, c)
+    }
     return c
   }
   const rewardsApp: AppClient | null = config.rewardsAppId !== undefined ? algorand.client.getAppClientById({ appSpec: JSON.stringify(rewardsSpec), appId: config.rewardsAppId }) : null
   /** The only apps a kept group may call. */
-  const servedApps = new Set<bigint>([...factories, config.tinymanAppId, ...(config.rewardsAppId !== undefined ? [config.rewardsAppId] : [])])
-  const boxMbr = new Map<bigint, bigint>()
+  const servedApps = new Set<bigint>([...factories, config.tinymanAppId, ...(config.rewardsAppId !== undefined ? [config.rewardsAppId] : []), ...(config.lockerAppId !== undefined ? [config.lockerAppId] : [])])
+  const boxMbr = new Map<string, bigint>()
   const limited = concurrencyLimit(Math.max(1, config.simulateConcurrency ?? 8))
 
   async function simulate(txns: algosdk.Transaction[]): Promise<algosdk.modelsv2.PendingTransactionResponse[]> {
@@ -323,18 +344,21 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
 
   /** A readonly factory method, through simulation (no signature, no fee paid). */
   async function readonly(f: bigint, method: string, args: (bigint | string)[], sender: string): Promise<bigint> {
-    const { transactions } = await algorand.newGroup().addAppCallMethodCall(await factoryOf(f).params.call({ method, args, sender, staticFee: microAlgo(1_000) })).buildTransactions()
+    const { transactions } = await algorand.newGroup().addAppCallMethodCall(await (await factoryOf(f)).params.call({ method, args, sender, staticFee: microAlgo(1_000) })).buildTransactions()
     const r = await simulate(transactions)
     const v = abiUint64(r[0]!)
     if (v === null) throw new Error(`${method} returned nothing`)
     return v
   }
 
-  async function holderBoxMbr(f: bigint, sender: string): Promise<bigint> {
-    let v = boxMbr.get(f)
-    if (v === undefined) boxMbr.set(f, (v = await readonly(f, 'holderBoxMbr', [], sender)))
+  /** A box's minimum balance as the factory states it (holderBoxMbr, or depositBoxMbr on qwoop-factory/2), kept. */
+  async function boxMbrOf(f: bigint, method: 'holderBoxMbr' | 'depositBoxMbr', sender: string): Promise<bigint> {
+    const key = `${f}:${method}`
+    let v = boxMbr.get(key)
+    if (v === undefined) boxMbr.set(key, (v = await readonly(f, method, [], sender)))
     return v
   }
+  const holderBoxMbr = (f: bigint, sender: string) => boxMbrOf(f, 'holderBoxMbr', sender)
 
   /** A factory's launch counter (global "n"): the id its next launch gets. */
   async function launchCounter(f: bigint): Promise<bigint> {
@@ -513,23 +537,33 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       }
       let pay: algosdk.Transaction | undefined
       if (o.pay !== undefined) {
-        pay = await algorand.createTransaction.payment({ sender: o.sender, receiver: factoryOf(o.factory).appAddress, amount: microAlgo(o.pay), ...fee(0n) })
+        pay = await algorand.createTransaction.payment({ sender: o.sender, receiver: (await factoryOf(o.factory)).appAddress, amount: microAlgo(o.pay), ...fee(0n) })
         mainIdx++
       }
-      g.addAppCallMethodCall(await factoryOf(o.factory).params.call({ method: o.method, args: o.args({ minOut, ...(pay ? { pay } : {}) }) as never, sender: o.sender, ...fee(mainFee), ...(o.note ? { note: o.note } : {}), ...(o.boxReferences ? { boxReferences: o.boxReferences } : {}) }))
+      g.addAppCallMethodCall(await (await factoryOf(o.factory)).params.call({ method: o.method, args: o.args({ minOut, ...(pay ? { pay } : {}) }) as never, sender: o.sender, ...fee(mainFee), ...(o.note ? { note: o.note } : {}), ...(o.boxReferences ? { boxReferences: o.boxReferences } : {}) }))
       if (carrier) g.addPayment({ sender: carrier.sender, receiver: carrier.sender, amount: microAlgo(0), ...fee(carrier.fee) })
       const { transactions } = await g.buildTransactions()
       return { txns: transactions, mainIdx }
     }
   }
 
+  // QwoopLocker's lock / withdrawLock / extendLock (src/locker.ts); off until QWOOP_LOCKER_APP_ID is set
+  const locker = config.lockerAppId !== undefined ? lockerPlanner({ algorand, appId: config.lockerAppId, refuse: (m) => new Refused(m), fee }) : null
+
   async function plan(method: TxMethod, body: unknown): Promise<Plan> {
+    if (isLockerMethod(method)) {
+      if (locker === null) throw Object.assign(new Error('locker_disabled'), { statusCode: 404 })
+      return locker.plan(method, body)
+    }
     switch (method) {
       case 'deposit': {
         const b = base.extend({ launchId: launchIdField, factoryAppId: factoryField, amount, thesis: thesisField }).parse(body)
         const k = ref(b)
         await launchRow(k)
-        const extra = (await boxExists('d', k, b.sender)) ? 0n : await holderBoxMbr(k.factory, b.sender)
+        // a wallet's first deposit pays its deposit box: the size of a balance box on 1.1, a bigger
+        // one on qwoop-factory/2 (deposit, released, opened)
+        const vesting = (await kindOf(k.factory)).vesting
+        const extra = (await boxExists('d', k, b.sender)) ? 0n : await boxMbrOf(k.factory, vesting ? 'depositBoxMbr' : 'holderBoxMbr', b.sender)
         return {
           compose: factoryCall({ factory: k.factory, sender: b.sender, method: 'deposit', pay: b.amount + extra, args: ({ pay }) => [pay, b.launchId], note: note('window', b.thesis) }),
           trade: () => b.amount,
@@ -547,7 +581,11 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
         // a closed but unsettled window still reads 'window' here: the contract settles it on this
         // trade, or refuses ("window open: use deposit", "curve complete") in the simulation
         const hasBalance = await boxExists('b', k, b.sender)
-        const depositBecomesBalance = !hasBalance && b.sender !== l.creator && (await boxExists('d', k, b.sender))
+        // on 1.1 a depositor's deposit box becomes the balance box (no new box to pay); on
+        // qwoop-factory/2 the share keeps vesting in the deposit box and the balance gets its own box,
+        // paid out of the payment: leaving it out would buy less than the quote and fail minTokensOut
+        const vesting = (await kindOf(k.factory)).vesting
+        const depositBecomesBalance = !vesting && !hasBalance && b.sender !== l.creator && (await boxExists('d', k, b.sender))
         const extra = hasBalance || depositBecomesBalance ? 0n : await holderBoxMbr(k.factory, b.sender)
         return {
           compose: factoryCall({ factory: k.factory, sender: b.sender, method: 'buy', pay: b.algoIn + extra, args: ({ pay, minOut }) => [pay, b.launchId, minOut], note: n }),

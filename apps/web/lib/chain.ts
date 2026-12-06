@@ -19,13 +19,15 @@ export const GENESIS: Readonly<Record<string, string>> = {
 
 export class ChainUnreadable extends Error {}
 
-async function get(network: string, path: string): Promise<unknown> {
+async function get(network: string, path: string, o: { missingIsNull?: boolean } = {}): Promise<unknown> {
   const base = ALGOD[network]
   if (!base) throw new ChainUnreadable(`no public node for ${network}`)
   const ctrl = new AbortController()
   const t = setTimeout(() => ctrl.abort(), 6_000)
   try {
     const r = await fetch(base + path, { signal: ctrl.signal, cache: 'no-store' })
+    // a box that is not there (algod answers 404) is an answer, not a failure, when the caller says so
+    if (r.status === 404 && o.missingIsNull === true) return null
     if (!r.ok) throw new ChainUnreadable(`algod ${r.status}`)
     return await r.json()
   } catch (e) {
@@ -39,8 +41,18 @@ const b64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
 const toB64 = (u: Uint8Array) => btoa(String.fromCharCode(...u))
 const u64 = (b: Uint8Array, at: number) => algosdk.bytesToBigInt(b.subarray(at, at + 8))
 
+/**
+ * The factory versions whose curve box the browser reads. Their CurveData differ only at the end:
+ * qwoop-factory/2 adds settledAt and windowReleased after graduated, so each layout has its own size
+ * and the size tells them apart (the box comes from the chain, never from the API).
+ */
+export type CurveLayout = '1.1' | '2'
+export const CURVE_BOX_BYTES: Readonly<Record<CurveLayout, number>> = { '1.1': 171, '2': 187 }
+
 /** The part of a launch's curve box the browser needs (ARC-4 CurveData, see the factory's ARC-56). */
 export interface ChainCurve {
+  /** The layout the box has: the version of the factory that holds the launch. */
+  readonly layout: CurveLayout
   readonly asset: bigint
   /** Who called launch(): the factory records the caller, so only the team's key can make a launch with the team as creator. */
   readonly creator: string
@@ -52,8 +64,14 @@ export interface ChainCurve {
    * (after the creator's first buy, if any; the fresh curve otherwise).
    */
   readonly windowDeposits: bigint
+  /** Tokens the Window's one buy got when it settled (0 before), owed pro rata to the depositors. */
+  readonly windowTokens: bigint
   readonly completed: boolean
   readonly graduated: boolean
+  /** qwoop-factory/2: block timestamp of the Window's settlement, when its shares start vesting (0 before); null on 1.1. */
+  readonly settledAt: bigint | null
+  /** qwoop-factory/2: Window tokens released so far (sold on the curve or claimed); null on 1.1. */
+  readonly windowReleased: bigint | null
 }
 
 /**
@@ -61,20 +79,58 @@ export interface ChainCurve {
  * asset 0, creator 8, launchRound 40, settled 48, realAlgo 49, tokenReserve 57, creatorFees 65,
  * liquidityFund 73, creatorLocked 81, windowDeposits 89, windowTokens 97, windowRefund 105,
  * windowClaimed 113, windowRefundPaid 121, completed 129, completedAt 130, lpAsset 138,
- * lpLocked 146, rootK0 154, issued0 162, graduated 170. 171 bytes in all.
+ * lpLocked 146, rootK0 154, issued0 162, graduated 170: 171 bytes on qwoop-factory/1.1. On
+ * qwoop-factory/2 the same, then settledAt 171 and windowReleased 179: 187 bytes. `layout`, when
+ * the caller knows the factory's version, must match the size; otherwise the size picks it.
  */
-export function decodeCurve(v: Uint8Array): ChainCurve {
-  if (v.length !== 171) throw new ChainUnreadable(`curve box has ${v.length} bytes, expected 171`)
+export function decodeCurve(v: Uint8Array, layout?: CurveLayout): ChainCurve {
+  const found = (Object.keys(CURVE_BOX_BYTES) as CurveLayout[]).find((k) => CURVE_BOX_BYTES[k] === v.length)
+  if (found === undefined || (layout !== undefined && layout !== found)) {
+    throw new ChainUnreadable(`curve box has ${v.length} bytes, expected ${layout !== undefined ? CURVE_BOX_BYTES[layout] : Object.values(CURVE_BOX_BYTES).join(' or ')}`)
+  }
+  const v2 = found === '2'
   return {
+    layout: found,
     asset: u64(v, 0),
     creator: algosdk.encodeAddress(v.subarray(8, 40)),
     settled: (v[48]! & 0x80) !== 0,
     realAlgo: u64(v, 49),
     tokenReserve: u64(v, 57),
     windowDeposits: u64(v, 89),
+    windowTokens: u64(v, 97),
     completed: (v[129]! & 0x80) !== 0,
     graduated: (v[170]! & 0x80) !== 0,
+    settledAt: v2 ? u64(v, 171) : null,
+    windowReleased: v2 ? u64(v, 179) : null,
   }
+}
+
+/** One depositor's Window share box on qwoop-factory/2 (WindowShareBox: deposit, released, opened; 17 bytes). */
+export interface ChainWindowShare {
+  readonly deposit: bigint
+  readonly released: bigint
+  /** The share was opened (its refund paid, WindowClaimed emitted). */
+  readonly opened: boolean
+}
+
+export function decodeWindowShare(v: Uint8Array): ChainWindowShare {
+  if (v.length !== 17) throw new ChainUnreadable(`window share box has ${v.length} bytes, expected 17`)
+  return { deposit: u64(v, 0), released: u64(v, 8), opened: (v[16]! & 0x80) !== 0 }
+}
+
+/**
+ * A depositor's Window share on a qwoop-factory/2 launch, from the factory's "d" + launch id + address
+ * box; null when there is none (never deposited, or every token of the share has left).
+ */
+export async function readWindowShare(network: string, factory: bigint, launchId: bigint, holder: string): Promise<ChainWindowShare | null> {
+  const name = new Uint8Array(41)
+  name[0] = 0x64 // "d"
+  name.set(algosdk.bigIntToBytes(launchId, 8), 1)
+  name.set(algosdk.decodeAddress(holder).publicKey, 9)
+  const r = (await get(network, `/v2/applications/${factory}/box?name=${encodeURIComponent('b64:' + toB64(name))}`, { missingIsNull: true })) as { value?: string } | null
+  if (r === null) return null
+  if (typeof r.value !== 'string') throw new ChainUnreadable('window share box unreadable')
+  return decodeWindowShare(b64(r.value))
 }
 
 /**

@@ -1,0 +1,848 @@
+#pragma version 11
+#pragma typetrack false
+
+// @algorandfoundation/algorand-typescript/arc4/index.d.ts::Contract.approvalProgram() -> uint64:
+main:
+    intcblock 1 0 8 4 31700
+    bytecblock "o" 0x151f7c75 "t" "l" "n"
+    txn ApplicationID
+    bnz main_after_if_else@2
+    // smart_contracts/qwoop_locker/contract.algo.ts:98
+    // lockCount = GlobalState<uint64>({ key: 'n', initialValue: 0 })
+    bytec 4 // "n"
+    intc_1 // 0
+    app_global_put
+    // smart_contracts/qwoop_locker/contract.algo.ts:100
+    // openLocks = GlobalState<uint64>({ key: 'o', initialValue: 0 })
+    bytec_0 // "o"
+    intc_1 // 0
+    app_global_put
+
+main_after_if_else@2:
+    // smart_contracts/qwoop_locker/contract.algo.ts:96
+    // export class QwoopLocker extends Contract {
+    txn NumAppArgs
+    bz main___algots__.defaultCreate@19
+    txn OnCompletion
+    !
+    assert
+    txn ApplicationID
+    assert
+    pushbytess 0xc88cbe85 0xadf8afe0 0x2235a683 0xceb0ab19 0x887b922f 0x387bbd49 0x394eaeb2 0xd7b53e84 0x21f1ddff 0x37426504 // method "version()string", method "lockBoxMbr()uint64", method "optInCost()uint64", method "isOptedIn(uint64)bool", method "getLock(uint64)(address,uint64,uint64,uint64,uint64)", method "totalLocked(uint64)uint64", method "optIn(pay,uint64)void", method "lock(axfer,pay,uint64)uint64", method "withdraw(uint64)void", method "extend(uint64,uint64)void"
+    txna ApplicationArgs 0
+    match main_version_route@6 main_lockBoxMbr_route@7 optInCost isOptedIn getLock totalLocked optIn lock withdraw extend
+    err
+
+main_lockBoxMbr_route@7:
+    // smart_contracts/qwoop_locker/contract.algo.ts:116-117
+    // @readonly
+    // lockBoxMbr(): uint64 {
+    pushbytes 0x151f7c750000000000007bd4
+    log
+    intc_0 // 1
+    return
+
+main_version_route@6:
+    // smart_contracts/qwoop_locker/contract.algo.ts:110-111
+    // @readonly
+    // version(): string {
+    pushbytes 0x151f7c75000e71776f6f702d6c6f636b65722f31
+    log
+    intc_0 // 1
+    return
+
+main___algots__.defaultCreate@19:
+    // smart_contracts/qwoop_locker/contract.algo.ts:96
+    // export class QwoopLocker extends Contract {
+    txn OnCompletion
+    !
+    txn ApplicationID
+    !
+    &&
+    return
+
+
+// smart_contracts/qwoop_locker/contract.algo.ts::QwoopLocker.optInCost[routing]() -> void:
+optInCost:
+    // smart_contracts/qwoop_locker/contract.algo.ts:93
+    // return Global.assetOptInMinBalance + totalBoxMbr()
+    global AssetOptInMinBalance
+    // smart_contracts/qwoop_locker/contract.algo.ts:88
+    // return BOX_FLAT_MBR + BOX_BYTE_MBR * (1 + 8 + 8)
+    pushint 9300
+    // smart_contracts/qwoop_locker/contract.algo.ts:93
+    // return Global.assetOptInMinBalance + totalBoxMbr()
+    +
+    // smart_contracts/qwoop_locker/contract.algo.ts:122-123
+    // @readonly
+    // optInCost(): uint64 {
+    itob
+    bytec_1 // 0x151f7c75
+    swap
+    concat
+    log
+    intc_0 // 1
+    return
+
+
+// smart_contracts/qwoop_locker/contract.algo.ts::QwoopLocker.isOptedIn[routing]() -> void:
+isOptedIn:
+    // smart_contracts/qwoop_locker/contract.algo.ts:128-129
+    // @readonly
+    // isOptedIn(asset: Asset): boolean {
+    txna ApplicationArgs 1
+    dup
+    len
+    intc_2 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    // smart_contracts/qwoop_locker/contract.algo.ts:130
+    // return this.totals(asset.id).exists
+    itob
+    // smart_contracts/qwoop_locker/contract.algo.ts:105
+    // totals = BoxMap<uint64, uint64>({ keyPrefix: 't' })
+    bytec_2 // "t"
+    swap
+    concat
+    // smart_contracts/qwoop_locker/contract.algo.ts:130
+    // return this.totals(asset.id).exists
+    box_len
+    bury 1
+    // smart_contracts/qwoop_locker/contract.algo.ts:128-129
+    // @readonly
+    // isOptedIn(asset: Asset): boolean {
+    pushbytes 0x00
+    intc_1 // 0
+    uncover 2
+    setbit
+    bytec_1 // 0x151f7c75
+    swap
+    concat
+    log
+    intc_0 // 1
+    return
+
+
+// smart_contracts/qwoop_locker/contract.algo.ts::QwoopLocker.getLock[routing]() -> void:
+getLock:
+    // smart_contracts/qwoop_locker/contract.algo.ts:133-134
+    // @readonly
+    // getLock(id: uint64): LockRecord {
+    txna ApplicationArgs 1
+    dup
+    len
+    intc_2 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    // smart_contracts/qwoop_locker/contract.algo.ts:135
+    // assert(this.locks(id).exists, 'unknown lock')
+    itob
+    // smart_contracts/qwoop_locker/contract.algo.ts:103
+    // locks = BoxMap<uint64, LockRecord>({ keyPrefix: 'l' })
+    bytec_3 // "l"
+    swap
+    concat
+    // smart_contracts/qwoop_locker/contract.algo.ts:135
+    // assert(this.locks(id).exists, 'unknown lock')
+    dup
+    box_len
+    bury 1
+    assert // unknown lock
+    // smart_contracts/qwoop_locker/contract.algo.ts:136
+    // return clone(this.locks(id).value)
+    box_get
+    pop
+    // smart_contracts/qwoop_locker/contract.algo.ts:133-134
+    // @readonly
+    // getLock(id: uint64): LockRecord {
+    bytec_1 // 0x151f7c75
+    swap
+    concat
+    log
+    intc_0 // 1
+    return
+
+
+// smart_contracts/qwoop_locker/contract.algo.ts::QwoopLocker.totalLocked[routing]() -> void:
+totalLocked:
+    // smart_contracts/qwoop_locker/contract.algo.ts:140-141
+    // @readonly
+    // totalLocked(asset: Asset): uint64 {
+    txna ApplicationArgs 1
+    dup
+    len
+    intc_2 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    // smart_contracts/qwoop_locker/contract.algo.ts:142
+    // return this.totals(asset.id).get({ default: 0 })
+    itob
+    // smart_contracts/qwoop_locker/contract.algo.ts:105
+    // totals = BoxMap<uint64, uint64>({ keyPrefix: 't' })
+    bytec_2 // "t"
+    swap
+    concat
+    // smart_contracts/qwoop_locker/contract.algo.ts:142
+    // return this.totals(asset.id).get({ default: 0 })
+    box_get
+    swap
+    btoi
+    intc_1 // 0
+    swap
+    uncover 2
+    select
+    // smart_contracts/qwoop_locker/contract.algo.ts:140-141
+    // @readonly
+    // totalLocked(asset: Asset): uint64 {
+    itob
+    bytec_1 // 0x151f7c75
+    swap
+    concat
+    log
+    intc_0 // 1
+    return
+
+
+// smart_contracts/qwoop_locker/contract.algo.ts::QwoopLocker.optIn[routing]() -> void:
+optIn:
+    // smart_contracts/qwoop_locker/contract.algo.ts:148
+    // optIn(pay: gtxn.PaymentTxn, asset: Asset): void {
+    txn GroupIndex
+    intc_0 // 1
+    -
+    dup
+    gtxns TypeEnum
+    intc_0 // pay
+    ==
+    assert // transaction type is pay
+    txna ApplicationArgs 1
+    dup
+    len
+    intc_2 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    // smart_contracts/qwoop_locker/contract.algo.ts:149
+    // const self = Global.currentApplicationAddress
+    global CurrentApplicationAddress
+    // smart_contracts/qwoop_locker/contract.algo.ts:150
+    // this.checkPayment(pay)
+    dig 2
+    callsub checkPayment
+    // smart_contracts/qwoop_locker/contract.algo.ts:151
+    // assert(pay.amount === optInCost(), 'payment must be exactly optInCost')
+    uncover 2
+    gtxns Amount
+    // smart_contracts/qwoop_locker/contract.algo.ts:93
+    // return Global.assetOptInMinBalance + totalBoxMbr()
+    global AssetOptInMinBalance
+    // smart_contracts/qwoop_locker/contract.algo.ts:88
+    // return BOX_FLAT_MBR + BOX_BYTE_MBR * (1 + 8 + 8)
+    pushint 9300
+    // smart_contracts/qwoop_locker/contract.algo.ts:93
+    // return Global.assetOptInMinBalance + totalBoxMbr()
+    +
+    // smart_contracts/qwoop_locker/contract.algo.ts:151
+    // assert(pay.amount === optInCost(), 'payment must be exactly optInCost')
+    ==
+    assert // payment must be exactly optInCost
+    // smart_contracts/qwoop_locker/contract.algo.ts:152
+    // assert(!self.isOptedIn(asset), 'already opted in')
+    dup
+    dig 2
+    asset_holding_get AssetBalance
+    bury 1
+    !
+    assert // already opted in
+    // smart_contracts/qwoop_locker/contract.algo.ts:153
+    // assert(!this.totals(asset.id).exists, 'already opted in')
+    dig 1
+    itob
+    // smart_contracts/qwoop_locker/contract.algo.ts:105
+    // totals = BoxMap<uint64, uint64>({ keyPrefix: 't' })
+    bytec_2 // "t"
+    dig 1
+    concat
+    // smart_contracts/qwoop_locker/contract.algo.ts:153
+    // assert(!this.totals(asset.id).exists, 'already opted in')
+    dup
+    box_len
+    bury 1
+    !
+    assert // already opted in
+    // smart_contracts/qwoop_locker/contract.algo.ts:154
+    // this.totals(asset.id).value = 0
+    intc_1 // 0
+    itob
+    box_put
+    // smart_contracts/qwoop_locker/contract.algo.ts:155
+    // itxn.assetTransfer({ xferAsset: asset, assetReceiver: self, assetAmount: 0, fee: 0 }).submit()
+    itxn_begin
+    intc_1 // 0
+    itxn_field AssetAmount
+    swap
+    itxn_field AssetReceiver
+    swap
+    itxn_field XferAsset
+    intc_3 // 4
+    itxn_field TypeEnum
+    intc_1 // 0
+    itxn_field Fee
+    itxn_submit
+    // smart_contracts/qwoop_locker/contract.algo.ts:156
+    // emit<AssetOptedIn>({ asset: asset.id })
+    pushbytes 0x397b8c1c // method "AssetOptedIn(uint64)"
+    swap
+    concat
+    log
+    // smart_contracts/qwoop_locker/contract.algo.ts:148
+    // optIn(pay: gtxn.PaymentTxn, asset: Asset): void {
+    intc_0 // 1
+    return
+
+
+// smart_contracts/qwoop_locker/contract.algo.ts::QwoopLocker.lock[routing]() -> void:
+lock:
+    // smart_contracts/qwoop_locker/contract.algo.ts:163
+    // lock(axfer: gtxn.AssetTransferTxn, pay: gtxn.PaymentTxn, unlockAt: uint64): uint64 {
+    txn GroupIndex
+    pushint 2
+    -
+    dup
+    gtxns TypeEnum
+    intc_3 // axfer
+    ==
+    assert // transaction type is axfer
+    txn GroupIndex
+    intc_0 // 1
+    -
+    dup
+    gtxns TypeEnum
+    intc_0 // pay
+    ==
+    assert // transaction type is pay
+    txna ApplicationArgs 1
+    dup
+    len
+    intc_2 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    // smart_contracts/qwoop_locker/contract.algo.ts:164
+    // const self = Global.currentApplicationAddress
+    global CurrentApplicationAddress
+    // smart_contracts/qwoop_locker/contract.algo.ts:165
+    // assert(axfer.assetReceiver === self, 'tokens must go to the locker')
+    dig 3
+    gtxns AssetReceiver
+    ==
+    assert // tokens must go to the locker
+    // smart_contracts/qwoop_locker/contract.algo.ts:166
+    // assert(axfer.sender === Txn.sender, 'tokens must come from the caller')
+    dig 2
+    gtxns Sender
+    txn Sender
+    ==
+    assert // tokens must come from the caller
+    // smart_contracts/qwoop_locker/contract.algo.ts:168
+    // assert(axfer.assetSender === Global.zeroAddress, 'no clawback transfer')
+    dig 2
+    gtxns AssetSender
+    global ZeroAddress
+    ==
+    assert // no clawback transfer
+    // smart_contracts/qwoop_locker/contract.algo.ts:169
+    // assert(axfer.assetCloseTo === Global.zeroAddress, 'no close')
+    dig 2
+    gtxns AssetCloseTo
+    global ZeroAddress
+    ==
+    assert // no close
+    // smart_contracts/qwoop_locker/contract.algo.ts:170
+    // assert(axfer.rekeyTo === Global.zeroAddress, 'no rekey')
+    dig 2
+    gtxns RekeyTo
+    global ZeroAddress
+    ==
+    assert // no rekey
+    // smart_contracts/qwoop_locker/contract.algo.ts:171
+    // assert(axfer.assetAmount > 0, 'nothing to lock')
+    dig 2
+    gtxns AssetAmount
+    dup
+    assert // nothing to lock
+    // smart_contracts/qwoop_locker/contract.algo.ts:172
+    // this.checkPayment(pay)
+    dig 2
+    callsub checkPayment
+    // smart_contracts/qwoop_locker/contract.algo.ts:173
+    // assert(pay.amount === lockBoxMbr(), 'payment must be exactly lockBoxMbr')
+    uncover 2
+    gtxns Amount
+    // smart_contracts/qwoop_locker/contract.algo.ts:83
+    // return BOX_FLAT_MBR + BOX_BYTE_MBR * (1 + 8 + sizeOf<LockRecord>())
+    intc 4 // 31700
+    // smart_contracts/qwoop_locker/contract.algo.ts:173
+    // assert(pay.amount === lockBoxMbr(), 'payment must be exactly lockBoxMbr')
+    ==
+    assert // payment must be exactly lockBoxMbr
+    // smart_contracts/qwoop_locker/contract.algo.ts:174
+    // this.checkUnlockAt(unlockAt)
+    dig 1
+    callsub checkUnlockAt
+    // smart_contracts/qwoop_locker/contract.algo.ts:176
+    // const asset = axfer.xferAsset
+    uncover 2
+    gtxns XferAsset
+    // smart_contracts/qwoop_locker/contract.algo.ts:178
+    // assert(this.totals(asset.id).exists, 'asset not opted in')
+    itob
+    // smart_contracts/qwoop_locker/contract.algo.ts:105
+    // totals = BoxMap<uint64, uint64>({ keyPrefix: 't' })
+    bytec_2 // "t"
+    dig 1
+    concat
+    // smart_contracts/qwoop_locker/contract.algo.ts:178
+    // assert(this.totals(asset.id).exists, 'asset not opted in')
+    dup
+    box_len
+    bury 1
+    assert // asset not opted in
+    // smart_contracts/qwoop_locker/contract.algo.ts:180
+    // const id = this.lockCount.value
+    intc_1 // 0
+    // smart_contracts/qwoop_locker/contract.algo.ts:98
+    // lockCount = GlobalState<uint64>({ key: 'n', initialValue: 0 })
+    bytec 4 // "n"
+    // smart_contracts/qwoop_locker/contract.algo.ts:180
+    // const id = this.lockCount.value
+    app_global_get_ex
+    assert // check GlobalState exists
+    // smart_contracts/qwoop_locker/contract.algo.ts:181
+    // assert(!this.locks(id).exists, 'lock id taken')
+    dup
+    itob
+    // smart_contracts/qwoop_locker/contract.algo.ts:103
+    // locks = BoxMap<uint64, LockRecord>({ keyPrefix: 'l' })
+    bytec_3 // "l"
+    dig 1
+    concat
+    // smart_contracts/qwoop_locker/contract.algo.ts:181
+    // assert(!this.locks(id).exists, 'lock id taken')
+    dup
+    box_len
+    bury 1
+    !
+    assert // lock id taken
+    // smart_contracts/qwoop_locker/contract.algo.ts:187
+    // createdAt: Global.latestTimestamp,
+    global LatestTimestamp
+    // smart_contracts/qwoop_locker/contract.algo.ts:183
+    // owner: Txn.sender,
+    txn Sender
+    // smart_contracts/qwoop_locker/contract.algo.ts:182-188
+    // this.locks(id).value = {
+    //   owner: Txn.sender,
+    //   asset: asset.id,
+    //   amount: axfer.assetAmount,
+    //   unlockAt: unlockAt,
+    //   createdAt: Global.latestTimestamp,
+    // }
+    dig 6
+    concat
+    dig 7
+    itob
+    swap
+    dig 1
+    concat
+    uncover 9
+    itob
+    swap
+    dig 1
+    concat
+    uncover 3
+    itob
+    concat
+    uncover 3
+    swap
+    box_put
+    // smart_contracts/qwoop_locker/contract.algo.ts:189
+    // this.totals(asset.id).value = this.totals(asset.id).value + axfer.assetAmount
+    dig 4
+    box_get
+    pop
+    btoi
+    uncover 7
+    +
+    itob
+    uncover 5
+    swap
+    box_put
+    // smart_contracts/qwoop_locker/contract.algo.ts:190
+    // this.lockCount.value = id + 1
+    uncover 3
+    intc_0 // 1
+    +
+    // smart_contracts/qwoop_locker/contract.algo.ts:98
+    // lockCount = GlobalState<uint64>({ key: 'n', initialValue: 0 })
+    bytec 4 // "n"
+    // smart_contracts/qwoop_locker/contract.algo.ts:190
+    // this.lockCount.value = id + 1
+    swap
+    app_global_put
+    // smart_contracts/qwoop_locker/contract.algo.ts:191
+    // this.openLocks.value = this.openLocks.value + 1
+    intc_1 // 0
+    // smart_contracts/qwoop_locker/contract.algo.ts:100
+    // openLocks = GlobalState<uint64>({ key: 'o', initialValue: 0 })
+    bytec_0 // "o"
+    // smart_contracts/qwoop_locker/contract.algo.ts:191
+    // this.openLocks.value = this.openLocks.value + 1
+    app_global_get_ex
+    assert // check GlobalState exists
+    intc_0 // 1
+    +
+    // smart_contracts/qwoop_locker/contract.algo.ts:100
+    // openLocks = GlobalState<uint64>({ key: 'o', initialValue: 0 })
+    bytec_0 // "o"
+    // smart_contracts/qwoop_locker/contract.algo.ts:191
+    // this.openLocks.value = this.openLocks.value + 1
+    swap
+    app_global_put
+    // smart_contracts/qwoop_locker/contract.algo.ts:192
+    // emit<Locked>({ id: id, owner: Txn.sender, asset: asset.id, amount: axfer.assetAmount, unlockAt: unlockAt })
+    dig 2
+    txn Sender
+    concat
+    uncover 4
+    concat
+    uncover 2
+    concat
+    swap
+    concat
+    pushbytes 0xad8e7e7b // method "Locked(uint64,address,uint64,uint64,uint64)"
+    swap
+    concat
+    log
+    // smart_contracts/qwoop_locker/contract.algo.ts:163
+    // lock(axfer: gtxn.AssetTransferTxn, pay: gtxn.PaymentTxn, unlockAt: uint64): uint64 {
+    bytec_1 // 0x151f7c75
+    swap
+    concat
+    log
+    intc_0 // 1
+    return
+
+
+// smart_contracts/qwoop_locker/contract.algo.ts::QwoopLocker.withdraw[routing]() -> void:
+withdraw:
+    // smart_contracts/qwoop_locker/contract.algo.ts:197
+    // withdraw(id: uint64): void {
+    txna ApplicationArgs 1
+    dup
+    len
+    intc_2 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    // smart_contracts/qwoop_locker/contract.algo.ts:198
+    // assert(this.locks(id).exists, 'unknown lock')
+    itob
+    // smart_contracts/qwoop_locker/contract.algo.ts:103
+    // locks = BoxMap<uint64, LockRecord>({ keyPrefix: 'l' })
+    bytec_3 // "l"
+    dig 1
+    concat
+    // smart_contracts/qwoop_locker/contract.algo.ts:198
+    // assert(this.locks(id).exists, 'unknown lock')
+    dup
+    box_len
+    bury 1
+    assert // unknown lock
+    // smart_contracts/qwoop_locker/contract.algo.ts:199
+    // const rec = clone(this.locks(id).value)
+    dup
+    box_get
+    pop
+    // smart_contracts/qwoop_locker/contract.algo.ts:200
+    // assert(Txn.sender === rec.owner, 'only the owner')
+    txn Sender
+    dig 1
+    extract 0 32
+    swap
+    dig 1
+    ==
+    assert // only the owner
+    // smart_contracts/qwoop_locker/contract.algo.ts:201
+    // assert(Global.latestTimestamp >= rec.unlockAt, 'still locked')
+    global LatestTimestamp
+    dig 2
+    pushint 48
+    extract_uint64
+    >=
+    assert // still locked
+    // smart_contracts/qwoop_locker/contract.algo.ts:204
+    // this.locks(id).delete()
+    uncover 2
+    box_del
+    pop
+    // smart_contracts/qwoop_locker/contract.algo.ts:205
+    // this.totals(rec.asset).value = this.totals(rec.asset).value - rec.amount
+    dig 1
+    pushint 32
+    extract_uint64
+    dup
+    itob
+    // smart_contracts/qwoop_locker/contract.algo.ts:105
+    // totals = BoxMap<uint64, uint64>({ keyPrefix: 't' })
+    bytec_2 // "t"
+    dig 1
+    concat
+    // smart_contracts/qwoop_locker/contract.algo.ts:205
+    // this.totals(rec.asset).value = this.totals(rec.asset).value - rec.amount
+    dup
+    box_get
+    assert // Box must have value
+    btoi
+    uncover 5
+    pushint 40
+    extract_uint64
+    swap
+    dig 1
+    -
+    itob
+    uncover 2
+    swap
+    box_put
+    // smart_contracts/qwoop_locker/contract.algo.ts:206
+    // this.openLocks.value = this.openLocks.value - 1
+    intc_1 // 0
+    // smart_contracts/qwoop_locker/contract.algo.ts:100
+    // openLocks = GlobalState<uint64>({ key: 'o', initialValue: 0 })
+    bytec_0 // "o"
+    // smart_contracts/qwoop_locker/contract.algo.ts:206
+    // this.openLocks.value = this.openLocks.value - 1
+    app_global_get_ex
+    assert // check GlobalState exists
+    intc_0 // 1
+    -
+    // smart_contracts/qwoop_locker/contract.algo.ts:100
+    // openLocks = GlobalState<uint64>({ key: 'o', initialValue: 0 })
+    bytec_0 // "o"
+    // smart_contracts/qwoop_locker/contract.algo.ts:206
+    // this.openLocks.value = this.openLocks.value - 1
+    swap
+    app_global_put
+    // smart_contracts/qwoop_locker/contract.algo.ts:207-210
+    // itxn.submitGroup(
+    //   itxn.assetTransfer({ xferAsset: Asset(rec.asset), assetReceiver: rec.owner, assetAmount: rec.amount, fee: 0 }),
+    //   itxn.payment({ receiver: rec.owner, amount: lockBoxMbr(), fee: 0 }),
+    // )
+    itxn_begin
+    dup
+    itxn_field AssetAmount
+    dig 3
+    itxn_field AssetReceiver
+    uncover 2
+    itxn_field XferAsset
+    // smart_contracts/qwoop_locker/contract.algo.ts:208
+    // itxn.assetTransfer({ xferAsset: Asset(rec.asset), assetReceiver: rec.owner, assetAmount: rec.amount, fee: 0 }),
+    intc_3 // 4
+    itxn_field TypeEnum
+    intc_1 // 0
+    itxn_field Fee
+    // smart_contracts/qwoop_locker/contract.algo.ts:209
+    // itxn.payment({ receiver: rec.owner, amount: lockBoxMbr(), fee: 0 }),
+    itxn_next
+    // smart_contracts/qwoop_locker/contract.algo.ts:83
+    // return BOX_FLAT_MBR + BOX_BYTE_MBR * (1 + 8 + sizeOf<LockRecord>())
+    intc 4 // 31700
+    itxn_field Amount
+    dig 2
+    itxn_field Receiver
+    // smart_contracts/qwoop_locker/contract.algo.ts:209
+    // itxn.payment({ receiver: rec.owner, amount: lockBoxMbr(), fee: 0 }),
+    intc_0 // 1
+    itxn_field TypeEnum
+    intc_1 // 0
+    itxn_field Fee
+    // smart_contracts/qwoop_locker/contract.algo.ts:207-210
+    // itxn.submitGroup(
+    //   itxn.assetTransfer({ xferAsset: Asset(rec.asset), assetReceiver: rec.owner, assetAmount: rec.amount, fee: 0 }),
+    //   itxn.payment({ receiver: rec.owner, amount: lockBoxMbr(), fee: 0 }),
+    // )
+    itxn_submit
+    // smart_contracts/qwoop_locker/contract.algo.ts:211
+    // emit<Unlocked>({ id: id, owner: rec.owner, asset: rec.asset, amount: rec.amount })
+    uncover 3
+    uncover 3
+    concat
+    uncover 2
+    concat
+    swap
+    itob
+    concat
+    pushbytes 0x59c2c02d // method "Unlocked(uint64,address,uint64,uint64)"
+    swap
+    concat
+    log
+    // smart_contracts/qwoop_locker/contract.algo.ts:197
+    // withdraw(id: uint64): void {
+    intc_0 // 1
+    return
+
+
+// smart_contracts/qwoop_locker/contract.algo.ts::QwoopLocker.extend[routing]() -> void:
+extend:
+    // smart_contracts/qwoop_locker/contract.algo.ts:215
+    // extend(id: uint64, newUnlockAt: uint64): void {
+    txna ApplicationArgs 1
+    dup
+    len
+    intc_2 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    txna ApplicationArgs 2
+    dup
+    len
+    intc_2 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    dup
+    btoi
+    // smart_contracts/qwoop_locker/contract.algo.ts:216
+    // assert(this.locks(id).exists, 'unknown lock')
+    uncover 2
+    itob
+    // smart_contracts/qwoop_locker/contract.algo.ts:103
+    // locks = BoxMap<uint64, LockRecord>({ keyPrefix: 'l' })
+    bytec_3 // "l"
+    dig 1
+    concat
+    // smart_contracts/qwoop_locker/contract.algo.ts:216
+    // assert(this.locks(id).exists, 'unknown lock')
+    dup
+    box_len
+    bury 1
+    assert // unknown lock
+    // smart_contracts/qwoop_locker/contract.algo.ts:217
+    // const rec = clone(this.locks(id).value)
+    dup
+    box_get
+    pop
+    // smart_contracts/qwoop_locker/contract.algo.ts:218
+    // assert(Txn.sender === rec.owner, 'only the owner')
+    txn Sender
+    dig 1
+    extract 0 32
+    ==
+    assert // only the owner
+    // smart_contracts/qwoop_locker/contract.algo.ts:219
+    // assert(newUnlockAt > rec.unlockAt, 'only later')
+    dup
+    pushint 48
+    extract_uint64
+    dig 4
+    dig 1
+    >
+    assert // only later
+    // smart_contracts/qwoop_locker/contract.algo.ts:220
+    // this.checkUnlockAt(newUnlockAt)
+    dig 4
+    callsub checkUnlockAt
+    // smart_contracts/qwoop_locker/contract.algo.ts:222
+    // rec.unlockAt = newUnlockAt
+    swap
+    dig 5
+    replace2 48
+    // smart_contracts/qwoop_locker/contract.algo.ts:222-223
+    // rec.unlockAt = newUnlockAt
+    // this.locks(id).value = clone(rec)
+    uncover 2
+    pushint 48
+    uncover 6
+    box_replace // on error: index out of bounds
+    // smart_contracts/qwoop_locker/contract.algo.ts:224
+    // emit<Extended>({ id: id, owner: rec.owner, previousUnlockAt: previous, unlockAt: newUnlockAt })
+    extract 0 32
+    uncover 2
+    swap
+    concat
+    swap
+    itob
+    concat
+    swap
+    itob
+    concat
+    pushbytes 0xc631d528 // method "Extended(uint64,address,uint64,uint64)"
+    swap
+    concat
+    log
+    // smart_contracts/qwoop_locker/contract.algo.ts:215
+    // extend(id: uint64, newUnlockAt: uint64): void {
+    intc_0 // 1
+    return
+
+
+// smart_contracts/qwoop_locker/contract.algo.ts::QwoopLocker.checkPayment(pay: uint64) -> void:
+checkPayment:
+    // smart_contracts/qwoop_locker/contract.algo.ts:229
+    // private checkPayment(pay: gtxn.PaymentTxn): void {
+    proto 1 0
+    // smart_contracts/qwoop_locker/contract.algo.ts:230
+    // assert(pay.receiver === Global.currentApplicationAddress, 'payment must go to the locker')
+    frame_dig -1
+    gtxns Receiver
+    global CurrentApplicationAddress
+    ==
+    assert // payment must go to the locker
+    // smart_contracts/qwoop_locker/contract.algo.ts:231
+    // assert(pay.sender === Txn.sender, 'payment must come from the caller')
+    frame_dig -1
+    gtxns Sender
+    txn Sender
+    ==
+    assert // payment must come from the caller
+    // smart_contracts/qwoop_locker/contract.algo.ts:232
+    // assert(pay.closeRemainderTo === Global.zeroAddress, 'no close')
+    frame_dig -1
+    gtxns CloseRemainderTo
+    global ZeroAddress
+    ==
+    assert // no close
+    // smart_contracts/qwoop_locker/contract.algo.ts:233
+    // assert(pay.rekeyTo === Global.zeroAddress, 'no rekey')
+    frame_dig -1
+    gtxns RekeyTo
+    global ZeroAddress
+    ==
+    assert // no rekey
+    retsub
+
+
+// smart_contracts/qwoop_locker/contract.algo.ts::QwoopLocker.checkUnlockAt(unlockAt: uint64) -> void:
+checkUnlockAt:
+    // smart_contracts/qwoop_locker/contract.algo.ts:236
+    // private checkUnlockAt(unlockAt: uint64): void {
+    proto 1 0
+    // smart_contracts/qwoop_locker/contract.algo.ts:237
+    // const now = Global.latestTimestamp
+    global LatestTimestamp
+    // smart_contracts/qwoop_locker/contract.algo.ts:238
+    // assert(unlockAt > now, 'unlock time must be in the future')
+    frame_dig -1
+    dig 1
+    >
+    assert // unlock time must be in the future
+    // smart_contracts/qwoop_locker/contract.algo.ts:239
+    // assert(unlockAt <= now + MAX_LOCK_SECONDS, 'unlock time more than 10 years ahead')
+    pushint 315532800
+    +
+    frame_dig -1
+    >=
+    assert // unlock time more than 10 years ahead
+    retsub

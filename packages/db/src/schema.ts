@@ -631,6 +631,30 @@ export interface MarketPoolWatchTable {
   alert_to: string | null
 }
 
+/**
+ * QwoopLocker's time-locks (0018), as its Locked / Extended / Unlocked events tell them. One row per
+ * lock, keyed on (locker app, lock id). amount is a numeric(20,0) string (any ASA, up to 2^64 - 1).
+ */
+export interface LocksTable {
+  locker_app_id: bigint
+  lock_id: bigint
+  owner: string
+  asset_id: bigint
+  amount: string
+  /** The latest unlock time: an extension moves it later, never earlier. */
+  unlock_at: Timestamp
+  /** Block time of the lock. */
+  created_at: Timestamp
+  lock_txid: string
+  lock_round: bigint
+  extended_txid: string | null
+  extended_round: bigint | null
+  /** Block time of the withdrawal; null while the tokens are locked. */
+  withdrawn_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>
+  withdraw_txid: string | null
+  withdraw_round: bigint | null
+}
+
 export interface Database {
   indexer_state: IndexerStateTable
   launches: LaunchesTable
@@ -680,6 +704,7 @@ export interface Database {
   referrals: ReferralsTable
   referral_payouts: ReferralPayoutsTable
   profiles: ProfilesTable
+  locks: LocksTable
 }
 
 /** Every table, with the role that writes it. */
@@ -733,6 +758,7 @@ export const TABLE_WRITERS: Record<keyof Database, 'indexer' | 'api' | 'both'> =
   referrals: 'api',
   referral_payouts: 'api',
   profiles: 'api',
+  locks: 'indexer',
 }
 
 export type Launch = Selectable<LaunchesTable>
@@ -742,3 +768,4 @@ export type CurveUpdate = Updateable<CurvesTable>
 export type Trade = Selectable<TradesTable>
 export type NewTrade = Insertable<TradesTable>
 export type Candle = Selectable<CandlesTable>
+export type Lock = Selectable<LocksTable>

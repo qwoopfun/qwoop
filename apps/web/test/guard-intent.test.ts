@@ -2,7 +2,7 @@ import algosdk from 'algosdk'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as C from '@qwoop/curve'
 import { thesisNote } from '@qwoop/market'
-import { decodeCurve, poolFromLocalState, tradeState } from '../lib/chain'
+import { decodeCurve, decodeWindowShare, poolFromLocalState, tradeState } from '../lib/chain'
 import { GroupRefused, type GuardOpts, type Intent, type KnownApps, MAX_LAUNCH_OVER_BUY, MAX_USER_FEE, checkGroup, minOutFloor, tinymanPool } from '../lib/guard'
 import { checkSignIn } from '../lib/useSession'
 import { intentFor } from '../lib/useTx'
@@ -293,7 +293,7 @@ describe('the numbers the browser reads from the chain', () => {
 
   it('prices a closed, unsettled Window as the curve after its deposits settle, so the floor is never 1', () => {
     const fresh = { realAlgo: 0n, tokenReserve: C.DEFAULT_PARAMS.supply }
-    const base = { asset: ASSET, creator: me, settled: false, ...fresh, completed: false, graduated: false }
+    const base = { layout: '1.1' as const, asset: ASSET, creator: me, settled: false, windowTokens: 0n, settledAt: null, windowReleased: null, ...fresh, completed: false, graduated: false }
     // no deposits: settling changes nothing
     expect(tradeState({ ...base, windowDeposits: 0n })).toEqual(fresh)
     // 5,000 ALGO deposited: the first trade meets the curve after that buy
@@ -312,7 +312,7 @@ describe('the numbers the browser reads from the chain', () => {
     const F = C.DEFAULT_FEES
     const first = C.quoteCreatorBuy(P, F, C.windowWalletCap(P, F))
     const left = first.next
-    const base = { asset: ASSET, creator: me, settled: false, ...left, completed: false, graduated: false }
+    const base = { layout: '1.1' as const, asset: ASSET, creator: me, settled: false, windowTokens: 0n, settledAt: null, windowReleased: null, ...left, completed: false, graduated: false }
     // no deposits: the curve is where the first buy left it
     expect(tradeState({ ...base, windowDeposits: 0n })).toEqual(left)
     const deposits = 5_000_000_000n
@@ -334,8 +334,27 @@ describe('the numbers the browser reads from the chain', () => {
     v.set(u64(123n), 49)
     v.set(u64(456n), 57)
     v[170] = 0x80
-    expect(decodeCurve(v)).toEqual({ asset: ASSET, creator: algosdk.encodeAddress(new Uint8Array(32)), settled: true, realAlgo: 123n, tokenReserve: 456n, windowDeposits: 0n, completed: false, graduated: true })
+    v.set(u64(9n), 97)
+    const v1 = { layout: '1.1', asset: ASSET, creator: algosdk.encodeAddress(new Uint8Array(32)), settled: true, realAlgo: 123n, tokenReserve: 456n, windowDeposits: 0n, windowTokens: 9n, completed: false, graduated: true, settledAt: null, windowReleased: null }
+    expect(decodeCurve(v)).toEqual(v1)
+    expect(decodeCurve(v, '1.1')).toEqual(v1)
     expect(() => decodeCurve(new Uint8Array(170))).toThrow()
+    // qwoop-factory/2: the same 171 bytes, then settledAt and windowReleased
+    const w = new Uint8Array(187)
+    w.set(v, 0)
+    w.set(u64(1_800_000_000n), 171)
+    w.set(u64(77n), 179)
+    expect(decodeCurve(w)).toEqual({ ...v1, layout: '2', settledAt: 1_800_000_000n, windowReleased: 77n })
+    // a known version must have its own size: a 1.1 box is never read as a v2 one, nor the reverse
+    expect(() => decodeCurve(v, '2')).toThrow(/expected 187/)
+    expect(() => decodeCurve(w, '1.1')).toThrow(/expected 171/)
+    // the share box of qwoop-factory/2: deposit, released, opened
+    const s = new Uint8Array(17)
+    s.set(u64(5_000_000n), 0)
+    s.set(u64(10n), 8)
+    s[16] = 0x80
+    expect(decodeWindowShare(s)).toEqual({ deposit: 5_000_000n, released: 10n, opened: true })
+    expect(() => decodeWindowShare(new Uint8Array(8))).toThrow()
     const k = (s: string) => btoa(s)
     const kv = [
       { key: k('asset_1_id'), value: { uint: 7 } },

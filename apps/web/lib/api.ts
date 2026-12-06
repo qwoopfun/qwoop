@@ -1,4 +1,5 @@
 import { type LaunchRef, factoryParam } from './launch'
+import type { VestingTerms } from './vesting'
 
 /**
  * The Qwoop API (apps/api). Set NEXT_PUBLIC_QWOOP_API to its origin (https://api.qwoop.fun) to run
@@ -57,9 +58,19 @@ export interface LaunchSummary {
 
 export interface LaunchDetail {
   launch: LaunchSummary
-  window: { endsRound: string; total: Micro; depositors: number; walletCap: Micro; settlement: { round: string; deposits: Micro; algoSpent: Micro; tokens: Micro; refund: Micro; price: string | null } | null }
+  /** The version of the factory that holds the launch, found from its code on chain ('1.1', '2'); null when the API does not say. */
+  factoryVersion?: string | null
+  window: {
+    /** qwoop-factory/2: how the Window shares vest; null: they do not (1.1). */
+    vesting?: VestingTerms | null
+    endsRound: string; total: Micro; depositors: number; walletCap: Micro; settlement: { round: string; deposits: Micro; algoSpent: Micro; tokens: Micro; refund: Micro; price: string | null } | null }
   graduation: { round: string; pool: string; lpAsset: string; lpLocked: Micro; poolAlgo: Micro; poolTokens: Micro; lockedTokens: Micro; caller: string } | null
   safety: { score: number; level: 'ok' | 'caution' | 'warning'; signals: { code: 'bundle' | 'top10' | 'creator' | 'serialLauncher'; value: number; level: 'ok' | 'caution' | 'warning' }[]; bundleKnown: boolean }
+}
+
+/** GET /v1/platform, the part the site reads: the factories served and the version each runs. */
+export interface PlatformInfo {
+  apps: { factory: string; factories: string[]; factoryVersions?: Record<string, string | null> }
 }
 
 export interface TradeRow {
@@ -108,7 +119,7 @@ export interface Thesis {
 
 export interface Positions {
   address: string
-  positions: { factoryAppId: string; launchId: string; assetId: string; name: string; ticker: string; status: string; inApp: Micro; wallet: Micro; locked: Micro; price: string; claimable: Micro }[]
+  positions: { factoryAppId: string; launchId: string; assetId: string; name: string; ticker: string; status: string; inApp: Micro; wallet: Micro; locked: Micro; price: string; claimable: Micro; lockerLocked?: Micro }[]
   windowDeposits: { factoryAppId: string; launchId: string; assetId: string; name: string; status: string; deposited: Micro; claimable: boolean }[]
 }
 
@@ -341,6 +352,7 @@ export const api = {
   holders: (r: LaunchRef) => call<{ holders: HolderRow[] }>(launchPath(r, '/holders', 'limit=20'), fresh),
   theses: (r: LaunchRef, minAlgo = '10000000') => call<{ theses: Thesis[] }>(launchPath(r, '/theses', `minAlgo=${minAlgo}&limit=20`), fresh),
   positions: (address: string) => call<Positions>(`/v1/accounts/${address}/positions`, fresh),
+  platform: () => call<PlatformInfo>('/v1/platform', fresh),
   profile: (address: string) => call<AccountSummary>(`/v1/accounts/${address}/summary`),
   creator: (address: string) => call<CreatorView>(`/v1/creators/${address}`),
   rewards: (address: string) => call<RewardsView>(`/v1/rewards/${address}`),

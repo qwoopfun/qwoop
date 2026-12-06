@@ -8,6 +8,8 @@ import * as C from '@qwoop/curve'
 import { thesisNote } from '@qwoop/market'
 import { ChainUnreadable, GENESIS, readAssetLabels, readCurve, readPool, tradeState } from './chain'
 import { GroupRefused, type Intent, KNOWN_APPS, checkGroup, minOutFloor, tinymanPool } from './guard'
+import { isLockerMethod } from './locker'
+import { checkLockerGroup, lockerIntent } from './lockerGuard'
 import { tinymanOut } from './market'
 import { storedRef } from './referral'
 import { qwoopAssetKnown, qwoopDepositRefused } from './reserved'
@@ -62,8 +64,10 @@ export function useTx() {
             const assetId = asset === undefined ? undefined : BigInt(asset)
             // the browser checks what the API built before the wallet sees it (lib/guard.ts), against
             // what the user asked for and the price it reads from the chain itself (lib/chain.ts)
-            const intent = await intentFor(method, req, assetId, group)
-            checkGroup(group, quote.signIndexes, activeAddress, undefined, NETWORK !== 'localnet', assetId, { intent, ...(GENESIS[NETWORK] ? { genesisHash: GENESIS[NETWORK] } : {}) })
+            const gh = GENESIS[NETWORK]
+            const genesis = gh ? { genesisHash: gh } : {}
+            if (isLockerMethod(method)) checkLockerGroup(group, quote.signIndexes, activeAddress, lockerIntent(method, req), genesis)
+            else checkGroup(group, quote.signIndexes, activeAddress, undefined, NETWORK !== 'localnet', assetId, { intent: await intentFor(method, req, assetId, group), ...genesis })
             const signed = await signTransactions(group, quote.signIndexes)
             const mine = quote.signIndexes.map((i) => signed[i])
             if (mine.some((s) => s == null)) throw new Error('The wallet did not sign every transaction.')

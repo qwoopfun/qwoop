@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
 import { type AlgorandClient, microAlgo } from '@algorandfoundation/algokit-utils'
 import type { AppClient } from '@algorandfoundation/algokit-utils/types/app-client'
-import factorySpec from '@qwoop/contracts/artifacts/qwoop_factory/QwoopFactory.arc56.json' with { type: 'json' }
 import rewardsSpec from '@qwoop/contracts/artifacts/qwoop_rewards/QwoopRewards.arc56.json' with { type: 'json' }
 import type { QwoopDb } from '@qwoop/db'
+import { type FactoryVersions, specOf } from './factories.js'
 import {
   CASHBACK_CAP_BPS,
   REWARDS_CHALLENGE_SECONDS,
@@ -28,6 +28,8 @@ export interface CashbackOptions {
    * them, and each one's surplus is swept in (every factory pays its surplus to this QwoopRewards).
    */
   factoryAppIds: readonly bigint[]
+  /** The version each factory runs (the startup checks): each is called through its own ARC-56. */
+  factoryVersions?: FactoryVersions
   rewardsAppId: bigint
   /** Must be QwoopRewards' poster (its own key, or the keeper's); otherwise the job only reconciles. */
   signer: KeeperSigner
@@ -133,7 +135,8 @@ export class CashbackJob {
     // the poster may be its own key, not the keeper's: register it with the client
     o.algorand.setSigner(o.signer, o.signer.signer)
     const client = (spec: unknown, appId: bigint) => o.algorand.client.getAppClientById({ appSpec: JSON.stringify(spec), appId, defaultSender: o.signer })
-    this.factories = o.factoryAppIds.map((id) => client(factorySpec, id))
+    // each through the ARC-56 of the version it runs (sweepSurplus keeps its signature in every one)
+    this.factories = o.factoryAppIds.map((id) => client(specOf(id, o.factoryVersions), id))
     this.rewards = client(rewardsSpec, o.rewardsAppId)
     this.minBudget = o.minBudget ?? 500_000n
     this.retryAfterMs = o.retryAfterMs ?? 3_600_000

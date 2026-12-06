@@ -5,13 +5,16 @@ import { type QwoopDb, createDb, createPool, loadMigrations, migrateUp } from '@
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { QwoopFactoryClient } from '../../../contracts/clients/QwoopFactoryClient'
-import { type Deployment, type Signer, deployFactoryVersion, deployQwoop, deployTinymanLocal } from '../../../contracts/deploy/deploy'
+import type { QwoopFactoryV2Client } from '../../../contracts/clients/QwoopFactoryV2Client'
+import { type Deployment, type Signer, deployFactoryV2, deployQwoop, deployTinymanLocal } from '../../../contracts/deploy/deploy'
+import type { FactoryVersion } from '../src/factories.js'
 import { QwoopIndexer } from '../src/indexer.js'
 import { QwoopKeeper } from '../src/keeper.js'
+import { factoryVersions, readStartupFacts, startupProblems } from '../src/startup.js'
 
 /**
- * Two factory versions side by side on LocalNet, as after a v2 deploy: v1 keeps trading, v2 takes
- * the new launches, and both number their launches from 0. The indexer reads both in one pass and
+ * Two factory versions side by side on LocalNet, as after the qwoop-factory/2 deploy: 1.1 keeps
+ * trading, 2 takes the new launches, and both number their launches from 0. The indexer reads both in one pass and
  * one watermark, every row carries its factory, and the keeper calls the factory that holds the launch.
  */
 const DB_URL = process.env.QWOOP_TEST_DATABASE_URL ?? 'postgres://postgres:qwoop_test@127.0.0.1:54329/qwoop'
@@ -29,7 +32,10 @@ let db: QwoopDb
 let dispenser: Signer
 let d: Deployment
 let v1: QwoopFactoryClient
-let v2: QwoopFactoryClient
+let v2: QwoopFactoryV2Client
+/** The two versions' methods used here have the same ABI on both. */
+type AnyFactory = QwoopFactoryClient | QwoopFactoryV2Client
+let versions: Map<bigint, FactoryVersion>
 let tinyman: bigint
 let qi: QwoopIndexer
 let startRound: bigint
@@ -43,7 +49,7 @@ async function funded(amount: bigint): Promise<Signer> {
   await algorand.send.payment({ sender: dispenser, receiver: a, amount: microAlgo(amount) })
   return a
 }
-const pay = (f: QwoopFactoryClient, from: Signer, amount: bigint) => algorand.createTransaction.payment({ sender: from, receiver: f.appAddress, amount: microAlgo(amount) })
+const pay = (f: AnyFactory, from: Signer, amount: bigint) => algorand.createTransaction.payment({ sender: from, receiver: f.appAddress, amount: microAlgo(amount) })
 
 async function syncToChain(): Promise<void> {
   const target = BigInt((await algod.status().do()).lastRound)
@@ -55,7 +61,7 @@ async function syncToChain(): Promise<void> {
   throw new Error(`indexer did not reach round ${target}`)
 }
 
-async function launch(f: QwoopFactoryClient, creator: Signer, name: string): Promise<{ launchId: bigint; asset: bigint }> {
+async function launch(f: AnyFactory, creator: Signer, name: string): Promise<{ launchId: bigint; asset: bigint }> {
   const launchId = (await f.state.global.launches()) ?? 0n
   const cost = (await f.send.launchCost({ args: { creatorBuy: 0n } })).return!
   const asset = (
@@ -69,7 +75,7 @@ async function launch(f: QwoopFactoryClient, creator: Signer, name: string): Pro
   return { launchId, asset }
 }
 
-const buy = async (f: QwoopFactoryClient, who: Signer, launchId: bigint, algoIn: bigint, boxMbr: bigint) =>
+const buy = async (f: AnyFactory, who: Signer, launchId: bigint, algoIn: bigint, boxMbr: bigint) =>
   f.send.buy({ sender: who, args: { pay: pay(f, who, algoIn + boxMbr), launchId, minTokensOut: 0 }, coverAppCallInnerTransactionFees: true, maxFee: microAlgo(10_000) })
 
 beforeAll(async () => {
@@ -89,7 +95,11 @@ beforeAll(async () => {
   const treasury = (await funded(algo(1).microAlgo)).toString()
   d = await deployQwoop(algorand, { deployer, treasury, treasuryBps: 2_000n, tinyman, nfdRegistry: 0n })
   v1 = d.factory
-  v2 = await deployFactoryVersion(algorand, { deployer, tinyman, nfdRegistry: 0n, nodeOperator: treasury, version: 'v2' }, d)
+  v2 = await deployFactoryV2(algorand, { deployer, tinyman, nfdRegistry: 0n, nodeOperator: treasury }, d)
+  // what main() does at startup: each factory's version from its code on chain
+  const facts = await readStartupFacts(algod, { factoryAppIds: [v1.appId, v2.appId], tinymanAppId: tinyman })
+  expect(startupProblems(facts)).toEqual([])
+  versions = factoryVersions(facts)
   qi = new QwoopIndexer({ db, algod, indexer: algorand.client.indexer, apps: { factories: [v1.appId, v2.appId], buyback: d.buyback.appId, tinyman }, startRound, maxIndexerRoundsToSync: 1_000 })
 }, 300_000)
 
@@ -105,8 +115,15 @@ describe('two factories on LocalNet', () => {
   let depositor: Signer
   let boxMbr: bigint
 
+  it('finds each factory version from its code on chain', () => {
+    expect(versions).toEqual(new Map([[v1.appId, '1.1'], [v2.appId, '2']]))
+  })
+
   it('both have a launch 0, indexed under its own factory', async () => {
     boxMbr = (await v1.send.holderBoxMbr()).return!
+    // qwoop-factory/2 keeps each Window share in its own, bigger box
+    const depositMbr = (await v2.send.depositBoxMbr()).return!
+    expect(depositMbr).toBe(25_700n)
     const creator = await funded(algo(50).microAlgo)
     depositor = await funded(2n * CAP + algo(50).microAlgo)
     trader1 = await funded(algo(200).microAlgo)
@@ -119,7 +136,7 @@ describe('two factories on LocalNet', () => {
     a2 = l2.asset
     // the same depositor in both Windows
     await v1.send.deposit({ sender: depositor, args: { pay: pay(v1, depositor, algo(20).microAlgo + boxMbr), launchId: 0n } })
-    await v2.send.deposit({ sender: depositor, args: { pay: pay(v2, depositor, algo(30).microAlgo + boxMbr), launchId: 0n } })
+    await v2.send.deposit({ sender: depositor, args: { pay: pay(v2, depositor, algo(30).microAlgo + depositMbr), launchId: 0n } })
     await syncToChain()
 
     const rows = await db.selectFrom('launches').select(['factory_app_id', 'launch_id', 'asset_id', 'name', 'status']).orderBy('factory_app_id').execute()
@@ -149,7 +166,7 @@ describe('two factories on LocalNet', () => {
     expect(await status()).toEqual(['curve', 'window'])
 
     const signer = await funded(algo(10).microAlgo)
-    const keeper = new QwoopKeeper({ db, algorand, factoryAppIds: [v1.appId, v2.appId], buybackAppId: d.buyback.appId, tinymanAppId: tinyman, signer, harvestEveryRounds: 1_000_000n })
+    const keeper = new QwoopKeeper({ db, algorand, factoryAppIds: [v1.appId, v2.appId], buybackAppId: d.buyback.appId, tinymanAppId: tinyman, signer, harvestEveryRounds: 1_000_000n, factoryVersions: versions })
     const jobs = await keeper.tick()
     expect(jobs.map((j) => [j.kind, j.factoryAppId, j.launchId, j.state])).toEqual([['settle', v2.appId, 0n, 'done']])
     expect((await v2.send.getCurve({ args: { launchId: 0n } })).return!.settled).toBe(true)

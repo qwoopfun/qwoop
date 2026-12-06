@@ -1292,8 +1292,12 @@ describe('events, decoded with @qwoop/market', () => {
       readFileSync(new URL('../smart_contracts/artifacts/qwoop_factory/QwoopFactory.arc56.json', import.meta.url), 'utf8'),
     ) as { events: { name: string; args: { name: string; type: string }[] }[] }
     const fromArc56 = Object.fromEntries(arc56.events.map((e) => [e.name, e.args.map((a) => [a.name, a.type])]))
+    // the market table also decodes the events only qwoop-factory/2 emits (tests/qwoop_factory_v2.algo.test.ts)
+    const v2Only = new Set(['WindowUnlocked', 'TokensClaimedVested'])
     const fromMarket = Object.fromEntries(
-      Object.entries(M.FACTORY_EVENT_SPECS).map(([name, args]) => [name, args.map(([f, t]) => [f, t])]),
+      Object.entries(M.FACTORY_EVENT_SPECS)
+        .filter(([name]) => !v2Only.has(name))
+        .map(([name, args]) => [name, args.map(([f, t]) => [f, t])]),
     )
     expect(fromMarket).toEqual(fromArc56)
   })
@@ -1317,7 +1321,7 @@ describe('events, decoded with @qwoop/market', () => {
       new URL('../smart_contracts/artifacts/qwoop_factory/QwoopFactory.approval.teal', import.meta.url),
       'utf8',
     )
-    for (const name of Object.keys(M.FACTORY_EVENT_SPECS) as M.FactoryEventName[]) {
+    for (const name of (Object.keys(M.FACTORY_EVENT_SPECS) as M.FactoryEventName[]).filter((x) => x !== 'WindowUnlocked' && x !== 'TokensClaimedVested')) {
       const selector = Buffer.from(M.eventSelector(name, M.FACTORY_EVENT_SPECS[name].map(([, t]) => t))).toString('hex')
       // pushbytes, or a bytecblock constant when the event is emitted from more than one place
       expect(teal).toContain(`0x${selector}`)

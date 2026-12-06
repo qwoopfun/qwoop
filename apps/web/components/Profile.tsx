@@ -7,6 +7,7 @@ import { type AccountSummary, type Positions, api, micro } from '@/lib/api'
 import { type CoinRow, liveCoinRow } from '@/lib/coins'
 import type { DemoProfile } from '@/lib/demoProfile'
 import { fmtAlgo, shortAddress } from '@/lib/format'
+import { LOCKER_ON } from '@/lib/locker'
 import { useDisplayName } from '@/lib/names'
 import { type CallItem, type Period, social } from '@/lib/social'
 import { accountLink } from '@/lib/stats'
@@ -15,6 +16,7 @@ import { WalletDot } from './bits'
 import { CallCard, type FeedActions } from './CallsFeed'
 import { CoinListRow } from './CoinsPanel'
 import { PERIODS, signedAlgo } from './LeaderboardPanel'
+import { AccountLocks } from './AccountLocks'
 import { PositionsTable } from './MyTokens'
 import { Name } from './Name'
 import { EMPTY_PROFILE, ProfileBio, ProfileEditor, ProfileLinks, bannerSrc, useProfile } from './ProfileEditor'
@@ -255,6 +257,8 @@ interface ViewProps {
   readonly follow: FollowState
   readonly onMoreCalls?: (() => void) | undefined
   readonly loadingMore?: boolean
+  /** The wallet's token locks (QwoopLocker), under its positions. */
+  readonly locks?: React.ReactNode
 }
 
 function Status<T>({ v, loading }: { v: Load<T>; loading: string }) {
@@ -302,6 +306,7 @@ export function ProfileView(p: ViewProps) {
               ) : (
                 <PositionsTable pos={p.positions} />
               ))}
+            {p.locks}
           </>
         )}
         {tab === 'calls' && (
@@ -537,6 +542,7 @@ export function LiveProfile({ address }: { address: string }) {
       follow={{ following, busy, onToggle: () => void setFollow(address, following !== true) }}
       onMoreCalls={next ? () => void loadMore() : undefined}
       loadingMore={more}
+      locks={LOCKER_ON ? <AccountLocks address={address} me={me} /> : null}
     />
   )
 }

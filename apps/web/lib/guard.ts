@@ -94,7 +94,10 @@ export class GroupRefused extends Error {}
  * of 2, plus 2 per transaction the user signs with a Falcon account).
  */
 export const MAX_USER_FEE = 100_000n
-/** The most a first trade adds for the holder box's minimum balance (the factory's is ~0.02 ALGO). */
+/**
+ * The most a first trade or deposit adds for a box's minimum balance: the factory's holder box is
+ * ~0.02 ALGO, and qwoop-factory/2's Window deposit box 0.0257 ALGO (depositBoxMbr).
+ */
 export const MAX_BOX_MBR = 100_000n
 /**
  * The most a launch costs above the creator's first buy: the factory's launchCost(creatorBuy) is the
@@ -128,14 +131,28 @@ export interface GuardOpts {
 }
 
 const sel = (sig: string) => algosdk.ABIMethod.fromSignature(sig).getSelector()
+/**
+ * The factory methods a user signs through Qwoop. Every factory version has them with these exact
+ * signatures (qwoop-factory/1.1 and /2: only getCurve and the new read-only views differ, and nobody
+ * signs those), so one table checks a group for any factory; a test compares it with each ARC-56.
+ */
+export const FACTORY_SIGNED_METHODS = {
+  launch: 'launch(pay,string,string,string,byte[32],uint64)uint64',
+  deposit: 'deposit(pay,uint64)uint64',
+  claimWindow: 'claimWindow(uint64,address)uint64',
+  buy: 'buy(pay,uint64,uint64)uint64',
+  sell: 'sell(uint64,uint64,uint64)uint64',
+  claimTokens: 'claimTokens(uint64,address)uint64',
+  claimCreatorFees: 'claimCreatorFees(uint64)uint64',
+} as const
 const SELECTOR = {
-  launch: sel('launch(pay,string,string,string,byte[32],uint64)uint64'),
-  deposit: sel('deposit(pay,uint64)uint64'),
-  claimWindow: sel('claimWindow(uint64,address)uint64'),
-  buy: sel('buy(pay,uint64,uint64)uint64'),
-  sell: sel('sell(uint64,uint64,uint64)uint64'),
-  claimTokens: sel('claimTokens(uint64,address)uint64'),
-  claimCreatorFees: sel('claimCreatorFees(uint64)uint64'),
+  launch: sel(FACTORY_SIGNED_METHODS.launch),
+  deposit: sel(FACTORY_SIGNED_METHODS.deposit),
+  claimWindow: sel(FACTORY_SIGNED_METHODS.claimWindow),
+  buy: sel(FACTORY_SIGNED_METHODS.buy),
+  sell: sel(FACTORY_SIGNED_METHODS.sell),
+  claimTokens: sel(FACTORY_SIGNED_METHODS.claimTokens),
+  claimCreatorFees: sel(FACTORY_SIGNED_METHODS.claimCreatorFees),
   rewardsClaim: sel('claim(address,uint64,byte[])uint64'),
 }
 const ABI_STRING = algosdk.ABIType.from('string')
@@ -264,7 +281,7 @@ export function checkGroup(blobs: Uint8Array[], signIndexes: number[], me: strin
 }
 
 /** Group id, network, unsigned transactions and the total fee: rules for any group, whatever it does. */
-function checkWhole(txns: algosdk.Transaction[], signIndexes: number[], me: string, genesisHash: string | undefined): void {
+export function checkWhole(txns: algosdk.Transaction[], signIndexes: number[], me: string, genesisHash: string | undefined): void {
   if (txns.length === 0) throw new GroupRefused('The group is empty. Nothing was sent.')
   // a lone transaction may carry no group id but its own: one of a hidden larger group would run atomically with transactions the guard never saw
   const lone = txns[0]!.group

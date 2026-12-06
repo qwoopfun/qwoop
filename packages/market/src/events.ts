@@ -1,9 +1,11 @@
 /**
  * QwoopFactory ARC-28 events, decoded from app call logs.
  *
- * The specs mirror contracts/smart_contracts/artifacts/qwoop_factory/QwoopFactory.arc56.json;
- * a test in contracts/ decodes the logs the contract really emits and compares the specs with
- * the ARC-56 file, so a changed event cannot drift silently.
+ * The specs mirror contracts/smart_contracts/artifacts/qwoop_factory/QwoopFactory.arc56.json and
+ * qwoop_factory_v2/QwoopFactoryV2.arc56.json (one table for every factory version: events are told
+ * apart by selector, and an event keeps its signature across versions); tests in contracts/ decode
+ * the logs the contracts really emit and compare the specs with both ARC-56 files, so a changed
+ * event cannot drift silently.
  */
 
 import { type AbiType, type TsOf, decodeTuple, eventSelector } from './abi.js'
@@ -99,6 +101,23 @@ export const FACTORY_EVENT_SPECS = {
     ['asset', 'uint64'],
     ['holder', 'address'],
     ['amount', 'uint64'],
+  ],
+  // qwoop-factory/2 (window vesting, 6 Dec): WindowClaimed is emitted once per depositor with the
+  // whole share (owned, but unlocking over 48 h); each release of window tokens (a sell on the
+  // curve or an ASA claim) logs WindowUnlocked, and claimTokens logs TokensClaimedVested instead of
+  // TokensClaimed: `vesting` is what the holder still has in the factory afterwards.
+  WindowUnlocked: [
+    ['asset', 'uint64'],
+    ['holder', 'address'],
+    ['amount', 'uint64'],
+    ['released', 'uint64'],
+    ['share', 'uint64'],
+  ],
+  TokensClaimedVested: [
+    ['asset', 'uint64'],
+    ['holder', 'address'],
+    ['amount', 'uint64'],
+    ['vesting', 'uint64'],
   ],
   CreatorClaimed: [
     ['asset', 'uint64'],

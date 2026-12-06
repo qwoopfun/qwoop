@@ -4,6 +4,7 @@ import { type FactoryEvent, cidOfUrl, parseThesis } from '@qwoop/market'
 import { sql, type Transaction } from 'kysely'
 import type { Database } from '@qwoop/db'
 import type { ChainEvent, PoolSwap } from './events.js'
+import { applyLockerEvent, assetOfLock, isLockerEvent, launchOfLockedAsset } from './locker.js'
 
 type Trx = Transaction<Database>
 
@@ -168,6 +169,7 @@ export class Applier {
     // the factory's own ALGO and consensus keys: public on chain, nothing to index yet
     if (ev.name === 'SurplusSwept' || ev.name === 'NodeOnline' || ev.name === 'NodeOffline' || ev.name === 'NodeOperatorSet') return
     if (ev.name === 'Launched') return this.launched(trx, e, ev)
+    if (isLockerEvent(ev)) return this.locker(trx, e)
     if (ev.name === 'PoolSwap') return this.poolSwap(trx, e, ev)
 
     const k = await this.launchOfAsset(trx, ev.asset, e.appId)
@@ -357,6 +359,28 @@ export class Applier {
         await this.dirty(trx, k)
         break
       }
+      case 'TokensClaimedVested': {
+        // qwoop-factory/2: a claim sends what is free (the balance, the unlocked part of a window
+        // share, the creator's first buy); window tokens still vesting stay in the factory, and the
+        // event says how many: that is the holder's in-app position afterwards
+        const r = await trx
+          .insertInto('token_claims')
+          .values({ txid: e.txid, event_index: e.eventIndex, ...fk, holder: ev.holder, amount: ev.amount, round: e.round })
+          .onConflict((oc) => oc.columns(['txid', 'event_index']).doNothing())
+          .executeTakeFirst()
+        if (r.numInsertedOrUpdatedRows !== 1n) return
+        await of(trx.updateTable('holders').set({ balance: ev.vesting, locked: 0n, balance_asa: sql`balance_asa + ${ev.amount}`, last_round: e.round }), k)
+          .where('address', '=', ev.holder)
+          .execute()
+        await this.dirty(trx, k)
+        break
+      }
+      case 'WindowUnlocked':
+        // qwoop-factory/2: window tokens leaving the vesting box. The holder's position already
+        // moves with the Traded sell or the TokensClaimedVested claim of the same call (the
+        // WindowClaimed of the share counted the whole share once). No row of its own, so no
+        // outbox either: a replayed round must not publish it twice.
+        return
       case 'CreatorClaimed': {
         const r = await trx
           .insertInto('creator_claims')
@@ -369,6 +393,18 @@ export class Applier {
       }
     }
     await this.outbox(trx, e, k)
+  }
+
+  /**
+   * A QwoopLocker event (locker.ts). Locks are of any ASA; when the ASA is a Qwoop launch, the outbox
+   * row names the launch, so its page's live channel reloads.
+   */
+  private async locker(trx: Trx, e: ChainEvent): Promise<void> {
+    const ev = e.event
+    if (!isLockerEvent(ev)) return
+    if (!(await applyLockerEvent(trx, { ...e, event: ev }))) return
+    const asset = ev.name === 'LockerExtended' ? await assetOfLock(trx, e.appId, ev.id) : ev.asset
+    await this.outbox(trx, e, asset === null ? null : await launchOfLockedAsset(trx, asset))
   }
 
   private async pool(trx: Trx, address: string): Promise<(LaunchKey & { asset: bigint }) | undefined> {

@@ -5,7 +5,9 @@ import { safetyReport } from '@qwoop/market'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { sql } from 'kysely'
 import { z } from 'zod'
+import { factoryKind } from '../factories.js'
 import { type LaunchRef, factoryField, launchKey, resolveFactory } from '../launch.js'
+import { lockedLaunchPositions, withLocker } from '../locks-db.js'
 import { tinymanAlarm } from '../poolwatch.js'
 import { INTERVALS, SORTS, exitOpensAt, getLaunch, launchOfAsset, listLaunches, listSafety } from '../views.js'
 
@@ -144,10 +146,20 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
       if (h.address === launch.creator) creatorLocked += h.locked
     }
     const report = safetyReport({ supply: P.supply, balances, creator: launch.creator, creatorLocked, fundedBy: new Map(), creatorLaunches24h: creatorLaunches24h.n })
+    // the factory's version (found from its code on chain at start): on qwoop-factory/2 a Window
+    // share vests from the settlement's block time, 25% at once and the rest linearly over 48 h
+    const factoryVersion = app.deps.config.factoryVersions?.get(k.factory) ?? null
+    const settledAt = settlement ? Math.floor(new Date(settlement.block_time).getTime() / 1000) : null
+    const vesting =
+      factoryVersion !== null && factoryKind(factoryVersion).vesting
+        ? { instantBps: Number(C.WINDOW_VEST_INSTANT_BPS), seconds: Number(C.WINDOW_VEST_SECONDS), startsAt: settledAt, endsAt: settledAt !== null ? Number(C.windowVestEnd(BigInt(settledAt))) : null }
+        : null
     cache(reply, 2)
     return {
       launch,
+      factoryVersion,
       window: {
+        vesting,
         endsRound: launch.windowEndsRound,
         total: launch.windowTotal,
         depositors: launch.windowDepositors,
@@ -341,14 +353,18 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
       )
       .groupBy(['d.factory_app_id', 'd.launch_id', 'launches.asset_id', 'launches.name', 'launches.status'])
       .execute()
+    // tokens the wallet locked in QwoopLocker count in "locked" too (lockerLocked: that part alone)
+    const lockerApp = app.deps.config.lockerAppId
+    const inLocker = lockerApp !== undefined ? await lockedLaunchPositions(db, lockerApp, who) : []
     cache(reply, 2)
+    const positions = held.map((h) => ({
+      factoryAppId: h.factory_app_id, launchId: h.launch_id, assetId: h.asset_id, name: h.name, ticker: h.unit_name, status: h.status, inApp: h.balance, wallet: h.balance_asa, locked: h.locked, price: h.price,
+      // unclaimed tokens move to the wallet with claimTokens once the launch has graduated
+      claimable: h.status === 'graduated' ? h.balance + h.locked : 0n,
+    }))
     return {
       address: who,
-      positions: held.map((h) => ({
-        factoryAppId: h.factory_app_id, launchId: h.launch_id, assetId: h.asset_id, name: h.name, ticker: h.unit_name, status: h.status, inApp: h.balance, wallet: h.balance_asa, locked: h.locked, price: h.price,
-        // unclaimed tokens move to the wallet with claimTokens once the launch has graduated
-        claimable: h.status === 'graduated' ? h.balance + h.locked : 0n,
-      })),
+      positions: withLocker(positions, inLocker, (l) => ({ factoryAppId: l.factory_app_id, launchId: l.launch_id, assetId: l.asset_id, name: l.name, ticker: l.unit_name, status: l.status, inApp: 0n, wallet: 0n, locked: 0n, price: l.price, claimable: 0n })),
       windowDeposits: pending.map((p) => ({ factoryAppId: p.factory_app_id, launchId: p.launch_id, assetId: p.asset_id, name: p.name, status: p.status, deposited: p.deposited, claimable: p.status !== 'window' })),
     }
   })
@@ -374,8 +390,15 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
       sweptToBuyback: sweeps.v,
       buyback: { pokes: pokes.n, spent: pokes.spent, burned: pokes.burned, treasuryCut: pokes.treasury },
       tokensBurnedByHarvests: harvest.burned,
-      // factory: the current one (new launches); factories: every one served, oldest first
-      apps: { factory: currentFactory(factories), factories, buyback: app.deps.config.buybackAppId, tinyman: app.deps.config.tinymanAppId },
+      // factory: the current one (new launches); factories: every one served, oldest first, with the
+      // version each runs (null when this process was built without the startup checks)
+      apps: {
+        factory: currentFactory(factories),
+        factories,
+        factoryVersions: Object.fromEntries(factories.map((f) => [f.toString(), app.deps.config.factoryVersions?.get(f) ?? null])),
+        buyback: app.deps.config.buybackAppId,
+        tinyman: app.deps.config.tinymanAppId,
+      },
     }
   })
 }

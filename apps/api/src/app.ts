@@ -26,6 +26,8 @@ import { rewardsRoutes } from './routes/rewards.js'
 import { statsRoutes } from './routes/stats.js'
 import { RewardsService } from './rewards.js'
 import { txRoutes } from './routes/tx.js'
+import type { FactoryVersions } from './factories.js'
+import { locksRoutes } from './routes/locks.js'
 import type { Pause } from './pause.js'
 import type { Sponsor } from './sponsor.js'
 import { LiveHub } from './ws.js'
@@ -45,12 +47,21 @@ export interface ApiConfig {
    * Old factories keep trading forever (the contracts are immutable), so they are never dropped.
    */
   factoryAppIds: readonly bigint[]
+  /**
+   * The version each factory runs, as the startup checks found it on chain (src/factories.ts):
+   * each factory is called through its own ARC-56 and its launches are described by its rules.
+   * A factory missing here is looked up on chain the first time it is needed (tests build the app
+   * without the checks); main.ts always passes the map.
+   */
+  factoryVersions?: FactoryVersions
   buybackAppId: bigint
   tinymanAppId: bigint
   /** The Terminal fee on the Tinyman swaps Qwoop builds, in bps, paid to QwoopBuyback (default 50 = 0.5%, at most 100). */
   terminalFeeBps?: number
   /** QwoopRewards (the traders' cashback); unset: the rewards routes answer { enabled: false }. */
   rewardsAppId?: bigint
+  /** QwoopLocker (token locks); unset: the locks routes answer { enabled: false } and the lock methods 404. */
+  lockerAppId?: bigint
   /** Session cookie flags: Secure everywhere but local tests. */
   secureCookies: boolean
   /** Cookie domain (".qwoop.fun"), or undefined for the API host only. */
@@ -202,6 +213,7 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   await app.register(referralsRoutes, { prefix: '/v1' })
   await app.register(callsMeRoutes, { prefix: '/v1/me' })
   await app.register(txRoutes, { prefix: '/v1/tx' })
+  await app.register(locksRoutes, { prefix: '/v1' })
   await app.register(rewardsRoutes(deps.rewards), { prefix: '/v1' })
   await app.register(namesRoutes(deps.names ?? new NameService(deps.config.nfdApi)), { prefix: '/v1' })
   await app.register(

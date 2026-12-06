@@ -1,5 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { VestingNote } from '@/components/VestingNote'
+import { LOCKER_ON } from '@/lib/locker'
 
 export const metadata: Metadata = {
   title: 'Risks',
@@ -72,6 +74,35 @@ export default function RisksPage() {
         </li>
       </ul>
 
+      {/* QwoopLocker, when the build names it (lib/locker.ts) */}
+      {LOCKER_ON && (
+        <>
+          <h2 id="locker">Token locks</h2>
+          <p>
+            Anyone can lock tokens they hold in QwoopLocker until a date they pick, up to 10 years ahead. The locker has no update, no delete and no admin key, so nobody can unlock tokens before the date: not
+            the owner, not Qwoop. After the date, only the wallet that made the lock can withdraw it. A lock can be extended to a later date, never shortened. The date is checked against the time of the latest
+            Algorand block, which can trail the clock by a few seconds. Each lock takes a small storage deposit (0.0317 ALGO today), returned with the tokens; the first lock of a token also pays 0.1093 ALGO once
+            for the locker to hold that token, and that part stays with the locker.
+          </p>
+          <p>What a lock cannot guarantee:</p>
+          <ul>
+            <li>
+              <b>Clawback and freeze.</b> If a token has a clawback address, it can take tokens out of the locker as out of any account. A freeze address can freeze the locker&apos;s holding, and withdrawals fail
+              until it is unfrozen. Qwoop launches have neither; the token page warns when a token has one.
+            </li>
+            <li>
+              <b>Lost keys.</b> If the wallet that made a lock is lost, nobody can ever withdraw those tokens. When you withdraw, the site adds the opt-in to the token if your wallet left it.
+            </li>
+            <li>
+              <b>Value.</b> A lock says only that those tokens cannot move before the date. A token with locks can still go to zero, and the same holder can sell any tokens they did not lock.
+            </li>
+            <li>
+              <b>Bugs.</b> Like the other Qwoop contracts, the locker is tested but not audited by an outside firm, and it cannot be patched.
+            </li>
+          </ul>
+        </>
+      )}
+
       <h2>How trades can surprise you</h2>
       <ul>
         <li>
@@ -80,6 +111,13 @@ export default function RisksPage() {
           supply, locked until graduation); when they do, the Window&apos;s price is higher than theirs. At graduation those tokens unlock in full, with no vesting, and the creator can sell them. If the curve
           fills and does not graduate within 30 days, the creator can also sell them back to the curve.
         </li>
+        <VestingNote>
+          <li>
+            <b>Window vesting.</b> On launches from the v2 factory, your Window share unlocks over time: 25% when the Window settles, right after it closes, and the rest linearly over the next 48 hours. A
+            part that has not unlocked yet cannot be sold or moved to your wallet, whatever the price does in the meantime. Each token page shows whether its Window vests and, once you hold a share, how
+            much of it is unlocked. Launches on the earlier factory, $QWOOP included, have no Window vesting.
+          </li>
+        </VestingNote>
         <li>
           <b>Slippage.</b> On the curve and on the pool, the price can move between the quote and the block. Your slippage limit caps how far; past it, the trade fails and nothing is spent.
         </li>

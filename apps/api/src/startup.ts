@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type algosdk from 'algosdk'
+import { FACTORY_KINDS, type FactoryKind, type FactoryVersion, factoryKindOf, sha256Hex } from './factories.js'
 
 /** The genesis hash of Algorand mainnet (mainnet-v1.0), base64. */
 export const MAINNET_GENESIS_HASH = 'wGHE2Pwdvd7S12BL5FaOP20EGYesN73ktiC1qzkkit8='
@@ -46,18 +47,19 @@ export async function withRetry<T>(f: () => Promise<T>, o: RetryOptions = {}): P
 
 /**
  * What the API checks before it serves anything, so a service left pointing at the wrong network
- * or built from another branch than the deployed factory stops at once instead of starting quietly:
+ * or built from another branch than the deployed factories stops at once instead of starting quietly:
  *   - the node's genesis hash is the expected one (QWOOP_GENESIS_HASH, when set, base64 of 32 bytes;
  *     spaces around it are ignored, as in the indexer);
- *   - the current factory (the last one; older ones are not checked) runs this build's approval program;
+ *   - every configured factory exists and runs the approval program of a factory version this build
+ *     knows (src/factories.ts): that is how each factory's version is found, never from a setting;
  *   - the Tinyman app exists on this node.
  * Only a 404 means an app is missing; any other node error is retried, then thrown as it is.
- * Throws with the reason.
+ * Returns the version of each factory; throws with the reason.
  */
 export async function startupChecks(
   algod: Pick<algosdk.Algodv2, 'getApplicationByID'>,
-  o: { genesisHash: string; expectedGenesisHash?: string | undefined; factoryAppId: bigint; artifactApprovalBase64: string; tinymanAppId: bigint; retry?: RetryOptions },
-): Promise<void> {
+  o: { genesisHash: string; expectedGenesisHash?: string | undefined; factoryAppIds: readonly bigint[]; tinymanAppId: bigint; retry?: RetryOptions; known?: readonly FactoryKind[] },
+): Promise<Map<bigint, FactoryVersion>> {
   const expected = o.expectedGenesisHash?.trim()
   if (expected) {
     const want = Buffer.from(expected, 'base64')
@@ -76,7 +78,16 @@ export async function startupChecks(
       throw new Error(`${what} ${id} could not be read from the node (ALGOD_SERVER): ${(e as Error).message}`)
     }
   }
-  const approval = (await app(o.factoryAppId, 'factory')).params?.approvalProgram
-  if (approval === undefined || !sameProgram(approval, o.artifactApprovalBase64)) throw new Error(`factory ${o.factoryAppId} runs other code than this build's artifact`)
+  if (o.factoryAppIds.length === 0) throw new Error('no factory configured')
+  const versions = new Map<bigint, FactoryVersion>()
+  for (const id of o.factoryAppIds) {
+    const approval = (await app(id, 'factory')).params?.approvalProgram
+    const kind = approval === undefined ? null : factoryKindOf(approval, o.known)
+    if (kind === null) {
+      throw new Error(`factory ${id} runs other code than this build's artifacts${approval !== undefined ? ` (sha256 ${sha256Hex(approval)} on chain; known versions: ${(o.known ?? FACTORY_KINDS).map((k) => k.version).join(', ')})` : ''}: deploy the API from a commit that knows this factory`)
+    }
+    versions.set(id, kind.version)
+  }
   await app(o.tinymanAppId, 'Tinyman app')
+  return versions
 }

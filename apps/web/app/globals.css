@@ -1000,3 +1000,32 @@ html.chart-full-on, html.chart-full-on body { overflow: hidden; }
 .tickerband-track li a:hover span { text-decoration: underline; }
 a.wallet-who { border-radius: 12px; padding: 4px; margin: -4px -4px 0; min-height: 44px; }
 a.wallet-who:hover { background: var(--s2); }
+
+/* token locks (QwoopLocker): the token page's panel and a profile's list */
+.locks { display: flex; flex-direction: column; gap: 10px; }
+.locks-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.locks-head b { font-size: 15px; font-weight: 900; color: var(--sky); }
+.locks-list { list-style: none; padding: 0; display: flex; flex-direction: column; }
+.locks-row { padding: 10px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+.locks-row:last-child { border-bottom: 0; }
+.locks-line { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-width: 0; }
+.locks-line .creator { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.locks-form { display: flex; flex-direction: column; gap: 10px; animation: swap-in .16s ease-out; }
+.locks-form .quote { padding: 4px 4px 0; }
+.locks-form .btn.wide { margin-top: 4px; }
+.locks-presets { margin-top: 0; }
+.locks-custom { display: flex; flex-direction: column; gap: 6px; }
+.locks-custom input { background: var(--s2); border: 1px solid var(--line2); border-radius: 10px; padding: 8px 10px; color: var(--tx); font: inherit; color-scheme: dark; }
+.locks-label { margin-top: 2px; }
+.locks-ack { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; line-height: 1.45; cursor: pointer; }
+.locks-ack input { accent-color: var(--brand-h); width: 16px; height: 16px; margin-top: 2px; flex: none; }
+.locks-own { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.locks-own-btns { display: flex; gap: 8px; }
+.locks-own-btns .btn:not(.btn-brand) { background: var(--s2); }
+.locks-open.btn.wide { margin-top: 2px; padding: 12px; font-size: 15px; background: var(--s2); }
+.locks-open.btn.wide:hover { background: var(--s3); }
+.locks-account { margin-top: 24px; display: flex; flex-direction: column; gap: 10px; }
+.locks-title { font-size: 15px; font-weight: 800; }
+.locks-table .drow { grid-template-columns: minmax(0, 1.6fr) 1fr 1.4fr 1fr; }
+.locks-table .locks-acts { grid-column: 1 / -1; }
+@media (prefers-reduced-motion: reduce) { .locks-form { animation: none; } }

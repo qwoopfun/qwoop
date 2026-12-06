@@ -1,4 +1,5 @@
 import factorySpec from '@qwoop/contracts/artifacts/qwoop_factory/QwoopFactory.arc56.json' with { type: 'json' }
+import factoryV2Spec from '@qwoop/contracts/artifacts/qwoop_factory_v2/QwoopFactoryV2.arc56.json' with { type: 'json' }
 import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import type { QwoopDb } from '@qwoop/db'
 import algosdk from 'algosdk'
@@ -51,6 +52,7 @@ describe('a launch group that races other launches', () => {
 describe('the startup checks', () => {
   const artifact = factorySpec.byteCode.approval
   const program = new Uint8Array(Buffer.from(artifact, 'base64'))
+  const V1 = new Map([[10n, '1.1']])
   const algod = (apps: Map<bigint, Uint8Array>) => ({
     getApplicationByID: (id: number | bigint) => ({
       do: async () => {
@@ -69,23 +71,37 @@ describe('the startup checks', () => {
   })
 
   it('stops on another network, on a factory running other code, and on a missing Tinyman app', async () => {
-    const ok = { genesisHash: MAINNET_GENESIS_HASH, expectedGenesisHash: MAINNET_GENESIS_HASH, factoryAppId: 10n, artifactApprovalBase64: artifact, tinymanAppId: 20n }
+    const ok = { genesisHash: MAINNET_GENESIS_HASH, expectedGenesisHash: MAINNET_GENESIS_HASH, factoryAppIds: [10n], tinymanAppId: 20n }
     const tweaked = new Uint8Array(program)
     tweaked[3] = tweaked[3]! ^ 1
-    await expect(startupChecks(algod(new Map([[10n, program], [20n, new Uint8Array([1])]])), ok)).resolves.toBeUndefined()
+    await expect(startupChecks(algod(new Map([[10n, program], [20n, new Uint8Array([1])]])), ok)).resolves.toEqual(V1)
     // not set: any network
-    await expect(startupChecks(algod(new Map([[10n, program], [20n, new Uint8Array([1])]])), { ...ok, genesisHash: 'testnet', expectedGenesisHash: undefined })).resolves.toBeUndefined()
+    await expect(startupChecks(algod(new Map([[10n, program], [20n, new Uint8Array([1])]])), { ...ok, genesisHash: 'testnet', expectedGenesisHash: undefined })).resolves.toEqual(V1)
     await expect(startupChecks(algod(new Map([[10n, program], [20n, new Uint8Array([1])]])), { ...ok, genesisHash: 'SGO1GKSzyE7IEPItTxCByw9x8FmnrCDexi9/cOUJOiI=' })).rejects.toThrow(/QWOOP_GENESIS_HASH/)
-    await expect(startupChecks(algod(new Map([[10n, tweaked], [20n, new Uint8Array([1])]])), ok)).rejects.toThrow("factory 10 runs other code than this build's artifact")
+    await expect(startupChecks(algod(new Map([[10n, tweaked], [20n, new Uint8Array([1])]])), ok)).rejects.toThrow("factory 10 runs other code than this build's artifacts")
     await expect(startupChecks(algod(new Map([[20n, new Uint8Array([1])]])), ok)).rejects.toThrow(/factory 10 was not found/)
     await expect(startupChecks(algod(new Map([[10n, program]])), ok)).rejects.toThrow(/Tinyman app 20 was not found/)
   })
 
+  it("finds each factory's version from its code: 1.1 and 2 side by side, an unknown one refused even when it is not the current one", async () => {
+    const v2 = new Uint8Array(Buffer.from(factoryV2Spec.byteCode.approval, 'base64'))
+    const tweaked = new Uint8Array(program)
+    tweaked[3] = tweaked[3]! ^ 1
+    const ok = { genesisHash: MAINNET_GENESIS_HASH, expectedGenesisHash: MAINNET_GENESIS_HASH, factoryAppIds: [10n, 11n], tinymanAppId: 20n }
+    await expect(startupChecks(algod(new Map([[10n, program], [11n, v2], [20n, new Uint8Array([1])]])), ok)).resolves.toEqual(new Map([[10n, '1.1'], [11n, '2']]))
+    // only the 1.1 factory configured: exactly as before v2
+    await expect(startupChecks(algod(new Map([[10n, program], [11n, v2], [20n, new Uint8Array([1])]])), { ...ok, factoryAppIds: [10n] })).resolves.toEqual(V1)
+    // an old factory on unknown code stops the start too: its groups could not be built right
+    const err = await startupChecks(algod(new Map([[10n, tweaked], [11n, v2], [20n, new Uint8Array([1])]])), ok).catch((e: Error) => e)
+    expect((err as Error).message).toMatch(/^factory 10 runs other code than this build's artifacts \(sha256 [0-9a-f]{64} on chain; known versions: 1\.1, 2\)/)
+    await expect(startupChecks(algod(new Map([[10n, program], [20n, new Uint8Array([1])]])), ok)).rejects.toThrow(/factory 11 was not found/)
+  })
+
   it('ignores spaces and a newline around QWOOP_GENESIS_HASH, and refuses one that is not 32 bytes of base64', async () => {
     const apps = new Map([[10n, program], [20n, new Uint8Array([1])]])
-    const ok = { genesisHash: MAINNET_GENESIS_HASH, factoryAppId: 10n, artifactApprovalBase64: artifact, tinymanAppId: 20n }
-    await expect(startupChecks(algod(apps), { ...ok, expectedGenesisHash: `${MAINNET_GENESIS_HASH}\n` })).resolves.toBeUndefined()
-    await expect(startupChecks(algod(apps), { ...ok, expectedGenesisHash: `  ${MAINNET_GENESIS_HASH} ` })).resolves.toBeUndefined()
+    const ok = { genesisHash: MAINNET_GENESIS_HASH, factoryAppIds: [10n], tinymanAppId: 20n }
+    await expect(startupChecks(algod(apps), { ...ok, expectedGenesisHash: `${MAINNET_GENESIS_HASH}\n` })).resolves.toEqual(V1)
+    await expect(startupChecks(algod(apps), { ...ok, expectedGenesisHash: `  ${MAINNET_GENESIS_HASH} ` })).resolves.toEqual(V1)
     await expect(startupChecks(algod(apps), { ...ok, expectedGenesisHash: 'wGHE2Pwdvd7S12BL5FaOP20E' })).rejects.toThrow('QWOOP_GENESIS_HASH "wGHE2Pwdvd7S12BL5FaOP20E" is not the base64 of a 32-byte genesis hash')
     // both values quoted, so a stray character shows
     await expect(startupChecks(algod(apps), { ...ok, genesisHash: 'SGO1GKSzyE7IEPItTxCByw9x8FmnrCDexi9/cOUJOiI=', expectedGenesisHash: MAINNET_GENESIS_HASH })).rejects.toThrow(
@@ -94,7 +110,7 @@ describe('the startup checks', () => {
   })
 
   it('retries a node error that is not a 404 (rate limit, timeout, 5xx) and calls only a 404 missing', async () => {
-    const ok = { genesisHash: MAINNET_GENESIS_HASH, expectedGenesisHash: MAINNET_GENESIS_HASH, factoryAppId: 10n, artifactApprovalBase64: artifact, tinymanAppId: 20n }
+    const ok = { genesisHash: MAINNET_GENESIS_HASH, expectedGenesisHash: MAINNET_GENESIS_HASH, factoryAppIds: [10n], tinymanAppId: 20n }
     const waits: number[] = []
     const retry = { attempts: 5, sleep: async (ms: number) => void waits.push(ms) }
     // fails twice with a 429 / a reset connection, then answers
@@ -109,7 +125,7 @@ describe('the startup checks', () => {
         },
       }),
     } as unknown as Pick<algosdk.Algodv2, 'getApplicationByID'>
-    await expect(startupChecks(flaky, { ...ok, retry })).resolves.toBeUndefined()
+    await expect(startupChecks(flaky, { ...ok, retry })).resolves.toEqual(V1)
     expect(calls).toBe(4)
     expect(waits).toEqual([1_000, 2_000])
 

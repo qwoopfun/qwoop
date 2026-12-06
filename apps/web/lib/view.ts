@@ -8,6 +8,7 @@ import * as C from '@qwoop/curve'
 import { demoImage } from './image'
 import { type Print, HolderBook, curvePrice, curvePrint, launchPrice, marketCapAlgo, safetyReport } from '@qwoop/market'
 import { DEMO_NOW, type DemoToken } from './demo'
+import type { VestingTerms } from './vesting'
 
 const P = C.DEFAULT_PARAMS
 
@@ -47,6 +48,11 @@ export interface TokenView {
   readonly creator: string
   /** The QwoopFactory the launch is on (live data only: the demo has no factory). */
   readonly factoryAppId?: string
+  /**
+   * How the Window shares of this launch vest (qwoop-factory/2: 25% at the settlement, the rest over
+   * 48 h), from the API; null or absent: no vesting (factory 1.1, the demo).
+   */
+  readonly windowVesting?: VestingTerms | null
   readonly launchTime: number
   readonly stage: Stage
   /** Seconds left in the Window (stage 'window'). */

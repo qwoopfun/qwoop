@@ -1,6 +1,7 @@
 import * as C from '@qwoop/curve'
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { VestingNote } from '@/components/VestingNote'
 
 export const metadata: Metadata = {
   title: 'Terms',
@@ -60,6 +61,13 @@ export default function TermsPage() {
           <b>The Window.</b> For the first 10 rounds (~28 seconds) buys are deposits, capped at {CAP} ALGO per wallet (the cost of 2% of the supply on the fresh curve). The creator cannot deposit. When it closes,
           all deposits go in as one buy, on the curve as the launch left it (after the creator&apos;s first buy, if any), and every depositor gets the same price, pro rata. Deposits above what the curve can fill are refunded pro rata.
         </li>
+        <VestingNote>
+          <li>
+            <b>Window vesting (v2 factory).</b> On launches made on the v2 factory, a depositor&apos;s share unlocks 25% at the block where the Window settles and the rest linearly, by block time, over the next
+            48 hours (172,800 seconds). Amounts are rounded down, and the whole share is unlocked at the end. A sell on the curve, or a claim of the token after graduation, can use only the unlocked part, and a
+            claim can be repeated as more unlocks. The refund share, if any, is paid in full when the share is first claimed. Launches on the 1.1 factory, $QWOOP included, have no Window vesting.
+          </li>
+        </VestingNote>
         <li>
           <b>The curve.</b> A constant-product bonding curve with 16,000 virtual ALGO. It completes at 40,000 real ALGO, after 71.43% of the supply is sold. Rounding always favours the curve.
         </li>

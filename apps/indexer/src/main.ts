@@ -10,7 +10,9 @@ import { LogoFinder } from './logos.js'
 import { MARKET_MAX_ROUNDS, MarketIndexer, pruneMarket, roundsAgo } from './market.js'
 import { alertSinkFromEnv } from './alert.js'
 import { PoolWatch } from './poolwatch.js'
-import { readStartupFacts, startupProblems } from './startup.js'
+import type { FactoryVersion } from './factories.js'
+import { factoryVersions, readStartupFacts, startupProblems } from './startup.js'
+import { lockerProblem } from './locker.js'
 import { SyncWatch } from './syncwatch.js'
 
 /**
@@ -18,7 +20,9 @@ import { SyncWatch } from './syncwatch.js'
  *   QWOOP_DATABASE_URL     the qwoop_indexer login (never the owner)
  *   ALGOD_SERVER, ALGOD_TOKEN, INDEXER_SERVER, INDEXER_TOKEN   (Nodely; tokens only on Boost)
  *   QWOOP_FACTORY_APP_IDS  every QwoopFactory, comma-separated, oldest first (the last one is the
- *                          current factory); the single QWOOP_FACTORY_APP_ID still works as a list of one
+ *                          current factory); the single QWOOP_FACTORY_APP_ID still works as a list of one.
+ *                          Versions mix freely (1.1 and 2): each one's version is read from its code
+ *                          on chain at start (src/factories.ts), never configured
  *   QWOOP_BUYBACK_APP_ID, QWOOP_TINYMAN_APP_ID
  *   QWOOP_START_ROUND      the round the oldest factory was created in (one watermark for all of them)
  *   QWOOP_TIP_LAG          rounds to stay behind the indexer's tip (default 2: Nodely balances its nodes)
@@ -29,6 +33,11 @@ import { SyncWatch } from './syncwatch.js'
  *   QWOOP_REWARDS_APP_ID   optional: QwoopRewards. With it the indexer reads its Claimed events (the
  *                          cashback paid), and with a poster key the process posts the weekly cashback
  *                          root (the key must be the app's poster, else it only reconciles).
+ *   QWOOP_LOCKER_APP_ID    optional: QwoopLocker. With it the indexer reads its Locked / Extended /
+ *                          Unlocked events into qwoop.locks (one more indexer search per pass), and
+ *                          the holder snapshots count its account as an app, not a wallet. Set it
+ *                          before the first lock (or rebuild): rounds already passed are not read again.
+ *                          The process refuses to start when that app does not run this build's locker.
  *   QWOOP_POSTER_MNEMONIC  optional: the cashback poster's own key (a Railway secret, never in git);
  *                          unset, the keeper's key posts.
  *   QWOOP_MARKET           the Terminal for every Algorand token: every Tinyman v2 ASA/ALGO pool
@@ -58,8 +67,8 @@ import { SyncWatch } from './syncwatch.js'
  *                          ~155,000 a day, over Nodely's free 128,000 alone; one per 8 s is ~54,000.
  *                          So a trade or a Window close shows up at most ~8 s after its block.
  * At start it refuses to run (an alert, then exit) when the node is on another network than
- * QWOOP_GENESIS_HASH, when the current factory (the last of QWOOP_FACTORY_APP_IDS) runs other code
- * than the factory artifact this build was made from, or when QWOOP_TINYMAN_APP_ID does not exist.
+ * QWOOP_GENESIS_HASH, when a factory of QWOOP_FACTORY_APP_IDS is missing or runs code that is no
+ * factory version this build knows, or when QWOOP_TINYMAN_APP_ID does not exist.
  * No cron: it syncs, re-reads the holders that are due, runs the keeper, then waits for the next
  * block and at least QWOOP_SYNC_EVERY_S since the pass began. Only one process sends transactions at a time (a Postgres advisory lock); a
  * second one pointed at the same database keeps indexing and sends nothing.
@@ -88,12 +97,19 @@ const apps = {
   tinyman: BigInt(env('QWOOP_TINYMAN_APP_ID')),
   // the cashback claims, for the numbers page (the posting job below needs a poster key too)
   ...(process.env.QWOOP_REWARDS_APP_ID ? { rewards: BigInt(process.env.QWOOP_REWARDS_APP_ID) } : {}),
+  // the token locks (QwoopLocker): off until it is deployed and set
+  ...(process.env.QWOOP_LOCKER_APP_ID ? { locker: BigInt(process.env.QWOOP_LOCKER_APP_ID) } : {}),
 }
-// before anything else: the right network, the current factory on this build's code, Tinyman there
+// before anything else: the right network, every factory on code this build knows, Tinyman there.
+// The versions found decide which ARC-56 the keeper and the cashback job call each factory through
+let versions: Map<bigint, FactoryVersion>
 {
-  const problems = startupProblems(
-    await readStartupFacts(algod, { expectedGenesisHash: process.env.QWOOP_GENESIS_HASH, factoryAppId: apps.factories.at(-1)!, tinymanAppId: apps.tinyman }),
-  )
+  const facts = await readStartupFacts(algod, { expectedGenesisHash: process.env.QWOOP_GENESIS_HASH, factoryAppIds: apps.factories, tinymanAppId: apps.tinyman })
+  const problems = startupProblems(facts)
+  versions = factoryVersions(facts)
+  // the locker, when set, must be the real one: any app can log what looks like a Locked event
+  const lockerBad = apps.locker !== undefined ? await lockerProblem(algod, apps.locker) : null
+  if (lockerBad !== null) problems.push(lockerBad)
   if (problems.length > 0) {
     const message = `the indexer refuses to start: ${problems.join('; ')}`
     alert({ kind: 'indexer_start_refused', message, problems })
@@ -132,8 +148,8 @@ if ((process.env.QWOOP_MARKET ?? 'on') !== 'off') {
   if (perPass > 0) watch = new PoolWatch({ db, algod, tinyman: apps.tinyman, perPass })
   console.info(`market on: every Tinyman v2 pool of app ${apps.tinyman} (watermark ${await market.watermark()})`)
 }
-const holders = new HolderSync({ db, algod, indexer, factoryAppIds: apps.factories, buybackAppId: apps.buyback })
-console.info(`factories ${apps.factories.join(', ')} (new launches: ${apps.factories.at(-1)})`)
+const holders = new HolderSync({ db, algod, indexer, factoryAppIds: apps.factories, buybackAppId: apps.buyback, ...(apps.locker !== undefined ? { lockerAppId: apps.locker } : {}) })
+console.info(`factories ${apps.factories.map((f) => `${f} (v${versions.get(f)})`).join(', ')} (new launches: ${apps.factories.at(-1)})`)
 
 const signerOf = (mnemonic: string | undefined): KeeperSigner | undefined => {
   if (mnemonic === undefined || mnemonic.trim() === '') return undefined
@@ -146,12 +162,12 @@ const posterSigner = signerOf(process.env.QWOOP_POSTER_MNEMONIC) ?? keeperSigner
 let keeper: QwoopKeeper | undefined
 let cashback: CashbackJob | undefined
 if (keeperSigner !== undefined) {
-  keeper = new QwoopKeeper({ db, algorand, factoryAppIds: apps.factories, buybackAppId: apps.buyback, tinymanAppId: apps.tinyman, signer: keeperSigner, alert })
+  keeper = new QwoopKeeper({ db, algorand, factoryAppIds: apps.factories, factoryVersions: versions, buybackAppId: apps.buyback, tinymanAppId: apps.tinyman, signer: keeperSigner, alert })
   console.info(`keeper on, account ${keeperSigner.toString()}`)
 }
 const rewardsAppId = process.env.QWOOP_REWARDS_APP_ID
 if (rewardsAppId !== undefined && rewardsAppId !== '' && posterSigner !== undefined) {
-  cashback = new CashbackJob({ db, algorand, factoryAppIds: apps.factories, rewardsAppId: BigInt(rewardsAppId), buybackAppId: apps.buyback, signer: posterSigner, alert })
+  cashback = new CashbackJob({ db, algorand, factoryAppIds: apps.factories, factoryVersions: versions, rewardsAppId: BigInt(rewardsAppId), buybackAppId: apps.buyback, signer: posterSigner, alert })
   console.info(`cashback on, rewards app ${rewardsAppId}, poster ${posterSigner.toString()}${posterSigner === keeperSigner ? ' (the keeper)' : ''}`)
 }
 // one process at a time sends transactions; the lock lives on its own connection

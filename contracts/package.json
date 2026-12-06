@@ -3,17 +3,18 @@
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
-  "description": "Qwoop smart contracts in Algorand TypeScript (QwoopFactory, BurnVault). Immutable: no update, no delete, no admin.",
+  "description": "Qwoop smart contracts in Algorand TypeScript (QwoopFactory, BurnVault, QwoopLocker, ...). Immutable: no update, no delete, no admin.",
   "type": "module",
   "exports": {
     "./artifacts/*": "./smart_contracts/artifacts/*"
   },
   "scripts": {
-    "build": "puya-ts smart_contracts --out-dir artifacts --output-arc56 --output-teal --no-output-arc32 && algokitgen generate -a smart_contracts/artifacts/qwoop_factory/QwoopFactory.arc56.json -o clients/QwoopFactoryClient.ts && algokitgen generate -a smart_contracts/artifacts/burn_vault/BurnVault.arc56.json -o clients/BurnVaultClient.ts && algokitgen generate -a smart_contracts/artifacts/qwoop_buyback/QwoopBuyback.arc56.json -o clients/QwoopBuybackClient.ts && algokitgen generate -a smart_contracts/artifacts/qwoop_rewards/QwoopRewards.arc56.json -o clients/QwoopRewardsClient.ts",
+    "build": "puya-ts smart_contracts --out-dir artifacts --output-arc56 --output-teal --no-output-arc32 && algokitgen generate -a smart_contracts/artifacts/qwoop_factory/QwoopFactory.arc56.json -o clients/QwoopFactoryClient.ts && algokitgen generate -a smart_contracts/artifacts/qwoop_factory_v2/QwoopFactoryV2.arc56.json -o clients/QwoopFactoryV2Client.ts && algokitgen generate -a smart_contracts/artifacts/burn_vault/BurnVault.arc56.json -o clients/BurnVaultClient.ts && algokitgen generate -a smart_contracts/artifacts/qwoop_buyback/QwoopBuyback.arc56.json -o clients/QwoopBuybackClient.ts && algokitgen generate -a smart_contracts/artifacts/qwoop_rewards/QwoopRewards.arc56.json -o clients/QwoopRewardsClient.ts && algokitgen generate -a smart_contracts/artifacts/qwoop_locker/QwoopLocker.arc56.json -o clients/QwoopLockerClient.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "test:localnet": "vitest run --config vitest.localnet.config.ts",
     "deploy": "tsx deploy/cli.ts",
+    "deploy:locker": "tsx deploy/locker-cli.ts",
     "set-token": "tsx deploy/set-token.ts"
   },
   "dependencies": {

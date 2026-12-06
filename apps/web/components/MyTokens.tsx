@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { type Positions, api, micro } from '@/lib/api'
 import { fmtAlgo, fmtTokens } from '@/lib/format'
+import { LOCKER_ON } from '@/lib/locker'
+import { AccountLocks } from './AccountLocks'
 import { ConnectButton } from './Wallet'
 
 /** The connected wallet's positions: in the app (on the curve), in the wallet, locked, and Window deposits. */
@@ -40,7 +42,12 @@ export function MyTokens() {
       </p>
     )
   }
-  return <PositionsTable pos={pos} />
+  return (
+    <>
+      <PositionsTable pos={pos} />
+      {LOCKER_ON && <AccountLocks address={activeAddress} me />}
+    </>
+  )
 }
 
 /** One wallet's positions as a table (/me, and the Positions tab of a profile). */
@@ -72,7 +79,9 @@ export function PositionsTable({ pos }: { pos: Positions }) {
             </span>
             <span className="r tnum">{fmtTokens(micro(p.inApp))}</span>
             <span className="r tnum">{fmtTokens(micro(p.wallet))}</span>
-            <span className="r tnum">{fmtTokens(micro(p.locked))}</span>
+            <span className="r tnum" title={micro(p.lockerLocked) > 0 ? `${fmtTokens(micro(p.lockerLocked))} in time-locks (QwoopLocker)` : undefined}>
+              {fmtTokens(micro(p.locked))}
+            </span>
             <span className="r tnum">{fmtAlgo(total * Number(p.price))}</span>
           </Link>
         )
