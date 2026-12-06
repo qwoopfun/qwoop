@@ -112,6 +112,7 @@ const app = await buildApp({
     buybackAppId: BigInt(env('QWOOP_BUYBACK_APP_ID')),
     tinymanAppId,
     ...(process.env.QWOOP_TERMINAL_FEE_BPS ? { terminalFeeBps: Number(process.env.QWOOP_TERMINAL_FEE_BPS) } : {}),
+    ...(process.env.QWOOP_TERMINAL_FEE_TO === 'treasury' ? { terminalFeeTo: 'treasury' as const } : {}),
     ...(process.env.QWOOP_REWARDS_APP_ID ? { rewardsAppId: BigInt(process.env.QWOOP_REWARDS_APP_ID) } : {}),
     ...(lockerAppId !== undefined ? { lockerAppId } : {}),
     secureCookies: true,

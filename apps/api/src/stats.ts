@@ -280,7 +280,7 @@ export interface ChainFacts {
 }
 
 /** The treasury address, from QwoopBuyback's global state (key "tr"), where its cut is paid. */
-function treasuryOf(app: algosdk.modelsv2.Application): string | null {
+export function treasuryOf(app: algosdk.modelsv2.Application): string | null {
   for (const kv of app.params?.globalState ?? []) {
     if (Buffer.from(kv.key).toString('latin1') !== 'tr') continue
     const bytes = kv.value.bytes

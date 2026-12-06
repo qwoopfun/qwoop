@@ -17,8 +17,9 @@ export { GroupRefused } from './refused'
  *   - call only Qwoop's own contracts (any of its factories, the rewards app) or the Tinyman v2 app, with NoOp;
  *   - pay or send assets only to the account itself (opt-ins), to those apps' addresses, or to the
  *     pool account a Tinyman call in the same group names;
- *   - pay QwoopBuyback (the Terminal fee) only next to a Tinyman swap, and at most 1% of the swap:
- *     of the ALGO paid to the pool on a buy, of the swap's minimum ALGO out on a sell;
+ *   - pay the Terminal fee (to QwoopBuyback or to the treasury it pays) only next to a Tinyman swap,
+ *     and at most 1% of the swap: of the ALGO paid to the pool on a buy, of the swap's minimum ALGO
+ *     out on a sell;
  *   - pay referrers (notes qwoop/ref/1, /2, /3) only next to a Tinyman swap, once per level, each at
  *     most its share of the Terminal fee (20%, 3%, 2%), which they count towards; so a referral never
  *     costs more than the fee already allowed, and a compromised API could at most send those shares
@@ -40,6 +41,14 @@ export { GroupRefused } from './refused'
  *     from the chain minus the slippage and a small margin. Wallets show app arguments as raw
  *     bytes, so this is the only place a "minOut = 0" or another launch id can be caught.
  */
+
+/** Who the Terminal fee may be paid to: QwoopBuyback's address and the treasury, when the build has them. */
+export function feeReceivers(apps: KnownApps): Set<string> {
+  const to = new Set<string>()
+  if (apps.buyback != null) to.add(algosdk.getApplicationAddress(apps.buyback).toString())
+  if (apps.treasury != null && algosdk.isValidAddress(apps.treasury)) to.add(apps.treasury)
+  return to
+}
 
 /** The most a Terminal fee may be, in bps of the swap (the API charges 50). */
 export const MAX_TERMINAL_FEE_BPS = 100n
@@ -184,9 +193,9 @@ export function checkGroup(blobs: Uint8Array[], signIndexes: number[], me: strin
     }
   }
   // the Terminal fee: its cap is read from the swap in the same group, never from the API's quote
-  const buybackAddr = apps.buyback != null ? algosdk.getApplicationAddress(apps.buyback).toString() : null
+  const feeTo = feeReceivers(apps)
   let feeCap = 0n
-  if (buybackAddr !== null && swapMinOut !== null) {
+  if (feeTo.size > 0 && swapMinOut !== null) {
     const toPool = txns.filter((t) => t.type === algosdk.TransactionType.pay && t.sender.toString() === me && pools.has(t.payment!.receiver.toString())).reduce((s, t) => s + t.payment!.amount, 0n)
     const sell = txns.some((t) => t.type === algosdk.TransactionType.axfer && t.sender.toString() === me && pools.has(t.assetTransfer!.receiver.toString()))
     // a buy: at most 1% of all the ALGO the trade takes (pool + fee), i.e. fee <= toPool * 1% / 99%;
@@ -205,13 +214,13 @@ export function checkGroup(blobs: Uint8Array[], signIndexes: number[], me: strin
       case algosdk.TransactionType.pay: {
         const p = t.payment!
         if (p.closeRemainderTo !== undefined) throw new GroupRefused('A payment in this group would empty your account. Nothing was sent.')
-        if (buybackAddr !== null && p.receiver.toString() === buybackAddr) {
+        if (feeTo.has(p.receiver.toString())) {
           feePaid += p.amount
           if (feePaid > feeCap) throw new GroupRefused('The Qwoop fee in this group is above 1% of the trade. Nothing was sent.')
           break
         }
         const level = refLevelOf(t.note)
-        if (level !== null && buybackAddr !== null && swapMinOut !== null) {
+        if (level !== null && feeTo.size > 0 && swapMinOut !== null) {
           if (refPaid.has(level)) throw new GroupRefused('This group pays the same referral level twice. Nothing was sent.')
           refPaid.set(level, p.amount)
           feePaid += p.amount
@@ -239,7 +248,7 @@ export function checkGroup(blobs: Uint8Array[], signIndexes: number[], me: strin
         throw new GroupRefused(`Qwoop never asks you to sign a "${t.type}" transaction. Nothing was sent.`)
     }
   }
-  // each referral level at most its share of the whole fee (QwoopBuyback's part plus the referrals)
+  // each referral level at most its share of the whole fee (the fee payment plus the referrals)
   for (const [level, amount] of refPaid) {
     if (amount * 10_000n > feePaid * REF_LEVEL_BPS[level - 1]!) throw new GroupRefused('A referral payment in this group is above its share of the Qwoop fee. Nothing was sent.')
   }
@@ -288,7 +297,7 @@ function checkIntent(txns: algosdk.Transaction[], signIndexes: number[], me: str
   const calls = mine.filter(({ t }) => t.type === algosdk.TransactionType.appl)
   const tinymanCalls = txns.filter((t) => t.type === algosdk.TransactionType.appl && apps.tinyman !== null && t.applicationCall!.appIndex === apps.tinyman)
   const ownCalls = calls.filter(({ t }) => isFactory(t.applicationCall!.appIndex) || (apps.rewards !== null && t.applicationCall!.appIndex === apps.rewards))
-  const buybackAddr = apps.buyback != null ? algosdk.getApplicationAddress(apps.buyback).toString() : null
+  const feeTo = feeReceivers(apps)
   // ALGO that leaves the account, and token transfers other than an opt-in
   const paid = mine.filter(({ t }) => t.type === algosdk.TransactionType.pay && t.payment!.receiver.toString() !== me)
   const algoOut = paid.reduce((s, { t }) => s + t.payment!.amount, 0n)
@@ -306,7 +315,7 @@ function checkIntent(txns: algosdk.Transaction[], signIndexes: number[], me: str
       if (sends.length !== 0) throw new GroupRefused('A buy does not send tokens. Nothing was sent.')
     } else {
       if (sends.length !== 1 || sends[0]!.t.assetTransfer!.amount !== intent.tokensIn || (assetId !== undefined && sends[0]!.t.assetTransfer!.assetIndex !== assetId)) throw new GroupRefused('This trade would send a different amount of tokens than you typed. Nothing was sent.')
-      if (paid.some(({ t }) => t.payment!.receiver.toString() !== buybackAddr && refLevelOf(t.note) === null)) throw new GroupRefused('A sell pays only the Qwoop fee. Nothing was sent.')
+      if (paid.some(({ t }) => !feeTo.has(t.payment!.receiver.toString()) && refLevelOf(t.note) === null)) throw new GroupRefused('A sell pays only the Qwoop fee. Nothing was sent.')
     }
     return
   }

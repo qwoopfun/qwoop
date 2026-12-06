@@ -60,8 +60,13 @@ export interface ApiConfig {
   factoryVersions?: FactoryVersions
   buybackAppId: bigint
   tinymanAppId: bigint
-  /** The Terminal fee on the Tinyman swaps Qwoop builds, in bps, paid to QwoopBuyback (default 50 = 0.5%, at most 100). */
+  /** The Terminal fee on the Tinyman swaps Qwoop builds, in bps (default 50 = 0.5%, at most 100). */
   terminalFeeBps?: number
+  /**
+   * Where the Terminal fee goes, less the referrers' shares: QwoopBuyback (default) or the treasury
+   * QwoopBuyback pays, read from its state. The site accepts both (NEXT_PUBLIC_QWOOP_TREASURY_ADDRESS).
+   */
+  terminalFeeTo?: 'buyback' | 'treasury'
   /** QwoopRewards (the traders' cashback); unset: the rewards routes answer { enabled: false }. */
   rewardsAppId?: bigint
   /** QwoopLocker (token locks); unset: the locks routes answer { enabled: false } and the lock methods 404. */

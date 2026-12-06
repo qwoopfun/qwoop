@@ -11,8 +11,16 @@ export interface KnownApps {
   factories: readonly bigint[]
   rewards: bigint | null
   tinyman: bigint | null
-  /** QwoopBuyback, which the Terminal fee is paid to (no calls to it are signed through Qwoop). */
+  /** QwoopBuyback, which the Terminal fee may be paid to (no calls to it are signed through Qwoop). */
   buyback?: bigint | null
+  /** The treasury QwoopBuyback pays, which the Terminal fee may be paid to instead. */
+  treasury?: string | null
+}
+
+/** An Algorand address (58 base32 characters); its checksum is checked by algosdk in lib/guard.ts. */
+const addr = (v: string | undefined): string | null => {
+  const t = v?.trim()
+  return t !== undefined && /^[A-Z2-7]{58}$/.test(t) ? t : null
 }
 
 const id = (v: string | undefined): bigint | null => {
@@ -40,4 +48,5 @@ export const KNOWN_APPS: KnownApps = {
   rewards: id(process.env.NEXT_PUBLIC_QWOOP_REWARDS_APP_ID),
   tinyman: id(process.env.NEXT_PUBLIC_QWOOP_TINYMAN_APP_ID),
   buyback: id(process.env.NEXT_PUBLIC_QWOOP_BUYBACK_APP_ID),
+  treasury: addr(process.env.NEXT_PUBLIC_QWOOP_TREASURY_ADDRESS),
 }

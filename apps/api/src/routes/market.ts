@@ -69,6 +69,7 @@ interface MarketRow {
   factory_app_id: bigint | null
   logo_location: string | null
   logo_verified: boolean | null
+  launch_image: string | null
   alert_at: Date | null
   alert_drop_bps: number | null
 }
@@ -115,8 +116,9 @@ function view(r: MarketRow) {
     firstTradeAt: Math.floor(r.first_trade_at.getTime() / 1000),
     lastTradeAt: Math.floor(r.last_trade_at.getTime() / 1000),
     flags: flags(r),
-    // the API's small copy of the token's logo (GET /v1/market/logo/:assetId), when one was found
-    logo: r.logo_location !== null ? `/v1/market/logo/${r.asset_id}` : null,
+    // a Qwoop launch's own image, through the API's pinned copy (GET /v1/img/:cid); else the API's
+    // small copy of the token's logo (GET /v1/market/logo/:assetId), when one was found
+    logo: r.launch_image ? `/v1/img/${r.launch_image}` : r.logo_location !== null ? `/v1/market/logo/${r.asset_id}` : null,
     // in Tinyman's asset list: verified by Tinyman / Pera (a name like USDC is then the real token)
     verified: r.logo_verified === true,
     // the reserve watch: the value behind each pool share fell (buys into this pool are paused)
@@ -298,6 +300,7 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
         trim_scale(d.volume / 1000000)::text as volume_24h, d.trades as trades_24h, t.n as traders_24h,
         p.first_trade_at, p.last_trade_at, l.launch_id, l.factory_app_id,
         case when hidden.asset_id is null then g.location end as logo_location, g.verified as logo_verified,
+        case when hidden.asset_id is null then l.image_cid end as launch_image,
         w.alert_at, w.alert_drop_bps
       from qwoop.market_pools p
       left join qwoop.market_assets a on a.asset_id = p.asset_id

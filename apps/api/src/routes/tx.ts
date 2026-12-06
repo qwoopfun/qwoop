@@ -14,6 +14,7 @@ import { hashIp } from '../session.js'
 import { poolAlert, tinymanAlarm } from '../poolwatch.js'
 import { chainFor, isRefCode, payableLevels, recordConfirmed, refNote, refPayments, shareOf } from '../referrals.js'
 import { MIN_SPENDABLE_MICRO, SIM_FEE } from '../sponsor.js'
+import { treasuryOf } from '../stats.js'
 import { address } from './public.js'
 
 /** The methods a client can ask a group for. */
@@ -22,8 +23,9 @@ export type TxMethod = (typeof TX_METHODS)[number]
 
 /**
  * The Terminal fee on every Tinyman swap Qwoop builds (decided 3 Dec): 0.5%, on top of Tinyman's
- * own 0.3%. It is a plain payment in the group, shown before signing, to QwoopBuyback, whose next
- * poke splits it like the platform fees (treasury share, the rest buys $QWOOP for the BurnVault).
+ * own 0.3%. It is a plain payment in the group, shown before signing, less the referrers' shares.
+ * It goes to QwoopBuyback, whose next poke splits it like the platform fees, or, with
+ * terminalFeeTo 'treasury', to the treasury that QwoopBuyback itself pays (6 Dec).
  * Not in any contract: it can change with the volume.
  */
 export const DEFAULT_TERMINAL_FEE_BPS = 50
@@ -424,7 +426,18 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
 
   const terminalFeeBps = BigInt(config.terminalFeeBps ?? DEFAULT_TERMINAL_FEE_BPS)
   if (terminalFeeBps < 0n || terminalFeeBps > 100n) throw new Error('terminalFeeBps must be between 0 and 100 (1%)')
-  const terminalFeeTo = algosdk.getApplicationAddress(config.buybackAppId).toString()
+  const buybackAddr = algosdk.getApplicationAddress(config.buybackAppId).toString()
+  // the treasury is read from QwoopBuyback's own state (immutable), never from configuration; until
+  // it is read, or if it cannot be, the fee goes to QwoopBuyback as before
+  let treasury: Promise<string | null> | null = null
+  async function terminalFeeTo(): Promise<string> {
+    if (config.terminalFeeTo !== 'treasury') return buybackAddr
+    treasury ??= algod.getApplicationByID(config.buybackAppId).do().then(treasuryOf).catch(() => {
+      treasury = null
+      return null
+    })
+    return (await treasury) ?? buybackAddr
+  }
 
   /** An account's ALGO, kept a minute (a referrer's balance decides whether its share is paid). */
   const balances = new Map<string, { amount: bigint; at: number }>()
@@ -517,8 +530,8 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       // ALGO out, never on less than the output at the widest slippage allowed
       const terminalFee = side === 'buy' ? buyFee : (sellFeeBase(minOut, out ?? null) * terminalFeeBps) / 10_000n
       const shares = refs.map((x) => ({ ...x, amount: shareOf(terminalFee, x.level) }))
-      const toBuyback = terminalFee - shares.reduce((t, x) => t + x.amount, 0n)
-      if (terminalFeeBps > 0n) g.addPayment({ sender, receiver: terminalFeeTo, amount: microAlgo(toBuyback), note: utf8('qwoop/terminal-fee'), ...fee(0n) })
+      const feeRest = terminalFee - shares.reduce((t, x) => t + x.amount, 0n)
+      if (terminalFeeBps > 0n) g.addPayment({ sender, receiver: await terminalFeeTo(), amount: microAlgo(feeRest), note: utf8('qwoop/terminal-fee'), ...fee(0n) })
       for (const x of shares) g.addPayment({ sender, receiver: x.address, amount: microAlgo(x.amount), note: utf8(refNote(x.level)), ...fee(0n) })
       if (carrier) g.addPayment({ sender: carrier.sender, receiver: carrier.sender, amount: microAlgo(0), ...fee(carrier.fee) })
       const { transactions } = await g.buildTransactions()

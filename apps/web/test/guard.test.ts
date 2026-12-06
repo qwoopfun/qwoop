@@ -82,6 +82,24 @@ describe('the group check before the wallet signs', () => {
     expect(refused([enc(toPool(9_950_000n)), enc(swap(1n)), enc(feePay(50_000n))], [0, 1, 2], false, { ...apps, buyback: null })).toMatch(/not a Qwoop or Tinyman contract/)
   })
 
+  it('lets the Terminal fee go to the treasury the build names, under the same 1% cap, and nowhere else', () => {
+    const treasury = algosdk.generateAccount().addr.toString()
+    const withTreasury: KnownApps = { ...apps, treasury }
+    const swap = (minOut: bigint) => algosdk.makeApplicationCallTxnFromObject({ sender: me, appIndex: 1003n, onComplete: algosdk.OnApplicationComplete.NoOpOC, accounts: [pool], appArgs: [new TextEncoder().encode('swap'), new TextEncoder().encode('fixed-input'), algosdk.bigIntToBytes(minOut, 8)], suggestedParams: params })
+    const pay = (receiver: string, amount: bigint) => algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender: me, receiver, amount, suggestedParams: params })
+    const toPool = pay(pool, 9_950_000n)
+    expect(refused([enc(toPool), enc(swap(1n)), enc(pay(treasury, 50_000n))], [0, 1, 2], false, withTreasury)).toBeNull()
+    expect(refused([enc(toPool), enc(swap(1n)), enc(pay(treasury, 200_000n))], [0, 1, 2], false, withTreasury)).toMatch(/above 1% of the trade/)
+    // the buyback's address still counts, and both together are one fee under one cap
+    const buyback = algosdk.getApplicationAddress(1004n).toString()
+    expect(refused([enc(toPool), enc(swap(1n)), enc(pay(treasury, 60_000n)), enc(pay(buyback, 60_000n))], [0, 1, 2, 3], false, withTreasury)).toMatch(/above 1%/)
+    // without a swap nothing may go to the treasury either
+    expect(refused([enc(pay(treasury, 1n))], [0], false, withTreasury)).toMatch(/above 1%/)
+    // a build without the treasury refuses it as a stranger's; a malformed one is ignored
+    expect(refused([enc(toPool), enc(swap(1n)), enc(pay(treasury, 50_000n))], [0, 1, 2], false, apps)).toMatch(/not a Qwoop or Tinyman contract/)
+    expect(refused([enc(toPool), enc(swap(1n)), enc(pay(treasury, 50_000n))], [0, 1, 2], false, { ...apps, treasury: 'A'.repeat(58) })).toMatch(/not a Qwoop or Tinyman contract/)
+  })
+
   it('lets referral shares through next to a swap, each within its share of the fee, never twice, never alone', () => {
     const fee = algosdk.getApplicationAddress(1004n).toString()
     const swap = (minOut: bigint) => algosdk.makeApplicationCallTxnFromObject({ sender: me, appIndex: 1003n, onComplete: algosdk.OnApplicationComplete.NoOpOC, accounts: [pool], appArgs: [new TextEncoder().encode('swap'), new TextEncoder().encode('fixed-input'), algosdk.bigIntToBytes(minOut, 8)], suggestedParams: params })
