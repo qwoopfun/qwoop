@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 }
 
 /**
- * Static like /coins: built once, served from the CDN. The filters come from the URL and the
+ * Rendered per request like every page (the CSP nonce, app/layout.tsx). The filters come from the URL and the
  * numbers from the API, both read in the browser.
  */
 export default function StatsPage() {

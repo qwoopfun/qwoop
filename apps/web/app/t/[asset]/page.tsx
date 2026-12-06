@@ -41,7 +41,12 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 export default async function TokenPage({ params }: Params) {
   const asset = (await params).asset
   if (!valid(asset)) notFound()
-  if (LIVE) return <LiveToken asset={asset} />
+  if (LIVE) {
+    // the same day-cached read as the metadata: the browser starts its six reads at once instead of
+    // asking which launch made this asset first
+    const ref = await api.launchOfAsset(asset, 86_400).catch(() => null)
+    return <LiveToken key={asset} asset={asset} initialRef={ref ? { factoryAppId: String(ref.factoryAppId), launchId: String(ref.launchId) } : null} />
+  }
   const t = loadDemo(asset)
   if (!t) notFound()
   const calls = demoCallsFor(t.asset)

@@ -143,7 +143,30 @@ function notFound(reply: FastifyReply) {
   return reply.code(404).send({ error: 'token_not_found' })
 }
 
+/**
+ * Results kept for `ttl` ms and shared by everyone who asks meanwhile (the same promise while one is
+ * being built). A failed build is not kept; at most 500 entries, the oldest go first.
+ */
+function makeMemo() {
+  const memos = new Map<string, { at: number; value: Promise<unknown> }>()
+  return function memo<T>(key: string, ttl: number, build: () => Promise<T>): Promise<T> {
+    const hit = memos.get(key)
+    if (hit && Date.now() - hit.at < ttl) return hit.value as Promise<T>
+    const value = build()
+    memos.delete(key)
+    memos.set(key, { at: Date.now(), value })
+    value.catch(() => {
+      if (memos.get(key)?.value === value) memos.delete(key)
+    })
+    while (memos.size > 500) memos.delete(memos.keys().next().value!)
+    return value
+  }
+}
+
 export const marketRoutes: FastifyPluginAsync = async (app) => {
+  // per app instance, so tests (and two apps in one process) never share results
+  const memo = makeMemo()
+  const shared = (ms: number) => app.deps.config.readCacheMs ?? ms
   const { db } = app.deps
   const gateways = app.deps.config.ipfsGateways && app.deps.config.ipfsGateways.length > 0 ? app.deps.config.ipfsGateways : ['https://ipfs.io', 'https://dweb.link']
   const inflight = new Map<bigint, Promise<Buffer | null>>()
@@ -323,18 +346,24 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
       gainers: sql`case when o.open > 0 then (p.price - o.open) / o.open end desc nulls last, p.asset_id`,
       liquidity: sql`coalesce(p.reserve_algo, 0) desc, p.asset_id`,
     }[q.sort]
-    const list = await rows(where, order, q.limit, q.offset)
     cache(reply, 5)
-    return { sort: q.sort, kind: q.kind, algoUsd: await algoUsd(), alarm: await tinymanAlarm(db), tokens: list.map(view) }
+    // one build per query every 5 s in this process, however many visitors ask
+    return memo(`list:${JSON.stringify(q)}`, shared(5_000), async () => {
+      const [list, usd, alarm] = await Promise.all([rows(where, order, q.limit, q.offset), algoUsd(), tinymanAlarm(db)])
+      return { sort: q.sort, kind: q.kind, algoUsd: usd, alarm, tokens: list.map(view) }
+    })
   })
 
   app.get('/market/tokens/:assetId', async (req, reply) => {
     const { assetId } = z.object({ assetId: uint }).parse(req.params)
     // the deepest pool when an asset has more than one (one per Tinyman app)
-    const [r] = await rows(sql`p.asset_id = ${assetId}`, sql`coalesce(p.reserve_algo, 0) desc`, 1, 0)
-    if (r === undefined) return notFound(reply)
+    const body = await memo(`token:${assetId}`, shared(3_000), async () => {
+      const [[r], usd, alarm] = await Promise.all([rows(sql`p.asset_id = ${assetId}`, sql`coalesce(p.reserve_algo, 0) desc`, 1, 0), algoUsd(), tinymanAlarm(db)])
+      return r === undefined ? null : { token: view(r), algoUsd: usd, alarm }
+    })
+    if (body === null) return notFound(reply)
     cache(reply, 3)
-    return { token: view(r), algoUsd: await algoUsd(), alarm: await tinymanAlarm(db) }
+    return body
   })
 
   app.get('/market/tokens/:assetId/trades', async (req, reply) => {

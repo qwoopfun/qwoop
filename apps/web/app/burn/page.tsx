@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   description: 'Every $QWOOP the buyback bought and sent to the BurnVault, read from the chain: how much, when, for how many ALGO, with each transaction.',
 }
 
-/** Static like /stats: the numbers come from the API, read in the browser. */
+/** Like /stats: the numbers come from the API, read in the browser. */
 export default function BurnPage() {
   if (!LIVE) {
     return (

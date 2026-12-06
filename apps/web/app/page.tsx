@@ -5,7 +5,7 @@ import { demoCoinRow } from '@/lib/coins'
 import { demoSocial } from '@/lib/demoSocial'
 
 /**
- * Static: the page is built once and served from the CDN; the panels read the API in the browser.
+ * Rendered per request (the CSP nonce, app/layout.tsx); the panels read the API in the browser.
  * Without the API, the demo data is computed here at build time and passed down as plain JSON.
  */
 function demo(): HomeDemo {

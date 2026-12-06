@@ -6,7 +6,7 @@ import { LIVE } from '@/lib/api'
 
 export const metadata: Metadata = { title: 'Market', description: 'Every token with a Tinyman v2 pool on Algorand: trending, new pairs, gainers, liquidity. Live from the chain.' }
 
-/** Static: built once, served from the CDN; the list and its filters come from the API and the URL, in the browser. */
+/** Rendered per request (the CSP nonce, app/layout.tsx); the list and its filters come from the API and the URL, in the browser. */
 export default function MarketPage() {
   if (!LIVE) {
     return (

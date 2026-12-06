@@ -4,7 +4,7 @@ import { useWallet } from '@txnlab/use-wallet-react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { type LaunchSummary, api } from '@/lib/api'
+import { type LaunchSummary, api, roundOf } from '@/lib/api'
 import { type CoinRow, TAB_SOURCE, liveCoinRow, parseCoinsQuery } from '@/lib/coins'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
 import { CoinsView } from './CoinsView'
@@ -33,10 +33,11 @@ export function LiveCoins() {
     const load = async () => {
       if (document.visibilityState !== 'visible') return
       try {
-        const [l, s] = await Promise.all([api.launches(TAB_SOURCE[tab], 100, iv), api.status()])
+        const l = await api.launches(TAB_SOURCE[tab], 100, iv)
+        const round = await roundOf(l)
         if (!alive) return
         setList(l.launches)
-        setRound(s.indexedRound !== null ? BigInt(s.indexedRound) : null)
+        setRound(round)
         setNow(Math.floor(Date.now() / 1000))
         setLoadedAt(Date.now())
         setClock(Date.now())

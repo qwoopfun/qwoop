@@ -34,6 +34,8 @@ import type { Sponsor } from './sponsor.js'
 import { LiveHub } from './ws.js'
 
 export interface ApiConfig {
+  /** How long the market list and token reads are shared in this process, in ms (default 5 s / 3 s); tests that change the data between reads set 0. */
+  readCacheMs?: number
   /** The incident switch (QWOOP_PAUSE, docs/INCIDENT.md): methods that build nothing, and the sponsor. */
   pause?: Pause
   /** Origins allowed to call the API with cookies and to open the WebSocket. */

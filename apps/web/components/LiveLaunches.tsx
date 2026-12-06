@@ -2,7 +2,7 @@
 
 import { useSearchParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { type LaunchSummary, api } from '@/lib/api'
+import { type LaunchSummary, api, roundOf } from '@/lib/api'
 import { summaryView } from '@/lib/live'
 import { LaunchesView, type SortKey, parseSort } from './LaunchesView'
 
@@ -28,10 +28,11 @@ export function LiveLaunches() {
     const load = async () => {
       if (document.visibilityState !== 'visible') return
       try {
-        const [l, s] = await Promise.all([api.launches(SOURCE[sort], 100), api.status()])
+        const l = await api.launches(SOURCE[sort], 100)
+        const round = await roundOf(l)
         if (!alive) return
         setList(l.launches)
-        setRound(s.indexedRound !== null ? BigInt(s.indexedRound) : null)
+        setRound(round)
         setNow(Math.floor(Date.now() / 1000))
         setLoadedAt(Date.now())
         setClock(Date.now())

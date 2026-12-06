@@ -1,6 +1,6 @@
 'use client'
 
-import { type Candle, INTERVALS, type IntervalName } from '@qwoop/market'
+import { type Candle, type IntervalName } from '@qwoop/market'
 import { useWallet } from '@txnlab/use-wallet-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -84,21 +84,6 @@ export function MarketTokenView({ asset }: { asset: string }) {
       clearInterval(id)
     }
   }, [asset, iv, rev])
-  useEffect(() => {
-    let alive = true
-    const t = setTimeout(() => {
-      for (const span of Object.keys(INTERVALS) as IntervalName[]) {
-        api
-          .marketCandles(asset, span)
-          .then((r) => alive && setCandles((c) => (c[span] ? c : { ...c, [span]: r.candles.map(toCandle) })))
-          .catch(() => undefined)
-      }
-    }, 1_500)
-    return () => {
-      alive = false
-      clearTimeout(t)
-    }
-  }, [asset, rev])
 
   if (missing) {
     return (

@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
-import { api } from '@/lib/api'
+import { api, roundOf } from '@/lib/api'
 import { type CoinRow, TABS, TAB_SOURCE, type Tab, liveCoinRow, tabRows } from '@/lib/coins'
 import { fmtAge, fmtPct, fmtPrice } from '@/lib/format'
 import { Label, NotOfficial, OfficialQwoop } from './NotOfficial'
@@ -67,9 +67,9 @@ export function CoinsBody({ demo, now: demoNow }: { demo?: readonly CoinRow[] | 
     const load = async () => {
       if (document.visibilityState !== 'visible') return
       try {
-        const [l, s] = await Promise.all([api.launches(TAB_SOURCE[tab], 50), api.status()])
+        const l = await api.launches(TAB_SOURCE[tab], 50)
+        const round = await roundOf(l)
         if (!alive) return
-        const round = s.indexedRound !== null ? BigInt(s.indexedRound) : null
         setRows(l.launches.map((x) => liveCoinRow(x, round)))
         setLoadedAt(Date.now())
         setClock(Date.now())

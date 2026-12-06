@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, WS_URL, api } from '@/lib/api'
+import { ApiError, WS_URL, api, roundOf } from '@/lib/api'
 import { type LaunchRef, launchChannel, refOf } from '@/lib/launch'
 import { type LiveExtras, detailView } from '@/lib/live'
 import { LOCKER_ON } from '@/lib/locker'
@@ -27,14 +27,14 @@ const RETRY_MS = 2_000
  * (`launch:<factory>:<id>`) and reloads when a trade, a claim or the graduation lands. Each reload is a
  * handful of cached GETs; nothing runs on our servers per viewer beyond the socket.
  */
-export function LiveToken({ asset }: { asset: string }) {
+export function LiveToken({ asset, initialRef = null }: { asset: string; initialRef?: LaunchRef | null }) {
   const [data, setData] = useState<{ view: TokenView; extras: LiveExtras; round: string | null } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000))
   // the coin's calls, as the calls feed loaded them: the chart draws them and the holders table shows them
   const [callList, setCallList] = useState<readonly CallItem[]>([])
   // the asset's launch on chain: asset ids are unique, launch ids only within one factory
-  const launch = useRef<LaunchRef | null>(null)
+  const launch = useRef<LaunchRef | null>(initialRef)
   const loadedAt = useRef(Math.floor(Date.now() / 1000))
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null)
   // reloads can overlap (socket event, fallback, after a trade): only the newest one may land
@@ -48,16 +48,10 @@ export function LiveToken({ asset }: { asset: string }) {
     try {
       if (launch.current === null) launch.current = refOf(await api.launchOfAsset(asset))
       const id = launch.current
-      const [d, trades, holders, candles, theses, status] = await Promise.all([
-        api.launch(id),
-        api.trades(id, 60),
-        api.holders(id),
-        api.candles(id, '1m', 1500),
-        api.theses(id),
-        api.status(),
-      ])
+      const [d, trades, holders, candles, theses] = await Promise.all([api.launch(id), api.trades(id, 60), api.holders(id), api.candles(id, '1m', 1500), api.theses(id)])
+      const round = await roundOf(d)
       if (mine !== seq.current) return
-      setData({ ...detailView(d, trades.trades, holders.holders, candles.candles, theses.theses, status.indexedRound !== null ? BigInt(status.indexedRound) : null), round: status.indexedRound })
+      setData({ ...detailView(d, trades.trades, holders.holders, candles.candles, theses.theses, round), round: round !== null ? round.toString() : null })
       loadedAt.current = Math.floor(Date.now() / 1000)
       setError(null)
     } catch (e) {

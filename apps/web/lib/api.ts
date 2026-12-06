@@ -57,6 +57,8 @@ export interface LaunchSummary {
 }
 
 export interface LaunchDetail {
+  /** The indexer's round when this was read (API from 7 Dec): the Window countdown needs no /v1/status call. */
+  indexedRound?: string | null
   launch: LaunchSummary
   /** The version of the factory that holds the launch, found from its code on chain ('1.1', '2'); null when the API does not say. */
   factoryVersion?: string | null
@@ -343,7 +345,7 @@ const cached = (revalidate?: number) => (revalidate !== undefined ? { next: { re
 
 export const api = {
   status: () => call<Status>('/v1/status', fresh),
-  launches: (sort: string, limit = 60, spark?: string) => call<{ launches: LaunchSummary[] }>(`/v1/launches?sort=${encodeURIComponent(sort)}&limit=${limit}${spark ? `&spark=${encodeURIComponent(spark)}` : ''}`, fresh),
+  launches: (sort: string, limit = 60, spark?: string) => call<{ launches: LaunchSummary[]; indexedRound?: string | null }>(`/v1/launches?sort=${encodeURIComponent(sort)}&limit=${limit}${spark ? `&spark=${encodeURIComponent(spark)}` : ''}`, fresh),
   /** The launch behind an ASA (asset ids are unique across factories). */
   launchOfAsset: (asset: string, revalidate?: number) => call<LaunchRef>(`/v1/assets/${asset}`, cached(revalidate)),
   launch: (r: LaunchRef, revalidate?: number) => call<LaunchDetail>(launchPath(r), cached(revalidate)),
@@ -376,3 +378,9 @@ export const api = {
 export const WS_URL = API.replace(/^http/, 'ws') + '/v1/ws'
 
 export const micro = (v: Micro | null | undefined): number => (v == null ? 0 : Number(v) / 1e6)
+
+/** The indexer's round sent with a list or a launch; an API from before 7 Dec does not send it, so /v1/status. */
+export async function roundOf(r: { indexedRound?: string | null }): Promise<bigint | null> {
+  const v = r.indexedRound !== undefined ? r.indexedRound : (await api.status()).indexedRound
+  return v !== null ? BigInt(v) : null
+}

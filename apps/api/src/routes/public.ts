@@ -72,15 +72,22 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
    * (it writes on every pass, even with no new block), lagRounds when it falls behind the chain.
    * Built at most once every STATUS_TTL_MS in this process, however many ask (one algod call).
    */
-  let status: { at: number; body: Promise<Record<string, unknown>> } | null = null
+  // the last good status is served while a fresh one is built in the background (stale-while-revalidate),
+  // so no request waits on algod once the first build is done
+  let status: { at: number; body: Record<string, unknown> } | null = null
+  let building: Promise<Record<string, unknown>> | null = null
   const buildStatus = async (): Promise<Record<string, unknown>> => {
-    const state = await db.selectFrom('indexer_state').select(['last_round', 'updated_at', 'heartbeat_at']).where('name', '=', 'main').executeTakeFirst()
-    let chainRound: bigint | null = null
-    try {
-      chainRound = BigInt((await algorand.client.algod.status().do()).lastRound)
-    } catch {
-      chainRound = null
-    }
+    const [state, chainRound, sponsor, alarm] = await Promise.all([
+      db.selectFrom('indexer_state').select(['last_round', 'updated_at', 'heartbeat_at']).where('name', '=', 'main').executeTakeFirst(),
+      algorand.client.algod
+        .status()
+        .do()
+        .then((r) => BigInt(r.lastRound))
+        .catch(() => null),
+      app.deps.sponsor ? app.deps.sponsor.status() : Promise.resolve({ enabled: false, reason: 'not configured' }),
+      // the reserve watch: several Tinyman pools lost value in the last hour (buys into Tinyman held)
+      tinymanAlarm(db),
+    ])
     const indexed = state?.last_round ?? null
     const beat = state?.heartbeat_at ?? null
     return {
@@ -90,24 +97,34 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
       indexedAt: state?.updated_at ?? null,
       heartbeatAt: beat,
       heartbeatAgeSeconds: beat !== null ? Math.max(0, Math.round((Date.now() - beat.getTime()) / 1_000)) : null,
-      sponsor: app.deps.sponsor ? await app.deps.sponsor.status() : { enabled: false, reason: 'not configured' },
+      sponsor,
+      tinymanAlarm: alarm,
       // the incident switch: the site shows a banner while anything is paused
-      // the reserve watch: several Tinyman pools lost value in the last hour (buys into Tinyman held)
-      tinymanAlarm: await tinymanAlarm(db),
       paused: { methods: [...(app.deps.config.pause?.methods ?? [])], sponsor: app.deps.config.pause?.sponsor ?? false },
     }
   }
-  app.get('/status', async (_req, reply) => {
-    if (status === null || Date.now() - status.at >= STATUS_TTL_MS) {
-      const body = buildStatus()
-      status = { at: Date.now(), body }
-      // a failed read is not kept
-      body.catch(() => {
-        if (status?.body === body) status = null
+  const refreshStatus = (): Promise<Record<string, unknown>> => {
+    building ??= buildStatus()
+      .then((body) => {
+        status = { at: Date.now(), body }
+        return body
       })
-    }
-    cache(reply, 2)
+      .finally(() => {
+        building = null
+      })
+    return building
+  }
+  const currentStatus = async (): Promise<Record<string, unknown>> => {
+    if (status === null) return refreshStatus()
+    // a failed rebuild keeps the last good status
+    if (Date.now() - status.at >= STATUS_TTL_MS) refreshStatus().catch(() => undefined)
     return status.body
+  }
+  /** The indexer's round, sent with the lists so pages need no separate /status call for countdowns. */
+  const indexedRound = () => currentStatus().then((s) => s.indexedRound ?? null, () => null)
+  app.get('/status', async (_req, reply) => {
+    cache(reply, 2)
+    return currentStatus()
   })
 
   app.get('/launches', async (req, reply) => {
@@ -115,9 +132,9 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
       .object({ sort: z.enum(SORTS).default('new'), limit: z.coerce.number().int().min(1).max(100).default(30), offset: z.coerce.number().int().min(0).max(5_000).default(0), q: z.string().max(64).optional(), creator: address.optional(), spark: z.enum(INTERVALS).optional() })
       .parse(req.query)
     cache(reply, 2)
-    const launches = await listLaunches(db, q)
+    const [launches, round] = await Promise.all([listLaunches(db, q), indexedRound()])
     const safety = await listSafety(db, launches)
-    return { launches: launches.map((l) => ({ ...l, safety: safety.get(launchKey(l.factoryAppId, l.launchId)) ?? null })) }
+    return { indexedRound: round, launches: launches.map((l) => ({ ...l, safety: safety.get(launchKey(l.factoryAppId, l.launchId)) ?? null })) }
   })
 
   app.get('/assets/:assetId', async (req, reply) => {
@@ -132,11 +149,21 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
     const k = launchRef(req)
     const launch = await getLaunch(db, k)
     if (launch === undefined) return notFound(reply)
-    const [settlement, graduation, holders, creatorLaunches24h] = await Promise.all([
+    const [settlement, graduation, holders, creatorLaunches24h, round] = await Promise.all([
       db.selectFrom('window_settlements').selectAll().where('factory_app_id', '=', k.factory).where('launch_id', '=', k.launchId).executeTakeFirst(),
       db.selectFrom('graduations').selectAll().where('factory_app_id', '=', k.factory).where('launch_id', '=', k.launchId).executeTakeFirst(),
-      db.selectFrom('holders').select(['address', 'balance', 'balance_asa', 'locked', 'kind']).where('factory_app_id', '=', k.factory).where('launch_id', '=', k.launchId).where('kind', '=', 'wallet').execute(),
+      // the score reads only the ten biggest wallets and the creator (no funding graph yet): not every holder
+      sql<{ address: string; balance: bigint; balance_asa: bigint; locked: bigint }>`
+        select address, balance, balance_asa, locked from (
+          select address, balance, balance_asa, locked,
+            row_number() over (order by balance + balance_asa desc, address) as rn
+          from qwoop.holders
+          where factory_app_id = ${k.factory} and launch_id = ${k.launchId} and kind = 'wallet'
+        ) t where rn <= 10 or address = ${launch.creator}`
+        .execute(db)
+        .then((r) => r.rows),
       db.selectFrom('launches').select(sql<number>`count(*)::int`.as('n')).where('creator', '=', launch.creator).where('launched_at', '>=', sql<Date>`now() - interval '24 hours'`).executeTakeFirstOrThrow(),
+      indexedRound(),
     ])
     const balances = new Map<string, bigint>()
     let creatorLocked = 0n
@@ -156,6 +183,7 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
         : null
     cache(reply, 2)
     return {
+      indexedRound: round,
       launch,
       factoryVersion,
       window: {

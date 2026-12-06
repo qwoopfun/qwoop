@@ -9,7 +9,7 @@ import { demoTokens } from '@/lib/demo'
 export const metadata: Metadata = { title: 'Coins' }
 
 /**
- * Static like the home page: built once, served from the CDN. The tab, interval and layout come
+ * Rendered per request like every page (the CSP nonce, app/layout.tsx). The tab, interval and layout come
  * from the URL, read in the browser.
  */
 export default function CoinsPage() {

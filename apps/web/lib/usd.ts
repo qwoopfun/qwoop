@@ -31,15 +31,21 @@ async function load(): Promise<number | null> {
   return inflight
 }
 
+// one timer for the whole page, however many prices are shown, running while any is mounted
+let timer: ReturnType<typeof setInterval> | null = null
+
 export function useAlgoUsd(): number | null {
   const [v, setV] = useState<number | null>(value)
   useEffect(() => {
     listeners.add(setV)
     void load()
-    const t = setInterval(() => void load(), TTL_MS)
+    timer ??= setInterval(() => void load(), TTL_MS)
     return () => {
       listeners.delete(setV)
-      clearInterval(t)
+      if (listeners.size === 0 && timer !== null) {
+        clearInterval(timer)
+        timer = null
+      }
     }
   }, [])
   return v
