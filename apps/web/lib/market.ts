@@ -124,6 +124,21 @@ export function estimateSell(tokensIn: bigint, t: Pick<MarketToken, 'reserveAlgo
   return { fee, out: gross - fee }
 }
 
+/**
+ * A graduated launch's pool buy through the Terminal, when only a pool estimate for some input is
+ * at hand (the launch page asks the API): the fee comes off the ALGO given, the pool swaps the rest.
+ */
+export function poolBuyInput(algoIn: bigint): { fee: bigint; swapIn: bigint } {
+  const fee = algoIn > 0n ? (algoIn * TERMINAL_FEE_BPS) / 10_000n : 0n
+  return { fee, swapIn: algoIn - fee }
+}
+
+/** A graduated launch's pool sell through the Terminal: the fee is a share of the ALGO the pool pays out. */
+export function poolSellNet(grossOut: bigint): { fee: bigint; out: bigint } {
+  const fee = grossOut > 0n ? (grossOut * TERMINAL_FEE_BPS) / 10_000n : 0n
+  return { fee, out: grossOut - fee }
+}
+
 /** How far a trade moves the price, in bps (from the pool's price before to the price it pays). */
 export function priceImpactBps(amountIn: bigint, reserveIn: bigint): number {
   if (amountIn <= 0n || reserveIn <= 0n) return 0

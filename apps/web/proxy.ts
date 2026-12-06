@@ -21,7 +21,8 @@ export const config = {
   matcher: [
     {
       // pages only: built files, icons and router prefetches need no policy of their own
-      source: '/((?!_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|demo/).*)',
+      // also not the share cards (PNGs) and the public images (avatars, team photos)
+      source: '/((?!_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|demo/|pfp/|team/|.*opengraph-image|.*\\.(?:webp|png|svg|ico|woff2)$).*)',
       missing: [
         { type: 'header', key: 'next-router-prefetch' },
         { type: 'header', key: 'purpose', value: 'prefetch' },

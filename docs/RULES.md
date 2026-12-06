@@ -9,7 +9,7 @@ These are the rules the factory contract, `packages/curve`, the API and the site
 | Supply | 1,000,000,000 tokens, 6 decimals (10^15 base units), all created inside the contract at launch |
 | ASA roles | manager, reserve, freeze and clawback are empty (zero address): nobody can freeze, claw back or mint |
 | Name, ticker, URL, image | chosen by the creator; ARC-3 or ARC-69, metadata hash fixed at creation |
-| Launch fee | 10 ALGO plus the minimum balances (curve box and ASA), paid in one transaction |
+| Launch fee | 10 ALGO plus the minimum balances (curve box and ASA), paid in one transaction, together with the creator's optional first buy (§5) |
 
 ## 2. The curve
 
@@ -28,35 +28,38 @@ These are the rules the factory contract, `packages/curve`, the API and the site
 
 ## 4. The Qwoop Window (instead of an anti-snipe tax)
 
-**The promise:** everyone who buys in the first ~30 seconds pays the same price. Being first in the block gives no edge.
+**The promise:** everyone who buys in the window, the first ~28 seconds after launch, pays the same price. Being first in the block gives no edge. The only buy before the window is the creator's own first buy, inside the launch call (§5).
 
 1. **The window lasts 10 rounds** from the launch round (~28 s at 2.8 s per round).
-2. **Inside the window a buy is a deposit:** ALGO enters the contract, nothing is bought yet. Selling is impossible: nobody holds tokens yet.
-3. **Per-wallet cap in the window:** the cost of 2% of the supply on the fresh curve (~330 ALGO including the fee). The window price is at least the starting price, so no wallet gets more than 2% of the supply from the window. The creator joins the window with the same cap.
-4. **When the window closes,** all deposits execute as one single buy on the curve, with the normal 1% fee. The first trade after the window settles it, or anyone can call the public `settleWindow`.
-5. **Everyone gets a pro-rata share:** tokens = tokens bought × deposit / total deposits, rounded down. Same price for all, within one base unit.
+2. **Inside the window a buy is a deposit:** ALGO enters the contract, nothing is bought yet. Selling is impossible: the only tokens bought so far are the creator's first buy, and they are locked (§5).
+3. **Per-wallet cap in the window:** 329.828901 ALGO including the fee (~330 ALGO), the cost of exactly 2% of the supply on the fresh curve. The window price is at least the starting price, so no wallet gets more than 2% of the supply from the window. After a creator's first buy, the same cap buys slightly less than 2%. The creator cannot deposit in the window.
+4. **When the window closes,** all deposits execute as one single buy on the curve, as the creator's first buy left it, with the normal 1% fee. The first trade after the window settles it, or anyone can call the public `settleWindow`.
+5. **Everyone gets a pro-rata share:** tokens = tokens bought × deposit / total deposits, rounded down. Same price for every depositor, within one base unit.
 6. **If deposits exceed what is left of the curve,** the curve fills up and the excess is refunded pro rata.
 7. **Rounding dust** (below one base unit per depositor) stays in the contract, claimable by nobody. ALGO refund dust goes to the liquidity fund, or to the platform fees if the last window share is claimed after graduation.
 
-**What it does not solve:** one person with many wallets can still deposit several times, but pays the same price as everyone else, so speed no longer pays. The safety score shows how much of the supply came from wallets funded by the same source (bundle %).
+**What it does not solve:** the cap is per address. Nothing on chain stops one person, the creator included, from depositing from several wallets; only the creator's own address is excluded from the window. Such a person still pays the same price as everyone else in the window, so speed no longer pays. The bundle % (wallets funded by the same source) is not shown yet; it is planned.
 
 ## 5. The creator
 
-- **The creator's first buy** is a window deposit inside the launch transaction, with the same 2% cap and the same price as everyone.
-- **The creator's window tokens are locked until graduation** and unlock in full at graduation, no vesting (as the contract says). They cannot be sold on the curve, with one exception: the exit after 30 days (§6).
+- **The creator's first buy is optional and happens inside the launch call, before the window opens.** It is a normal buy on the fresh curve, so it starts at the starting price, with the 1% fee split 60/30/10 like any buy. It is capped like a window wallet: from 0.1 ALGO to 329.828901 ALGO including the fee, the cost of exactly 2% of the supply on the fresh curve. The creator never gets more than 2% of the supply from it.
+- **The creator pays a lower price per token than the window.** The window settles on the curve as the creator's buy left it, so the window price is at least the creator's average price. After a full 2% first buy, the curve price is about 4% above the starting price when the window starts buying. Why: the creator secures their share before bots and wallet farms; the lock below means they cannot sell it before graduation (except through the 30-day exit, §6). At graduation it unlocks in full.
+- **The creator cannot deposit in the window.**
+- **The creator's first-buy tokens are locked until graduation** and unlock in full at graduation (`claimTokens`), no vesting (as the contract says). They cannot be sold on the curve, with one exception: the exit after 30 days (§6). The exit opens only on a complete curve: if the curve never completes, they stay locked for good.
+- **Earlier factory:** on the first factory version (`qwoop-factory/1`), the creator's first buy was a window deposit at the window price, locked the same way. Launches on that factory keep its rules, and the indexer and the site read both.
 - **The creator has no other power:** cannot change anything, cannot pause trading, cannot touch liquidity.
 
 ## 6. Graduation: Tinyman v2
 
 - **When:** the trade that sells the last curve token marks the curve complete. Anyone can then graduate the token in one group: bootstrap its Tinyman v2 pool (unless someone already did) and call `graduate`. The caller pays the pool bootstrap (~0.95 ALGO) and the opt-ins (0.1–0.2 ALGO) and gets a 2 ALGO reward from the token's liquidity fund.
 - **The pool address is computed by the contract** from Tinyman's pool template, exactly as Tinyman checks it. It is never taken from the caller.
-- **Holders get the ASA only after graduation:** they opt in to the token and call `claimTokens`. The creator's Window tokens unlock at the same moment. Window rounding dust (below one base unit per depositor) stays in the contract, claimable by nobody.
+- **Holders get the ASA only after graduation:** they opt in to the token and call `claimTokens`. The creator's locked first-buy tokens unlock at the same moment. Window rounding dust (below one base unit per depositor) stays in the contract, claimable by nobody.
 - **Liquidity fund above what can be paired** (only above 16,000 ALGO in the fund, in practice never) goes to the platform, for the buyback.
 - **The Tinyman v2 pool receives:** all the real ALGO, plus as much of the liquidity fund as can be paired without moving the price down, plus tokens at exactly the price where the curve ended. No price jump at graduation.
 - **The rest of the curve's tokens** are locked forever in the BurnVault (~8.16% of the supply).
 - **The LP tokens** stay in the contract forever, with no way out. Liquidity can never be pulled.
 - **Fees after graduation (`harvest`):** Tinyman pays 0.25% of every swap to the pool's liquidity, almost all of it ours. Anyone can call `harvest`. It removes only the LP that the fees added: the value of one LP (sqrt(reserves product) / LP issued) only grows with fees, and the contract keeps enough LP that the locked value never drops below what graduation locked. Of that growth, 10% stays in the pool for good. The rest comes out as ALGO and tokens: the ALGO goes half to the creator and half to the platform fees (so 20% treasury, 80% $QWOOP buyback); the tokens go to the BurnVault. The call must reference ALGO (asset 0) itself, otherwise Tinyman pays out the token only (`contracts/deploy/deploy.ts`, `harvest`). A harvest must be called directly (not from another app) and alone in its group, with no call to any other app, so nobody can wrap it between a swap and the swap back to change its ALGO/token mix (4 Dec).
-- **The exit if graduation never comes (4 Dec):** if a curve completes and does not graduate within 30 days (e.g. Tinyman retires its validator), sells on the curve open again, at the curve price with the same 1% fee. The creator may sell the locked window tokens too. Buys stay closed, and graduation stays possible at any time with what is left. The 30 days run on block time, not rounds. The liquidity fund stays for a later graduation.
+- **The exit if graduation never comes (4 Dec):** if a curve completes and does not graduate within 30 days (e.g. Tinyman retires its validator), sells on the curve open again, at the curve price with the same 1% fee. The creator may sell the locked first-buy tokens too. Buys stay closed, and graduation stays possible at any time with what is left. The 30 days run on block time, not rounds. The liquidity fund stays for a later graduation.
 
 ## 6b. On-chain identity (no funds, no state)
 

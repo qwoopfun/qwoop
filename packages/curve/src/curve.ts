@@ -96,7 +96,11 @@ export class CurveError extends Error {
       | 'FEES_EXCEED_INPUT'
       | 'SELL_EXCEEDS_CIRCULATING'
       | 'INVALID_PARAMS'
-      | 'INVALID_STATE',
+      | 'INVALID_STATE'
+      /** The creator's first buy is below MIN_WINDOW_DEPOSIT. */
+      | 'BELOW_MINIMUM'
+      /** The creator's first buy is above windowWalletCap(). */
+      | 'ABOVE_CAP',
     message: string,
   ) {
     super(message)

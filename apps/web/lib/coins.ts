@@ -113,10 +113,12 @@ export function demoCoinRow(d: DemoToken, iv: Interval): CoinRow {
   const t: TokenView = { ...tokenView(d), prints: [], recentTrades: [], topHolders: [] }
   const prints: { time: number; price: number; algo: number; trader: string | null }[] = []
   for (const { time, event: e } of d.events) {
+    // the creator's first buy, at launch before the Window, is a buy on the curve like any other
+    if (e.name === 'CreatorBought') prints.push({ time, price: curvePrint(e, time).price, algo: micro(e.algo.toString()), trader: e.creator })
     if (e.name === 'WindowSettled') prints.push({ time, price: curvePrint(e, time).price, algo: micro(e.algoSpent.toString()), trader: null })
     if (e.name === 'Traded') prints.push({ time, price: curvePrint(e, time).price, algo: micro(e.algo.toString()), trader: e.trader })
   }
-  const now = t.stage === 'window' ? launchPrice() : t.price
+  const now = t.price
   const stats = {} as Record<Interval, IntervalStats>
   for (const k of INTERVALS) {
     const from = DEMO_NOW - INTERVAL_SECONDS[k]
@@ -138,7 +140,8 @@ export function demoCoinRow(d: DemoToken, iv: Interval): CoinRow {
     launch: null,
     status: t.stage === 'window' ? 'window' : t.stage === 'graduated' ? 'graduated' : 'curve',
     stats,
-    ath: prints.length > 0 ? Math.max(marketCapAlgo(high), t.marketCap) : null,
+    // no ATH while the Window is open: the only print then is the creator's first buy
+    ath: t.stage !== 'window' && prints.length > 0 ? Math.max(marketCapAlgo(high), t.marketCap) : null,
     spark,
     lastTradeAt: prints.length > 0 ? prints[prints.length - 1]!.time : null,
   }

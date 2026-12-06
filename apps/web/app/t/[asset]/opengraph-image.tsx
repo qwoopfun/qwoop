@@ -1,8 +1,9 @@
-import { LIVE, api } from '@/lib/api'
+import { cleanLabel } from '@qwoop/market'
+import { ApiError, LIVE, api } from '@/lib/api'
 import { demoToken } from '@/lib/demo'
 import { fmtAlgo } from '@/lib/format'
 import { cidOfUrl } from '@/lib/image'
-import { OG_SIZE, OG_TYPE, OgPrice, SiteCard, TokenCard, card, logoData, type OgChip } from '@/lib/og'
+import { OG_SIZE, OG_TYPE, OgPrice, SiteCard, TokenCard, card, logoData, siteCardRedirect, type OgChip } from '@/lib/og'
 import { notOfficial } from '@/lib/reserved'
 import { tokenView } from '@/lib/view'
 
@@ -41,9 +42,9 @@ function render(c: Card) {
   return card(
     <TokenCard
       src={c.src}
-      name={c.name}
-      ticker={`$${c.ticker}`}
-      price={c.price > 0 ? <OgPrice v={c.price} unit="ALGO" size={84} /> : 'Same price for all'}
+      name={cleanLabel(c.name)}
+      ticker={`$${cleanLabel(c.ticker)}`}
+      price={c.price > 0 ? <OgPrice v={c.price} unit="ALGO" size={84} /> : 'One Window price'}
       change={c.stage === 'window' || c.price <= 0 ? null : c.change}
       progress={open ? c.progress : null}
       facts={[
@@ -60,15 +61,23 @@ function render(c: Card) {
 /** The share card of a Qwoop launch: image, name, stage, price, how far the curve has filled. */
 export default async function Image({ params }: { params: Promise<{ asset: string }> }) {
   const asset = (await params).asset
-  if (!/^\d{1,20}$/.test(asset)) return card(<SiteCard />)
+  if (!/^\d{1,20}$/.test(asset)) return siteCardRedirect()
   if (!LIVE) {
     const d = demoToken(BigInt(asset))
-    if (!d) return card(<SiteCard />)
+    if (!d) return siteCardRedirect()
     const t = tokenView(d)
     return render({ src: null, asset, name: t.name, ticker: t.ticker, stage: t.stage, price: t.price, change: t.change24h, marketCap: t.marketCap, progress: t.progress, holders: t.holders, safety: t.safety })
   }
   try {
-    const { launch: l, safety } = await api.launch(await api.launchOfAsset(asset, revalidate), revalidate)
+    let ref
+    try {
+      ref = await api.launchOfAsset(asset, revalidate)
+    } catch (e) {
+      // no Qwoop launch made this asset: the site card, without a render
+      if (e instanceof ApiError && e.status === 404) return siteCardRedirect()
+      throw e
+    }
+    const { launch: l, safety } = await api.launch(ref, revalidate)
     const cid = cidOfUrl(l.url)
     return render({
       src: await logoData(cid ? `/v1/img/${cid}` : null),
@@ -86,6 +95,6 @@ export default async function Image({ params }: { params: Promise<{ asset: strin
       factoryAppId: l.factoryAppId,
     })
   } catch {
-    return card(<SiteCard />)
+    return card(<SiteCard />, 60)
   }
 }

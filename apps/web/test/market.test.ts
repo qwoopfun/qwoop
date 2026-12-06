@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_MARKET_QUERY, estimateBuy, estimateSell, explorer, fromBase, marketApiQuery, marketHref, parseMarketQuery, priceImpactBps, tinymanOut, toBase, tokenLabel, tokenWarnings } from '../lib/market'
+import { DEFAULT_MARKET_QUERY, estimateBuy, estimateSell, explorer, fromBase, marketApiQuery, marketHref, parseMarketQuery, poolBuyInput, poolSellNet, priceImpactBps, tinymanOut, toBase, tokenLabel, tokenWarnings } from '../lib/market'
 import { activeEntry } from '../lib/nav'
 
 const from = (o: Record<string, string>) => (k: string) => o[k] ?? null
@@ -57,6 +57,20 @@ describe('the trade box estimate', () => {
     expect(s.fee).toBe((gross * 50n) / 10_000n)
     expect(s.out).toBe(gross - s.fee)
     expect(priceImpactBps(10_000_000n, 1_000_000_000n)).toBe(99)
+  })
+
+  it("a graduated launch's pool trade on its page: the 0.5% fee off the ALGO given, or off the ALGO paid out", () => {
+    // a buy of 10 ALGO: 0.05 ALGO fee, the pool swaps 9.95, the same as the Terminal's own estimate
+    const b = poolBuyInput(10_000_000n)
+    expect(b).toEqual({ fee: 50_000n, swapIn: 9_950_000n })
+    const t = { reserveAlgo: '1000000000', reserveAsset: '1000000000000' }
+    expect(tinymanOut(b.swapIn, 1_000_000_000n, 1_000_000_000_000n)).toBe(estimateBuy(10_000_000n, t).out)
+    // a sell the pool pays 4 ALGO for: 0.02 ALGO fee, 3.98 received (the API's estimate is the gross)
+    expect(poolSellNet(4_000_000n)).toEqual({ fee: 20_000n, out: 3_980_000n })
+    const gross = tinymanOut(10_000_000_000n, 1_000_000_000_000n, 1_000_000_000n)
+    expect(poolSellNet(gross)).toEqual(estimateSell(10_000_000_000n, t))
+    expect(poolBuyInput(0n)).toEqual({ fee: 0n, swapIn: 0n })
+    expect(poolSellNet(0n)).toEqual({ fee: 0n, out: 0n })
   })
 })
 

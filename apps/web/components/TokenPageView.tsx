@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useCallback, useMemo } from 'react'
 import { Chart, type ChartMarker } from '@/components/Chart'
 import { type HolderNote, TokenTabs } from '@/components/TokenTabs'
-import { NotOfficial } from '@/components/NotOfficial'
+import { Label, NotOfficial, OfficialQwoop } from '@/components/NotOfficial'
 import { Creator, DemoNote, Progress, SafetyCard, TokenImage } from '@/components/bits'
 import type { Thesis } from '@/lib/api'
 import { fmtAge, fmtAlgo, fmtCompact, fmtPct, fmtPrice } from '@/lib/format'
@@ -134,7 +134,7 @@ export function TokenPageView({ t, now, demo, panel, theses, graduating, calls, 
         <TokenImage t={t} size={48} />
         <div className="tbar-id">
           <h1>
-            {t.name} <span className="ticker">{t.ticker}</span>
+            <Label s={t.name} /> <span className="ticker"><Label s={t.ticker} /></span>
           </h1>
           <p className="lmeta">
             <span>by</span>
@@ -144,6 +144,7 @@ export function TokenPageView({ t, now, demo, panel, theses, graduating, calls, 
             <span className="tnum">ASA {t.asset}</span>
           </p>
           <NotOfficial ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} long />
+          <OfficialQwoop ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} />
         </div>
         <dl className="tbar-stats">
           <div className="big">
@@ -186,8 +187,9 @@ export function TokenPageView({ t, now, demo, panel, theses, graduating, calls, 
                 <span>left in the Window</span>
               </div>
               <p>
-                {t.windowDepositors} {t.windowDepositors === 1 ? 'wallet' : 'wallets'} deposited {fmtAlgo(t.windowAlgo)} ALGO. Nobody has bought yet. When the 10 blocks end, every deposit goes in as one buy and everyone
-                gets the same price. The first candle prints then.
+                {t.windowDepositors} {t.windowDepositors === 1 ? 'wallet' : 'wallets'} deposited {fmtAlgo(t.windowAlgo)} ALGO. No deposit has bought yet: when the 10 blocks end, every deposit goes in as one buy,
+                every depositor gets the same price, at or above the curve&apos;s price shown above, and the chart opens. The creator&apos;s first buy, if any, was made at launch, before the Window, on the
+                fresh curve from the start price, and stays locked until graduation.
               </p>
             </div>
           ) : (

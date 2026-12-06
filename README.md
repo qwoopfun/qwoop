@@ -4,7 +4,7 @@
 
 # qwoop
 
-A fair token launchpad on Algorand. Every launch starts with a short window where all early buyers pay one shared price, trades on a bonding curve, and graduates to a Tinyman v2 pool whose liquidity is locked forever. The contracts are immutable: no update, no delete, no admin key that can move funds.
+A fair token launchpad on Algorand. After the creator's optional first buy, every launch opens with a short window where every depositor pays one shared price, then trades on a bonding curve and graduates to a Tinyman v2 pool whose liquidity is locked forever. The contracts are immutable: no update, no delete, no admin key that can move funds.
 
 [qwoop.fun](https://qwoop.fun) · [@qwoopfun](https://x.com/qwoopfun) · qwoop.algo
 
@@ -12,7 +12,8 @@ A fair token launchpad on Algorand. Every launch starts with a short window wher
 
 ## How it works
 
-- **The Qwoop Window.** Everyone who buys in the first ~30 seconds of a launch pays the same price, so there is no block-0 race and no sniper edge.
+- **The creator's first buy.** Optional, inside the launch call, before the Window, on the fresh curve from the starting price: at most 2% of the supply, locked until graduation.
+- **The Qwoop Window.** Everyone who deposits in the Window, the first ~28 seconds after launch, pays the same price, so there is no block-0 race and no sniper edge.
 - **The curve.** After the Window, tokens trade on a bonding curve held by the factory. All curve math is integer (`bigint`) and rounds in the curve's favour.
 - **Graduation.** When a curve completes, anyone can graduate it: the factory creates a Tinyman v2 pool at exactly the curve's final price and locks the LP tokens forever. If graduation never comes, sells reopen after 30 days.
 - **Empty ASA roles.** Every token has no manager, freeze, clawback or extra minting.

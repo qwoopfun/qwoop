@@ -9,7 +9,7 @@ import fc from 'fast-check'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tinymanPoolAddress } from '../smart_contracts/lib/tinyman.algo'
 import { QwoopFactory } from '../smart_contracts/qwoop_factory/contract.algo'
-import { addressText, isqrt } from './helpers'
+import { addressText, emulatorEvent, isqrt, selectorHex } from './helpers'
 
 /**
  * Offline tests for QwoopFactory (curve phase + Qwoop Window), on the algorand-typescript emulator.
@@ -24,6 +24,9 @@ const LAUNCH_FEE = 10_000_000n
 const LAUNCH_ROUND = 1_000n
 const CAP = C.windowWalletCap(P, F)
 const MIN = C.MIN_WINDOW_DEPOSIT
+/** Most tokens one wallet (or the creator's first buy) may get: 2% of the supply. */
+const MAX_SHARE = (P.supply * C.WINDOW_WALLET_SHARE_BPS) / 10_000n
+const CREATOR_BOUGHT = 'CreatorBought(uint64,address,uint64,uint64,uint64,uint64,uint64,uint64,uint64)'
 
 const ctx = new TestExecutionContext()
 
@@ -69,6 +72,15 @@ class Harness {
   graduated = 0n
   /** The token's pool account, once registered in the emulator. */
   pool?: Account
+
+  /** ARC-28 events of the app call of the last group (its ABI return log left out). */
+  get logs(): Uint8Array[] {
+    const t = ctx.txn.lastGroup.transactions.find((x) => x.type === TransactionType.ApplicationCall) as unknown as {
+      appLogs: { asUint8Array(): Uint8Array }[]
+    }
+    const isReturn = (l: Uint8Array) => Buffer.from(l.subarray(0, 4)).toString('hex') === '151f7c75'
+    return t.appLogs.map((l) => l.asUint8Array()).filter((l) => !isReturn(l))
+  }
 
   /** Kinds of the inner txns of the last call, in order (the emulator records grouped inner txns one by one). */
   get itxnKinds(): string[] {
@@ -147,12 +159,13 @@ class Harness {
     return ctx.any.txn.payment({ sender, receiver: this.app.address, amount: Uint64(amount) })
   }
 
-  launch(creatorDeposit = 0n): Asset {
+  /** Launches a token; `creatorBuy` is the creator's first buy, before the window (0: none). */
+  launch(creatorBuy = 0n): Asset {
     this.round(LAUNCH_ROUND)
     this.lid = Uint64(n(this.f.launches.value))
-    const cost = n(this.f.launchCost(Uint64(creatorDeposit)))
+    const cost = n(this.f.launchCost(Uint64(creatorBuy)))
     const id = this.call(this.creator, cost, () =>
-      this.f.launch(this.pay(this.creator, cost), 'Test', 'TST', 'ipfs://x', ctx.any.bytes(32), Uint64(creatorDeposit)),
+      this.f.launch(this.pay(this.creator, cost), 'Test', 'TST', 'ipfs://x', ctx.any.bytes(32), Uint64(creatorBuy)),
     )
     this.asset = ctx.ledger.getAsset(id)
     return this.asset
@@ -288,28 +301,130 @@ describe('launch', () => {
     h.expectBalanced()
   })
 
-  it('rejects a payment that is not exactly launchCost', () => {
+  it('rejects a payment that is not exactly launchCost, which adds the first buy and no box', () => {
     const h = new Harness()
     h.round(LAUNCH_ROUND)
     const cost = n(h.f.launchCost(0))
+    expect(cost).toBe(LAUNCH_FEE + n(Global.assetCreateMinBalance) + n(h.f.curveBoxMbr()))
+    // the first buy's tokens are counted in the curve box (creatorLocked): no holder box to pay for
+    expect(n(h.f.launchCost(Uint64(MIN)))).toBe(cost + MIN)
+    expect(n(h.f.launchCost(Uint64(CAP)))).toBe(cost + CAP)
     ctx.defaultSender = h.creator
     rejects(() => h.f.launch(h.pay(h.creator, cost + 1n), 'T', 'T', '', ctx.any.bytes(32), 0), /wrong launch payment/)
+    rejects(() => h.f.launch(h.pay(h.creator, cost + MIN - 1n), 'T', 'T', '', ctx.any.bytes(32), Uint64(MIN)), /wrong launch payment/)
+    rejects(() => h.f.launch(h.pay(h.creator, cost), 'T', 'T', '', ctx.any.bytes(32), Uint64(MIN)), /wrong launch payment/)
   })
 
-  it('takes the creator deposit into the window, with the same cap and minimum', () => {
+  it('executes the creator first buy at launch, before the window: start price, normal fee, at most 2%, locked', () => {
+    for (const amount of [MIN, 1_000_000n, 50_000_000n, CAP]) {
+      const h = new Harness()
+      h.launch(amount)
+      const q = C.quoteCreatorBuy(P, F, amount)
+      // the whole amount is spent (nothing to refund below the cap), on the fresh curve
+      expect(q).toEqual(C.quoteBuy(P, F, C.initialState(P), amount))
+      expect(q.algoSpent).toBe(amount)
+      expect(q.refund).toBe(0n)
+      expect(q.completesCurve).toBe(false)
+      const c = h.curve()
+      expect(c.creatorLocked).toBe(q.tokensOut)
+      expect(c.creatorLocked).toBeLessThanOrEqual(MAX_SHARE)
+      expect(c.realAlgo).toBe(q.next.realAlgo)
+      expect(c.tokenReserve).toBe(q.next.tokenReserve)
+      // the normal 1% fee, split 60/30/10
+      expect(c.creatorFees).toBe(q.fee.creator)
+      expect(c.liquidityFund).toBe(q.fee.liquidity)
+      expect(n(h.f.platformFees.value)).toBe(LAUNCH_FEE + q.fee.platform)
+      expect(q.fee.creator + q.fee.platform + q.fee.liquidity).toBe(q.algoSpent - q.netAlgo)
+      // solvency right after the launch: the app owes the launch fee and the whole buy
+      expect(n(h.f.liabilities.value)).toBe(LAUNCH_FEE + amount)
+      // nothing in the window, no box, nothing paid out, and the window opens as usual
+      expect(c.windowDeposits).toBe(0n)
+      expect(c.settled).toBe(false)
+      expect(c.completed).toBe(false)
+      expect(n(h.f.depositOf(h.lid, h.creator))).toBe(0n)
+      expect(n(h.f.balanceOf(h.lid, h.creator))).toBe(0n)
+      expect(h.f.windowOpen(h.lid)).toBe(true)
+      expect(h.payouts).toEqual([])
+      expect(h.configs).toHaveLength(1)
+      h.expectBalanced()
+    }
+    // the cap is the cost of 2% on the fresh curve
+    expect(C.quoteCreatorBuy(P, F, CAP).tokensOut).toBeLessThanOrEqual(MAX_SHARE)
+  })
+
+  it('buys nothing with a first buy of 0: the curve stays fresh', () => {
+    const h = new Harness()
+    h.launch(0n)
+    const c = h.curve()
+    expect(c.creatorLocked).toBe(0n)
+    expect(c.realAlgo).toBe(0n)
+    expect(c.tokenReserve).toBe(P.supply)
+    expect(c.creatorFees).toBe(0n)
+    expect(n(h.f.liabilities.value)).toBe(LAUNCH_FEE)
+    h.expectBalanced()
+  })
+
+  it('rejects a first buy above the cap or below the minimum', () => {
+    const h = new Harness()
+    h.round(LAUNCH_ROUND)
+    ctx.defaultSender = h.creator
+    const launchWith = (amount: bigint) => {
+      const cost = n(h.f.launchCost(Uint64(amount)))
+      ctx.defaultSender = h.creator
+      return () => h.f.launch(h.pay(h.creator, cost), 'T', 'T', '', ctx.any.bytes(32), Uint64(amount))
+    }
+    rejects(launchWith(CAP + 1n), /creator buy cap/)
+    rejects(launchWith(10n * CAP), /creator buy cap/)
+    rejects(launchWith(MIN - 1n), /buy below minimum/)
+    rejects(launchWith(1n), /buy below minimum/)
+    // a huge first buy is refused by the cap, before its cost could overflow
+    rejects(() => h.f.launch(h.pay(h.creator, 0n), 'T', 'T', '', ctx.any.bytes(32), Uint64(2n ** 64n - 1n)), /creator buy cap/)
+    expect(n(h.f.launches.value)).toBe(0n)
+  })
+
+  it('logs Launched, then CreatorBought with the buy and the curve after it (no Traded, no Deposited)', () => {
     const h = new Harness()
     h.launch(CAP)
-    expect(n(h.f.depositOf(h.lid, h.creator))).toBe(CAP)
-    expect(h.curve().windowDeposits).toBe(CAP)
-    h.expectBalanced()
+    const q = C.quoteCreatorBuy(P, F, CAP)
+    const creator = Buffer.from(pkOf(h.creator)).toString('hex')
+    const logs = h.logs
+    expect(logs).toHaveLength(2)
+    expect(emulatorEvent(logs[0], { launchId: 'u64', asset: 'u64', creator: 'address', creatorBuy: 'u64', round: 'u64' })).toEqual({
+      launchId: n(h.lid),
+      asset: n(h.asset.id),
+      creator,
+      creatorBuy: CAP,
+      round: LAUNCH_ROUND,
+    })
+    expect(
+      emulatorEvent(logs[1], {
+        asset: 'u64',
+        creator: 'address',
+        algo: 'u64',
+        tokens: 'u64',
+        feeCreator: 'u64',
+        feePlatform: 'u64',
+        feeLiquidity: 'u64',
+        realAlgo: 'u64',
+        tokenReserve: 'u64',
+      }),
+    ).toEqual({
+      asset: n(h.asset.id),
+      creator,
+      algo: q.algoSpent,
+      tokens: q.tokensOut,
+      feeCreator: q.fee.creator,
+      feePlatform: q.fee.platform,
+      feeLiquidity: q.fee.liquidity,
+      realAlgo: q.next.realAlgo,
+      tokenReserve: q.next.tokenReserve,
+    })
 
+    // without a first buy: Launched only, with creatorBuy 0
     const h2 = new Harness()
-    h2.round(LAUNCH_ROUND)
-    ctx.defaultSender = h2.creator
-    const over = n(h2.f.launchCost(Uint64(CAP + 1n)))
-    rejects(() => h2.f.launch(h2.pay(h2.creator, over), 'T', 'T', '', ctx.any.bytes(32), Uint64(CAP + 1n)), /window wallet cap/)
-    const under = n(h2.f.launchCost(Uint64(MIN - 1n)))
-    rejects(() => h2.f.launch(h2.pay(h2.creator, under), 'T', 'T', '', ctx.any.bytes(32), Uint64(MIN - 1n)), /deposit below minimum/)
+    h2.launch()
+    expect(h2.logs).toHaveLength(1)
+    expect(emulatorEvent(h2.logs[0], { launchId: 'u64', asset: 'u64', creator: 'address', creatorBuy: 'u64', round: 'u64' }).creatorBuy).toBe(0n)
   })
 
   it('addresses each token by its launch id (0, 1, ...), which the caller knows before sending', () => {
@@ -323,8 +438,10 @@ describe('launch', () => {
     expect(n(h.f.launches.value)).toBe(2n)
     expect(n(h.f.getCurve(Uint64(0)).asset)).toBe(n(first.id))
     expect(n(h.f.getCurve(Uint64(1)).asset)).toBe(n(second.id))
-    expect(n(h.f.depositOf(Uint64(0), h.creator))).toBe(0n)
-    expect(n(h.f.depositOf(Uint64(1), h.creator))).toBe(CAP)
+    expect(n(h.f.getCurve(Uint64(0)).creatorLocked)).toBe(0n)
+    expect(n(h.f.getCurve(Uint64(1)).creatorLocked)).toBe(C.quoteCreatorBuy(P, F, CAP).tokensOut)
+    expect(n(h.f.getCurve(Uint64(0)).tokenReserve)).toBe(P.supply)
+    h.expectBalanced()
     rejects(() => h.f.getCurve(Uint64(2)), /unknown token/)
   })
 })
@@ -362,6 +479,17 @@ describe('the window', () => {
     rejects(() => h.f.deposit(h.pay(a, h.boxMbr), h.lid), /payment must cover the deposit box/)
   })
 
+  it('refuses a window deposit from the creator, who buys at launch', () => {
+    const h = new Harness()
+    h.launch(CAP)
+    rejects(() => h.deposit(h.creator, MIN), /the creator buys at launch/)
+    const h2 = new Harness()
+    h2.launch()
+    rejects(() => h2.deposit(h2.creator, CAP), /the creator buys at launch/)
+    expect(h2.curve().windowDeposits).toBe(0n)
+    h2.expectBalanced()
+  })
+
   it('blocks buy, sell and settle while the window is open', () => {
     const h = new Harness()
     h.launch()
@@ -373,49 +501,76 @@ describe('the window', () => {
     rejects(() => h.claim(a, a), /window open/)
   })
 
-  it('settles as one buy on the fresh curve and pays everyone the same price', () => {
+  it('settles as one buy on the curve the creator first buy left, and pays every depositor the same price', () => {
+    const CREATOR_BUY = 50_000_000n
     const h = new Harness()
-    h.launch(50_000_000n)
+    h.launch(CREATOR_BUY)
+    const cb = C.quoteCreatorBuy(P, F, CREATOR_BUY)
     const wallets = [h.account(), h.account(), h.account()]
     const amounts = [CAP, 7_000_000n, 123_456_789n]
     wallets.forEach((w, i) => h.deposit(w, amounts[i]))
-    const total = 50_000_000n + amounts.reduce((s, a) => s + a, 0n)
+    const total = amounts.reduce((s, a) => s + a, 0n)
+    expect(h.curve().windowDeposits).toBe(total)
 
     h.round(LAUNCH_ROUND + C.WINDOW_ROUNDS)
     const keeper = h.account()
     h.settle(keeper)
-    const q = C.settleWindow(P, F, C.initialState(P), total)
+    const q = C.settleWindow(P, F, cb.next, total)
+    expect(q).toEqual(C.quoteBuy(P, F, cb.next, total))
     const c = h.curve()
     expect(c.settled).toBe(true)
     expect(c.windowTokens).toBe(q.tokensOut)
     expect(c.windowRefund).toBe(q.refund)
     expect(c.realAlgo).toBe(q.next.realAlgo)
     expect(c.tokenReserve).toBe(q.next.tokenReserve)
-    expect(c.creatorFees).toBe(q.fee.creator)
-    expect(n(h.f.platformFees.value)).toBe(LAUNCH_FEE + q.fee.platform)
+    expect(c.creatorFees).toBe(cb.fee.creator + q.fee.creator)
+    expect(c.liquidityFund).toBe(cb.fee.liquidity + q.fee.liquidity)
+    expect(n(h.f.platformFees.value)).toBe(LAUNCH_FEE + cb.fee.platform + q.fee.platform)
+    // the creator bought first, at the start price: the window pays at least that per token
+    expect(q.algoSpent * cb.tokensOut).toBeGreaterThanOrEqual(cb.algoSpent * q.tokensOut)
     h.expectBalanced()
     rejects(() => h.settle(keeper), /already settled/)
 
-    // claims: same price for all, creator locked, third parties can claim for others
+    // claims: same price for all depositors, at most 2% each, third parties can claim for others
     let sum = 0n
     wallets.forEach((w, i) => {
       const tokens = h.claim(keeper, w)
       expect(tokens).toBe(C.windowShare(q, total, amounts[i]).tokens)
+      expect(tokens).toBeLessThanOrEqual(MAX_SHARE)
       expect(n(h.f.balanceOf(h.lid, w))).toBe(tokens)
       sum += tokens
       h.expectBalanced()
     })
-    const creatorTokens = h.claim(keeper, h.creator)
-    expect(creatorTokens).toBe(C.windowShare(q, total, 50_000_000n).tokens)
-    expect(h.curve().creatorLocked).toBe(creatorTokens)
-    expect(n(h.f.balanceOf(h.lid, h.creator))).toBe(0n)
-    // the creator's deposit box MBR goes back to the creator, not to the keeper
-    expect(h.payouts).toEqual([{ receiver: h.creator, amount: h.boxMbr }])
-    sum += creatorTokens
-
     expect(sum).toBeLessThanOrEqual(q.tokensOut)
-    expect(q.tokensOut - sum).toBeLessThan(4n)
+    expect(q.tokensOut - sum).toBeLessThan(3n)
+    // the creator has no window share: the first buy is already locked
+    rejects(() => h.claim(keeper, h.creator), /no deposit/)
+    expect(h.curve().creatorLocked).toBe(cb.tokensOut)
+    expect(n(h.f.balanceOf(h.lid, h.creator))).toBe(0n)
     rejects(() => h.claim(keeper, wallets[0]), /no deposit/)
+    h.expectBalanced()
+  })
+
+  it('keeps every capped window wallet at or under 2% after a first buy at the cap', () => {
+    const h = new Harness()
+    h.launch(CAP)
+    const cb = C.quoteCreatorBuy(P, F, CAP)
+    const wallets = Array.from({ length: 40 }, () => h.account())
+    for (const w of wallets) h.deposit(w, CAP)
+    const total = CAP * 40n
+    h.round(LAUNCH_ROUND + C.WINDOW_ROUNDS)
+    h.settle(wallets[0])
+    const q = C.settleWindow(P, F, cb.next, total)
+    expect(q.completesCurve).toBe(false)
+    expect(h.curve().windowTokens).toBe(q.tokensOut)
+    for (const w of wallets) {
+      const got = h.claim(wallets[0], w)
+      expect(got).toBe(C.windowShare(q, total, CAP).tokens)
+      // the cap in ALGO stays the same, and after the creator's buy it buys a little less than 2%
+      expect(got).toBeLessThan(MAX_SHARE)
+      expect(got).toBeLessThan(cb.tokensOut)
+    }
+    expect(h.curve().creatorLocked).toBeLessThanOrEqual(MAX_SHARE)
     h.expectBalanced()
   })
 
@@ -429,6 +584,39 @@ describe('the window', () => {
     expect(out).toBe(q.tokensOut)
     expect(h.curve().settled).toBe(true)
     expect(h.curve().realAlgo).toBe(q.next.realAlgo)
+    h.expectBalanced()
+
+    // after a first buy and an empty window, the first trade goes on the curve the creator left
+    const h2 = new Harness()
+    h2.launch(CAP)
+    const cb = C.quoteCreatorBuy(P, F, CAP)
+    h2.round(LAUNCH_ROUND + C.WINDOW_ROUNDS)
+    const b = h2.account()
+    const q2 = C.quoteBuy(P, F, cb.next, 10_000_000n)
+    expect(h2.buy(b, 10_000_000n)).toBe(q2.tokensOut)
+    expect(h2.curve().realAlgo).toBe(q2.next.realAlgo)
+    expect(h2.curve().tokenReserve).toBe(q2.next.tokenReserve)
+    expect(h2.curve().creatorLocked).toBe(cb.tokensOut)
+    h2.expectBalanced()
+  })
+
+  it('keeps the first buy locked until graduation: no sell and no claim before it', () => {
+    const h = new Harness()
+    h.launch(CAP)
+    const cb = C.quoteCreatorBuy(P, F, CAP)
+    h.round(LAUNCH_ROUND + C.WINDOW_ROUNDS)
+    rejects(() => h.sell(h.creator, 1n), /no balance/)
+    h.optIn(h.creator)
+    rejects(() => h.claimTokens(h.creator, h.creator), /not graduated/)
+    // what the creator buys after the window is an ordinary balance, sellable like anyone's;
+    // the locked first buy is never part of it
+    const got = h.buy(h.creator, 10_000_000n)
+    expect(n(h.f.balanceOf(h.lid, h.creator))).toBe(got)
+    rejects(() => h.sell(h.creator, got + 1n), /insufficient balance/)
+    expect(h.sell(h.creator, got)).toBeGreaterThan(0n)
+    expect(n(h.f.balanceOf(h.lid, h.creator))).toBe(0n)
+    rejects(() => h.sell(h.creator, 1n), /no balance/)
+    expect(h.curve().creatorLocked).toBe(cb.tokensOut)
     h.expectBalanced()
   })
 
@@ -706,7 +894,7 @@ describe('the way out if graduation never comes', () => {
   const T0 = 1_800_000_000n
   const at = (t: bigint) => ctx.ledger.patchGlobalData({ latestTimestamp: Uint64(t) })
 
-  /** A full curve (with a creator deposit) that nobody graduates. */
+  /** A full curve (with a creator first buy at the cap) that nobody graduates. */
   function stuck() {
     const h = new Harness()
     h.launch(CAP)
@@ -742,19 +930,72 @@ describe('the way out if graduation never comes', () => {
     h.expectBalanced()
   })
 
-  it('lets the creator sell the locked window tokens too, but only once the exit is open', () => {
+  it('lets the creator sell the locked tokens of the first buy too, but only once the exit is open', () => {
     const { h } = stuck()
+    const locked = h.curve().creatorLocked
+    expect(locked).toBe(C.quoteCreatorBuy(P, F, CAP).tokensOut)
+    rejects(() => h.sell(h.creator, 1_000_000n), /curve complete/)
+    at(T0 + EXIT - 1n)
     rejects(() => h.sell(h.creator, 1_000_000n), /curve complete/)
     at(T0 + EXIT)
-    // the first sell claims the creator's window share into the locked bucket, then sells from it
-    h.claim(h.creator, h.creator)
-    const locked = h.curve().creatorLocked
-    expect(locked).toBeGreaterThan(0n)
-    expect(h.sell(h.creator, locked / 2n)).toBeGreaterThan(0n)
+    // nothing to claim from the window: the locked tokens come from the first buy at launch
+    rejects(() => h.claim(h.creator, h.creator), /no deposit/)
+    const c = h.curve()
+    const want = C.quoteSell(P, F, { realAlgo: c.realAlgo, tokenReserve: c.tokenReserve }, locked / 2n, { exitOpen: true })
+    expect(h.sell(h.creator, locked / 2n)).toBe(want.algoOut)
     expect(h.curve().creatorLocked).toBe(locked - locked / 2n)
     rejects(() => h.sell(h.creator, locked), /insufficient balance/)
     expect(h.sell(h.creator, locked - locked / 2n)).toBeGreaterThan(0n)
     expect(h.curve().creatorLocked).toBe(0n)
+    rejects(() => h.sell(h.creator, 1n), /no balance/)
+    h.expectBalanced()
+  })
+
+  it('sells the locked first buy before a balance the creator bought after the window, then deletes the box', () => {
+    const h = new Harness()
+    h.launch(CAP)
+    const L = h.curve().creatorLocked
+    expect(L).toBe(C.quoteCreatorBuy(P, F, CAP).tokensOut)
+    const [t1, t2] = [h.account(), h.account()]
+    h.round(LAUNCH_ROUND + C.WINDOW_ROUNDS)
+    h.settle(t1)
+    // the creator buys on the curve from the same address: an ordinary balance, in a box
+    const B = h.buy(h.creator, 10_000_000n)
+    expect(n(h.f.balanceOf(h.lid, h.creator))).toBe(B)
+    expect(h.curve().creatorLocked).toBe(L)
+    h.expectBalanced()
+    // other traders complete the curve (the last buy overshoots and is refunded); nobody graduates
+    h.buy(t1, 1_000_000_000n)
+    at(T0)
+    h.buy(t2, 100_000_000_000n)
+    expect(h.curve().completed).toBe(true)
+    expect(n(h.f.getCurve(h.lid).completedAt)).toBe(T0)
+    h.expectBalanced()
+
+    at(T0 + EXIT)
+    // first sell: L + B/2, the locked tokens go first (fromLocked = L), then B/2 from the box
+    const half = B / 2n
+    let c = h.curve()
+    const q1 = C.quoteSell(P, F, { realAlgo: c.realAlgo, tokenReserve: c.tokenReserve }, L + half, { exitOpen: true })
+    expect(h.sell(h.creator, L + half)).toBe(q1.algoOut)
+    expect(h.payouts).toEqual([{ receiver: h.creator, amount: q1.algoOut }])
+    c = h.curve()
+    expect(c.creatorLocked).toBe(0n)
+    expect(c.realAlgo).toBe(q1.next.realAlgo)
+    expect(c.tokenReserve).toBe(q1.next.tokenReserve)
+    expect(n(h.f.balanceOf(h.lid, h.creator))).toBe(B - half)
+    h.expectBalanced()
+    // nothing is locked any more (fromLocked = 0): only the box balance is left
+    rejects(() => h.sell(h.creator, B - half + 1n), /insufficient balance/)
+
+    // last sell: the rest of the box; the box is deleted and its MBR paid back
+    const q2 = C.quoteSell(P, F, { realAlgo: c.realAlgo, tokenReserve: c.tokenReserve }, B - half, { exitOpen: true })
+    expect(h.sell(h.creator, B - half)).toBe(q2.algoOut)
+    expect(h.payouts).toEqual([{ receiver: h.creator, amount: q2.algoOut + h.boxMbr }])
+    c = h.curve()
+    expect(c.creatorLocked).toBe(0n)
+    expect(c.tokenReserve).toBe(q2.next.tokenReserve)
+    expect(n(h.f.balanceOf(h.lid, h.creator))).toBe(0n)
     rejects(() => h.sell(h.creator, 1n), /no balance/)
     h.expectBalanced()
   })
@@ -795,6 +1036,11 @@ describe('after graduation', () => {
       h.optIn(w)
       const got = h.claimTokens(wallets[1], w)
       expect(got).toBeGreaterThan(0n)
+      // the creator's first buy, released at graduation, with no box to refund
+      if (w === h.creator) {
+        expect(got).toBe(C.quoteCreatorBuy(P, F, CAP).tokensOut)
+        expect(h.payouts).toEqual([])
+      }
       expect(h.axfers).toEqual([{ asset: n(h.asset.id), receiver: w, amount: got }])
       expect(h.payouts.every((p) => p.receiver === w)).toBe(true)
       claimed += got
@@ -893,7 +1139,7 @@ describe('identity: the NFD link and the creator attestation (no funds, no state
 
 describe('immutability', () => {
   it('names its version for indexers and wallets', () => {
-    expect(new Harness().f.version()).toBe('qwoop-factory/1')
+    expect(new Harness().f.version()).toBe('qwoop-factory/1.1')
   })
 
   it('has no update, no delete and no method that takes an LP or an arbitrary receiver', () => {
@@ -924,17 +1170,18 @@ describe('properties (random windows and trades, checked against packages/curve)
         fc.option(deposit, { nil: undefined }),
         fc.array(deposit, { minLength: 0, maxLength: 5 }),
         fc.array(step, { maxLength: 12 }),
-        (creatorDeposit, deposits, steps) => {
+        (creatorBuy, deposits, steps) => {
           ctx.reset()
           const h = new Harness()
-          h.launch(creatorDeposit ?? 0n)
+          h.launch(creatorBuy ?? 0n)
           const traders = Array.from({ length: 6 }, () => h.account())
           deposits.forEach((d, i) => h.deposit(traders[i], d))
-          const total = (creatorDeposit ?? 0n) + deposits.reduce((s, d) => s + d, 0n)
+          const total = deposits.reduce((s, d) => s + d, 0n)
           h.round(LAUNCH_ROUND + C.WINDOW_ROUNDS)
 
-          // model
-          let state = C.initialState(P)
+          // model: the creator's first buy at launch, then the window on the curve it left
+          const firstBuy = creatorBuy === undefined ? undefined : C.quoteCreatorBuy(P, F, creatorBuy)
+          let state = firstBuy?.next ?? C.initialState(P)
           const bal = new Map<number, bigint>()
           if (total > 0n) {
             const q = C.settleWindow(P, F, state, total)
@@ -977,13 +1224,62 @@ describe('properties (random windows and trades, checked against packages/curve)
             if (n(h.f.depositOf(h.lid, traders[i])) > 0n) h.claim(traders[0], traders[i])
             expect(n(h.f.balanceOf(h.lid, traders[i]))).toBe(bal.get(i) ?? 0n)
           }
-          if (creatorDeposit && n(h.f.depositOf(h.lid, h.creator)) > 0n) h.claim(traders[0], h.creator)
           h.expectBalanced()
           const c = h.curve()
           expect(c.windowClaimed).toBe(c.windowDeposits)
+          expect(c.creatorLocked).toBe(firstBuy?.tokensOut ?? 0n)
         },
       ),
       { numRuns: 40 },
+    )
+  })
+
+  it('gives the creator at most 2% at any allowed first buy, then every capped window wallet at most 2%, at a price no lower', () => {
+    fc.assert(
+      fc.property(
+        fc.bigInt({ min: MIN, max: CAP }),
+        fc.array(fc.bigInt({ min: MIN, max: CAP }), { minLength: 1, maxLength: 8 }),
+        (creatorBuy, deposits) => {
+          ctx.reset()
+          const h = new Harness()
+          h.launch(creatorBuy)
+          const cb = C.quoteCreatorBuy(P, F, creatorBuy)
+          const c0 = h.curve()
+          expect(c0.creatorLocked).toBe(cb.tokensOut)
+          expect(c0.creatorLocked).toBeLessThanOrEqual(MAX_SHARE)
+          expect(c0.realAlgo).toBe(cb.next.realAlgo)
+          expect(c0.tokenReserve).toBe(cb.next.tokenReserve)
+          expect(n(h.f.liabilities.value)).toBe(LAUNCH_FEE + creatorBuy)
+          // rounding favours the curve: x * y never drops below the starting product
+          expect((P.virtualAlgo + c0.realAlgo) * c0.tokenReserve).toBeGreaterThanOrEqual(P.virtualAlgo * P.supply)
+          h.expectBalanced()
+
+          const wallets = deposits.map(() => h.account())
+          deposits.forEach((d, i) => h.deposit(wallets[i], d))
+          const total = deposits.reduce((s, d) => s + d, 0n)
+          h.round(LAUNCH_ROUND + C.WINDOW_ROUNDS)
+          h.settle(wallets[0])
+          const q = C.settleWindow(P, F, cb.next, total)
+          const c1 = h.curve()
+          expect(c1.windowTokens).toBe(q.tokensOut)
+          expect(c1.realAlgo).toBe(q.next.realAlgo)
+          expect(c1.tokenReserve).toBe(q.next.tokenReserve)
+          expect((P.virtualAlgo + c1.realAlgo) * c1.tokenReserve).toBeGreaterThanOrEqual((P.virtualAlgo + c0.realAlgo) * c0.tokenReserve)
+          // the window price is at least the creator's price
+          expect(q.algoSpent * cb.tokensOut).toBeGreaterThanOrEqual(cb.algoSpent * q.tokensOut)
+          let sum = 0n
+          wallets.forEach((w, i) => {
+            const got = h.claim(wallets[0], w)
+            expect(got).toBe(C.windowShare(q, total, deposits[i]).tokens)
+            expect(got).toBeLessThanOrEqual(MAX_SHARE)
+            sum += got
+          })
+          expect(sum).toBeLessThanOrEqual(q.tokensOut)
+          expect(h.curve().creatorLocked).toBe(cb.tokensOut)
+          h.expectBalanced()
+        },
+      ),
+      { numRuns: 60 },
     )
   })
 })
@@ -1027,5 +1323,8 @@ describe('events, decoded with @qwoop/market', () => {
       expect(teal).toContain(`0x${selector}`)
       expect(teal).toContain(`// method "${M.eventSignature(name)}"`)
     }
+    // the creator's first buy, checked against the signature itself too
+    expect(teal).toContain(`0x${selectorHex(CREATOR_BOUGHT)}`)
+    expect(teal).toContain(`// method "${CREATOR_BOUGHT}"`)
   })
 })

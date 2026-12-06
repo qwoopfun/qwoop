@@ -18,11 +18,24 @@ const traded = (trader: string, isBuy: boolean, tokens: bigint, tokenReserve: bi
   tokenReserve,
 })
 
+const creatorBought = (creator: string, tokens: bigint, tokenReserve: bigint): FactoryEvent => ({
+  name: 'CreatorBought',
+  asset: 7n,
+  creator,
+  algo: 1n,
+  tokens,
+  feeCreator: 0n,
+  feePlatform: 0n,
+  feeLiquidity: 0n,
+  realAlgo: 1n,
+  tokenReserve,
+})
+
 describe('HolderBook', () => {
-  it('follows the window, the claims, the buys and the sells', () => {
+  it('follows the window, the claims, the buys and the sells (older factories: the creator in the window)', () => {
     const book = new HolderBook(7n)
     const events: FactoryEvent[] = [
-      { name: 'Launched', launchId: 0n, asset: 7n, creator: 'CREATOR', creatorDeposit: 5n, round: 1n },
+      { name: 'Launched', launchId: 0n, asset: 7n, creator: 'CREATOR', creatorBuy: 5n, round: 1n },
       { name: 'Deposited', asset: 7n, depositor: 'CREATOR', amount: 5n, walletTotal: 5n, windowTotal: 5n },
       { name: 'Deposited', asset: 7n, depositor: 'A', amount: 5n, walletTotal: 5n, windowTotal: 10n },
       { name: 'Deposited', asset: 7n, depositor: 'A', amount: 5n, walletTotal: 10n, windowTotal: 15n },
@@ -62,9 +75,67 @@ describe('HolderBook', () => {
     expect(book.balanceOf('Z')).toBe(0n)
   })
 
+  it("locks the creator's first buy at launch (CreatorBought) until the claim after graduation", () => {
+    const book = new HolderBook(7n)
+    const events: FactoryEvent[] = [
+      { name: 'Launched', launchId: 0n, asset: 7n, creator: 'CREATOR', creatorBuy: 5n, round: 1n },
+      creatorBought('CREATOR', 2n * PCT, SUPPLY - 2n * PCT),
+      { name: 'Deposited', asset: 7n, depositor: 'A', amount: 5n, walletTotal: 5n, windowTotal: 5n },
+      {
+        name: 'WindowSettled',
+        asset: 7n,
+        deposits: 5n,
+        algoSpent: 5n,
+        tokens: PCT,
+        refund: 0n,
+        feeCreator: 0n,
+        feePlatform: 0n,
+        feeLiquidity: 0n,
+        realAlgo: 10n,
+        tokenReserve: SUPPLY - 3n * PCT,
+      },
+      { name: 'WindowClaimed', asset: 7n, holder: 'A', deposit: 5n, tokens: PCT, refund: 0n, locked: false },
+      traded('B', true, PCT, SUPPLY - 4n * PCT),
+    ]
+    book.apply(events[0]!, SUPPLY)
+    book.apply(events[1]!, SUPPLY)
+    expect(book.creator).toBe('CREATOR')
+    expect(book.creatorLocked).toBe(2n * PCT)
+    expect(book.sold).toBe(2n * PCT)
+    expect(book.balanceOf('CREATOR')).toBe(0n)
+    expect(book.pendingDeposit('CREATOR')).toBe(0n)
+    for (const e of events.slice(2)) book.apply(e, SUPPLY)
+    expect(book.creatorLocked).toBe(2n * PCT)
+    expect(book.sold).toBe(4n * PCT)
+    expect(book.top()).toEqual([
+      { address: 'A', balance: PCT },
+      { address: 'B', balance: PCT },
+    ])
+    // locked tokens are no free balance, but they count for the creator in the safety signals
+    const r = safetyReport({ supply: SUPPLY, balances: book.snapshot(), creator: 'CREATOR', creatorLocked: book.creatorLocked, fundedBy: new Map(), creatorLaunches24h: 1 })
+    expect(r.signals.find((s) => s.code === 'creator')).toEqual({ code: 'creator', value: 200, level: 'ok' })
+    // graduation, then the creator claims: the locked tokens become a free balance
+    book.apply({ name: 'CurveCompleted', asset: 7n, realAlgo: 1n, tokenReserve: SUPPLY - 4n * PCT, liquidityFund: 0n }, SUPPLY)
+    book.apply({ name: 'Graduated', asset: 7n, pool: 'POOL', lpAsset: 9n, lpLocked: 1n, poolAlgo: 1n, poolTokens: 1n, lockedTokens: 1n, reward: 0n }, SUPPLY)
+    book.apply({ name: 'TokensClaimed', asset: 7n, holder: 'CREATOR', amount: 2n * PCT }, SUPPLY)
+    expect(book.creatorLocked).toBe(0n)
+    expect(book.balanceOf('CREATOR')).toBe(2n * PCT)
+  })
+
+  it("sells the creator's locked first buy first when the exit of a stuck curve opens", () => {
+    const book = new HolderBook(7n)
+    book.apply({ name: 'Launched', launchId: 0n, asset: 7n, creator: 'CREATOR', creatorBuy: 5n, round: 1n }, SUPPLY)
+    book.apply(creatorBought('CREATOR', PCT, SUPPLY - PCT), SUPPLY)
+    book.apply(traded('CREATOR', true, PCT, SUPPLY - 2n * PCT), SUPPLY)
+    book.apply({ name: 'CurveCompleted', asset: 7n, realAlgo: 5n, tokenReserve: SUPPLY - 2n * PCT, liquidityFund: 0n }, SUPPLY)
+    book.apply(traded('CREATOR', false, PCT + PCT / 2n, SUPPLY - PCT / 2n), SUPPLY)
+    expect(book.creatorLocked).toBe(0n)
+    expect(book.balanceOf('CREATOR')).toBe(PCT / 2n)
+  })
+
   it("takes the creator's locked window tokens first when the exit of a stuck curve opens", () => {
     const book = new HolderBook(7n)
-    book.apply({ name: 'Launched', launchId: 0n, asset: 7n, creator: 'CREATOR', creatorDeposit: 5n, round: 1n }, SUPPLY)
+    book.apply({ name: 'Launched', launchId: 0n, asset: 7n, creator: 'CREATOR', creatorBuy: 5n, round: 1n }, SUPPLY)
     book.apply({ name: 'Deposited', asset: 7n, depositor: 'CREATOR', amount: 5n, walletTotal: 5n, windowTotal: 5n }, SUPPLY)
     book.apply({ name: 'WindowSettled', asset: 7n, deposits: 5n, algoSpent: 5n, tokens: PCT, refund: 0n, feeCreator: 0n, feePlatform: 0n, feeLiquidity: 0n, realAlgo: 5n, tokenReserve: SUPPLY - PCT }, SUPPLY)
     book.apply({ name: 'WindowClaimed', asset: 7n, holder: 'CREATOR', deposit: 5n, tokens: PCT, refund: 0n, locked: true }, SUPPLY)
@@ -76,6 +147,9 @@ describe('HolderBook', () => {
   })
 
   it('rejects impossible histories', () => {
+    const launched = new HolderBook(7n)
+    launched.apply({ name: 'Launched', launchId: 0n, asset: 7n, creator: 'CREATOR', creatorBuy: 5n, round: 1n }, SUPPLY)
+    expect(() => launched.apply(creatorBought('A', PCT, SUPPLY - PCT), SUPPLY)).toThrow(HolderError)
     const book = new HolderBook(7n)
     expect(() => book.apply(traded('A', false, 1n, SUPPLY), SUPPLY)).toThrow(HolderError)
     expect(() =>

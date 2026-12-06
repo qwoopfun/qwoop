@@ -29,7 +29,9 @@ export const rewardsRoutes =
       return reply.send(list)
     })
 
-    app.get('/rewards/:address', async (req, reply) => {
+    // each answer reads a box from the node, uncached: its own tighter limit keeps one client from
+    // spending the API's node quota (sign-in and trading need it)
+    app.get('/rewards/:address', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
       const params = z.object({ address }).parse(req.params)
       if (!rewards) return { enabled: false }
       reply.header('cache-control', 'no-store')

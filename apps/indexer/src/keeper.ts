@@ -42,6 +42,24 @@ export interface KeeperOptions {
   pokeRecheckRounds?: bigint
   /** Where a job that failed for good is reported (default: a JSON line on stderr). */
   alert?: AlertSink
+  /** The keeper's balance is read at most this often in the tick, for the low-balance alert (default 5 min). */
+  balanceEveryMs?: number
+  /** Below this spendable ALGO the keeper raises keeper_low_balance (default KEEPER_LOW_BALANCE, 5 ALGO). */
+  lowBalance?: bigint
+}
+
+/** Spendable microAlgo under which the keeper asks to be topped up. */
+export const KEEPER_LOW_BALANCE = 5_000_000n
+/** The fees of a graduation group, with room to spare (the graduate call's 0.04 ALGO plus the payments). */
+export const GRADUATION_FEES = 50_000n
+
+/**
+ * The spendable microAlgo the keeper must hold to send a graduation: the pool's bootstrap funding
+ * (unless someone bootstrapped it already), the factory's graduationCost and the fees. The 2 ALGO
+ * reward comes back only once the group has gone through, so it cannot pay for any of this.
+ */
+export function graduationNeeds(cost: bigint, bootstrapped: boolean): bigint {
+  return (bootstrapped ? 0n : POOL_BOOTSTRAP_FUNDING) + cost + GRADUATION_FEES
 }
 
 export interface JobOutcome {
@@ -126,6 +144,8 @@ export class QwoopKeeper {
   private pokeCheckAt = 0n
   /** When the current Tinyman-wide alarm was last reported (null: no alarm). */
   private alarmAlertedAt: number | null = null
+  /** When the tick last read the keeper's balance (0: never). */
+  private balanceAt = 0
 
   constructor(private readonly o: KeeperOptions) {
     o.algorand.setSigner(o.signer, o.signer.signer)
@@ -149,6 +169,7 @@ export class QwoopKeeper {
   async tick(round?: bigint): Promise<JobOutcome[]> {
     const now = round ?? BigInt((await this.o.algorand.client.algod.status().do()).lastRound)
     const out: JobOutcome[] = []
+    await this.balanceCheck()
     // a Tinyman-wide alarm from the reserve watch: nothing goes into Tinyman until it passes
     // (graduations, harvests and buyback pokes stay due and run once it is over; settles go on)
     const alarm = (await recentAlerts(this.o.db)) >= ALARM_POOLS
@@ -194,6 +215,44 @@ export class QwoopKeeper {
       }
     }
     return out
+  }
+
+  /** The keeper's spendable microAlgo: its balance less its minimum balance. */
+  private async spendable(): Promise<bigint> {
+    const a = await this.o.algorand.client.algod.accountInformation(this.o.signer).do()
+    const s = BigInt(a.amount) - BigInt(a.minBalance)
+    return s > 0n ? s : 0n
+  }
+
+  private lowBalanceAlert(spendable: bigint, why: string): void {
+    const low = this.o.lowBalance ?? KEEPER_LOW_BALANCE
+    this.alert({
+      kind: 'keeper_low_balance',
+      message: `keeper ${this.o.signer.toString()} has ${Number(spendable) / 1e6} ALGO spendable (${why}): top it up`,
+      keeper: this.o.signer.toString(),
+      spendable,
+      threshold: low,
+    })
+  }
+
+  /**
+   * At most once every balanceEveryMs: reads the keeper's balance and raises keeper_low_balance
+   * under the threshold. Returns the spendable microAlgo read, or null when it was not read now
+   * (too soon, or the node did not answer: never a reason to stop the pass).
+   */
+  async balanceCheck(): Promise<bigint | null> {
+    if (Date.now() - this.balanceAt < (this.o.balanceEveryMs ?? 300_000)) return null
+    this.balanceAt = Date.now()
+    let s: bigint
+    try {
+      s = await this.spendable()
+    } catch (e) {
+      console.error('keeper balance read failed:', (e as Error).message)
+      return null
+    }
+    const low = this.o.lowBalance ?? KEEPER_LOW_BALANCE
+    if (s < low) this.lowBalanceAlert(s, `below ${Number(low) / 1e6} ALGO`)
+    return s
   }
 
   private factoryClient(id: bigint): AppClient {
@@ -285,7 +344,9 @@ export class QwoopKeeper {
       const msg = e instanceof Error ? e.message : String(e)
       if (e instanceof Skip || NOTHING_TO_DO.some((s) => msg.includes(s))) {
         const note = e instanceof Skip ? msg : NOTHING_TO_DO.find((s) => msg.includes(s))!
-        await update({ state: 'skipped', attempts: attemptsBefore + 1, last_error: note })
+        // a deferral (Skip: too little ALGO in the keeper) is not a failed try: it does not count, or the
+        // first real error after a refill would mark the job failed straight away
+        await update({ state: 'skipped', attempts: e instanceof Skip ? attemptsBefore : attemptsBefore + 1, last_error: note })
         return { ...base, state: 'skipped', note }
       }
       if (isTransient(e)) {
@@ -329,6 +390,14 @@ export class QwoopKeeper {
       .do()
       .then(() => true)
       .catch(() => false)
+    // too little ALGO: the group would fail with overspend and count as an attempt; deferred instead
+    // (skipped, re-armed after rearmSkippedMs), while settles go on
+    const needs = graduationNeeds(cost, bootstrapped)
+    const has = await this.spendable()
+    if (has < needs) {
+      this.lowBalanceAlert(has, `a graduation needs ${Number(needs) / 1e6} ALGO, deferred`)
+      throw new Skip(`keeper balance too low: ${has} microAlgo spendable, the graduation needs ${needs}`)
+    }
     const group = algorand.newGroup()
     if (bootstrapped) {
       group.addAppCallMethodCall(await factory.params.call({ method: 'holderBoxMbr', args: [] }))

@@ -198,6 +198,7 @@ export function SafetyCard({ safety, stage }: { safety: TokenView['safety']; sta
       <p className="fine">
         Facts read from the chain, each with a threshold. A high score is not a promise: any token can go to zero.
         {safety.bundleWallets > 0 ? ` The bundle is ${safety.bundleWallets} wallets.` : ''}
+        {safety.signals.some((s) => s.code === 'bundle') ? '' : ' Bundled wallets are not checked yet.'}
       </p>
     </section>
   )

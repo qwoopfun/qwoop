@@ -84,7 +84,7 @@ export function StatsWidgets({ data, onTrades }: { readonly data: StatsResponse;
         label="Window deposits"
         value={algo(c.windowDeposits)}
         none={`No Window deposits${yet} ${where}`}
-        sub={c.windowDepositors > 0 ? `from ${fmtInt(c.windowDepositors)} ${c.windowDepositors === 1 ? 'wallet' : 'wallets'}, everyone at the same price` : undefined}
+        sub={c.windowDepositors > 0 ? `from ${fmtInt(c.windowDepositors)} ${c.windowDepositors === 1 ? 'wallet' : 'wallets'}; a Window's depositors all pay the same price` : undefined}
         change={vs(algoOf(c.windowDeposits), p ? algoOf(p.windowDeposits) : undefined)}
         link={{ href: '/coins?sort=window', text: 'Open Windows' }}
       />

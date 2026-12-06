@@ -104,11 +104,12 @@ describe('the indexer on LocalNet', () => {
     trader = await funded(algo(2_000).microAlgo)
 
     launchId = (await d.factory.state.global.launches()) ?? 0n
-    const cost = (await d.factory.send.launchCost({ args: { creatorDeposit: CAP } })).return!
+    // the creator's first buy, at the cap: in the launch call, before the window (its quote needs an op-up)
+    const cost = (await d.factory.send.launchCost({ args: { creatorBuy: CAP } })).return!
     asset = (
       await d.factory.send.launch({
         sender: creator,
-        args: { pay: pay(creator, cost), name: 'Indexed', unitName: 'IDX', url: 'ipfs://bafkreiqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq', metadataHash: new Uint8Array(32), creatorDeposit: CAP },
+        args: { pay: pay(creator, cost), name: 'Indexed', unitName: 'IDX', url: 'ipfs://bafkreiqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq', metadataHash: new Uint8Array(32), creatorBuy: CAP },
         note: thesisNote('launch', 'A token to test the indexer.'),
         coverAppCallInnerTransactionFees: true,
         maxFee: microAlgo(10_000),
@@ -141,14 +142,18 @@ describe('the indexer on LocalNet', () => {
     expect([row.real_algo, row.token_reserve, row.creator_fees, row.liquidity_fund, row.window_total]).toEqual([
       onChain.realAlgo, onChain.tokenReserve, onChain.creatorFees, onChain.liquidityFund, onChain.windowDeposits,
     ])
-    expect(row.window_depositors).toBe(3)
-    expect(row.trades).toBe(4) // the settlement, two buys, one sell
+    expect(row.window_depositors).toBe(2) // the creator bought at launch, not in the window
+    expect(row.trades).toBe(5) // the creator's first buy, the settlement, two buys, one sell
 
-    // trades: the window as one aggregate buy, then the curve; candles add up to the trades
+    // trades: the creator's first buy at launch, the window as one aggregate buy, then the curve;
+    // candles add up to the trades
     const trades = await db.selectFrom('trades').selectAll().where('launch_id', '=', launchId).orderBy('round').orderBy('intra_round_offset').execute()
-    expect(trades.map((t) => [t.phase, t.side])).toEqual([['window', 'buy'], ['curve', 'buy'], ['curve', 'buy'], ['curve', 'sell']])
+    expect(trades.map((t) => [t.phase, t.side])).toEqual([['curve', 'buy'], ['window', 'buy'], ['curve', 'buy'], ['curve', 'buy'], ['curve', 'sell']])
+    expect([trades[0]!.trader, trades[0]!.algo_micro, trades[0]!.tokens, trades[0]!.round]).toEqual([creator.toString(), CAP, onChain.creatorLocked, l.launch_round])
+    // the window paid one price, no lower than the creator's at the start of the curve
+    expect(trades[1]!.algo_micro * trades[0]!.tokens).toBeGreaterThanOrEqual(trades[0]!.algo_micro * trades[1]!.tokens)
     // LocalNet accounts are plain Ed25519: every row says so (migration 0011); a Falcon account would say pqsig
-    expect(trades.map((t) => t.signer)).toEqual(['sig', 'sig', 'sig', 'sig'])
+    expect(trades.map((t) => t.signer)).toEqual(['sig', 'sig', 'sig', 'sig', 'sig'])
     const deposits = await db.selectFrom('window_deposits').select('signer').where('launch_id', '=', launchId).execute()
     expect(deposits.length).toBeGreaterThan(0)
     expect(deposits.every((r) => r.signer === 'sig')).toBe(true)
@@ -159,20 +164,21 @@ describe('the indexer on LocalNet', () => {
     }
     expect(row.volume_micro).toBe(volume)
 
-    // holders equal the in-app balances; the creator's window tokens are locked
+    // holders equal the in-app balances; the creator's first buy is locked in the curve
     for (const h of [d1, trader]) {
       const bal = (await d.factory.send.balanceOf({ args: { launchId, holder: h.toString() } })).return!
       const r = await db.selectFrom('holders').select(['balance', 'locked']).where('launch_id', '=', launchId).where('address', '=', h.toString()).executeTakeFirstOrThrow()
       expect(r).toEqual({ balance: bal, locked: 0n })
     }
-    // the creator has not claimed yet (only a trade claims), so nothing is in holders for them
-    expect(await db.selectFrom('holders').select('address').where('address', '=', creator.toString()).executeTakeFirst()).toBeUndefined()
+    const ch = await db.selectFrom('holders').select(['balance', 'locked']).where('launch_id', '=', launchId).where('address', '=', creator.toString()).executeTakeFirstOrThrow()
+    expect(ch).toEqual({ balance: 0n, locked: onChain.creatorLocked })
+    expect(onChain.creatorLocked * 10_000n).toBeLessThanOrEqual(P.supply * C.WINDOW_WALLET_SHARE_BPS)
 
-    const theses = await db.selectFrom('theses').select(['kind', 'author', 'body', 'algo_micro']).where('launch_id', '=', launchId).orderBy('round').execute()
+    const theses = await db.selectFrom('theses').select(['kind', 'author', 'body', 'algo_micro', 'tokens']).where('launch_id', '=', launchId).orderBy('round').execute()
     expect(theses).toEqual([
-      { kind: 'launch', author: creator.toString(), body: 'A token to test the indexer.', algo_micro: CAP },
-      { kind: 'window', author: d1.toString(), body: 'Same price as the bots.', algo_micro: CAP },
-      { kind: 'buy', author: trader.toString(), body: 'Bought after the window, the chart is clean.', algo_micro: algo(100).microAlgo },
+      { kind: 'launch', author: creator.toString(), body: 'A token to test the indexer.', algo_micro: CAP, tokens: onChain.creatorLocked },
+      { kind: 'window', author: d1.toString(), body: 'Same price as the bots.', algo_micro: CAP, tokens: 0n },
+      { kind: 'buy', author: trader.toString(), body: 'Bought after the window, the chart is clean.', algo_micro: algo(100).microAlgo, tokens: expect.any(BigInt) },
     ])
   })
 
@@ -212,7 +218,7 @@ describe('the indexer on LocalNet', () => {
     const g = await db.selectFrom('graduations').selectAll().where('launch_id', '=', launchId).executeTakeFirstOrThrow()
     expect(g.caller).toBe(keeper.toString())
     expect(g.lp_locked).toBe(c.lpLocked)
-    // the creator claimed everything: the window tokens that were locked, now in the wallet
+    // the creator claimed everything: the first buy's tokens that were locked, now in the wallet
     const ch = await db.selectFrom('holders').selectAll().where('launch_id', '=', launchId).where('address', '=', creator.toString()).executeTakeFirstOrThrow()
     expect(ch.balance_asa).toBe((await algorand.asset.getAccountInformation(creator, asset)).balance)
     expect([ch.balance, ch.locked]).toEqual([0n, 0n])
@@ -336,10 +342,10 @@ describe('the indexer on LocalNet', () => {
     // a second launch whose window closes with no trade after it
     const creator2 = await funded(CAP + algo(50).microAlgo)
     const launch2 = (await d.factory.state.global.launches()) ?? 0n
-    const cost = (await d.factory.send.launchCost({ args: { creatorDeposit: CAP } })).return!
+    const cost = (await d.factory.send.launchCost({ args: { creatorBuy: CAP } })).return!
     await d.factory.send.launch({
       sender: creator2,
-      args: { pay: pay(creator2, cost), name: 'Kept', unitName: 'KPT', url: 'ipfs://bafy-kept', metadataHash: new Uint8Array(32), creatorDeposit: CAP },
+      args: { pay: pay(creator2, cost), name: 'Kept', unitName: 'KPT', url: 'ipfs://bafy-kept', metadataHash: new Uint8Array(32), creatorBuy: CAP },
       coverAppCallInnerTransactionFees: true,
       maxFee: microAlgo(10_000),
     })
@@ -401,6 +407,8 @@ describe('the indexer on LocalNet', () => {
     const keeper = new QwoopKeeper({
       db, algorand, factoryAppIds: [d.factory.appId], buybackAppId: d.buyback.appId, tinymanAppId: tinyman, signer,
       harvestEveryRounds: 1_000_000n, maxAttempts: 2, retryBaseMs: 60_000, alert: (a) => alerts.push(a),
+      // a small signer on purpose: the low-balance watch has its own tests, here only job alerts count
+      lowBalance: 0n,
     })
     const settleRow = (id: bigint) => db.selectFrom('keeper_jobs').selectAll().where('kind', '=', 'settle').where('launch_id', '=', id).executeTakeFirst()
     const outcome = (jobs: Awaited<ReturnType<QwoopKeeper['tick']>>, id: bigint) => jobs.find((j) => j.kind === 'settle' && j.launchId === id)

@@ -22,6 +22,21 @@ describe('the client IP', () => {
     expect(clientIp(req('10.0.0.1', { 'cf-connecting-ip': 'evil', [ORIGIN_SECRET_HEADER]: SECRET }), { trustCloudflare: true, originSecret: SECRET })).toBe('10.0.0.1')
   })
 
+  it("reads the edge's client IP header only when configured, and falls back to req.ip on a bad value", () => {
+    const h = { 'x-real-ip': '203.0.113.50', 'x-forwarded-for': '198.51.100.1, 198.51.100.2, 10.0.0.9' }
+    // (a) configured: x-real-ip wins over an X-Forwarded-For of several entries (req.ip is what the hops gave)
+    expect(clientIp(req('198.51.100.2', h), { clientIpHeader: 'x-real-ip' })).toBe('203.0.113.50')
+    expect(clientIp(req('198.51.100.2', { 'x-real-ip': ' 2001:db8::7 ' }), { clientIpHeader: 'x-real-ip' })).toBe('2001:db8::7')
+    // (b) not configured: x-real-ip is ignored
+    expect(clientIp(req('198.51.100.2', h), {})).toBe('198.51.100.2')
+    // (c) missing, empty or not an IP: req.ip
+    expect(clientIp(req('198.51.100.2', { 'x-real-ip': 'evil' }), { clientIpHeader: 'x-real-ip' })).toBe('198.51.100.2')
+    expect(clientIp(req('198.51.100.2', { 'x-real-ip': '' }), { clientIpHeader: 'x-real-ip' })).toBe('198.51.100.2')
+    expect(clientIp(req('198.51.100.2'), { clientIpHeader: 'x-real-ip' })).toBe('198.51.100.2')
+    // Cloudflare with the secret still comes first
+    expect(clientIp(req('10.0.0.1', { ...h, 'cf-connecting-ip': '203.0.113.7', [ORIGIN_SECRET_HEADER]: SECRET }), { trustCloudflare: true, originSecret: SECRET, clientIpHeader: 'x-real-ip' })).toBe('203.0.113.7')
+  })
+
   it('groups IPv6 by its /64, keeps IPv4 as it is, and reads IPv4-mapped IPv6 as IPv4', () => {
     expect(ipGroup('198.51.100.4')).toBe('198.51.100.4')
     expect(ipGroup('2001:db8:1:2:aaaa:bbbb:cccc:dddd')).toBe('2001:db8:1:2::/64')
@@ -108,5 +123,17 @@ describe('the app behind Cloudflare', () => {
     expect(await seen(true, { ...xff, 'cf-connecting-ip': '203.0.113.7', [ORIGIN_SECRET_HEADER]: SECRET })).toBe('203.0.113.7')
     expect(await seen(true, { ...xff, 'cf-connecting-ip': '203.0.113.7', [ORIGIN_SECRET_HEADER]: 'wrong' })).toBe('198.51.100.9')
     expect(await seen(false, { ...xff, 'cf-connecting-ip': '203.0.113.7', [ORIGIN_SECRET_HEADER]: SECRET })).toBe('198.51.100.9')
+  })
+
+  it("takes the client IP from QWOOP_CLIENT_IP_HEADER's header when configured, for every limit (req.clientIp)", async () => {
+    const app = await buildApp({ db: createDb(pool), algorand: AlgorandClient.defaultLocalNet(), config: { ...config, clientIpHeader: 'x-real-ip' } })
+    app.get('/test/ip', async (r) => ({ ip: r.clientIp }))
+    try {
+      const ip = async (headers: Record<string, string>) => ((await app.inject({ method: 'GET', url: '/test/ip', remoteAddress: '10.1.1.1', headers })).json() as { ip: string }).ip
+      expect(await ip({ 'x-real-ip': '203.0.113.50', 'x-forwarded-for': '198.51.100.1, 198.51.100.9' })).toBe('203.0.113.50')
+      expect(await ip({ 'x-real-ip': 'nonsense', 'x-forwarded-for': '198.51.100.9' })).toBe('198.51.100.9')
+    } finally {
+      await app.close()
+    }
   })
 })

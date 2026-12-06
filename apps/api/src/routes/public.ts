@@ -234,7 +234,7 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
       .executeTakeFirst()
     if (launch === undefined) return notFound(reply)
     cache(reply, 1)
-    if (launch.status === 'window') return reply.code(409).send({ error: 'window_open', message: 'In the Window everyone pays the same price: deposit instead of buying.' })
+    if (launch.status === 'window') return reply.code(409).send({ error: 'window_open', message: 'In the Window every depositor pays the same price: deposit instead of buying.' })
     if (launch.status === 'curve') {
       const s = { realAlgo: launch.real_algo, tokenReserve: launch.token_reserve }
       try {

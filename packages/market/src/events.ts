@@ -13,8 +13,24 @@ export const FACTORY_EVENT_SPECS = {
     ['launchId', 'uint64'],
     ['asset', 'uint64'],
     ['creator', 'address'],
-    ['creatorDeposit', 'uint64'],
+    // The creator's first buy, gross microAlgo (0 = none). Factories that emit CreatorBought run it
+    // in the launch call, before the window; older factories made it the creator's window deposit
+    // (same bytes and selector, the field was called creatorDeposit there).
+    ['creatorBuy', 'uint64'],
     ['round', 'uint64'],
+  ],
+  // The creator's first buy, executed in the launch call right after Launched, on the fresh curve,
+  // before the window: like a Traded buy, but its tokens stay locked in the curve until graduation.
+  CreatorBought: [
+    ['asset', 'uint64'],
+    ['creator', 'address'],
+    ['algo', 'uint64'],
+    ['tokens', 'uint64'],
+    ['feeCreator', 'uint64'],
+    ['feePlatform', 'uint64'],
+    ['feeLiquidity', 'uint64'],
+    ['realAlgo', 'uint64'],
+    ['tokenReserve', 'uint64'],
   ],
   Deposited: [
     ['asset', 'uint64'],

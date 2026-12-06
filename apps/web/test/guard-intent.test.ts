@@ -1,9 +1,20 @@
 import algosdk from 'algosdk'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as C from '@qwoop/curve'
+import { thesisNote } from '@qwoop/market'
 import { decodeCurve, poolFromLocalState, tradeState } from '../lib/chain'
-import { GroupRefused, type GuardOpts, type Intent, type KnownApps, checkGroup, minOutFloor, tinymanPool } from '../lib/guard'
+import { GroupRefused, type GuardOpts, type Intent, type KnownApps, MAX_LAUNCH_OVER_BUY, MAX_USER_FEE, checkGroup, minOutFloor, tinymanPool } from '../lib/guard'
 import { checkSignIn } from '../lib/useSession'
+import { intentFor } from '../lib/useTx'
+
+// the build's team account and factory, read when the modules load (Next.js inlines them at build time)
+const TEAM_ADDR = vi.hoisted(() => {
+  // a fixed, valid address (the public key 32 x 0x07), written out so it is known before any import
+  const a = 'A4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DVZ36IB4'
+  process.env.NEXT_PUBLIC_QWOOP_TEAM_ADDRESS = a
+  process.env.NEXT_PUBLIC_QWOOP_FACTORY_APP_IDS = '1001'
+  return a
+})
 
 const GH = new Uint8Array(32).fill(7)
 const GH_B64 = btoa(String.fromCharCode(...GH))
@@ -131,12 +142,145 @@ describe('the group does what the button asked', () => {
     expect(run([rewards(thief)], [0], { kind: 'claimRewards' })).toMatch(/pays another account/)
   })
 
+  // launch(pay, name, unitName, url, metadataHash, creatorBuy): the last argument is the creator's first buy;
+  // the arguments are encoded the way the API's client encodes them (the method's own ABI types)
+  const LAUNCH = algosdk.ABIMethod.fromSignature('launch(pay,string,string,string,byte[32],uint64)uint64')
+  const META = { name: 'A', unitName: 'A', url: 'A', metadataHash: new Uint8Array(32) }
+  type Meta = { name: string; unitName: string; url: string; metadataHash: Uint8Array }
+  const launch = (buy: bigint, fee = 0n, m: Meta = META, note?: Uint8Array) =>
+    algosdk.makeApplicationCallTxnFromObject({
+      sender: me,
+      appIndex: 1001n,
+      onComplete: algosdk.OnApplicationComplete.NoOpOC,
+      appArgs: [LAUNCH.getSelector(), ...[m.name, m.unitName, m.url, m.metadataHash, buy].map((v, i) => (LAUNCH.args[i + 1]!.type as algosdk.ABIType).encode(v))],
+      suggestedParams: params(fee),
+      ...(note ? { note } : {}),
+    })
+  // the factory's launchCost(0): the 10 ALGO fee, the ASA's 0.1 ALGO and the curve box's 0.0745 ALGO (no holder box)
+  const BASE = 10_174_500n
+  const CAP = C.windowWalletCap(C.DEFAULT_PARAMS, C.DEFAULT_FEES)
+
   it('a launch costs at most the fee and the deposits above the first buy', () => {
-    const launch = (deposit: bigint) => appCall(1001n, [sel('launch(pay,string,string,string,byte[32],uint64)uint64'), new Uint8Array([0, 1, 65]), new Uint8Array([0, 1, 65]), new Uint8Array([0, 1, 65]), new Uint8Array(32), u64(deposit)])
-    const i: Intent = { kind: 'launch', creatorDeposit: 0n }
+    const i: Intent = { kind: 'launch', creatorBuy: 0n, ...META }
+    expect(run([payTo(factoryAddr, BASE), launch(0n)], [0, 1], i)).toBeNull()
     expect(run([payTo(factoryAddr, 10_200_000n), launch(0n)], [0, 1], i)).toBeNull()
     expect(run([payTo(factoryAddr, 300_000_000n), launch(0n)], [0, 1], i)).toMatch(/more than the fee/)
-    expect(run([payTo(factoryAddr, 10_200_000n), launch(5n)], [0, 1], i)).toMatch(/different first buy/)
+    expect(run([payTo(factoryAddr, BASE), launch(5n)], [0, 1], i)).toMatch(/different first buy/)
+    // no first buy typed, but the API built one
+    expect(run([payTo(factoryAddr, BASE + CAP), launch(CAP)], [0, 1], i)).toMatch(/different first buy/)
+  })
+
+  it('a launch with a first buy pays the buy on top, and passes with the op-up fee it needs', () => {
+    const i: Intent = { kind: 'launch', creatorBuy: CAP, ...META }
+    // sponsored: the carrier pays; the user's own fee is 0
+    expect(run([payTo(factoryAddr, BASE + CAP), launch(CAP), carrier()], [0, 1], i)).toBeNull()
+    // the user pays: 3 minimum fees on the call (itself, the ASA creation, one op-up for the buy's quote)
+    expect(run([payTo(factoryAddr, BASE + CAP), launch(CAP, 3_000n)], [0, 1], i)).toBeNull()
+    // and with a Falcon account, 2 more per transaction it signs
+    expect(run([payTo(factoryAddr, BASE + CAP, me, 2_000n), launch(CAP, 5_000n)], [0, 1], i)).toBeNull()
+    // the smallest first buy works the same way
+    expect(run([payTo(factoryAddr, BASE + C.MIN_WINDOW_DEPOSIT), launch(C.MIN_WINDOW_DEPOSIT, 3_000n)], [0, 1], { kind: 'launch', creatorBuy: C.MIN_WINDOW_DEPOSIT, ...META })).toBeNull()
+    // the API cannot swap in another first buy, or take more than the buy plus the fee and the deposits
+    expect(run([payTo(factoryAddr, BASE + CAP), launch(CAP - 1n)], [0, 1], i)).toMatch(/different first buy/)
+    expect(run([payTo(factoryAddr, CAP + MAX_LAUNCH_OVER_BUY + 1n), launch(CAP)], [0, 1], i)).toMatch(/more than the fee/)
+    // nor hide a fortune in the network fee
+    expect(run([payTo(factoryAddr, BASE + CAP), launch(CAP, MAX_USER_FEE + 1n)], [0, 1], i)).toMatch(/network fee/)
+  })
+
+  // the body exactly as the launch form sends it (components/LaunchForm.tsx), and the group the API builds from it
+  const IMAGE = 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+  const hashOf = async (s: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))
+  const formBody = async (o: { name?: string; thesis?: string; creatorBuy?: bigint } = {}) => ({
+    name: o.name ?? 'Slow Neon Frog',
+    unitName: 'FROG',
+    url: IMAGE,
+    metadataHash: btoa(String.fromCharCode(...(await hashOf(IMAGE)))),
+    creatorBuy: (o.creatorBuy ?? 0n).toString(),
+    falcon: false,
+    ...(o.thesis ? { thesis: o.thesis } : {}),
+  })
+  const built = async (m: Partial<Meta> = {}, note?: Uint8Array, extra: algosdk.Transaction[] = []) => {
+    const meta: Meta = { name: 'Slow Neon Frog', unitName: 'FROG', url: IMAGE, metadataHash: await hashOf(IMAGE), ...m }
+    return [...extra, payTo(factoryAddr, BASE), launch(0n, 0n, meta, note), carrier()]
+  }
+  // a launch and a rebate claim name no token: the site passes no asset id for them
+  const runNoAsset = (txns: algosdk.Transaction[], sign: number[], intent: Intent) => {
+    try {
+      checkGroup(group(txns), sign, me, apps, true, undefined, { genesisHash: GH_B64, intent })
+      return null
+    } catch (e) {
+      expect(e).toBeInstanceOf(GroupRefused)
+      return (e as Error).message
+    }
+  }
+  const runBuilt = async (body: Record<string, unknown>, txns: algosdk.Transaction[], sign: number[]) => runNoAsset(txns, sign, await intentFor('launch', body, undefined, []))
+
+  it("a launch names exactly the token the form sent: name, ticker, image link, image hash and About", async () => {
+    // the honest launch, also with spaces around the name (the API trims it, so does the check)
+    expect(await runBuilt(await formBody(), await built(), [0, 1])).toBeNull()
+    expect(await runBuilt(await formBody({ name: '  Slow Neon Frog ' }), await built(), [0, 1])).toBeNull()
+    const about = 'Frogs, slowly.'
+    expect(await runBuilt(await formBody({ thesis: about }), await built({}, thesisNote('launch', about)), [0, 1])).toBeNull()
+    // a hijacked API swaps something the ASA keeps forever
+    expect(await runBuilt(await formBody(), await built({ unitName: 'QW00P' }), [0, 1])).toMatch(/different ticker/)
+    expect(await runBuilt(await formBody(), await built({ name: 'Slow Neon Fr0g' }), [0, 1])).toMatch(/different name/)
+    expect(await runBuilt(await formBody(), await built({ url: 'https://evil.example/x.png' }), [0, 1])).toMatch(/different image link/)
+    expect(await runBuilt(await formBody(), await built({ metadataHash: new Uint8Array(32).fill(1) }), [0, 1])).toMatch(/different image hash/)
+    // or the note
+    expect(await runBuilt(await formBody({ thesis: about }), await built({}, thesisNote('launch', 'buy my other coin')), [0, 1])).toMatch(/different note/)
+    expect(await runBuilt(await formBody(), await built({}, new TextEncoder().encode('qwoop/v1:j{"k":"launch","b":"x"}')), [0, 1])).toMatch(/different note/)
+  })
+
+  it('a launch and a rebate claim refuse an opt-in to any token', async () => {
+    const optIn = (asset: bigint) => algosdk.makeAssetTransferTxnWithSuggestedParamsFromObject({ sender: me, receiver: me, assetIndex: asset, amount: 0n, suggestedParams: params() })
+    expect(await runBuilt(await formBody(), await built({}, undefined, [optIn(999n)]), [0, 1, 2])).toMatch(/add a token to your wallet/)
+    const rewards = () => appCall(1002n, [sel('claim(address,uint64,byte[])uint64'), algosdk.decodeAddress(me).publicKey, u64(1n), new Uint8Array([0, 0])])
+    expect(runNoAsset([optIn(999n), rewards()], [0, 1], { kind: 'claimRewards' })).toMatch(/add a token to your wallet/)
+    expect(runNoAsset([rewards()], [0], { kind: 'claimRewards' })).toBeNull()
+  })
+})
+
+describe('a Window deposit is checked on chain', () => {
+  const OTHER = algosdk.generateAccount().addr.toString()
+  // the curve box (CurveData: asset at 0, creator at 8) and the ASA's parameters, as a public node serves them
+  const box = (asset: bigint, creator: string) => {
+    const v = new Uint8Array(171)
+    v.set(u64(asset), 0)
+    v.set(algosdk.decodeAddress(creator).publicKey, 8)
+    return btoa(String.fromCharCode(...v))
+  }
+  const node = (asset: bigint, creator: string, unitName: string, name: string) =>
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.includes('/box?name=')) return new Response(JSON.stringify({ name: '', value: box(asset, creator) }))
+      if (url.includes(`/v2/assets/${asset}`)) return new Response(JSON.stringify({ index: Number(asset), params: { 'unit-name': unitName, name } }))
+      return new Response('{}', { status: 404 })
+    })
+  afterEach(() => vi.unstubAllGlobals())
+  const body = { factoryAppId: '1001', launchId: '5', amount: '50000000' }
+  const refused = async (asset: bigint) => {
+    try {
+      await intentFor('deposit', body, asset, [])
+      return null
+    } catch (e) {
+      expect(e).toBeInstanceOf(GroupRefused)
+      return (e as Error).message
+    }
+  }
+
+  it('refuses a deposit into a launch of another token than the page shows', async () => {
+    node(ASSET, OTHER, 'FROG', 'Frog')
+    expect(await refused(ASSET + 1n)).toMatch(/another token than the one on screen/)
+    expect(await refused(ASSET)).toBeNull()
+  })
+
+  it('takes deposits into a QWOOP only when the team launched it, until the $QWOOP id is set', async () => {
+    node(ASSET, OTHER, 'QWOOP', 'Qwoop')
+    expect(await refused(ASSET)).toMatch(/not the official \$QWOOP/)
+    node(ASSET, OTHER, 'QW00P', 'Frog')
+    expect(await refused(ASSET)).toMatch(/not the official \$QWOOP/)
+    node(ASSET, TEAM_ADDR, 'QWOOP', 'Qwoop')
+    expect(await refused(ASSET)).toBeNull()
+    expect(await intentFor('deposit', body, ASSET, [])).toEqual({ kind: 'deposit', factory: 1001n, launchId: 5n, amount: 50_000_000n })
   })
 })
 
@@ -149,7 +293,7 @@ describe('the numbers the browser reads from the chain', () => {
 
   it('prices a closed, unsettled Window as the curve after its deposits settle, so the floor is never 1', () => {
     const fresh = { realAlgo: 0n, tokenReserve: C.DEFAULT_PARAMS.supply }
-    const base = { asset: ASSET, settled: false, ...fresh, completed: false, graduated: false }
+    const base = { asset: ASSET, creator: me, settled: false, ...fresh, completed: false, graduated: false }
     // no deposits: settling changes nothing
     expect(tradeState({ ...base, windowDeposits: 0n })).toEqual(fresh)
     // 5,000 ALGO deposited: the first trade meets the curve after that buy
@@ -163,6 +307,26 @@ describe('the numbers the browser reads from the chain', () => {
     expect(tradeState({ ...base, settled: true, realAlgo: 123n, tokenReserve: 456n, windowDeposits: deposits })).toEqual({ realAlgo: 123n, tokenReserve: 456n })
   })
 
+  it("settles the Window on the curve the creator's first buy left, never on the fresh curve", () => {
+    const P = C.DEFAULT_PARAMS
+    const F = C.DEFAULT_FEES
+    const first = C.quoteCreatorBuy(P, F, C.windowWalletCap(P, F))
+    const left = first.next
+    const base = { asset: ASSET, creator: me, settled: false, ...left, completed: false, graduated: false }
+    // no deposits: the curve is where the first buy left it
+    expect(tradeState({ ...base, windowDeposits: 0n })).toEqual(left)
+    const deposits = 5_000_000_000n
+    const settle = C.settleWindow(P, F, left, deposits)
+    expect(tradeState({ ...base, windowDeposits: deposits })).toEqual(settle.next)
+    // the Window pays more per token than the creator did, and less than if it had settled on the fresh curve
+    expect(settle.algoSpent * first.tokensOut).toBeGreaterThan(first.algoSpent * settle.tokensOut)
+    expect(settle.tokensOut).toBeLessThan(C.settleWindow(P, F, C.initialState(P), deposits).tokensOut)
+    // the creator never gets more than 2% of the supply
+    expect(first.tokensOut * 10_000n).toBeLessThanOrEqual(P.supply * C.WINDOW_WALLET_SHARE_BPS)
+    expect(() => C.quoteCreatorBuy(P, F, C.windowWalletCap(P, F) + 1n)).toThrow(C.CurveError)
+    expect(() => C.quoteCreatorBuy(P, F, C.MIN_WINDOW_DEPOSIT - 1n)).toThrow(C.CurveError)
+  })
+
   it('decodes a curve box and a Tinyman pool state', () => {
     const v = new Uint8Array(171)
     v.set(u64(ASSET), 0)
@@ -170,7 +334,7 @@ describe('the numbers the browser reads from the chain', () => {
     v.set(u64(123n), 49)
     v.set(u64(456n), 57)
     v[170] = 0x80
-    expect(decodeCurve(v)).toEqual({ asset: ASSET, settled: true, realAlgo: 123n, tokenReserve: 456n, windowDeposits: 0n, completed: false, graduated: true })
+    expect(decodeCurve(v)).toEqual({ asset: ASSET, creator: algosdk.encodeAddress(new Uint8Array(32)), settled: true, realAlgo: 123n, tokenReserve: 456n, windowDeposits: 0n, completed: false, graduated: true })
     expect(() => decodeCurve(new Uint8Array(170))).toThrow()
     const k = (s: string) => btoa(s)
     const kv = [

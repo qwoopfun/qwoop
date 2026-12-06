@@ -134,14 +134,14 @@ describe('the $QWOOP buyback, from the curve to Tinyman, on LocalNet', () => {
 
   beforeAll(async () => {
     caller = await funded(algo(5).microAlgo)
-    // $QWOOP is launched like any token, with no creator deposit
+    // $QWOOP is launched like any token, here with no creator first buy
     const creator = await funded(algo(20).microAlgo)
     launchId = (await d.factory.state.global.launches()) ?? 0n
-    const cost = (await d.factory.send.launchCost({ args: { creatorDeposit: 0 } })).return!
+    const cost = (await d.factory.send.launchCost({ args: { creatorBuy: 0 } })).return!
     asset = (
       await d.factory.send.launch({
         sender: creator,
-        args: { pay: pay(creator, cost), name: 'Qwoop', unitName: 'QWOOP', url: 'https://qwoop.fun/t/qwoop.json', metadataHash: new Uint8Array(32), creatorDeposit: 0 },
+        args: { pay: pay(creator, cost), name: 'Qwoop', unitName: 'QWOOP', url: 'https://qwoop.fun/t/qwoop.json', metadataHash: new Uint8Array(32), creatorBuy: 0 },
         coverAppCallInnerTransactionFees: true,
         maxFee: microAlgo(10_000),
       })

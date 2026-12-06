@@ -2,7 +2,8 @@
  * The whole backend on AlgoKit LocalNet, for looking at the web app on chain data:
  * deploys Tinyman v2 and Qwoop, runs the indexer, holder snapshots and keeper in a loop, serves the
  * API on :8787 with a fee sponsor, and seeds three tokens through the API itself (one in its
- * Window, one on the curve with trades and theses, one graduated with pool swaps).
+ * Window, one on the curve with the creator's first buy at launch, trades and theses, one graduated
+ * with pool swaps).
  *
  *   npx tsx apps/api/scripts/localnet-stack.ts
  *   NEXT_PUBLIC_QWOOP_API=http://127.0.0.1:8787 NEXT_PUBLIC_QWOOP_NETWORK=localnet npm run dev -w apps/web
@@ -113,18 +114,20 @@ const tick = async (n: number) => {
   for (let i = 0; i < n; i++) await algorand.send.payment({ sender: dispenser, receiver: dispenser, amount: microAlgo(0), note: `stack ${Date.now()} ${i}` })
 }
 const hash = Buffer.alloc(32).toString('base64')
-const launch = async (who: algosdk.Account, name: string, ticker: string, about: string) => {
+/** `creatorBuy`: the creator's first buy in microAlgo, made in the launch call before the Window (0: none). */
+const launch = async (who: algosdk.Account, name: string, ticker: string, about: string, creatorBuy = 0n) => {
   const launchId = ((await d.factory.state.global.launches()) ?? 0n).toString()
-  const r = await run('launch', { name, unitName: ticker, url: `ipfs://bafy${ticker.toLowerCase()}`, metadataHash: hash, creatorDeposit: '0', thesis: about }, who)
+  const r = await run('launch', { name, unitName: ticker, url: `ipfs://bafy${ticker.toLowerCase()}`, metadataHash: hash, creatorBuy: creatorBuy.toString(), thesis: about }, who)
   await syncToChain()
   return { launchId, asset: String(r.result) }
 }
 
-// 1. on the curve: a Window, then trades with theses
+// 1. on the curve: the creator's first buy at launch (before the Window, at the start price, locked
+// until graduation), a Window, then trades with theses
 const alice = await wallet(algo(20_000).microAlgo)
 const bob = await wallet(algo(20_000).microAlgo)
 const carol = await wallet(algo(20_000).microAlgo)
-const frog = await launch(alice, 'Slow Neon Frog', 'FROG', 'A frog that waits for the Window like everyone else.')
+const frog = await launch(alice, 'Slow Neon Frog', 'FROG', 'I bought 50 ALGO first, at the start price, locked until graduation. The Window is next.', algo(50).microAlgo)
 await run('deposit', { launchId: frog.launchId, amount: algo(200).microAlgo.toString(), thesis: 'Same price as the bots, finally.' }, bob)
 await run('deposit', { launchId: frog.launchId, amount: algo(120).microAlgo.toString() }, carol)
 await tick(Number(C.WINDOW_ROUNDS) + 1)
@@ -171,7 +174,7 @@ console.log('KOI in its Window', koi)
   const who = { alice: alice.addr.toString(), bob: bob.addr.toString(), carol: carol.addr.toString(), whale: whale.addr.toString(), fresh: fresh.addr.toString() }
   await db.insertInto('accounts').values(Object.values(who).map((address) => ({ address }))).onConflict((oc) => oc.column('address').doNothing()).execute()
   const calls = [
-    { launch: frog, author: who.bob, body: 'In from the Window at the same price as everyone. The creator share is locked. Holding.', at: 42 },
+    { launch: frog, author: who.bob, body: 'In from the Window at the same price as every other depositor. The creator bought first, and that is locked until graduation. Holding.', at: 42 },
     { launch: frog, author: who.carol, body: 'Bought after the Window closed. Many small wallets trade it, not one.', at: 25 },
     { launch: otter, author: who.whale, body: 'Filled the curve so it could graduate. Liquidity is locked for good on Tinyman.', at: 14 },
     { launch: otter, author: who.fresh, body: 'Bought on the pool after graduation.', at: 6 },

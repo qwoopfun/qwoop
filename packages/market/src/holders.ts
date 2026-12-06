@@ -1,7 +1,9 @@
 /**
  * Holders of one token on the curve, projected from the factory events. Mirrors the contract:
- * window shares become balances when claimed (the creator's are locked instead), buys add,
- * sells subtract. Deposits waiting for their claim are tracked apart.
+ * the creator's first buy is locked until graduation (CreatorBought, at launch, on current
+ * factories; on older factories it was the creator's window deposit, locked when claimed),
+ * window shares become balances when claimed, buys add, sells subtract. Deposits waiting for
+ * their claim are tracked apart.
  */
 
 import type { FactoryEvent } from './events.js'
@@ -21,6 +23,10 @@ export interface HolderRow {
 export class HolderBook {
   readonly asset: bigint
   creator: string | null = null
+  /**
+   * The creator's tokens locked in the curve until graduation: the first buy at launch
+   * (CreatorBought), or the creator's window share on older factories (WindowClaimed, locked).
+   */
   creatorLocked = 0n
   /** Tokens the curve has sold (supply minus the curve's reserve), from the latest event. */
   sold = 0n
@@ -44,6 +50,13 @@ export class HolderBook {
       case 'Launched':
         this.creator = e.creator
         break
+      case 'CreatorBought':
+        // in the launch call, right after Launched: the tokens stay in the curve, locked for the creator
+        if (this.creator !== null && e.creator !== this.creator) throw new HolderError(`first buy by someone else than the creator: ${e.creator}`)
+        this.creator = e.creator
+        this.sold = supply - e.tokenReserve
+        this.creatorLocked += e.tokens
+        break
       case 'Deposited':
         this.deposits.set(e.depositor, e.walletTotal)
         break
@@ -62,7 +75,7 @@ export class HolderBook {
         if (e.isBuy) this.add(e.trader, e.tokens)
         else if (this.completed && !this.graduated && e.trader === this.creator) {
           // a sell on a complete curve means its exit is open: the factory takes the creator's
-          // locked window tokens first, then the balance
+          // locked tokens (first buy or window share) first, then the balance
           const fromLocked = e.tokens < this.creatorLocked ? e.tokens : this.creatorLocked
           this.creatorLocked -= fromLocked
           if (e.tokens > fromLocked) this.add(e.trader, -(e.tokens - fromLocked))
@@ -78,7 +91,7 @@ export class HolderBook {
         break
       case 'TokensClaimed':
         // The tokens move to the holder's wallet as the ASA: the balance stays theirs, and the
-        // creator's locked window tokens become free. After graduation the ASA holdings are the truth.
+        // creator's locked tokens become free. After graduation the ASA holdings are the truth.
         if (e.holder === this.creator && this.creatorLocked > 0n) {
           this.add(e.holder, this.creatorLocked)
           this.creatorLocked = 0n

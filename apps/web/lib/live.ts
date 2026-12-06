@@ -54,7 +54,9 @@ const EMPTY_SAFETY: TokenView['safety'] = { score: 0, level: 'caution', signals:
 /** A feed row: everything the list and the cards show. */
 export function summaryView(l: LaunchSummary, round: bigint | null): TokenView {
   const stage = stageOf(l.status)
-  const price = stage === 'window' ? launchPrice() : Number(l.price)
+  // the curve's price, in the Window too: the creator's first buy at launch (factories from 1.1)
+  // moves the curve before the Window opens, and the API's market cap and changes use this price
+  const price = Number(l.price)
   return {
     asset: l.assetId,
     name: l.name,

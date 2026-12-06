@@ -38,6 +38,8 @@ export interface DeployParams {
   rewardsPoster?: string
   /** Can only cancel a cashback root before it goes live (default: the treasury). */
   rewardsGuardian?: string
+  /** Called right after each app is created, before the next transaction, so no id is ever lost. */
+  onCreated?: (name: 'burnVault' | 'buyback' | 'rewards' | 'factory', appId: bigint) => void
 }
 
 export interface Deployment {
@@ -55,6 +57,7 @@ export async function deployQwoop(algorand: AlgorandClient, p: DeployParams): Pr
     algorand.send.payment({ sender: p.deployer, receiver, amount: microAlgo(APP_ACCOUNT_MBR) })
 
   const burnVault = (await algorand.client.getTypedAppFactory(BurnVaultFactory, { defaultSender: p.deployer }).send.create.bare()).appClient
+  p.onCreated?.('burnVault', burnVault.appId)
   await fund(burnVault.appAddress)
 
   const buyback = (
@@ -62,6 +65,7 @@ export async function deployQwoop(algorand: AlgorandClient, p: DeployParams): Pr
       args: { treasury: p.treasury, treasuryBps: p.treasuryBps, burnVault: burnVault.appId, tinyman: p.tinyman },
     })
   ).appClient
+  p.onCreated?.('buyback', buyback.appId)
   await fund(buyback.appAddress)
 
   const rewards = (
@@ -69,6 +73,7 @@ export async function deployQwoop(algorand: AlgorandClient, p: DeployParams): Pr
       args: { buyback: buyback.appAddress.toString(), poster: p.rewardsPoster ?? p.treasury, guardian: p.rewardsGuardian ?? p.treasury },
     })
   ).appClient
+  p.onCreated?.('rewards', rewards.appId)
   await fund(rewards.appAddress)
 
   const factory = (
@@ -76,6 +81,7 @@ export async function deployQwoop(algorand: AlgorandClient, p: DeployParams): Pr
       args: { platform: buyback.appAddress.toString(), burnVault: burnVault.appId, tinyman: p.tinyman, nfdRegistry: p.nfdRegistry, nodeOperator: p.nodeOperator ?? p.treasury, rewards: rewards.appAddress.toString() },
     })
   ).appClient
+  p.onCreated?.('factory', factory.appId)
   await fund(factory.appAddress)
 
   await buyback.send.setFactory({ sender: p.deployer, args: { factory: factory.appId }, populateAppCallResources: true })
@@ -104,6 +110,54 @@ export async function deployFactoryVersion(
   ).appClient
   await algorand.send.payment({ sender: p.deployer, receiver: factory.appAddress, amount: microAlgo(APP_ACCOUNT_MBR) })
   return factory
+}
+
+/** What set-token prints before it asks for the go-ahead. */
+export interface QwoopLaunchInfo {
+  assetName: string
+  unitName: string
+  creator: string
+  launchRound: bigint
+  /** Tokens of the creator's first buy, locked in the curve. */
+  creatorLocked: bigint
+}
+
+/**
+ * Checks, before the irreversible setToken, that launch `launchId` on `factory` is OUR $QWOOP:
+ * its ASA is `assetId`, unit QWOOP, created by the factory, and the launch was made by `team` (the
+ * team address). Anyone can launch a token named Qwoop with the unit QWOOP on the factory, but
+ * only the team's key can make a launch whose creator is the team address. Throws on any mismatch.
+ */
+export async function checkQwoopLaunch(
+  algorand: AlgorandClient,
+  factory: QwoopFactoryClient,
+  p: { launchId: bigint; assetId: bigint; team: string },
+): Promise<QwoopLaunchInfo> {
+  const factoryAddress = factory.appAddress.toString()
+  const curve = (await factory.send.getCurve({ args: { launchId: p.launchId } })).return
+  if (!curve) throw new Error(`launch ${p.launchId} not found on factory ${factory.appId}`)
+  if (curve.asset !== p.assetId) throw new Error(`launch ${p.launchId} is ASA ${curve.asset}, not ${p.assetId}: check the launch id`)
+  if (curve.creator !== p.team) {
+    throw new Error(`launch ${p.launchId} was made by ${curve.creator}, not by the team ${p.team}: a copy, not our $QWOOP`)
+  }
+  const asa = await algorand.asset.getById(p.assetId)
+  if (asa.unitName !== 'QWOOP') throw new Error(`ASA ${p.assetId} has unit name ${asa.unitName ?? '(none)'}, not QWOOP`)
+  if (asa.creator !== factoryAddress) throw new Error(`ASA ${p.assetId} was created by ${asa.creator}, not by the factory ${factoryAddress}`)
+  return { assetName: asa.assetName ?? '', unitName: asa.unitName, creator: curve.creator, launchRound: curve.launchRound, creatorLocked: curve.creatorLocked }
+}
+
+/**
+ * Asks on the terminal and resolves true only if the answer is exactly `expected` (trimmed).
+ * For the mainnet scripts only: a go-ahead typed by the owner, never a default.
+ */
+export async function confirmTyped(question: string, expected: string): Promise<boolean> {
+  const { createInterface } = await import('node:readline/promises')
+  const rl = createInterface({ input: process.stdin, output: process.stdout })
+  try {
+    return (await rl.question(question)).trim() === expected
+  } finally {
+    rl.close()
+  }
 }
 
 /** After $QWOOP is launched on the factory: tell the buyback which launch it buys. Once, by the deployer. */

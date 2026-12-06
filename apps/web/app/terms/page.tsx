@@ -1,15 +1,15 @@
 import * as C from '@qwoop/curve'
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { fmtAlgo } from '@/lib/format'
 
 export const metadata: Metadata = {
   title: 'Terms',
   description: 'The terms of using the Qwoop site and the rules its contracts follow.',
 }
 
-// the Window's per-wallet cap, from the same math the contract runs
-const CAP = fmtAlgo(Number(C.windowWalletCap(C.DEFAULT_PARAMS, C.DEFAULT_FEES)) / 1e6)
+// the Window's per-wallet cap (also the creator's first-buy cap), from the same math the contract
+// runs, written out in full (329.828901): a rounded figure would be just above the cap
+const CAP = (Number(C.windowWalletCap(C.DEFAULT_PARAMS, C.DEFAULT_FEES)) / 1e6).toString()
 const RULES = 'https://github.com/qwoopfun/qwoop/blob/main/docs/RULES.md'
 const SECURITY = 'https://github.com/qwoopfun/qwoop/blob/main/SECURITY.md'
 
@@ -57,8 +57,8 @@ export default function TermsPage() {
           Launching costs 10 ALGO plus the chain&apos;s minimum balances.
         </li>
         <li>
-          <b>The Window.</b> For the first 10 rounds (~28 seconds) buys are deposits, capped at {CAP} ALGO per wallet (the cost of 2% of the supply), the creator included. When it closes, all deposits go in as one buy
-          and everyone gets the same price, pro rata. Deposits above what the curve can fill are refunded pro rata.
+          <b>The Window.</b> For the first 10 rounds (~28 seconds) buys are deposits, capped at {CAP} ALGO per wallet (the cost of 2% of the supply on the fresh curve). The creator cannot deposit. When it closes,
+          all deposits go in as one buy, on the curve as the launch left it (after the creator&apos;s first buy, if any), and every depositor gets the same price, pro rata. Deposits above what the curve can fill are refunded pro rata.
         </li>
         <li>
           <b>The curve.</b> A constant-product bonding curve with 16,000 virtual ALGO. It completes at 40,000 real ALGO, after 71.43% of the supply is sold. Rounding always favours the curve.
@@ -68,7 +68,9 @@ export default function TermsPage() {
           to the treasury, 80% buys $QWOOP and locks it forever in a vault with no way out (buy and burn).
         </li>
         <li>
-          <b>The creator.</b> The creator&apos;s Window tokens are locked until graduation. The creator cannot change anything, pause trading or touch the liquidity.
+          <b>The creator.</b> The creator may make a first buy inside the launch transaction, before the Window opens: on the fresh curve, starting at the start price, with the normal 1% fee, from 0.1 to {CAP}
+          ALGO, so at most 2% of the supply. Those tokens are locked until graduation, when they unlock in full. If the curve fills but does not graduate, they can be sold when sells reopen; if the curve never
+          fills, they stay locked for good. The creator cannot change anything, pause trading or touch the liquidity.
         </li>
         <li>
           <b>Graduation.</b> When the curve completes, anyone can graduate the token to a Tinyman v2 pool at exactly the curve&apos;s final price. The LP tokens stay in the contract forever, so the liquidity can

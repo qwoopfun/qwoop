@@ -2,7 +2,7 @@ import { AlgorandClient, Config, algo, microAlgo } from '@algorandfoundation/alg
 import { nullLogger } from '@algorandfoundation/algokit-utils/types/logging'
 import * as C from '@qwoop/curve'
 import { type QwoopDb, createDb, createPool, loadMigrations, migrateUp } from '@qwoop/db'
-import { POOL_BOOTSTRAP_FUNDING, poolProgram } from '@qwoop/market'
+import { POOL_BOOTSTRAP_FUNDING, launchPrice, poolProgram } from '@qwoop/market'
 import algosdk from 'algosdk'
 import type { FastifyInstance } from 'fastify'
 import { sql } from 'kysely'
@@ -13,6 +13,7 @@ import { QwoopIndexer } from '../../indexer/src/indexer.js'
 import { buildApp } from '../src/app.js'
 import { housekeeping } from '../src/housekeeping.js'
 import { chainFor } from '../src/referrals.js'
+import { curveBoxName } from '../src/routes/tx.js'
 import { Sponsor } from '../src/sponsor.js'
 
 /**
@@ -25,7 +26,12 @@ if (!/127\.0\.0\.1|localhost/.test(DB_URL)) throw new Error('QWOOP_TEST_DATABASE
 Config.configure({ logger: nullLogger })
 const P = C.DEFAULT_PARAMS
 const F = C.DEFAULT_FEES
+const CAP = C.windowWalletCap(P, F)
 const ORIGIN = 'http://localhost:3000'
+/** The first-buy tests ask from their own IP: the per-IP limit of 30 groups a minute is real. */
+const FIRST_BUY_IP = '192.0.2.10'
+/** The launch race test asks from its own IP too. */
+const RACE_IP = '192.0.2.11'
 
 const algorand = AlgorandClient.defaultLocalNet()
 const algod = algorand.client.algod
@@ -60,8 +66,9 @@ async function syncToChain(): Promise<void> {
 }
 const balance = async (a: algosdk.Account) => (await algod.accountInformation(a.addr).do()).amount
 
-async function post(url: string, payload: unknown, headers: Record<string, string> = {}): Promise<{ status: number; body: Json; headers: Record<string, unknown> }> {
-  const r = await app.inject({ method: 'POST', url, payload: payload as Json, headers: { origin: ORIGIN, ...headers } })
+/** `remote`: the client IP (the per-IP rate limits are real; the default is the loopback). */
+async function post(url: string, payload: unknown, headers: Record<string, string> = {}, remote?: string): Promise<{ status: number; body: Json; headers: Record<string, unknown> }> {
+  const r = await app.inject({ method: 'POST', url, payload: payload as Json, headers: { origin: ORIGIN, ...headers }, ...(remote ? { remoteAddress: remote } : {}) })
   return { status: r.statusCode, body: r.json() as Json, headers: r.headers }
 }
 async function get(url: string, headers: Record<string, string> = {}): Promise<{ status: number; body: Json; headers: Record<string, unknown> }> {
@@ -74,14 +81,14 @@ function sign(q: Json, who: algosdk.Account): string[] {
   const txns = q.txns as string[]
   return (q.signIndexes as number[]).map((i) => Buffer.from(algosdk.decodeUnsignedTransaction(Buffer.from(txns[i]!, 'base64')).signTxn(who.sk)).toString('base64'))
 }
-async function quote(method: string, body: Json): Promise<Json> {
-  const r = await post(`/v1/tx/${method}`, body)
+async function quote(method: string, body: Json, remote?: string): Promise<Json> {
+  const r = await post(`/v1/tx/${method}`, body, {}, remote)
   if (r.status !== 200) throw new Error(`${method}: ${r.status} ${JSON.stringify(r.body)}`)
   return r.body
 }
-async function run(method: string, body: Json, who: algosdk.Account): Promise<Json> {
-  const q = await quote(method, { sender: who.addr.toString(), ...body })
-  const r = await post('/v1/tx/submit', { quoteId: q.quoteId, signed: sign(q, who) })
+async function run(method: string, body: Json, who: algosdk.Account, remote?: string): Promise<Json> {
+  const q = await quote(method, { sender: who.addr.toString(), ...body }, remote)
+  const r = await post('/v1/tx/submit', { quoteId: q.quoteId, signed: sign(q, who) }, {}, remote)
   if (r.status !== 200) throw new Error(`${method} submit: ${r.status} ${JSON.stringify(r.body)}`)
   return { ...r.body, quote: q }
 }
@@ -126,6 +133,7 @@ describe('the API on LocalNet', () => {
   let buyer: algosdk.Account
   let launchId: bigint
   let asset: bigint
+  let launchFee: bigint
 
   it('answers with the security headers and the status', async () => {
     const r = await get('/v1/status')
@@ -145,10 +153,12 @@ describe('the API on LocalNet', () => {
     creator = await wallet(algo(100).microAlgo)
     const before = await balance(creator)
     launchId = (await d.factory.state.global.launches()) ?? 0n
-    const cost = (await d.factory.send.launchCost({ args: { creatorDeposit: 0n } })).return!
-    const r = await run('launch', { name: 'Api Test', unitName: 'APIT', url: 'ipfs://bafytest', metadataHash: Buffer.alloc(32).toString('base64'), creatorDeposit: '0', thesis: 'Built by the API.' }, creator)
+    const cost = (await d.factory.send.launchCost({ args: { creatorBuy: 0n } })).return!
+    const r = await run('launch', { name: 'Api Test', unitName: 'APIT', url: 'ipfs://bafytest', metadataHash: Buffer.alloc(32).toString('base64'), creatorBuy: '0', thesis: 'Built by the API.' }, creator)
     expect(r.state).toBe('confirmed')
     expect(r.sponsored).toBe(true)
+    launchFee = BigInt((r.quote as Json).feeMicro as string)
+    expect((r.events as Json[]).map((e) => e.name)).toEqual(['Launched'])
     asset = BigInt(r.result as string)
     expect(asset).toBeGreaterThan(0n)
     expect((r.events as Json[]).some((e) => e.name === 'Launched')).toBe(true)
@@ -177,6 +187,112 @@ describe('the API on LocalNet', () => {
     expect(r.body.message).toBe('window open: use deposit')
   })
 
+  it("launches with the creator's first buy: bought in the launch call at the start price, locked, the op-up in the fee", async () => {
+    const maker = await wallet(CAP + algo(20).microAlgo)
+    const before = await balance(maker)
+    const id = (await d.factory.state.global.launches()) ?? 0n
+    const cost = (await d.factory.send.launchCost({ args: { creatorBuy: CAP } })).return!
+    const body = { name: 'First Buy', unitName: 'FRST', url: 'ipfs://bafyfirst', metadataHash: Buffer.alloc(32).toString('base64'), creatorBuy: CAP.toString(), thesis: 'I buy first, at the start price.' }
+    const r = await run('launch', body, maker, FIRST_BUY_IP)
+    expect(r.state).toBe('confirmed')
+    expect(r.sponsored).toBe(true)
+    // the quote inside the launch needs one inner op-up call, paid from the group's fee credit
+    expect(BigInt((r.quote as Json).feeMicro as string)).toBe(launchFee + 1_000n)
+    // exactly launchCost(CAP) left the creator's account, the cap included: the sponsor paid the fee
+    expect(before - (await balance(maker))).toBe(cost)
+    const events = r.events as Json[]
+    expect(events.map((e) => e.name)).toEqual(['Launched', 'CreatorBought'])
+    const q = C.quoteCreatorBuy(P, F, CAP)
+    expect(events[0]).toMatchObject({ creatorBuy: CAP.toString() })
+    expect(events[1]).toMatchObject({ creator: maker.addr.toString(), algo: q.algoSpent.toString(), tokens: q.tokensOut.toString(), realAlgo: q.next.realAlgo.toString() })
+
+    await syncToChain()
+    const l = (await get(`/v1/launches/${id}`)).body.launch as Json
+    expect(l).toMatchObject({ status: 'window', creatorBuy: CAP.toString(), creatorBuyTokens: q.tokensOut.toString(), trades: 1 })
+    // the first buy moved the curve before the window: the price shows it
+    expect(Number(l.price)).toBeGreaterThan(launchPrice())
+    expect(l.change24hBps as number).toBeGreaterThan(0)
+    const holders = (await get(`/v1/launches/${id}/holders`)).body.holders as Json[]
+    expect(holders.find((h) => h.address === maker.addr.toString())).toMatchObject({ isCreator: true, inApp: '0', locked: q.tokensOut.toString() })
+    const trades = (await get(`/v1/launches/${id}/trades?limit=5`)).body.trades as Json[]
+    expect(trades.map((t) => [t.phase, t.side, t.trader])).toEqual([['curve', 'buy', maker.addr.toString()]])
+    // and the creator cannot also deposit in the window
+    const dep = await post('/v1/tx/deposit', { sender: maker.addr.toString(), launchId: id.toString(), amount: algo(1).microAlgo.toString() }, {}, FIRST_BUY_IP)
+    expect(dep.status).toBe(422)
+    expect(dep.body.message).toBe('the creator buys at launch')
+    // the first launch keeps no first buy
+    expect((await get(`/v1/launches/${launchId}`)).body.launch).toMatchObject({ creatorBuy: '0', creatorBuyTokens: null })
+  })
+
+  it("passes the site's own guard: the launch group the API composes from the form's exact body, first buy at the cap", async () => {
+    // the browser modules read their network and app ids from NEXT_PUBLIC_* when they load
+    process.env.NEXT_PUBLIC_QWOOP_NETWORK = 'localnet'
+    const { checkGroup } = await import('../../web/lib/guard')
+    const { intentFor } = await import('../../web/lib/useTx')
+    const maker = await wallet(CAP + algo(20).microAlgo)
+    const image = 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+    const name = '  Șoarecele Țânțar Ăîâ șț '
+    expect(Buffer.byteLength(name.trim(), 'utf8')).toBe(32)
+    // what LaunchForm sends (apps/web/components/LaunchForm.tsx submit), the About with an emoji and a new line
+    const body = {
+      name: name.trim(),
+      unitName: 'soar'.toUpperCase(),
+      url: image.trim(),
+      metadataHash: Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(image.trim()))).toString('base64'),
+      creatorBuy: CAP.toString(),
+      falcon: false,
+      thesis: 'Mice first 🐭\nthen the moon.',
+    }
+    const q = await quote('launch', { sender: maker.addr.toString(), ...body }, '192.0.2.12')
+    expect(q.sponsored).toBe(true)
+    const group = (q.txns as string[]).map((b) => new Uint8Array(Buffer.from(b, 'base64')))
+    const intent = await intentFor('launch', body, undefined, group)
+    const genesisHash = Buffer.from((await algod.getTransactionParams().do()).genesisHash ?? new Uint8Array()).toString('base64')
+    const apps = { factories: [d.factory.appId], rewards: null, tinyman, buyback: d.buyback.appId }
+    expect(() => checkGroup(group, q.signIndexes as number[], maker.addr.toString(), apps, true, undefined, { intent, genesisHash })).not.toThrow()
+    // and the guarded group lands as built
+    const r = await post('/v1/tx/submit', { quoteId: q.quoteId, signed: sign(q, maker) }, {}, '192.0.2.12')
+    expect(r.status).toBe(200)
+    expect(r.body.state).toBe('confirmed')
+    expect((r.body.events as Json[]).map((e) => e.name)).toEqual(['Launched', 'CreatorBought'])
+    const params = await algod.getAssetByID(BigInt(r.body.result as string)).do()
+    expect(params.params.name).toBe(body.name)
+    expect(params.params.unitName).toBe('SOAR')
+  })
+
+  it('lands a launch quoted before another launch confirmed: the group names the next curve boxes, the id comes from the event', async () => {
+    const a = await wallet(algo(30).microAlgo)
+    const b = await wallet(algo(30).microAlgo)
+    const n = (await d.factory.state.global.launches()) ?? 0n
+    const body = (name: string, unitName: string) => ({ name, unitName, url: 'ipfs://bafyrace', metadataHash: Buffer.alloc(32).toString('base64'), creatorBuy: '0' })
+    const qa = await quote('launch', { sender: a.addr.toString(), ...body('Race A', 'RACEA') }, RACE_IP)
+    // the launch call names c||N ... c||N+7, within the 8 references one call may hold
+    const call = (qa.txns as string[]).map((t) => algosdk.decodeUnsignedTransaction(Buffer.from(t, 'base64'))).find((t) => t.applicationCall?.appIndex === d.factory.appId)!.applicationCall!
+    expect(call.accounts.length + call.foreignApps.length + call.foreignAssets.length + call.boxes.length).toBeLessThanOrEqual(8)
+    expect(call.boxes.map((x) => Buffer.from(x.name).toString('hex'))).toEqual(Array.from({ length: 8 }, (_, k) => Buffer.from(curveBoxName(n + BigInt(k))).toString('hex')))
+    // B launches and confirms while A is still signing: B takes id N
+    const rb = await run('launch', body('Race B', 'RACEB'), b, RACE_IP)
+    expect((rb.events as Json[])[0]).toMatchObject({ name: 'Launched', launchId: n.toString() })
+    // A's group, built for N, still lands, as launch N+1, with the ASA the call returned
+    const ra = await post('/v1/tx/submit', { quoteId: qa.quoteId, signed: sign(qa, a) }, {}, RACE_IP)
+    expect(ra.status).toBe(200)
+    expect((ra.body.events as Json[])[0]).toMatchObject({ name: 'Launched', launchId: (n + 1n).toString(), asset: ra.body.result, creator: a.addr.toString() })
+    expect((await d.factory.send.getCurve({ args: { launchId: n + 1n } })).return?.asset).toBe(BigInt(ra.body.result as string))
+  })
+
+  it('refuses a first buy below the minimum or above the cap with the contract message, and the old field name', async () => {
+    // enough for the launch fee and the cap: the payment goes through, and the contract refuses
+    const maker = await wallet(CAP + algo(20).microAlgo)
+    const base = { sender: maker.addr.toString(), name: 'Bad Buy', unitName: 'BAD', url: 'ipfs://bafybad', metadataHash: Buffer.alloc(32).toString('base64') }
+    const low = await post('/v1/tx/launch', { ...base, creatorBuy: (C.MIN_WINDOW_DEPOSIT - 1n).toString() }, {}, FIRST_BUY_IP)
+    expect([low.status, low.body.message]).toEqual([422, 'buy below minimum'])
+    const high = await post('/v1/tx/launch', { ...base, creatorBuy: (CAP + 1n).toString() }, {}, FIRST_BUY_IP)
+    expect([high.status, high.body.message]).toEqual([422, 'creator buy cap'])
+    const old = await post('/v1/tx/launch', { ...base, creatorDeposit: '0' }, {}, FIRST_BUY_IP)
+    expect(old.status).toBe(422)
+    expect(old.body.message).toMatch(/launch form has changed/)
+  })
+
   it('buys on the curve after the Window: exact quote, slippage floor, and the window share claimed on the way', async () => {
     for (let i = 0; i < Number(C.WINDOW_ROUNDS) + 1; i++) await nextRound()
     const q = await quote('buy', { sender: buyer.addr.toString(), launchId: launchId.toString(), algoIn: algo(10).microAlgo.toString(), slippageBps: 200 })
@@ -196,6 +312,22 @@ describe('the API on LocalNet', () => {
     const pq = await get(`/v1/quote?launchId=${launchId}&side=buy&amount=${algo(3).microAlgo}`)
     const bq = await quote('buy', { sender: buyer.addr.toString(), launchId: launchId.toString(), algoIn: algo(3).microAlgo.toString() })
     expect(pq.body.tokensOut).toBe(bq.expectedOut)
+  })
+
+  it('builds the group unsponsored when the sponsor is drained, instead of failing every group', async () => {
+    // an account that was never funded: nothing above its minimum balance
+    const dry = algosdk.generateAccount()
+    const drained = await buildApp({ db, algorand, sponsor: new Sponsor(db, algorand, { addr: dry.addr, sign: (t) => t.signTxn(dry.sk) }), config: app.deps.config })
+    try {
+      const r = await drained.inject({ method: 'POST', url: '/v1/tx/buy', payload: { sender: buyer.addr.toString(), launchId: launchId.toString(), algoIn: algo(5).microAlgo.toString() }, headers: { origin: ORIGIN } })
+      expect(r.statusCode).toBe(200)
+      expect(r.json()).toMatchObject({ sponsored: false, reason: 'sponsor_low_balance' })
+      expect(BigInt((r.json() as Json).userFeeMicro as string)).toBeGreaterThanOrEqual(2_000n)
+      const st = (await drained.inject({ method: 'GET', url: '/v1/status' })).json() as Json
+      expect((st.sponsor as Json).enabled).toBe(false)
+    } finally {
+      await drained.close()
+    }
   })
 
   it('does not sponsor a trade under 1 ALGO: the user pays the fee on the same group', async () => {
@@ -252,9 +384,12 @@ describe('the API on LocalNet', () => {
 
   it('gives the coins table every interval: change, volume, traders and txns from the trades, the ATH from the candles', async () => {
     await syncToChain()
-    const row = ((await get('/v1/launches?sort=last_trade&spark=5m')).body.launches as Json[])[0]!
-    // the launch with the latest trade comes first, and the spark covers the asked interval
-    expect(row.launchId).toBe(launchId.toString())
+    const rows = (await get('/v1/launches?sort=last_trade&spark=5m')).body.launches as Json[]
+    // the launch with the latest trade comes first (LocalNet block times can tie with the other
+    // launch's first buy: then the newer launch goes first), and the spark covers the asked interval
+    const row = rows.find((l) => l.launchId === launchId.toString())!
+    expect(rows.every((l) => (l.lastTradeAt as number) <= (rows[0]!.lastTradeAt as number))).toBe(true)
+    expect(row.lastTradeAt).toBe(rows[0]!.lastTradeAt)
     expect(row.sparkInterval).toBe('5m')
     expect(((await get('/v1/launches?sort=new')).body.launches as Json[])[0]!.sparkInterval).toBe('24h')
     expect((await get('/v1/launches?spark=2m')).status).toBe(400)
@@ -373,6 +508,10 @@ describe('the API on LocalNet', () => {
     const sq = s.quote as Json
     // a sell pays 0.5% of its minimum ALGO out, from the ALGO the swap has just paid
     expect(BigInt(sq.terminalFeeMicro as string)).toBe((BigInt(sq.minOut as string) * 50n) / 10_000n)
+    expect(sq.sponsored).toBe(true)
+    // a minOut of 1 would make that fee 0: refused, it is more than 50% under the expected output
+    const low = await post('/v1/tx/marketSell', { sender: trader.addr.toString(), assetId: outside.toString(), tokensIn: (got / 8n).toString(), minOut: '1' })
+    expect([low.status, low.body.error]).toEqual([422, 'min_out_too_low'])
     expect((await algod.accountInformation(buybackAddr).do()).amount - feeBefore).toBe(50_000n + BigInt(sq.terminalFeeMicro as string))
 
     // a token with no pool: refused before any simulation, with a plain message

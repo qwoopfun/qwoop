@@ -30,8 +30,8 @@ export default function RisksPage() {
         The site marks tokens whose ticker or name copies a well-known Algorand token as &quot;Not the official …&quot;, but the list is short and a clever lookalike can get past it. Always check the asset ID.
       </p>
       <p>
-        The safety score counts a few facts read from the chain (bundled wallets, the top 10 holders, the creator&apos;s share, the creator&apos;s other launches). A high score is not a promise that a token is safe or
-        honest.
+        The safety score counts a few facts read from the chain (the top 10 holders, the creator&apos;s share, the creator&apos;s other launches). It does not yet check whether several wallets belong to one person:
+        one person can deposit from many wallets, the creator included. A high score is not a promise that a token is safe or honest.
       </p>
 
       <h2>No external audit</h2>
@@ -75,8 +75,10 @@ export default function RisksPage() {
       <h2>How trades can surprise you</h2>
       <ul>
         <li>
-          <b>The Window.</b> In the first 10 blocks (~28 seconds) a buy is a deposit. Everyone gets the same price, but nobody knows that price until the Window closes. If deposits exceed what is left on the
-          curve, the excess comes back to you pro rata. You cannot sell during the Window.
+          <b>The Window.</b> In the first 10 blocks (~28 seconds) a buy is a deposit. Every depositor gets the same price, but nobody knows that price until the Window closes. If deposits exceed what is left on the
+          curve, the excess comes back to you pro rata. You cannot sell during the Window. The creator may buy first, in the launch transaction, on the fresh curve from the start price (at most 2% of the
+          supply, locked until graduation); when they do, the Window&apos;s price is higher than theirs. At graduation those tokens unlock in full, with no vesting, and the creator can sell them. If the curve
+          fills and does not graduate within 30 days, the creator can also sell them back to the curve.
         </li>
         <li>
           <b>Slippage.</b> On the curve and on the pool, the price can move between the quote and the block. Your slippage limit caps how far; past it, the trade fails and nothing is spent.

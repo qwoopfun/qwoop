@@ -47,6 +47,31 @@ describe('prices', () => {
     )
     expect(p).toEqual({ time: 100, price: 20_000 / 800_000_000, volume: 5_000_000n })
   })
+
+  it("turns the creator's first buy at launch into a print, priced like packages/curve", () => {
+    const P = C.DEFAULT_PARAMS
+    const q = C.quoteCreatorBuy(P, C.DEFAULT_FEES, C.windowWalletCap(P, C.DEFAULT_FEES))
+    const p = curvePrint(
+      {
+        name: 'CreatorBought',
+        asset: 1n,
+        creator: 'CREATOR',
+        algo: q.algoSpent,
+        tokens: q.tokensOut,
+        feeCreator: q.fee.creator,
+        feePlatform: q.fee.platform,
+        feeLiquidity: q.fee.liquidity,
+        realAlgo: q.next.realAlgo,
+        tokenReserve: q.next.tokenReserve,
+      },
+      100,
+    )
+    const sp = C.spotPrice(P, q.next)
+    expect(p.time).toBe(100)
+    expect(p.volume).toBe(q.algoSpent)
+    expect(p.price).toBeCloseTo(Number(sp.num) / Number(sp.den), 15)
+    expect(p.price > launchPrice()).toBe(true)
+  })
 })
 
 describe('candles', () => {

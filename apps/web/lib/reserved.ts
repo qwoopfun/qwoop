@@ -1,6 +1,8 @@
 import { MAINNET_MAJORS, reservedMatch } from '@qwoop/market'
 import { isValidAddress } from 'algosdk'
+import type { MarketToken } from './api'
 import { KNOWN_APPS } from './guard'
+import { tokenLabel } from './market'
 
 /** Circle's USDC on testnet: the one well-known token the testnet rehearsal trades. */
 const TESTNET_USDC = '10458941'
@@ -9,7 +11,9 @@ const TESTNET_USDC = '10458941'
  * The assets that may carry a well-known ticker without the "not the official" mark, by that ticker,
  * on one network: on mainnet the majors read back from algod (USDC, goBTC, xALGO...), on testnet
  * Circle's USDC, and everywhere the official $QWOOP ASA once it exists (NEXT_PUBLIC_QWOOP_TOKEN_ASSET,
- * public by design). Ids differ between networks, so each network has its own list.
+ * public by design). Ids differ between networks, so each network has its own list. The $QWOOP id is
+ * trimmed (a space or newline pasted with it must not mark the real token) and ignored unless it is
+ * an asset id.
  */
 export function officialFor(network: string, qwoopAsset?: string): Readonly<Record<string, string>> {
   const out: Record<string, string> = {}
@@ -20,7 +24,8 @@ export function officialFor(network: string, qwoopAsset?: string): Readonly<Reco
     }
   }
   if (network === 'testnet') out.USDC = TESTNET_USDC
-  if (qwoopAsset) out.QWOOP = qwoopAsset
+  const a = qwoopAsset?.trim()
+  if (a && /^\d{1,20}$/.test(a)) out.QWOOP = a
   return out
 }
 
@@ -73,6 +78,58 @@ export function notOfficial(
   if (asset && official[m.ticker] === asset) return null
   if (m.ticker === 'QWOOP' && m.reason === 'ticker' && official.QWOOP === undefined && isTeamLaunch(origin, team)) return null
   return m.ticker
+}
+
+/**
+ * The real $QWOOP, so the site can say so instead of only leaving the warning out: the asset
+ * NEXT_PUBLIC_QWOOP_TOKEN_ASSET names once it is set; until then, the team's own launch with the
+ * exact ticker QWOOP (the same launch notOfficial leaves unmarked).
+ */
+export function isOfficialQwoop(
+  ticker: string,
+  name: string,
+  asset?: string | null,
+  official: Readonly<Record<string, string>> = OFFICIAL,
+  origin: LaunchOrigin = {},
+  team: TeamLaunch = TEAM,
+): boolean {
+  if (official.QWOOP !== undefined) return asset != null && asset === official.QWOOP
+  const m = reservedMatch(ticker, name)
+  return m !== null && m.ticker === 'QWOOP' && m.reason === 'ticker' && isTeamLaunch(origin, team)
+}
+
+/**
+ * A /market row's "not the official X", or null. Tinyman's verified list vouches for a token, so a
+ * verified one is never marked. No launch origin here: a Terminal token's creator is the ASA's
+ * (for a Qwoop launch, the factory app), and the real $QWOOP has a pool only after it graduates,
+ * by when its ASA id is set.
+ */
+export function marketNotOfficial(t: Pick<MarketToken, 'assetId' | 'unitName' | 'name' | 'verified'>, official: Readonly<Record<string, string>> = OFFICIAL): string | null {
+  if (t.verified) return null
+  return notOfficial(tokenLabel(t), t.name ?? '', t.assetId, official)
+}
+
+/** Whether this build knows the $QWOOP ASA id (NEXT_PUBLIC_QWOOP_TOKEN_ASSET). */
+export function qwoopAssetKnown(official: Readonly<Record<string, string>> = OFFICIAL): boolean {
+  return official.QWOOP !== undefined
+}
+
+/**
+ * Whether a Window deposit must be refused as a copy of $QWOOP: while the $QWOOP ASA id is not set,
+ * a launch whose ticker reads as QWOOP (exactly or as a lookalike) takes deposits only when the team
+ * made it on one of our factories. The ticker, name and creator come from the chain, not the API.
+ */
+export function qwoopDepositRefused(
+  unitName: string,
+  name: string,
+  origin: LaunchOrigin,
+  official: Readonly<Record<string, string>> = OFFICIAL,
+  team: TeamLaunch = TEAM,
+): boolean {
+  if (official.QWOOP !== undefined) return false
+  const m = reservedMatch(unitName, name)
+  if (m === null || m.ticker !== 'QWOOP' || (m.reason !== 'ticker' && m.reason !== 'ticker-lookalike')) return false
+  return !isTeamLaunch(origin, team)
 }
 
 /** The launch was made by the team account on one of our factories (both known and exactly equal). */

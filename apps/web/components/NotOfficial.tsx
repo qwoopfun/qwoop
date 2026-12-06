@@ -1,4 +1,5 @@
-import { notOfficial } from '@/lib/reserved'
+import { cleanLabel } from '@qwoop/market'
+import { isOfficialQwoop, notOfficial } from '@/lib/reserved'
 
 interface Props {
   ticker: string
@@ -21,4 +22,22 @@ export function NotOfficial({ ticker, name, asset, creator, factoryAppId, long =
       {long && <span className="sr-only">. {why}</span>}
     </span>
   )
+}
+
+/** "Official $QWOOP": the real one says so, so the missing warning is not the only sign. */
+export function OfficialQwoop({ ticker, name, asset, creator, factoryAppId }: Omit<Props, 'long'>) {
+  if (!isOfficialQwoop(ticker, name, asset, undefined, { creator, factoryAppId })) return null
+  return (
+    <span className="badge badge-official" title="The official $QWOOP, launched by the Qwoop team.">
+      Official $QWOOP
+    </span>
+  )
+}
+
+/**
+ * A name or ticker from the chain: invisible bidi controls and zero-width characters out, and
+ * isolated so a right-to-left run cannot reorder the text around it.
+ */
+export function Label({ s }: { s: string | null | undefined }) {
+  return <bdi>{cleanLabel(s ?? '')}</bdi>
 }

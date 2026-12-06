@@ -9,7 +9,7 @@ import './about.css'
 export const metadata: Metadata = {
   title: 'About',
   description:
-    'Qwoop is a Terminal for every Algorand token with a Tinyman v2 pool and a launchpad where everyone in the first ~28 seconds pays the same price. Immutable contracts, open source, a public team.',
+    'Qwoop is a Terminal for every Algorand token with a Tinyman v2 pool and a launchpad where everyone who deposits in the ~28-second Window pays the same price. Immutable contracts, open source, a public team.',
 }
 
 // every number below comes from the same math the contracts run (packages/curve) or from docs/RULES.md
@@ -34,19 +34,19 @@ const STEPS = [
     n: '1',
     title: 'Launch',
     time: 'one transaction',
-    body: `Pick a name, a ticker and an image, and pay 10 ALGO plus the minimum balances. All ${SUPPLY} tokens are created inside the contract, and the token's manager, freeze and clawback stay empty for good.`,
+    body: `Pick a name, a ticker and an image, and pay 10 ALGO plus the minimum balances. All ${SUPPLY} tokens are created inside the contract, and the token's manager, freeze and clawback stay empty for good. The creator can make a first buy in the same transaction, before the Window, on the fresh curve from the start price: at most 2% of the supply, locked until graduation.`,
   },
   {
     n: '2',
     title: 'The Window',
     time: `${ROUNDS} blocks, ~28 s`,
-    body: `For the first ${ROUNDS} blocks a buy is a deposit. When the Window closes, all deposits fill as one buy and everyone gets the same price. One wallet can put in up to ${CAP} ALGO (2% of the supply), the creator included.`,
+    body: `For the first ${ROUNDS} blocks a buy is a deposit. When the Window closes, all deposits fill as one buy and every depositor gets the same price. One wallet can put in up to ${CAP} ALGO (at most 2% of the supply). The creator cannot deposit: their first buy, if any, was made at launch.`,
   },
   {
     n: '3',
     title: 'The curve',
     time: 'until it fills',
-    body: `Trading then runs on a bonding curve. Every buy and sell pays ${FEE}: ${CREATOR} to the creator, ${PLATFORM} to the platform and ${LIQUIDITY} to the token's own liquidity. The creator's Window tokens stay locked until graduation.`,
+    body: `Trading then runs on a bonding curve. Every buy and sell pays ${FEE}: ${CREATOR} to the creator, ${PLATFORM} to the platform and ${LIQUIDITY} to the token's own liquidity. The creator's first-buy tokens stay locked until graduation.`,
   },
   {
     n: '4',
@@ -69,7 +69,7 @@ export default function AboutPage() {
             <span>Launch your own.</span>
           </h1>
           <p className="ab-sub">
-            One Terminal for every token with a Tinyman v2 pool, and a launchpad where everyone who buys in the first ~28 seconds pays the same price. The contracts have no admin key and cannot be
+            One Terminal for every token with a Tinyman v2 pool, and a launchpad where everyone who deposits in the Window, the first ~28 seconds, pays the same price. The contracts have no admin key and cannot be
             changed, and all the code is public.
           </p>
           <div className="ab-cta">
@@ -106,8 +106,8 @@ export default function AboutPage() {
             <p className="ab-card-lead">A new token in one transaction, for 10 ALGO.</p>
             <ul>
               <li>No manager, no freeze, no clawback, ever</li>
-              <li>The Qwoop Window: one price for the first {ROUNDS} blocks</li>
-              <li>The creator&apos;s own buy is capped at 2% and locked until graduation</li>
+              <li>The Qwoop Window: one price for every deposit in the first {ROUNDS} blocks</li>
+              <li>The creator&apos;s first buy comes before the Window, from the start price: capped at 2% and locked until graduation</li>
               <li>Liquidity locked forever on Tinyman v2</li>
             </ul>
             <p className="fine">Being first in the block gives no edge, so bots have nothing to race for.</p>
@@ -152,7 +152,8 @@ export default function AboutPage() {
           <h2 id="ab-fees">Where the fees go</h2>
           <p className="ab-p">
             The platform&apos;s share goes to an immutable buyback app. It sends 20% to the treasury, for the team and the running costs, and spends the other 80% on $QWOOP, which it locks in the BurnVault for
-            good. $QWOOP itself launches on Qwoop like any other token, through the same Window and the same curve.
+            good. $QWOOP itself launches on Qwoop like any other token: the team&apos;s first buy comes at launch, before the Window (at most 2% of the supply, locked until graduation), then the same
+            Window and the same curve.
           </p>
           <p className="ab-p">We pay the network fee on most trades, within daily caps.</p>
         </div>
@@ -170,7 +171,7 @@ export default function AboutPage() {
         <div className="ab-checks">
           <div>
             <h3>Safety score</h3>
-            <p>Bundled wallets, the top 10 holders, the creator&apos;s share and the creator&apos;s other launches, read from the chain for every token.</p>
+            <p>The top 10 holders, the creator&apos;s share and the creator&apos;s other launches, read from the chain for every token.</p>
           </div>
           <div>
             <h3>Lookalikes</h3>

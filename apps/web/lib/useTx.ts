@@ -3,12 +3,14 @@
 import { useWallet } from '@txnlab/use-wallet-react'
 import algosdk from 'algosdk'
 import { useCallback, useRef, useState } from 'react'
-import { ApiError, NETWORK, type TxQuote, type TxResult, api } from './api'
+import { ApiError, NETWORK, type TxQuote, type TxResult, api, humanError } from './api'
 import * as C from '@qwoop/curve'
-import { ChainUnreadable, GENESIS, readCurve, readPool, tradeState } from './chain'
+import { thesisNote } from '@qwoop/market'
+import { ChainUnreadable, GENESIS, readAssetLabels, readCurve, readPool, tradeState } from './chain'
 import { GroupRefused, type Intent, KNOWN_APPS, checkGroup, minOutFloor, tinymanPool } from './guard'
 import { tinymanOut } from './market'
 import { storedRef } from './referral'
+import { qwoopAssetKnown, qwoopDepositRefused } from './reserved'
 
 /** The methods that can carry the Terminal fee, and so referral shares (a graduated token's buy and sell too). */
 const REF_METHODS: ReadonlySet<string> = new Set(['marketBuy', 'marketSell', 'buy', 'sell'])
@@ -47,25 +49,39 @@ export function useTx() {
       setState({ phase: 'building', quote: null, result: null, error: null })
       let sent = false
       try {
-        if (typeof body === 'function') body = await body()
-        // the referral link's code goes with every swap that carries the Terminal fee (lib/referral.ts)
-        const ref = REF_METHODS.has(method) ? storedRef() : null
-        const quote = await api.build(method, { sender: activeAddress, ...body, ...(ref !== null ? { ref } : {}) })
-        setState({ phase: 'signing', quote, result: null, error: null })
-        const group = quote.txns.map(b64)
-        const assetId = asset === undefined ? undefined : BigInt(asset)
-        // the browser checks what the API built before the wallet sees it (lib/guard.ts), against
-        // what the user asked for and the price it reads from the chain itself (lib/chain.ts)
-        const intent = await intentFor(method, body, assetId, group)
-        checkGroup(group, quote.signIndexes, activeAddress, undefined, NETWORK !== 'localnet', assetId, { intent, ...(GENESIS[NETWORK] ? { genesisHash: GENESIS[NETWORK] } : {}) })
-        const signed = await signTransactions(group, quote.signIndexes)
-        const mine = quote.signIndexes.map((i) => signed[i])
-        if (mine.some((s) => s == null)) throw new Error('The wallet did not sign every transaction.')
-        setState({ phase: 'sending', quote, result: null, error: null })
-        sent = true
-        const result = await api.submit(quote.quoteId, mine.map((s) => toB64(s!)))
-        setState({ phase: 'done', quote, result, error: null })
-        return result
+        let req = typeof body === 'function' ? await body() : body
+        // one automatic second try at most (rebuildFor): a fresh quote, checked and signed again
+        let retried = false
+        for (;;) {
+          try {
+            // the referral link's code goes with every swap that carries the Terminal fee (lib/referral.ts)
+            const ref = REF_METHODS.has(method) ? storedRef() : null
+            const quote = await api.build(method, { sender: activeAddress, ...req, ...(ref !== null ? { ref } : {}) })
+            setState({ phase: 'signing', quote, result: null, error: null })
+            const group = quote.txns.map(b64)
+            const assetId = asset === undefined ? undefined : BigInt(asset)
+            // the browser checks what the API built before the wallet sees it (lib/guard.ts), against
+            // what the user asked for and the price it reads from the chain itself (lib/chain.ts)
+            const intent = await intentFor(method, req, assetId, group)
+            checkGroup(group, quote.signIndexes, activeAddress, undefined, NETWORK !== 'localnet', assetId, { intent, ...(GENESIS[NETWORK] ? { genesisHash: GENESIS[NETWORK] } : {}) })
+            const signed = await signTransactions(group, quote.signIndexes)
+            const mine = quote.signIndexes.map((i) => signed[i])
+            if (mine.some((s) => s == null)) throw new Error('The wallet did not sign every transaction.')
+            setState({ phase: 'sending', quote, result: null, error: null })
+            sent = true
+            const result = await api.submit(quote.quoteId, mine.map((s) => toB64(s!)))
+            setState({ phase: 'done', quote, result, error: null })
+            return result
+          } catch (e) {
+            const again = retried ? null : rebuildFor(method, e, req)
+            if (again === null) throw e
+            // the node or the API refused the group before it ran: nothing was sent
+            retried = true
+            sent = false
+            req = again
+            setState({ phase: 'building', quote: null, result: null, error: null })
+          }
+        }
       } catch (e) {
         setState((s) => ({ ...s, phase: 'error', error: explainError(e, sent) }))
         return null
@@ -124,8 +140,8 @@ export async function intentFor(method: string, body: Record<string, unknown>, a
       }
     })
   }
-  // The floor of a curve trade. A trade the curve math refuses (curve complete, too small) gets
-  // floor 1 because the contract refuses it too; a curve the browser cannot price refuses the trade.
+  // The floor of a curve trade. A trade the curve math refuses (curve complete, too small, above a
+  // cap) gets floor 1 because the contract refuses it too; a curve the browser cannot price refuses the trade.
   const curveFloor = (quote: () => bigint): bigint => {
     try {
       return quote()
@@ -134,17 +150,42 @@ export async function intentFor(method: string, body: Record<string, unknown>, a
       throw new GroupRefused('This launch could not be priced from the chain, so the trade was not signed. Nothing was sent.')
     }
   }
+  // one more try after a short wait: a public node that rate-limits or lags a round for a moment must not
+  // cost a deposit in a ~28 s Window
+  const twice = async <T,>(read: () => Promise<T>): Promise<T> => {
+    try {
+      return await read()
+    } catch (e) {
+      if (!(e instanceof ChainUnreadable)) throw e
+      await new Promise((r) => setTimeout(r, 500))
+      return read()
+    }
+  }
   const curve = async (k: { factory: bigint; launchId: bigint }) => {
     if (!chain) return null
-    const c = await readCurve(NETWORK, k.factory, k.launchId).catch((e) => {
+    const c = await twice(() => readCurve(NETWORK, k.factory, k.launchId)).catch((e) => {
       throw e instanceof ChainUnreadable ? unreadable() : e
     })
     if (assetId !== undefined && c.asset !== assetId) throw new GroupRefused('This launch is for another token than the one on screen. Nothing was sent.')
     return c
   }
   switch (method) {
-    case 'deposit':
-      return { kind: 'deposit', ...launch(), amount: big(body.amount, 'amount') }
+    case 'deposit': {
+      const k = launch()
+      // the curve box proves the launch is the token on screen (the route's asset), like a buy or a sell
+      const c = await curve(k)
+      if (c !== null && !qwoopAssetKnown()) {
+        // until the $QWOOP id is set, a launch whose ticker reads as QWOOP takes deposits only if the team made it;
+        // its ticker and name are read from the ASA itself, not from the API
+        const labels = await twice(() => readAssetLabels(NETWORK, c.asset)).catch((e) => {
+          throw e instanceof ChainUnreadable ? unreadable() : e
+        })
+        if (qwoopDepositRefused(labels.unitName, labels.name, { creator: c.creator, factoryAppId: k.factory.toString() })) {
+          throw new GroupRefused('This is not the official $QWOOP launch. Nothing was sent.')
+        }
+      }
+      return { kind: 'deposit', ...k, amount: big(body.amount, 'amount') }
+    }
     case 'buy': {
       const k = launch()
       const algoIn = big(body.algoIn, 'amount')
@@ -167,8 +208,32 @@ export async function intentFor(method: string, body: Record<string, unknown>, a
     case 'claimTokens':
     case 'claimCreatorFees':
       return { kind: method, ...launch() }
-    case 'launch':
-      return { kind: 'launch', creatorDeposit: body.creatorDeposit === undefined ? 0n : big(body.creatorDeposit, 'first buy') }
+    case 'launch': {
+      // what the launch form sent, read the way the API reads it (apps/api/src/routes/tx.ts): name and
+      // ticker trimmed, the URL as it is, the hash base64, the About in the shared thesis note
+      const text = (v: unknown, what: string): string => {
+        if (typeof v !== 'string') throw new GroupRefused(`The site could not read the ${what} of this launch. Nothing was sent.`)
+        return v
+      }
+      let metadataHash: Uint8Array
+      try {
+        metadataHash = b64(text(body.metadataHash, 'image hash'))
+      } catch (e) {
+        if (e instanceof GroupRefused) throw e
+        throw new GroupRefused('The site could not read the image hash of this launch. Nothing was sent.')
+      }
+      if (metadataHash.length !== 32) throw new GroupRefused('The site could not read the image hash of this launch. Nothing was sent.')
+      const thesis = typeof body.thesis === 'string' && body.thesis.trim() !== '' ? body.thesis : null
+      return {
+        kind: 'launch',
+        creatorBuy: body.creatorBuy === undefined ? 0n : big(body.creatorBuy, 'first buy'),
+        name: text(body.name, 'name').trim(),
+        unitName: text(body.unitName, 'ticker').trim(),
+        url: text(body.url, 'image link'),
+        metadataHash,
+        ...(thesis !== null ? { note: thesisNote('launch', thesis) } : {}),
+      }
+    }
     case 'claimRewards':
       return { kind: 'claimRewards' }
     case 'marketBuy':
@@ -186,6 +251,8 @@ function explainError(e: unknown, sent: boolean): string {
   if (e instanceof GroupRefused) return raw
   if (e instanceof ApiError) {
     if (sent && (e.status >= 500 || e.status === 0)) return 'We could not confirm it. It may still land: check your wallet before trying again.'
+    if (e.code === 'launch_raced') return LAUNCH_RACED
+    if (e.code === 'falcon_rebuild') return humanError('falcon_rebuild')
     return humanContract(e.message)
   }
   if (/4001|reject|cancel|closed/i.test(raw)) return 'You cancelled in the wallet. Nothing was sent.'
@@ -195,15 +262,38 @@ function explainError(e: unknown, sent: boolean): string {
   return sent ? `${raw || 'Something went wrong'}. Check your wallet before trying again.` : `${raw || 'Something went wrong'}. Nothing was sent.`
 }
 
+const LAUNCH_RACED = 'Another token launched at the same moment. Nothing was sent; build it again.'
+
+/** A launch that lost the race for its launch id: the node refused the box it named, nothing ran. */
+const launchRaced = (e: ApiError) => e.code === 'launch_raced' || /invalid Box reference|another token launched at the same moment/i.test(e.message)
+
+/**
+ * The body for one automatic second try, or null for none: a launch another launch beat to its
+ * launch id (the same body again, a fresh quote names the next id), and a Falcon account the quote
+ * was not built for (the same body with falcon on). Only for a refusal the API or the node gave
+ * before anything ran (4xx); the wallet is asked to sign again.
+ */
+export function rebuildFor(method: string, e: unknown, body: Record<string, unknown>): Record<string, unknown> | null {
+  if (!(e instanceof ApiError) || e.status < 400 || e.status >= 500) return null
+  if (method === 'launch' && launchRaced(e)) return body
+  if (e.code === 'falcon_rebuild') return { ...body, falcon: true }
+  return null
+}
+
 /** The contract's own messages, said plainly. */
-function humanContract(m: string): string {
+export function humanContract(m: string): string {
   const words: [RegExp, string][] = [
+    [/invalid Box reference|launch_raced|another token launched/i, LAUNCH_RACED],
+    [/chain_moved|chain changed while you were signing/i, 'The chain changed while you were signing. Nothing was sent; build it again.'],
     [/^slippage$|minOut|slippage/i, 'The price moved more than your slippage limit. Nothing was sent; check the new quote and try again.'],
     [/insufficient balance|sell exceeds circulating/i, 'That is more than you hold here.'],
-    [/overspend|below minimum balance/i, 'Not enough ALGO in your wallet for this, the deposits the chain asks for included.'],
+    [/overspend|below (its )?minimum balance/i, 'Not enough ALGO in your wallet for this, the deposits the chain asks for included.'],
     [/window closed/i, 'The Window has closed. The token now trades on its curve.'],
     [/window open/i, 'The Window is still open: deposit now, trading starts when it closes.'],
     [/window wallet cap/i, 'That is above the Window cap per wallet.'],
+    [/the creator buys at launch/i, 'You launched this token, so you cannot deposit in its Window. Your buy at launch, if any, was your early share; after the Window you can trade on the curve like anyone.'],
+    [/creator buy cap/i, `Your first buy is above the cap: at most ${Number(C.windowWalletCap(C.DEFAULT_PARAMS, C.DEFAULT_FEES)) / 1e6} ALGO, 2% of the supply.`],
+    [/buy below minimum/i, 'Your first buy must be at least 0.1 ALGO, or 0 for none.'],
     [/deposit below minimum|amount too small/i, 'The amount is too small.'],
     [/curve complete/i, 'The curve just filled. Trading moves to Tinyman in a few blocks.'],
     [/nothing to claim|no deposit|no balance/i, 'There is nothing to claim here (yet).'],

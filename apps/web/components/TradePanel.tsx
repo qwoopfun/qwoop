@@ -1,16 +1,18 @@
 'use client'
 
 import * as C from '@qwoop/curve'
+import { cleanLabel } from '@qwoop/market'
 import { useWallet } from '@txnlab/use-wallet-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { type Positions, api, micro, quoteErrorText } from '@/lib/api'
 import { fmtAlgo, fmtTokens } from '@/lib/format'
 import { findLaunch } from '@/lib/launch'
+import { TERMINAL_FEE_BPS, poolBuyInput, poolSellNet } from '@/lib/market'
 import { decimalToMicro, shareOf, useSwapSettings } from '@/lib/useSwapSettings'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
 import type { Stage } from '@/lib/view'
-import { NotOfficial } from './NotOfficial'
+import { Label, NotOfficial } from './NotOfficial'
 import { PresetRow, TradeHead } from './SwapSettings'
 import { ConnectButton, useIsFalcon } from './Wallet'
 
@@ -49,8 +51,10 @@ const big = (v: string) => {
   }
 }
 
-/** The pool estimate from the API, tied to the side and amount it was asked for. */
-type PoolQuote = { readonly key: string; readonly out: number } | null
+/** The pool estimate, net of the Terminal fee, with that fee in ALGO, tied to the side and amount it was asked for. */
+type PoolQuote = { readonly key: string; readonly out: number; readonly fee: number } | null
+// the Window cap per wallet, written out in full (329.828901): a rounded figure would be just above it and refused
+const CAP_TEXT = (Number(C.windowWalletCap(C.DEFAULT_PARAMS, C.DEFAULT_FEES)) / 1e6).toString()
 /** A quote that does not answer in this time counts as failed (the panel shows Retry). */
 const QUOTE_TIMEOUT_MS = 8_000
 /** After a failed quote the panel asks again on its own this often, until one arrives. */
@@ -109,7 +113,7 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
   const mine = findLaunch(pos?.positions, ref)
   const deposit = findLaunch(pos?.windowDeposits, ref)
   // tokens the user can sell: in the app on the curve, in the wallet on the pool
-  // after the exit opens the creator can also sell the locked Window tokens (the contract takes them first)
+  // after the exit opens the creator can also sell the locked tokens of the first buy (the contract takes them first)
   const lockedSellable = exitOpen && mine && activeAddress === creator ? big(mine.locked) : 0n
   const sellMicro = mine ? big(stage === 'graduated' ? mine.wallet : mine.inApp) + lockedSellable : 0n
   const sellable = Number(sellMicro) / 1e6
@@ -121,7 +125,7 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
     try {
       if (stage === 'window') {
         const cap = C.windowWalletCap(C.DEFAULT_PARAMS, C.DEFAULT_FEES)
-        return { kind: 'deposit' as const, over: m > cap, under: m < C.MIN_WINDOW_DEPOSIT, cap: Number(cap) / 1e6 }
+        return { kind: 'deposit' as const, over: m > cap, under: m < C.MIN_WINDOW_DEPOSIT }
       }
       if (stage === 'graduated') return { kind: 'pool' as const }
       if (side === 'buy') {
@@ -136,7 +140,9 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
   }, [amount, side, stage, state, exitOpen])
 
   // on the pool the estimate comes from the API (the last indexed reserves), again on every new round;
-  // a failed or slow answer shows an error with Retry, and the panel keeps asking until one arrives
+  // a failed or slow answer shows an error with Retry, and the panel keeps asking until one arrives.
+  // The API's estimate is the bare swap: the Terminal fee comes off here, off the ALGO given on a buy
+  // (so the swap is asked for the rest) and off the ALGO paid out on a sell
   const poolKey = `${side}:${toMicro(amount)}`
   useEffect(() => {
     if (stage !== 'graduated') return
@@ -148,6 +154,7 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
       return
     }
     const key = `${side}:${m}`
+    const buyIn = poolBuyInput(m)
     let live = true
     const ctrl = new AbortController()
     let timeout: ReturnType<typeof setTimeout> | undefined
@@ -155,11 +162,12 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
     const t = setTimeout(() => {
       timeout = setTimeout(() => ctrl.abort(new DOMException('The quote took too long', 'TimeoutError')), QUOTE_TIMEOUT_MS)
       api
-        .poolQuote(ref, side, m.toString(), ctrl.signal)
+        .poolQuote(ref, side, (side === 'buy' ? buyIn.swapIn : m).toString(), ctrl.signal)
         .then((r) => {
           if (!live) return
           if (r.amountOut == null) throw new Error('empty_quote')
-          setPoolQuote({ key, out: micro(r.amountOut) })
+          const net = side === 'buy' ? { out: BigInt(r.amountOut), fee: buyIn.fee } : poolSellNet(BigInt(r.amountOut))
+          setPoolQuote({ key, out: Number(net.out) / 1e6, fee: Number(net.fee) / 1e6 })
           setPoolError(null)
         })
         .catch((e: unknown) => {
@@ -186,6 +194,7 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
     return () => clearTimeout(t)
   }, [poolError, poolLoading])
   const poolOut = poolQuote?.key === poolKey ? poolQuote.out : null
+  const poolFee = poolQuote?.key === poolKey ? poolQuote.fee : null
   // on the pool, trading needs an estimate for exactly this side and amount
   const noPoolQuote = stage === 'graduated' && (poolOut === null || poolError !== null)
 
@@ -230,8 +239,10 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
     )
   }
 
-  const unit = stage === 'window' || side === 'buy' ? 'ALGO' : ticker
-  const outUnit = stage === 'window' ? ticker : side === 'buy' ? ticker : 'ALGO'
+  // the ticker as shown: bidi controls and zero-width characters out (the warning above reads the raw one)
+  const shown = cleanLabel(ticker)
+  const unit = stage === 'window' || side === 'buy' ? 'ALGO' : shown
+  const outUnit = stage === 'window' ? shown : side === 'buy' ? shown : 'ALGO'
   const busy = tx.phase === 'building' || tx.phase === 'signing' || tx.phase === 'sending'
   const closing = stage === 'window' && windowLeft !== null && windowLeft <= 0
   const bad = (quote?.kind === 'deposit' && (quote.over || quote.under)) || closing
@@ -247,7 +258,9 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
     if (s !== side) setAmount('')
     setSide(s)
   }
-  const action = closing ? 'The Window is closing…' : stage === 'window' ? 'Deposit' : side === 'buy' ? `Buy ${ticker}` : `Sell ${ticker}`
+  // the creator's first buy is made in the launch transaction, before the Window: the factory refuses the creator's deposits
+  const creatorWindow = stage === 'window' && activeAddress != null && activeAddress === creator
+  const action = closing ? 'The Window is closing…' : creatorWindow ? 'You launched this token' : stage === 'window' ? 'Deposit' : side === 'buy' ? `Buy ${shown}` : `Sell ${shown}`
   const isCreator = activeAddress === creator
 
   return (
@@ -255,13 +268,18 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
       <NotOfficial ticker={ticker} name={name} asset={asset} creator={creator} factoryAppId={factoryAppId} long />
       <p className="buy-lead">
         {stage === 'window'
-          ? 'The Window is open. Deposit now and you pay the same price as everyone who joins before it closes.'
+          ? 'The Window is open. Deposit now and you pay the same price as every other depositor who joins before it closes.'
           : exitOpen
             ? 'The curve filled but never graduated, so the way out is open: you can sell back to the curve. Buys stay closed, and graduation can still happen.'
             : stage === 'graduated'
               ? 'Graduated: trading on its Tinyman v2 pool, where the liquidity is locked forever.'
             : 'On the bonding curve. When it fills, trading moves to Tinyman v2 with the liquidity locked.'}
       </p>
+      {creatorWindow && (
+        <p className="fine" role="status">
+          You launched this token, so you cannot deposit in its Window. A creator can only buy before the Window, in the launch transaction, and any such buy stays locked until graduation.
+        </p>
+      )}
       <TradeHead side={side} onSide={stage !== 'window' && !exitOpen ? switchSide : null} title={exitOpen ? 'Sell' : 'Window deposit'} settings={settings} onSave={save} />
       <div className="pay">
         <span className="pay-top">
@@ -271,6 +289,10 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
           {selling && activeAddress && pos !== null ? (
             <button type="button" className="linkish" onClick={() => setAmount(shareOf(sellMicro, 100))}>
               You have {fmtTokens(sellable)}
+            </button>
+          ) : stage === 'window' ? (
+            <button type="button" className="linkish" onClick={() => setAmount(CAP_TEXT)}>
+              Max
             </button>
           ) : (
             <span className="fine" aria-hidden="true">
@@ -294,7 +316,7 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
           {quote?.kind === 'buy' && `${fmtTokens(quote.out)} ${outUnit}`}
           {quote?.kind === 'sell' && `${fmtAlgo(quote.out)} ${outUnit}`}
           {quote?.kind === 'deposit' && `your share of ${outUnit}`}
-          {quote?.kind === 'pool' && (poolOut !== null ? (side === 'buy' ? `${fmtTokens(poolOut)} ${ticker}` : `${fmtAlgo(poolOut)} ALGO`) : poolError !== null ? 'no quote' : '…')}
+          {quote?.kind === 'pool' && (poolOut !== null ? (side === 'buy' ? `${fmtTokens(poolOut)} ${shown}` : `${fmtAlgo(poolOut)} ALGO`) : poolError !== null ? 'no quote' : '…')}
           {quote === null && '0'}
         </b>
       </div>
@@ -312,13 +334,19 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
             <dt>Price</dt>
             <dd>same for every depositor</dd>
             <dt>Per wallet</dt>
-            <dd className={bad ? 'dn' : ''}>0.1 to {fmtAlgo(quote.cap)} ALGO</dd>
+            <dd className={bad ? 'dn' : ''}>0.1 to {CAP_TEXT} ALGO</dd>
           </>
         )}
         {(quote?.kind === 'buy' || quote?.kind === 'sell') && (
           <>
             <dt>Fee (1%)</dt>
             <dd>{fmtAlgo(quote.fee)} ALGO</dd>
+          </>
+        )}
+        {quote?.kind === 'pool' && poolFee !== null && (
+          <>
+            <dt>Qwoop fee ({Number(TERMINAL_FEE_BPS) / 100}%)</dt>
+            <dd>{fmtAlgo(poolFee)} ALGO</dd>
           </>
         )}
         {quote?.kind === 'buy' && quote.refund > 0 && (
@@ -336,7 +364,7 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
           </>
         )}
         <dt>Network fee</dt>
-        <dd>{tx.quote ? (tx.quote.sponsored ? 'paid by Qwoop' : `${fmtAlgo(micro(tx.quote.userFeeMicro))} ALGO`) : 'paid by Qwoop from 1 ALGO'}</dd>
+        <dd>{tx.quote ? (tx.quote.sponsored ? 'paid by Qwoop' : `${fmtAlgo(micro(tx.quote.userFeeMicro))} ALGO`) : 'paid by Qwoop on most trades'}</dd>
       </dl>
       {(stage !== 'window' ? side === 'buy' : true) && (
         <label className="thesis-in">
@@ -345,7 +373,7 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
         </label>
       )}
       {activeAddress ? (
-        <button className="btn btn-brand wide" disabled={busy || quote === null || bad || overBalance || noPoolQuote} onClick={() => void submit()}>
+        <button className="btn btn-brand wide" disabled={busy || quote === null || bad || overBalance || noPoolQuote || creatorWindow} onClick={() => void submit()}>
           {busy ? PHASE_LABEL[tx.phase] : overBalance ? 'More than you have' : quote?.kind === 'pool' && poolError !== null ? 'No quote yet' : action}
         </button>
       ) : (
@@ -378,7 +406,7 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
           )}
           {mine && stage === 'graduated' && micro(mine.claimable) > 0 && (
             <button className="btn wide" disabled={busy} onClick={() => void claim('claimTokens')}>
-              Move {fmtTokens(micro(mine.claimable))} {ticker} to your wallet
+              Move {fmtTokens(micro(mine.claimable))} <Label s={ticker} /> to your wallet
             </button>
           )}
           {isCreator && creatorFees > 0 && (

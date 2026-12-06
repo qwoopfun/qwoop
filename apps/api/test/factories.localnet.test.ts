@@ -98,11 +98,11 @@ beforeAll(async () => {
   // launch 0 on v1, made before v2 exists (straight on the contract, not through the API)
   const creator = algorand.account.random()
   await algorand.send.payment({ sender: dispenser, receiver: creator, amount: algo(100) })
-  const cost = (await v1.send.launchCost({ args: { creatorDeposit: 0n } })).return!
+  const cost = (await v1.send.launchCost({ args: { creatorBuy: 0n } })).return!
   v1Asset = (
     await v1.send.launch({
       sender: creator,
-      args: { pay: await algorand.createTransaction.payment({ sender: creator, receiver: v1.appAddress, amount: microAlgo(cost) }), name: 'Old Frog', unitName: 'OLDF', url: 'ipfs://bafy-old', metadataHash: new Uint8Array(32), creatorDeposit: 0n },
+      args: { pay: await algorand.createTransaction.payment({ sender: creator, receiver: v1.appAddress, amount: microAlgo(cost) }), name: 'Old Frog', unitName: 'OLDF', url: 'ipfs://bafy-old', metadataHash: new Uint8Array(32), creatorBuy: 0n },
       coverAppCallInnerTransactionFees: true,
       maxFee: microAlgo(10_000),
     })
@@ -126,9 +126,9 @@ afterAll(async () => {
 describe('the API with two factories', () => {
   it('sends a new launch to the current factory: launch 0 of v2, next to launch 0 of v1', async () => {
     const creator = await wallet(algo(100).microAlgo)
-    const q = await quote('launch', { sender: creator.addr.toString(), name: 'New Koi', unitName: 'NEWK', url: 'ipfs://bafy-new', metadataHash: Buffer.alloc(32).toString('base64'), creatorDeposit: '0' })
+    const q = await quote('launch', { sender: creator.addr.toString(), name: 'New Koi', unitName: 'NEWK', url: 'ipfs://bafy-new', metadataHash: Buffer.alloc(32).toString('base64'), creatorBuy: '0' })
     expect(touched(q)).toEqual({ apps: [v2.appId], paid: [v2.appAddress.toString()] })
-    const r = await run('launch', { name: 'New Koi', unitName: 'NEWK', url: 'ipfs://bafy-new', metadataHash: Buffer.alloc(32).toString('base64'), creatorDeposit: '0' }, creator)
+    const r = await run('launch', { name: 'New Koi', unitName: 'NEWK', url: 'ipfs://bafy-new', metadataHash: Buffer.alloc(32).toString('base64'), creatorBuy: '0' }, creator)
     expect(r.state).toBe('confirmed')
     expect(await v2.state.global.launches()).toBe(1n)
     expect(await v1.state.global.launches()).toBe(1n)

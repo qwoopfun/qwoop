@@ -29,6 +29,10 @@ export interface SafetyInput {
   /** Free balances (HolderBook.snapshot()). */
   readonly balances: ReadonlyMap<string, bigint>
   readonly creator: string
+  /**
+   * The creator's tokens locked until graduation (HolderBook.creatorLocked): the first buy made at
+   * launch on current factories, the creator's window share on older ones. Counted as the creator's.
+   */
   readonly creatorLocked: bigint
   /** Who first funded each wallet with ALGO, when known (from the indexer). */
   readonly fundedBy: ReadonlyMap<string, string>

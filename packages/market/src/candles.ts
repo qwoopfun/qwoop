@@ -1,10 +1,10 @@
 /**
  * Candles for the Qwoop Terminal charts.
  *
- * A print is one point on the price line: a trade, or the window settling. On the curve the
- * print's price is the spot price right after it, x / y, which with 6-decimal tokens is directly
- * ALGO per whole token. Candles run from old to new; each candle opens at the previous close, so
- * the line has no gaps between buckets.
+ * A print is one point on the price line: a trade, the creator's first buy at launch, or the
+ * window settling. On the curve the print's price is the spot price right after it, x / y, which
+ * with 6-decimal tokens is directly ALGO per whole token. Candles run from old to new; each
+ * candle opens at the previous close, so the line has no gaps between buckets.
  */
 
 import { type CurveParams, DEFAULT_PARAMS } from '@qwoop/curve'
@@ -60,13 +60,16 @@ export function launchPrice(p: CurveParams = DEFAULT_PARAMS): number {
   return curvePrice(0n, p.supply, p)
 }
 
-/** The print of a curve trade or of the window settling (one print for the whole window). */
+/**
+ * The print of a curve trade, of the creator's first buy at launch, or of the window settling
+ * (one print for the whole window).
+ */
 export function curvePrint(
-  event: FactoryEventOf<'Traded'> | FactoryEventOf<'WindowSettled'>,
+  event: FactoryEventOf<'Traded'> | FactoryEventOf<'CreatorBought'> | FactoryEventOf<'WindowSettled'>,
   time: number,
   p: CurveParams = DEFAULT_PARAMS,
 ): Print {
-  const volume = event.name === 'Traded' ? event.algo : event.algoSpent
+  const volume = event.name === 'WindowSettled' ? event.algoSpent : event.algo
   return { time, price: curvePrice(event.realAlgo, event.tokenReserve, p), volume }
 }
 

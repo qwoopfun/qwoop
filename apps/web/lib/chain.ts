@@ -42,10 +42,15 @@ const u64 = (b: Uint8Array, at: number) => algosdk.bytesToBigInt(b.subarray(at, 
 /** The part of a launch's curve box the browser needs (ARC-4 CurveData, see the factory's ARC-56). */
 export interface ChainCurve {
   readonly asset: bigint
+  /** Who called launch(): the factory records the caller, so only the team's key can make a launch with the team as creator. */
+  readonly creator: string
   readonly settled: boolean
   readonly realAlgo: bigint
   readonly tokenReserve: bigint
-  /** ALGO deposited in the Window; settling runs it as one buy on the fresh curve. */
+  /**
+   * ALGO deposited in the Window; settling runs it as one buy on the curve as the launch left it
+   * (after the creator's first buy, if any; the fresh curve otherwise).
+   */
   readonly windowDeposits: bigint
   readonly completed: boolean
   readonly graduated: boolean
@@ -62,6 +67,7 @@ export function decodeCurve(v: Uint8Array): ChainCurve {
   if (v.length !== 171) throw new ChainUnreadable(`curve box has ${v.length} bytes, expected 171`)
   return {
     asset: u64(v, 0),
+    creator: algosdk.encodeAddress(v.subarray(8, 40)),
     settled: (v[48]! & 0x80) !== 0,
     realAlgo: u64(v, 49),
     tokenReserve: u64(v, 57),
@@ -73,8 +79,10 @@ export function decodeCurve(v: Uint8Array): ChainCurve {
 
 /**
  * The curve a trade meets. A closed but unsettled Window is settled by the first trade, inside the
- * same call, before the trade itself: the deposits run as one buy on the fresh curve (the factory's
- * settleInternal). Nothing can change the deposits once the Window closes, so the price is known.
+ * same call, before the trade itself: the deposits run as one buy on the curve as it stands, i.e.
+ * the fresh curve or the curve right after the creator's first buy at launch (the factory's
+ * settleInternal; no trade can happen before the Window settles). Nothing can change the deposits
+ * once the Window closes, so the price is known.
  */
 export function tradeState(c: ChainCurve): C.CurveState {
   const now = { realAlgo: c.realAlgo, tokenReserve: c.tokenReserve }
@@ -90,6 +98,16 @@ export async function readCurve(network: string, factory: bigint, launchId: bigi
   const r = (await get(network, `/v2/applications/${factory}/box?name=${encodeURIComponent('b64:' + toB64(name))}`)) as { value?: string }
   if (typeof r.value !== 'string') throw new ChainUnreadable('curve box missing')
   return decodeCurve(b64(r.value))
+}
+
+/** An ASA's unit name and name, as its parameters on chain hold them (never the API's copy). */
+export async function readAssetLabels(network: string, assetId: bigint): Promise<{ unitName: string; name: string }> {
+  const r = (await get(network, `/v2/assets/${assetId}`)) as { params?: { 'unit-name'?: string; name?: string; 'unit-name-b64'?: string; 'name-b64'?: string } }
+  const p = r.params
+  if (!p) throw new ChainUnreadable('asset params missing')
+  // the b64 forms hold the exact bytes (algod leaves the plain ones out when they are not valid UTF-8)
+  const text = (b?: string, s?: string) => (b !== undefined ? new TextDecoder().decode(b64(b)) : (s ?? ''))
+  return { unitName: text(p['unit-name-b64'], p['unit-name']), name: text(p['name-b64'], p.name) }
 }
 
 export interface ChainPool {

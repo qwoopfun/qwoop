@@ -23,8 +23,22 @@ async function fonts() {
   ]
 }
 
-export async function card(node: React.ReactElement): Promise<ImageResponse> {
-  return new ImageResponse(node, { ...OG_SIZE, fonts: await fonts() })
+/**
+ * A rendered card, cached at the CDN per URL for `ttl` seconds (and served stale for a day while it
+ * renders again), so a link shared a thousand times renders about once an hour. A fallback card
+ * (the API did not answer) gets a short ttl, so a hiccup does not pin a token to the generic card.
+ */
+export async function card(node: React.ReactElement, ttl = 3600): Promise<ImageResponse> {
+  return new ImageResponse(node, { ...OG_SIZE, fonts: await fonts(), headers: { 'Cache-Control': `public, max-age=0, s-maxage=${ttl}, stale-while-revalidate=86400` } })
+}
+
+/**
+ * The answer for an asset that is not a token here: a redirect to the site's own card, which is
+ * built once, instead of a render (random ids would otherwise each cost one). Relative, as the
+ * image route gets no request to take the origin from.
+ */
+export function siteCardRedirect(): Response {
+  return new Response(null, { status: 307, headers: { Location: '/opengraph-image', 'Cache-Control': 'public, max-age=0, s-maxage=3600' } })
 }
 
 /** The qwoop wordmark, white with mint pupils. */

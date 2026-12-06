@@ -63,11 +63,16 @@ export function telegramAlert(o: TelegramAlertOptions): AlertSink {
   }
 }
 
-/** Telegram when QWOOP_ALERT_TG_TOKEN and QWOOP_ALERT_TG_CHAT are both set, else the log only. */
+/**
+ * Telegram when QWOOP_ALERT_TG_TOKEN and QWOOP_ALERT_TG_CHAT are both set, else the log only. Only
+ * one of the two set is a warning, never a refusal to start: monitoring must not stop the indexing.
+ */
 export function alertSinkFromEnv(env: NodeJS.ProcessEnv = process.env): AlertSink {
   const token = env.QWOOP_ALERT_TG_TOKEN?.trim()
   const chatId = env.QWOOP_ALERT_TG_CHAT?.trim()
   if (token && chatId) return telegramAlert({ token, chatId })
-  if (token || chatId) throw new Error('set both QWOOP_ALERT_TG_TOKEN and QWOOP_ALERT_TG_CHAT, or neither')
+  if (token || chatId) {
+    console.error(json({ level: 'warn', msg: `only ${token ? 'QWOOP_ALERT_TG_TOKEN' : 'QWOOP_ALERT_TG_CHAT'} is set: set both QWOOP_ALERT_TG_TOKEN and QWOOP_ALERT_TG_CHAT, or neither; alerts go to the log only` }))
+  }
   return consoleAlert
 }

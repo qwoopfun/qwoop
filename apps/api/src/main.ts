@@ -1,10 +1,12 @@
-import { AlgorandClient } from '@algorandfoundation/algokit-utils'
-import { createDb, createPool, parseFactoryAppIds } from '@qwoop/db'
+import { AlgorandClient, microAlgo } from '@algorandfoundation/algokit-utils'
+import factorySpec from '@qwoop/contracts/artifacts/qwoop_factory/QwoopFactory.arc56.json' with { type: 'json' }
+import { createDb, createPool, currentFactory, parseFactoryAppIds } from '@qwoop/db'
 import algosdk from 'algosdk'
 import { buildApp } from './app.js'
 import { parsePause } from './pause.js'
 import { housekeeping } from './housekeeping.js'
 import { Sponsor, sponsorAccountFromSecret } from './sponsor.js'
+import { startupChecks, withRetry } from './startup.js'
 
 /**
  * The "api" service (Railway). Everything comes from the environment:
@@ -16,6 +18,10 @@ import { Sponsor, sponsorAccountFromSecret } from './sponsor.js'
  *   QWOOP_REWARDS_APP_ID    optional: QwoopRewards (the cashback card and its claim)
  *   QWOOP_ORIGINS           comma-separated web origins (https://qwoop.fun,https://www.qwoop.fun)
  *   QWOOP_PROXY_HOPS        proxies in front of the API (default 1, Railway's edge); 0 when exposed directly
+ *   QWOOP_CLIENT_IP_HEADER  optional: the header the edge overwrites with the client IP (Railway: x-real-ip);
+ *                           when set and valid it wins over X-Forwarded-For. Only behind that edge.
+ *   QWOOP_GENESIS_HASH      optional: the network's genesis hash, base64 (mainnet:
+ *                           wGHE2Pwdvd7S12BL5FaOP20EGYesN73ktiC1qzkkit8=); the API does not start on another node
  *   QWOOP_TRUST_CF          optional, 1 behind Cloudflare: the client IP comes from CF-Connecting-IP on
  *                           requests that carry QWOOP_ORIGIN_SECRET in x-qwoop-origin (default off)
  *   QWOOP_ORIGIN_SECRET     the secret a Cloudflare transform rule adds to every request (a Railway
@@ -33,7 +39,10 @@ import { Sponsor, sponsorAccountFromSecret } from './sponsor.js'
  *   QWOOP_HOST              optional listen address (default 0.0.0.0 for Railway; 127.0.0.1 to keep it on this computer)
  *   QWOOP_IPFS_GATEWAYS     optional, comma-separated gateway origins for token images (a dedicated one first)
  *   QWOOP_PINATA_JWT        optional: Pinata JWT for the creator's image upload (a Railway secret, never in git)
- *   QWOOP_UPLOADS_PER_DAY   optional: image uploads by everyone in a day (default 200; Pinata's free plan holds 500 files)
+ *   QWOOP_UPLOADS_PER_DAY   optional: image uploads by everyone in a day (default 50; Pinata's free plan holds 500 files)
+ *
+ * At start, the API refuses to serve when the node is on another network than QWOOP_GENESIS_HASH, when
+ * the current factory runs other code than this build's artifact, or when the Tinyman app is missing.
  */
 function env(name: string, fallback?: string): string {
   const v = process.env[name] ?? fallback
@@ -61,7 +70,12 @@ const node = (url: string) => {
 const algod = new algosdk.Algodv2(process.env.ALGOD_TOKEN ?? '', ...node(env('ALGOD_SERVER')))
 const indexer = new algosdk.Indexer(process.env.INDEXER_TOKEN ?? '', ...node(env('INDEXER_SERVER')))
 const algorand = AlgorandClient.fromClients({ algod, indexer })
-const genesisHash = Buffer.from((await algod.getTransactionParams().do()).genesisHash ?? new Uint8Array()).toString('base64')
+// retried like the checks below: a rate limit or a timeout from the node during a redeploy is not a reason to stop
+const genesisHash = Buffer.from((await withRetry(() => algod.getTransactionParams().do())).genesisHash ?? new Uint8Array()).toString('base64')
+const factoryAppIds = parseFactoryAppIds(process.env.QWOOP_FACTORY_APP_IDS, process.env.QWOOP_FACTORY_APP_ID)
+const tinymanAppId = BigInt(env('QWOOP_TINYMAN_APP_ID'))
+// the wrong network, or a factory deployed from another branch than this build: stop before serving
+await startupChecks(algod, { genesisHash, expectedGenesisHash: process.env.QWOOP_GENESIS_HASH?.trim(), factoryAppId: currentFactory(factoryAppIds), artifactApprovalBase64: factorySpec.byteCode.approval, tinymanAppId })
 
 const trustCloudflare = process.env.QWOOP_TRUST_CF === '1' || process.env.QWOOP_TRUST_CF === 'true'
 const originSecret = process.env.QWOOP_ORIGIN_SECRET ?? ''
@@ -83,9 +97,9 @@ const app = await buildApp({
     origins: env('QWOOP_ORIGINS').split(',').map((s) => s.trim()).filter(Boolean),
     domain: env('QWOOP_DOMAIN'),
     genesisHash,
-    factoryAppIds: parseFactoryAppIds(process.env.QWOOP_FACTORY_APP_IDS, process.env.QWOOP_FACTORY_APP_ID),
+    factoryAppIds,
     buybackAppId: BigInt(env('QWOOP_BUYBACK_APP_ID')),
-    tinymanAppId: BigInt(env('QWOOP_TINYMAN_APP_ID')),
+    tinymanAppId,
     ...(process.env.QWOOP_TERMINAL_FEE_BPS ? { terminalFeeBps: Number(process.env.QWOOP_TERMINAL_FEE_BPS) } : {}),
     ...(process.env.QWOOP_REWARDS_APP_ID ? { rewardsAppId: BigInt(process.env.QWOOP_REWARDS_APP_ID) } : {}),
     secureCookies: true,
@@ -93,6 +107,7 @@ const app = await buildApp({
     ipSalt: env('QWOOP_IP_SALT'),
     trustedProxyHops: intEnv('QWOOP_PROXY_HOPS', 1, 0, 5),
     ...(trustCloudflare ? { trustCloudflare, originSecret } : {}),
+    ...(process.env.QWOOP_CLIENT_IP_HEADER ? { clientIpHeader: process.env.QWOOP_CLIENT_IP_HEADER.trim().toLowerCase() } : {}),
     pause: parsePause(process.env.QWOOP_PAUSE),
     ...(process.env.QWOOP_SIMULATE_CONCURRENCY ? { simulateConcurrency: intEnv('QWOOP_SIMULATE_CONCURRENCY', 8, 1, 64) } : {}),
     ...(process.env.QWOOP_NFD_API ? { nfdApi: process.env.QWOOP_NFD_API.replace(/\/$/, '') } : {}),
@@ -103,6 +118,20 @@ const app = await buildApp({
   },
 })
 if (sponsor) app.log.info(`sponsor on, account ${sponsor.address}`)
+
+// what the current factory says it is (a simulated readonly call, nothing is sent); a log line only
+try {
+  const current = currentFactory(factoryAppIds)
+  const client = algorand.client.getAppClientById({ appSpec: JSON.stringify(factorySpec), appId: current })
+  const sender = sponsor?.address ?? client.appAddress.toString()
+  const r = await algorand
+    .newGroup()
+    .addAppCallMethodCall(await client.params.call({ method: 'version', args: [], sender, staticFee: microAlgo(1_000) }))
+    .simulate({ skipSignatures: true, allowUnnamedResources: true })
+  app.log.info(`factory ${current} (code matches this build) reports version ${String(r.returns?.[0]?.returnValue)}`)
+} catch (e) {
+  app.log.warn({ err: (e as Error).message }, 'could not read the factory version')
+}
 
 const close = async () => {
   await app.close()

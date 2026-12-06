@@ -103,7 +103,7 @@ describe('the factory surplus goes to the cashback', () => {
   it('names each contract and its version', async () => {
     const v = async (c: { send: { version: (p: { sender: Signer; note: string; args: [] }) => Promise<{ return?: string }> } }) =>
       (await c.send.version({ sender: stranger, note: note(), args: [] })).return
-    expect(await v(d.factory)).toBe('qwoop-factory/1')
+    expect(await v(d.factory)).toBe('qwoop-factory/1.1')
     expect(await v(d.rewards)).toBe('qwoop-rewards/1')
     expect(await v(d.buyback)).toBe('qwoop-buyback/1')
     expect(await v(d.burnVault)).toBe('burn-vault/1')
@@ -280,18 +280,40 @@ describe('a live root whose leaves add up to more than its total', () => {
   })
 })
 
+/**
+ * A dropped keep-alive socket to algod (`fetch failed` caused by `other side closed`), seen in CI
+ * after the seconds this test spends building its tree: the request never reached algod, so the
+ * setup call is tried again (3 tries, 1.5 s apart). Any other error is thrown at once.
+ */
+async function retrySocket<T>(fn: () => Promise<T>): Promise<T> {
+  const dropped = (e: unknown): boolean => {
+    for (let x: unknown = e; x instanceof Error; x = (x as Error & { cause?: unknown }).cause) {
+      if (/fetch failed|other side closed/i.test(x.message)) return true
+    }
+    return false
+  }
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fn()
+    } catch (e) {
+      if (attempt >= 3 || !dropped(e)) throw e
+      await new Promise((resolve) => setTimeout(resolve, 1_500))
+    }
+  }
+}
+
 describe('a big tree', () => {
   it('pays a claim with a 12-node proof (4,096 traders): the claim tops up its own opcode budget', async () => {
-    const r = await freshRewards(algo(3).microAlgo)
+    const r = await retrySocket(() => freshRewards(algo(3).microAlgo))
     const erin = algorand.account.random().toString()
     const totals = new Map<string, bigint>([[erin, algo(1).microAlgo]])
     while (totals.size < 4_096) totals.set(algosdk.generateAccount().addr.toString(), 1n)
     const big = buildRewardTree(totals)
     const proof = big.proof(erin)
     expect(proof.length / 32).toBe(12)
-    await postOn(r, poster, big.root, big.sum)
-    await wait(CHALLENGE + 5)
-    const before = await balance(erin)
+    await retrySocket(() => postOn(r, poster, big.root, big.sum))
+    await retrySocket(() => wait(CHALLENGE + 5))
+    const before = await retrySocket(() => balance(erin))
     // the op-up calls are inner transactions paid from the group's fee, as the API counts them
     await r.send.claim({ sender: stranger, note: note(), args: { account: erin, total: algo(1).microAlgo, proof }, staticFee: microAlgo(5_000), populateAppCallResources: true })
     expect(await balance(erin)).toBe(before + algo(1).microAlgo - CLAIM_BOX_MBR)

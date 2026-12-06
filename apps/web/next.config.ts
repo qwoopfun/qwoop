@@ -1,5 +1,12 @@
 import type { NextConfig } from 'next'
 
+// A production build is for mainnet only: without the network set (or with a typo, a space or a
+// newline in it), the site would quietly build for testnet. Failing the build keeps the last good
+// deployment live.
+if (process.env.VERCEL_ENV === 'production' && process.env.NEXT_PUBLIC_QWOOP_NETWORK !== 'mainnet') {
+  throw new Error(`NEXT_PUBLIC_QWOOP_NETWORK must be exactly "mainnet" for a production build (it is ${JSON.stringify(process.env.NEXT_PUBLIC_QWOOP_NETWORK ?? null)}).`)
+}
+
 // The Content-Security-Policy is built per request with a fresh nonce in proxy.ts (lib/csp.ts),
 // so every page renders on request. The headers below are the same on every response.
 const securityHeaders = [

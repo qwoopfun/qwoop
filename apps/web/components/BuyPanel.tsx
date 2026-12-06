@@ -7,6 +7,9 @@ import { fmtAlgo, fmtTokens } from '@/lib/format'
 import { decimalToMicro, useSwapSettings } from '@/lib/useSwapSettings'
 import { PresetRow, TradeHead } from './SwapSettings'
 
+// the Window cap per wallet, written out in full (329.828901): a rounded figure would be just above it and refused
+const CAP_TEXT = (Number(C.windowWalletCap(C.DEFAULT_PARAMS, C.DEFAULT_FEES)) / 1e6).toString()
+
 interface Props {
   readonly ticker: string
   readonly stage: 'window' | 'curve' | 'graduated'
@@ -27,7 +30,7 @@ export function BuyPanel({ ticker, stage, realAlgo, tokenReserve }: Props) {
     try {
       if (stage === 'window') {
         const cap = C.windowWalletCap(C.DEFAULT_PARAMS, C.DEFAULT_FEES)
-        return { kind: 'deposit' as const, over: m > cap, cap: Number(cap) / 1e6 }
+        return { kind: 'deposit' as const, over: m > cap }
       }
       if (side === 'buy') {
         const q = C.quoteBuy(C.DEFAULT_PARAMS, C.DEFAULT_FEES, state, m)
@@ -61,7 +64,7 @@ export function BuyPanel({ ticker, stage, realAlgo, tokenReserve }: Props) {
     <aside className="panel buy">
       <p className="buy-lead">
         {stage === 'window'
-          ? 'The Window is open. Deposit now and you pay the same price as everyone who joins before it closes.'
+          ? 'The Window is open. Deposit now and you pay the same price as every other depositor who joins before it closes.'
           : 'On the bonding curve. When it fills, trading moves to Tinyman v2 with the liquidity locked.'}
       </p>
       <TradeHead side={side} onSide={stage !== 'window' ? switchSide : null} title="Window deposit" settings={settings} onSave={save} />
@@ -70,9 +73,15 @@ export function BuyPanel({ ticker, stage, realAlgo, tokenReserve }: Props) {
           <label htmlFor="amt-demo" className="fine">
             {stage === 'window' ? 'Deposit' : side === 'buy' ? 'Pay' : 'Sell'}
           </label>
-          <span className="fine" aria-hidden="true">
-            Enter amount
-          </span>
+          {stage === 'window' ? (
+            <button type="button" className="linkish" onClick={() => setAmount(CAP_TEXT)}>
+              Max
+            </button>
+          ) : (
+            <span className="fine" aria-hidden="true">
+              Enter amount
+            </span>
+          )}
         </span>
         <span className="pay-row">
           <input id="amt-demo" inputMode="decimal" placeholder="0" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))} aria-label={`Amount in ${unit}`} />
@@ -103,7 +112,7 @@ export function BuyPanel({ ticker, stage, realAlgo, tokenReserve }: Props) {
             <dt>Price</dt>
             <dd>same for every depositor</dd>
             <dt>Wallet cap</dt>
-            <dd className={quote.over ? 'dn' : ''}>{fmtAlgo(quote.cap)} ALGO</dd>
+            <dd className={quote.over ? 'dn' : ''}>{CAP_TEXT} ALGO</dd>
           </>
         )}
         {(quote?.kind === 'buy' || quote?.kind === 'sell') && (

@@ -107,14 +107,28 @@ function simulate(s: Script): DemoToken {
   const bundleFunder = addressFrom(rand)
   fundedBy.set(creator, bundleFunder)
 
-  // ---- launch: the creator's first buy is a window deposit inside the launch transaction
-  const creatorDeposit = (cap * BigInt(Math.round(s.depositScale * 600))) / 1000n + ALGO
-  push({ name: 'Launched', launchId: BigInt(s.seed), asset, creator, creatorDeposit, round })
-  const deposits = new Map<string, bigint>([[creator, creatorDeposit]])
-  let windowTotal = creatorDeposit
-  push({ name: 'Deposited', asset, depositor: creator, amount: creatorDeposit, walletTotal: creatorDeposit, windowTotal })
+  // ---- launch: the creator's first buy runs inside the launch transaction, on the fresh curve,
+  // before the Window, from the start price (capped like a Window wallet); its tokens stay locked
+  const creatorBuy = (cap * BigInt(Math.round(s.depositScale * 600))) / 1000n + ALGO
+  push({ name: 'Launched', launchId: BigInt(s.seed), asset, creator, creatorBuy, round })
+  const first = C.quoteCreatorBuy(P, F, creatorBuy)
+  let state = first.next
+  push({
+    name: 'CreatorBought',
+    asset,
+    creator,
+    algo: first.algoSpent,
+    tokens: first.tokensOut,
+    feeCreator: first.fee.creator,
+    feePlatform: first.fee.platform,
+    feeLiquidity: first.fee.liquidity,
+    realAlgo: state.realAlgo,
+    tokenReserve: state.tokenReserve,
+  })
+  const deposits = new Map<string, bigint>()
+  let windowTotal = 0n
 
-  // ---- the Window: 10 rounds of deposits, nobody buys yet
+  // ---- the Window: 10 rounds of deposits, no deposit buys yet
   const isOpen = C.isWindowOpen(launchRound, BigInt(Math.floor((DEMO_NOW - launchTime) / ROUND_SECONDS)) + launchRound)
   const depositRounds = isOpen ? Math.max(1, Math.floor((DEMO_NOW - launchTime) / ROUND_SECONDS)) : 10
   for (let i = 0; i < s.depositors; i++) {
@@ -133,9 +147,8 @@ function simulate(s: Script): DemoToken {
     return { asset, name: s.name, ticker: s.ticker, about: s.about, hue: s.hue, creator, launchTime, launchRound, events, fundedBy, creatorLaunches24h: s.creatorLaunches24h }
   }
 
-  // ---- the window closes: one buy on the fresh curve, everyone gets the same price
+  // ---- the window closes: one buy on the curve the creator's first buy left, every depositor gets the same price
   round = launchRound + C.WINDOW_ROUNDS
-  let state = C.initialState(P)
   const settle = C.settleWindow(P, F, state, windowTotal)
   state = settle.next
   push({
@@ -153,10 +166,10 @@ function simulate(s: Script): DemoToken {
   })
   const free = new Map<string, bigint>()
   for (const [holder, deposit] of deposits) {
+    // the creator does not deposit (the first buy is at launch), so no Window share is locked
     const share = C.windowShare(settle, windowTotal, deposit)
-    const locked = holder === creator
-    push({ name: 'WindowClaimed', asset, holder, deposit, tokens: share.tokens, refund: share.refund, locked })
-    if (!locked && share.tokens > 0n) free.set(holder, share.tokens)
+    push({ name: 'WindowClaimed', asset, holder, deposit, tokens: share.tokens, refund: share.refund, locked: false })
+    if (share.tokens > 0n) free.set(holder, share.tokens)
   }
 
   // ---- trading on the curve
@@ -211,7 +224,7 @@ const SCRIPTS: readonly Script[] = [
   { asset: 3_310_187_109, name: 'Algo Pigeon', ticker: 'COO', about: 'Delivers blocks every 2.8 seconds.', hue: [210, 250], seed: 37, launchedMinutesAgo: 190, depositors: 16, depositScale: 0.45, trades: 180, buyBias: 0.58, maxBuyAlgo: 500, bundled: 1, creatorLaunches24h: 2 },
   { asset: 3_310_176_550, name: 'Gas Free Goblin', ticker: 'GOB', about: 'Never paid a gas fee in his life.', hue: [95, 130], seed: 41, launchedMinutesAgo: 320, depositors: 22, depositScale: 0.9, trades: 140, buyBias: 0.55, maxBuyAlgo: 700, bundled: 5, creatorLaunches24h: 4 },
   { asset: 3_310_160_018, name: 'Pera Panda', ticker: 'PNDA', about: 'Holds everything in one app.', hue: [300, 330], seed: 53, launchedMinutesAgo: 610, depositors: 40, depositScale: 0.85, trades: 420, buyBias: 0.74, maxBuyAlgo: 1500, bundled: 0, creatorLaunches24h: 1 },
-  { asset: 3_310_151_377, name: 'Block Ten', ticker: 'TEN', about: 'Same price for everyone. That is the joke.', hue: [0, 20], seed: 67, launchedMinutesAgo: 900, depositors: 6, depositScale: 0.2, trades: 70, buyBias: 0.45, maxBuyAlgo: 120, bundled: 0, creatorLaunches24h: 1 },
+  { asset: 3_310_151_377, name: 'Block Ten', ticker: 'TEN', about: 'Same price for every depositor. That is the joke.', hue: [0, 20], seed: 67, launchedMinutesAgo: 900, depositors: 6, depositScale: 0.2, trades: 70, buyBias: 0.45, maxBuyAlgo: 120, bundled: 0, creatorLaunches24h: 1 },
 ]
 
 let cache: DemoToken[] | null = null

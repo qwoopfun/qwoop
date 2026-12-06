@@ -123,6 +123,8 @@ export class CashbackJob {
   private readonly retryAfterMs: number
   private readonly now: () => Date
   private warnedNotPoster = false
+  /** When not_poster was last raised (null: never); repeated hourly while it lasts. */
+  private notPosterAlertAt: number | null = null
   private readonly alert: AlertSink
   /** Application accounts: they trade (the buyback) or hold fees, never earn cashback. */
   private readonly excluded: Set<string>
@@ -194,6 +196,18 @@ export class CashbackJob {
     }
 
     if (g.poster !== this.o.signer.toString()) {
+      // nothing is posted while this lasts: a person must fix the key (QWOOP_POSTER_MNEMONIC) or setPoster
+      const t = this.now().getTime()
+      if (this.notPosterAlertAt === null || t - this.notPosterAlertAt >= 3_600_000) {
+        this.notPosterAlertAt = t
+        this.alert({
+          kind: 'not_poster',
+          message: `QwoopRewards ${this.o.rewardsAppId}: poster is ${g.poster}, this process signs as ${this.o.signer.toString()}; no cashback root is posted or activated`,
+          rewardsAppId: this.o.rewardsAppId,
+          poster: g.poster,
+          signer: this.o.signer.toString(),
+        })
+      }
       if (!this.warnedNotPoster) {
         this.warnedNotPoster = true
         out.push({ step: 'post', state: 'skipped', note: `the keeper is not the poster (${g.poster})` })

@@ -1,3 +1,4 @@
+import { cleanLabel } from '@qwoop/market'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { BuyPanel } from '@/components/BuyPanel'
@@ -27,7 +28,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       // cached for a day: a token's name and ticker never change
       const ref = await api.launchOfAsset(asset, 86_400)
       const d = await api.launch(ref, 86_400)
-      return { title: `${d.launch.name} ($${d.launch.ticker})` }
+      // a tab title shows no bidi override or zero-width character from the chain
+      return { title: `${cleanLabel(d.launch.name)} ($${cleanLabel(d.launch.ticker)})` }
     } catch {
       return {}
     }

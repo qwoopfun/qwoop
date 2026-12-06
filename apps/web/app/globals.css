@@ -795,6 +795,10 @@ a.cp-row:hover { background: var(--s2); }
 .badge-long { display: inline-block; font-size: 13px; padding: 4px 11px; }
 .panel.buy > .badge-warn { margin-bottom: 10px; }
 @media (max-width: 760px) { .coin-meta .badge.badge-warn { display: inline-block; } }
+/* "Official $QWOOP": the real launch says so, so it does not look the same as a copy without a warning */
+.badge-official { color: var(--up); background: rgba(61, 255, 176, .12); white-space: nowrap; }
+.tcard > .badge-official, .tbar-id > .badge-official { align-self: flex-start; justify-self: start; }
+@media (max-width: 760px) { .coin-meta .badge.badge-official { display: inline-block; } }
 .warn-note { color: var(--warn); border-left: 3px solid var(--warn); padding: 4px 0 4px 10px; }
 
 /* a quote that did not arrive */

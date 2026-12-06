@@ -8,8 +8,10 @@ import { API, type MarketToken, api } from '@/lib/api'
 import { parseAlgo } from '@/lib/coins'
 import { fmtAge, fmtCompact, fmtPct, fmtPrice, fmtUsd, fmtUsdCompact } from '@/lib/format'
 import { MARKET_SORTS, MIN_LIQUIDITY_CHOICES, type MarketQuery, SORT_HINT, SORT_LABEL, marketApiQuery, marketHref, parseMarketQuery, tokenLabel, tokenWarnings } from '@/lib/market'
+import { marketNotOfficial } from '@/lib/reserved'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
 import { Bolt, Missing, useQuickBuy } from './CoinsView'
+import { Label, NotOfficial } from './NotOfficial'
 import { openWallet, useIsFalcon } from './Wallet'
 
 /** The list refreshes this often while the tab is visible (the API caches each answer 5 s). */
@@ -41,7 +43,8 @@ export function TokenAvatar({ t, size = 34 }: { t: Pick<MarketToken, 'assetId' |
 }
 
 /** The on-chain facts next to a token's name: short words, the explanation in the tooltip. */
-export function Flags({ t, compact = false }: { t: MarketToken; compact?: boolean }) {
+/** `fake`: the row is marked "not the official X", so it gets no green all-clear next to the warning. */
+export function Flags({ t, compact = false, fake = false }: { t: MarketToken; compact?: boolean; fake?: boolean }) {
   const w = tokenWarnings(t.flags)
   const verified = t.verified ? (
     <span className="mk-flag ok" title="In Tinyman's verified asset list: this is the real token of that name">
@@ -64,6 +67,7 @@ export function Flags({ t, compact = false }: { t: MarketToken; compact?: boolea
         </span>
       </>
     )
+  if (w.length === 0 && fake) return alert
   if (w.length === 0)
     return (
       <>
@@ -340,6 +344,8 @@ export function MarketView() {
               {rows.map((t) => {
                 const label = tokenLabel(t)
                 const href = tokenHref(t)
+                // a copy of a well-known ticker: marked, and its quick buy opens its page instead of buying
+                const fake = marketNotOfficial(t)
                 const blocked = alarm ? 'Buys paused: our reserve watch saw several Tinyman pools lose value in the last hour' : t.poolAlert ? 'Buys paused: this pool lost value without a matching withdrawal' : micro === null ? 'Set a quick buy amount first' : t.decimals === null ? 'The asset parameters are being read: try again in a minute' : null
                 return (
                   <tr key={t.pool} onClick={(e) => openRow(e, t)}>
@@ -348,14 +354,17 @@ export function MarketView() {
                         <TokenAvatar t={t} />
                         <span className="coin-id">
                           <Link href={href} className="coin-name">
-                            {t.name?.trim() || label}
+                            <Label s={t.name?.trim() || label} />
                           </Link>
                           <span className="coin-meta">
-                            <span className="ticker">{label}</span>
+                            <span className="ticker">
+                              <Label s={label} />
+                            </span>
+                            {!t.verified && <NotOfficial ticker={label} name={t.name ?? ''} asset={t.assetId} />}
                             <span className="fine num" title="Asset ID">
                               {t.assetId}
                             </span>
-                            <Flags t={t} compact />
+                            <Flags t={t} compact fake={fake !== null} />
                           </span>
                         </span>
                       </span>
@@ -375,11 +384,12 @@ export function MarketView() {
                       <button
                         type="button"
                         className="qbuy"
-                        aria-label={`Quick buy ${amount} ALGO of ${label}`}
-                        aria-disabled={blocked !== null || busy ? true : undefined}
-                        title={blocked ?? (busy ? 'Another quick buy is on its way' : `Quick buy ${amount} ALGO of ${label} (2% max slippage, 0.5% Qwoop fee)`)}
+                        aria-label={fake !== null ? `Open ${label}: not the official ${fake}` : `Quick buy ${amount} ALGO of ${label}`}
+                        aria-disabled={fake === null && (blocked !== null || busy) ? true : undefined}
+                        title={fake !== null ? `Not the official ${fake}: open its page and check the asset ID before you buy` : (blocked ?? (busy ? 'Another quick buy is on its way' : `Quick buy ${amount} ALGO of ${label} (2% max slippage, 0.5% Qwoop fee)`))}
                         onClick={() => {
-                          if (blocked === null && !busy) onBuy(t)
+                          if (fake !== null) router.push(`/m/${t.assetId}`)
+                          else if (blocked === null && !busy) onBuy(t)
                         }}
                       >
                         <Bolt />

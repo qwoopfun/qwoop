@@ -40,7 +40,7 @@ type Tone = 'up' | 'dn' | 'wait' | 'flat'
 
 /** The big number at the top right of the coin slip: the profit in %, else what the call is waiting for. */
 function headline(p: CallPosition | null, x: number | null): { text: string; tone: Tone; title?: string } {
-  if (p?.reason === 'window_open') return { text: 'Window', tone: 'wait', title: 'Everyone pays one price when the Window closes' }
+  if (p?.reason === 'window_open') return { text: 'Window', tone: 'wait', title: 'Every depositor pays one price when the Window closes' }
   if (p && p.profitBps !== null) return { text: fmtPct(p.profitBps / 100), tone: p.profitBps > 0 ? 'up' : p.profitBps < 0 ? 'dn' : 'flat', title: EST }
   if (x !== null && Math.abs(x - 1) >= 0.005) return { text: `${fmtX(x)}`, tone: x > 1 ? 'up' : x < 1 ? 'dn' : 'flat', title: 'Market cap now against the market cap when the call was posted' }
   return { text: '—', tone: 'flat' }

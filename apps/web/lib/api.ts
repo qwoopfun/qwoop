@@ -149,6 +149,7 @@ export interface TxQuote {
   txns: string[]
   signIndexes: number[]
   sponsored: boolean
+  /** Why the fee is not sponsored: sponsor_not_configured, sponsor_paused or sponsor_low_balance (the user pays it). */
   reason?: string
   feeMicro: Micro
   userFeeMicro: Micro
@@ -265,6 +266,12 @@ export function humanError(code: string): string {
     window_open: 'The Window is open: deposit instead.',
     rate_limited: 'Too many requests. Wait a few seconds.',
     busy: 'The server is busy. Try again in a moment.',
+    falcon_rebuild: 'This is a Falcon account. Build it again.',
+    launch_raced: 'Another token launched at the same moment. Nothing was sent; build it again.',
+    chain_moved: 'The chain changed while you were signing. Nothing was sent; build it again.',
+    not_falcon: 'This quote was built for a Falcon account. Build it again.',
+    min_out_too_low: 'The minimum you would get back is more than 50% under the expected amount. Raise it, or leave it out.',
+    fund_wallet_first: 'Fund this wallet with at least 1 ALGO first.',
   }
   return words[code] ?? 'Something went wrong. Nothing was sent.'
 }

@@ -51,6 +51,17 @@ describe('telegram alerts', () => {
   it('reads its settings from the environment: both, or neither', () => {
     expect(alertSinkFromEnv({})).toBe(consoleAlert)
     expect(alertSinkFromEnv({ QWOOP_ALERT_TG_TOKEN: 'T', QWOOP_ALERT_TG_CHAT: '1' })).not.toBe(consoleAlert)
-    expect(() => alertSinkFromEnv({ QWOOP_ALERT_TG_TOKEN: 'T' })).toThrow(/both/)
+  })
+
+  it('only one of the pair set is a warning and the log, never a refusal to start', () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(alertSinkFromEnv({ QWOOP_ALERT_TG_TOKEN: 'secret-token' })).toBe(consoleAlert)
+    expect(alertSinkFromEnv({ QWOOP_ALERT_TG_CHAT: '1', QWOOP_ALERT_TG_TOKEN: ' ' })).toBe(consoleAlert)
+    const warnings = err.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('"level":"warn"'))
+    expect(warnings).toHaveLength(2)
+    expect(warnings[0]).toContain('only QWOOP_ALERT_TG_TOKEN is set')
+    expect(warnings[1]).toContain('only QWOOP_ALERT_TG_CHAT is set')
+    // the token itself is never written to the log
+    expect(warnings.join('\n')).not.toContain('secret-token')
   })
 })

@@ -13,6 +13,12 @@ export interface ClientIpConfig {
   trustCloudflare?: boolean
   /** The secret Cloudflare adds in ORIGIN_SECRET_HEADER (a transform rule); required with trustCloudflare. */
   originSecret?: string
+  /**
+   * A header the edge proxy overwrites with the client's IP on every request (Railway: x-real-ip),
+   * lowercase. Opt-in: set it only where every request comes through that proxy, or a client could
+   * pick its own IP. A missing or malformed value falls back to req.ip.
+   */
+  clientIpHeader?: string
 }
 
 const digest = (s: string) => createHash('sha256').update(s).digest()
@@ -24,8 +30,9 @@ export function sameSecret(given: string, expected: string): boolean {
 
 /**
  * The client's IP. Behind Cloudflare (opt-in), CF-Connecting-IP when the request proves it came
- * through Cloudflare with the origin secret; otherwise req.ip, which Fastify reads from
- * X-Forwarded-For only as many hops as the proxies we trust.
+ * through Cloudflare with the origin secret; then, when configured (opt-in), the header the edge
+ * proxy sets (Railway's X-Real-IP); otherwise req.ip, which Fastify reads from X-Forwarded-For only
+ * as many hops as the proxies we trust.
  */
 export function clientIp(req: Pick<FastifyRequest, 'ip' | 'headers'>, c: ClientIpConfig): string {
   if (c.trustCloudflare === true && c.originSecret !== undefined && c.originSecret !== '') {
@@ -35,6 +42,11 @@ export function clientIp(req: Pick<FastifyRequest, 'ip' | 'headers'>, c: ClientI
       const ip = typeof cf === 'string' ? cf.trim() : ''
       if (isIP(ip) !== 0) return ip
     }
+  }
+  if (c.clientIpHeader !== undefined && c.clientIpHeader !== '') {
+    const v = req.headers[c.clientIpHeader]
+    const ip = typeof v === 'string' ? v.trim() : ''
+    if (isIP(ip) !== 0) return ip
   }
   return req.ip
 }

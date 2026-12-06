@@ -66,8 +66,9 @@ export class Applier {
   }
 
   /**
-   * Applies events in chain order. Within one transaction a launch logs its creator's deposit
-   * before `Launched`, so `Launched` goes first.
+   * Applies events in chain order, `Launched` first within its transaction: factories before 1.1
+   * log the creator's window deposit before `Launched`; later ones log `Launched`, then the
+   * creator's first buy (`CreatorBought`).
    */
   async apply(trx: Trx, events: readonly ChainEvent[]): Promise<void> {
     const ordered: ChainEvent[] = []
@@ -174,6 +175,38 @@ export class Applier {
     // Every other event is guarded by its own unique row: when the row already exists, the round
     // was applied before and nothing else may move (curves, holders, the outbox).
     switch (ev.name) {
+      case 'CreatorBought': {
+        // The creator's first buy (factories from 1.1): in the launch call, on the fresh curve, before
+        // the window, from the start price and with the normal fee. A curve buy by the creator, so a
+        // trade and a print at launch, but its tokens stay locked in the curve until graduation (as
+        // the creator's window share was on older factories).
+        const l = await of(trx.selectFrom('launches').select('creator'), k).executeTakeFirstOrThrow()
+        if (l.creator !== ev.creator) throw new Error(`first buy on asset ${ev.asset} by ${ev.creator}, not its creator ${l.creator}`)
+        const before = await of(trx.selectFrom('curves').select('price'), k).executeTakeFirstOrThrow()
+        const price = curvePrice(ev.realAlgo, ev.tokenReserve)
+        const isNew = await recordTrade(
+          trx as unknown as QwoopDb,
+          {
+            txid: e.txid, event_index: e.eventIndex, ...fk, round: e.round, intra_round_offset: e.offset, trader: ev.creator,
+            side: 'buy', algo_micro: ev.algo, tokens: ev.tokens, fee_creator: ev.feeCreator, fee_platform: ev.feePlatform,
+            fee_liquidity: ev.feeLiquidity, real_algo_after: ev.realAlgo, token_reserve_after: ev.tokenReserve, price_after: price, phase: 'curve', signer: e.signer, block_time: e.time,
+          },
+          before.price,
+        )
+        if (!isNew) return
+        const latest = !(await this.newerTrade(trx, k, e))
+        await of(trx
+          .updateTable('curves')
+          .set({
+            ...(latest ? { real_algo: ev.realAlgo, token_reserve: ev.tokenReserve, price, last_trade_at: e.time, last_round: e.round } : {}),
+            creator_fees: sql`creator_fees + ${ev.feeCreator}`, liquidity_fund: sql`liquidity_fund + ${ev.feeLiquidity}`,
+            volume_micro: sql`volume_micro + ${ev.algo}`, trades: sql`trades + 1`,
+          }), k).execute()
+        await this.holder(trx, k, ev.creator, e.round, { locked: ev.tokens })
+        // the launch's thesis (written with Launched, same transaction) gets the tokens it bought
+        await of(trx.updateTable('theses').set({ tokens: ev.tokens }), k).where('txid', '=', e.txid).where('kind', '=', 'launch').execute()
+        break
+      }
       case 'Deposited': {
         const r = await trx
           .insertInto('window_deposits')
@@ -256,8 +289,9 @@ export class Applier {
             creator_fees: sql`creator_fees + ${ev.feeCreator}`, liquidity_fund: sql`liquidity_fund + ${ev.feeLiquidity}`,
             volume_micro: sql`volume_micro + ${ev.algo}`, trades: sql`trades + 1`,
           }), k).execute()
-        // after the exit opens (a complete curve that never graduated), the creator's sell takes
-        // the locked Window tokens first, then the balance: the same order as the contract
+        // after the exit opens (a complete curve that never graduated), the creator's sell takes the
+        // locked tokens first (the first buy at launch, or the window share on factories before
+        // 1.1), then the balance: the same order as the contract
         let fromLocked = 0n
         if (!ev.isBuy) {
           const l = await of(trx.selectFrom('launches').select(['status', 'creator']), k).executeTakeFirstOrThrow()
@@ -406,7 +440,8 @@ export class Applier {
         url: params?.url ?? '',
         image_cid: cidOfUrl(params?.url),
         metadata_hash: params?.metadataHash ? Buffer.from(params.metadataHash) : null,
-        creator_deposit: ev.creatorDeposit,
+        // the creator's first buy, gross (0: none); on factories before 1.1 it was a window deposit
+        creator_deposit: ev.creatorBuy,
         launch_round: ev.round,
         launch_txid: e.txid,
         launched_at: e.time,
@@ -420,7 +455,8 @@ export class Applier {
       .insertInto('curves')
       .values({ factory_app_id: k.factory, launch_id: ev.launchId, real_algo: s.realAlgo, token_reserve: s.tokenReserve, price: curvePrice(s.realAlgo, s.tokenReserve), last_round: e.round })
       .execute()
-    await this.thesis(trx, e, k, 'launch', ev.creator, ev.creatorDeposit, 0n)
+    // the tokens of a first buy at launch come with CreatorBought, right after this event
+    await this.thesis(trx, e, k, 'launch', ev.creator, ev.creatorBuy, 0n)
     await this.outbox(trx, e, k)
   }
 }

@@ -5,13 +5,21 @@ import { cidOfUrl, reservedMatch } from '@qwoop/market'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { fmtAlgo } from '@/lib/format'
+import { fmtAlgo, fmtBps, fmtTokens } from '@/lib/format'
 import { type ImageUploads, imageUploads, uploadImage } from '@/lib/image'
 import { useSession } from '@/lib/useSession'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
 import { ConnectButton, useIsFalcon } from './Wallet'
 
-const CAP = Number(C.windowWalletCap(C.DEFAULT_PARAMS, C.DEFAULT_FEES)) / 1e6
+// the creator's first buy is capped like a Window wallet: at most 2% of the supply, bought on the fresh curve
+const CAP_MICRO = C.windowWalletCap(C.DEFAULT_PARAMS, C.DEFAULT_FEES)
+// written out in full (329.828901): a rounded figure would be just above the cap and refused
+const CAP_TEXT = (Number(CAP_MICRO) / 1e6).toString()
+
+// the ASA's limits, in bytes (the API's checks and the factory's): 32 for the name, 96 for the URL
+const NAME_MAX_BYTES = 32
+const URL_MAX_BYTES = 96
+const utf8Bytes = (s: string) => new TextEncoder().encode(s).length
 
 async function sha256(text: string): Promise<string> {
   const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
@@ -20,8 +28,9 @@ async function sha256(text: string): Promise<string> {
 
 /**
  * Launch in one transaction group: the ASA (1B supply, no manager, freeze or clawback), its curve
- * and the Window, created by the factory. The creator pays the 10 ALGO launch fee and the chain's
- * deposits; the network fee is on Qwoop.
+ * and the Window, created by the factory. The creator's optional first buy runs in the same call,
+ * before the Window, on the fresh curve from the start price (locked until graduation). The creator pays the 10 ALGO
+ * launch fee, the chain's deposits and the first buy; the network fee is on Qwoop.
  */
 export function LaunchForm() {
   const router = useRouter()
@@ -31,7 +40,7 @@ export function LaunchForm() {
   const [ticker, setTicker] = useState('')
   const [image, setImage] = useState('')
   const [about, setAbout] = useState('')
-  const [deposit, setDeposit] = useState('')
+  const [firstBuy, setFirstBuy] = useState('')
   const session = useSession()
   const [uploads, setUploads] = useState<ImageUploads | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
@@ -58,19 +67,43 @@ export function LaunchForm() {
     }
   }
 
-  const nameOk = name.trim().length >= 1 && new TextEncoder().encode(name.trim()).length <= 32
+  // the chain counts bytes, not characters (an accent or an emoji takes several): the API and the factory refuse more
+  const nameBytes = utf8Bytes(name.trim())
+  const urlBytes = utf8Bytes(image)
+  const nameOk = name.trim().length >= 1 && nameBytes <= NAME_MAX_BYTES
   const tickerOk = /^[A-Za-z0-9$]{1,8}$/.test(ticker)
   // the site shows a token's image only from IPFS (through the API's thumbnail cache), and the URL on chain
   // never changes: any other link would leave the token with its initial for good, so it is refused here
-  const imageOk = image.length <= 96 && cidOfUrl(image) !== null
-  const dep = deposit === '' ? 0 : Number(deposit)
-  const depOk = deposit === '' || (Number.isFinite(dep) && (dep === 0 || (dep >= 0.1 && dep <= CAP)))
-  const ok = nameOk && tickerOk && imageOk && depOk
+  const imageOk = urlBytes <= URL_MAX_BYTES && cidOfUrl(image) !== null
+  const buyAlgo = firstBuy === '' ? 0 : Number(firstBuy)
+  const buyMicro = Number.isFinite(buyAlgo) && buyAlgo >= 0 ? BigInt(Math.round(buyAlgo * 1e6)) : -1n
+  const buyOk = buyMicro === 0n || (buyMicro >= C.MIN_WINDOW_DEPOSIT && buyMicro <= CAP_MICRO)
+  // what the first buy gets on the fresh curve, exactly as the factory's launch call computes it
+  let buyQuote: C.BuyQuote | null = null
+  if (buyOk && buyMicro > 0n) {
+    try {
+      buyQuote = C.quoteCreatorBuy(C.DEFAULT_PARAMS, C.DEFAULT_FEES, buyMicro)
+    } catch {
+      buyQuote = null
+    }
+  }
+  const ok = nameOk && tickerOk && imageOk && buyOk
   const busy = tx.phase === 'building' || tx.phase === 'signing' || tx.phase === 'sending'
   // sent but not yet confirmed: the form stays locked, so the launch fee is never paid twice
   const sent = tx.phase === 'done'
-  const problem = !nameOk && name !== '' ? 'The name needs 1 to 32 characters.' : !tickerOk && ticker !== '' ? 'The ticker needs 1 to 8 letters or digits.' : !imageOk && image !== '' ? 'The image must be an IPFS link: ipfs://<CID> or https://<gateway>/ipfs/<CID>.' : !depOk ? `Your deposit must be 0, or 0.1 to ${fmtAlgo(CAP)} ALGO.` : null
-  const total = 10 + 0.2 + (depOk ? dep : 0)
+  const problem =
+    !nameOk && name !== ''
+      ? `The name needs 1 to ${NAME_MAX_BYTES} bytes (an accent or an emoji takes more than one).`
+      : !tickerOk && ticker !== ''
+        ? 'The ticker needs 1 to 8 letters or digits.'
+        : urlBytes > URL_MAX_BYTES
+          ? `The image link is longer than ${URL_MAX_BYTES} bytes.`
+          : !imageOk && image !== ''
+            ? 'The image must be an IPFS link: ipfs://<CID> or https://<gateway>/ipfs/<CID>.'
+            : !buyOk
+              ? `Your first buy must be 0, or 0.1 to ${CAP_TEXT} ALGO.`
+              : null
+  const total = 10 + 0.2 + (buyOk ? buyAlgo : 0)
   // launching is permissionless, so a well-known name is allowed; the site marks the token instead
   const clash = reservedMatch(ticker, name)
 
@@ -82,7 +115,7 @@ export function LaunchForm() {
       unitName: ticker.toUpperCase(),
       url: image.trim(),
       metadataHash: await sha256(image.trim()),
-      creatorDeposit: Math.round(dep * 1e6).toString(),
+      creatorBuy: buyMicro.toString(),
       falcon,
       ...(about.trim() ? { thesis: about.trim() } : {}),
     }))
@@ -94,7 +127,9 @@ export function LaunchForm() {
       <label>
         <span>Name</span>
         <input value={name} maxLength={32} onChange={(e) => setName(e.target.value)} placeholder="Slow Neon Frog" required />
-        <span className="fine">Up to 32 characters. Fixed forever once launched.</span>
+        <span className={`fine${nameBytes > NAME_MAX_BYTES ? ' dn' : ''}`}>
+          {nameBytes}/{NAME_MAX_BYTES} bytes. Fixed forever once launched.
+        </span>
       </label>
       <label>
         <span>Ticker</span>
@@ -136,24 +171,41 @@ export function LaunchForm() {
           placeholder="ipfs://bafy…"
           required
         />
-        <span className="fine">An IPFS link to the image (ipfs://&lt;CID&gt;, or a gateway link ending in /ipfs/&lt;CID&gt;). It becomes the token&apos;s URL on chain for good, the way explorers and Haystack read it; Qwoop shows images from IPFS only.</span>
+        <span className="fine">
+          An IPFS link to the image (ipfs://&lt;CID&gt;, or a gateway link ending in /ipfs/&lt;CID&gt;). It becomes the token&apos;s URL on chain for good, the way explorers and Haystack read it; Qwoop shows images from IPFS only.{' '}
+          <span className={urlBytes > URL_MAX_BYTES ? 'dn' : ''}>
+            {urlBytes}/{URL_MAX_BYTES} bytes.
+          </span>
+        </span>
       </label>
       <label>
         <span>Why this token (optional)</span>
         <textarea value={about} maxLength={280} rows={3} onChange={(e) => setAbout(e.target.value)} placeholder="One or two lines. It goes on chain with the launch and shows as the token's About." />
       </label>
       <label>
-        <span>Your own deposit in the Window (optional)</span>
-        <input inputMode="decimal" value={deposit} onChange={(e) => setDeposit(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="0" />
-        <span className={`fine ${depOk ? '' : 'dn'}`}>
-          0.1 to {fmtAlgo(CAP)} ALGO, the same cap as everyone. You get the same price as the other depositors, and your tokens stay locked until the token graduates.
+        <span>Your first buy (optional)</span>
+        <input inputMode="decimal" value={firstBuy} onChange={(e) => setFirstBuy(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="0" />
+        <span className={`fine ${buyOk ? '' : 'dn'}`}>
+          Bought in the launch transaction, before the Window opens, on the fresh curve from the start price, with the normal 1% fee. 0.1 to {CAP_TEXT} ALGO, so at most 2% of the supply. These tokens stay
+          locked until the token graduates (for good if its curve never fills), and you cannot deposit in the Window.
         </span>
+        {buyQuote && (
+          <span className="fine">
+            You get about {fmtTokens(Number(buyQuote.tokensOut) / 1e6)} {ticker || 'tokens'} ({fmtBps(Number((buyQuote.tokensOut * 10_000n) / C.DEFAULT_PARAMS.supply))} of the supply), locked until graduation.
+          </span>
+        )}
       </label>
       <dl className="quote">
         <dt>Launch fee</dt>
         <dd>10 ALGO</dd>
         <dt>Chain deposits</dt>
         <dd>~0.2 ALGO (the ASA and its records)</dd>
+        {buyOk && buyAlgo > 0 && (
+          <>
+            <dt>Your first buy</dt>
+            <dd>{fmtAlgo(buyAlgo)} ALGO (locked until graduation)</dd>
+          </>
+        )}
         <dt>Network fee</dt>
         <dd>paid by Qwoop</dd>
         <dt>Total from your wallet</dt>
@@ -182,8 +234,8 @@ export function LaunchForm() {
         </p>
       )}
       <p className="fine">
-        1,000,000,000 tokens, 6 decimals. Nobody can mint more, freeze or claw back. The first 10 blocks (~28 s) are the Window: every deposit gets the same price. Then the bonding curve, then
-        Tinyman v2 with the liquidity locked forever. Nothing about the token can be changed after launch. Read the <Link href="/risks">risks</Link> first.
+        1,000,000,000 tokens, 6 decimals. Nobody can mint more, freeze or claw back. Your first buy, if any, comes first, on the fresh curve from the start price. Then the first 10 blocks (~28 s) are the Window, where every
+        deposit gets the same price. Then the bonding curve, then Tinyman v2 with the liquidity locked forever. Nothing about the token can be changed after launch. Read the <Link href="/risks">risks</Link> first.
       </p>
     </form>
   )

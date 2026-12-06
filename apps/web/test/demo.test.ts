@@ -25,7 +25,7 @@ describe('demo launches', () => {
       for (const { event: e } of t.events) {
         book.apply(e, P.supply)
         if (e.name === 'Deposited' && e.walletTotal === e.amount) depositors++
-        if (e.name === 'Traded' || e.name === 'WindowSettled') last = { realAlgo: e.realAlgo, tokenReserve: e.tokenReserve }
+        if (e.name === 'Traded' || e.name === 'WindowSettled' || e.name === 'CreatorBought') last = { realAlgo: e.realAlgo, tokenReserve: e.tokenReserve }
       }
       if (!book.settled) continue
       const held = [...book.snapshot().values()].reduce((s, v) => s + v, 0n) + book.creatorLocked
@@ -34,6 +34,27 @@ describe('demo launches', () => {
       expect(book.sold - held).toBeLessThan(BigInt(depositors))
       // the curve never goes past its end
       expect(last!.tokenReserve).toBeGreaterThanOrEqual(C.graduationReserve(P))
+    }
+  })
+
+  it("run the creator's first buy at launch, before the Window: at most 2%, locked, and never a Window deposit", () => {
+    for (const t of tokens) {
+      const evs = t.events.map((x) => x.event)
+      expect(evs[0]!.name).toBe('Launched')
+      const first = evs[1]!
+      expect(first.name).toBe('CreatorBought')
+      if (first.name !== 'CreatorBought' || evs[0]!.name !== 'Launched') continue
+      expect(first.creator).toBe(t.creator)
+      expect(first.algo).toBe(evs[0]!.creatorBuy)
+      expect(first.tokens * 10_000n).toBeLessThanOrEqual(P.supply * C.WINDOW_WALLET_SHARE_BPS)
+      // the creator never deposits, and no Window share is locked
+      expect(evs.some((e) => e.name === 'Deposited' && e.depositor === t.creator)).toBe(false)
+      expect(evs.some((e) => e.name === 'WindowClaimed' && e.locked)).toBe(false)
+      const book = new HolderBook(t.asset)
+      for (const e of evs) book.apply(e, P.supply)
+      expect(book.creatorLocked).toBe(first.tokens)
+      // every depositor pays more per token than the creator did
+      for (const e of evs) if (e.name === 'WindowSettled') expect(e.algoSpent * first.tokens).toBeGreaterThan(first.algo * e.tokens)
     }
   })
 
@@ -60,7 +81,8 @@ describe('token views', () => {
   it('price the last print at the curve spot price and keep counts whole', () => {
     for (const v of views) {
       if (v.stage === 'window') {
-        expect(v.recentTrades).toHaveLength(0)
+        // only the creator's first buy, made at launch before the Window
+        expect(v.recentTrades.map((r) => [r.trader, r.side])).toEqual([[v.creator, 'buy']])
         expect(v.windowSecondsLeft).toBeGreaterThan(0)
         continue
       }

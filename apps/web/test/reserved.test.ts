@@ -1,8 +1,70 @@
 import algosdk from 'algosdk'
 import { describe, expect, it } from 'vitest'
-import type { LaunchDetail, LaunchSummary } from '../lib/api'
+import type { LaunchDetail, LaunchSummary, MarketToken } from '../lib/api'
 import { detailView, summaryView } from '../lib/live'
-import { isTeamLaunch, notOfficial, officialFor, teamFor } from '../lib/reserved'
+import { isOfficialQwoop, isTeamLaunch, marketNotOfficial, notOfficial, officialFor, qwoopDepositRefused, teamFor } from '../lib/reserved'
+
+describe('the $QWOOP id from the build', () => {
+  it('is trimmed, and ignored unless it is an asset id', () => {
+    expect(officialFor('mainnet', '1234567 ').QWOOP).toBe('1234567')
+    expect(officialFor('mainnet', '1234567\n').QWOOP).toBe('1234567')
+    expect(officialFor('mainnet', ' 1234567\r\n').QWOOP).toBe('1234567')
+    expect(officialFor('mainnet', 'abc').QWOOP).toBeUndefined()
+    expect(officialFor('mainnet', '12 34').QWOOP).toBeUndefined()
+    expect(officialFor('mainnet', '').QWOOP).toBeUndefined()
+    // so the real token, pasted with a newline, is still the official one
+    expect(notOfficial('QWOOP', 'Qwoop', '1234567', officialFor('mainnet', '1234567\n'))).toBeNull()
+  })
+})
+
+describe('the real $QWOOP says so, and its copies cannot take Window deposits', () => {
+  const TEAM = algosdk.encodeAddress(new Uint8Array(32).fill(7))
+  const OTHER = algosdk.encodeAddress(new Uint8Array(32).fill(8))
+  const team = teamFor(TEAM, [1001n])
+  const ours = { creator: TEAM, factoryAppId: '1001' }
+  const theirs = { creator: OTHER, factoryAppId: '1001' }
+
+  it('"Official $QWOOP": the team launch before the id is set, only that asset after', () => {
+    expect(isOfficialQwoop('QWOOP', 'Qwoop', '777', {}, ours, team)).toBe(true)
+    expect(isOfficialQwoop('QWOOP', 'Qwoop', '777', {}, theirs, team)).toBe(false)
+    expect(isOfficialQwoop('FROG', 'Frog', '777', {}, ours, team)).toBe(false)
+    expect(isOfficialQwoop('‮POOWQ', 'Qwoop', '777', {}, theirs, team)).toBe(false)
+    expect(isOfficialQwoop('QWOOP', 'Qwoop', '123', { QWOOP: '123' }, theirs, team)).toBe(true)
+    expect(isOfficialQwoop('QWOOP', 'Qwoop', '124', { QWOOP: '123' }, ours, team)).toBe(false)
+  })
+
+  it('marks the copies that only look like $QWOOP on screen', () => {
+    for (const [ticker, name] of [['‮POOWQ', 'Frog'], ['FROG', '‮poowQ'], ['QWՕՕP', 'Frog'], ['QWØØP', 'Frog'], ['QᏔOOP', 'Frog'], ['QWOOꓑ', 'Frog'], ['QWᴏᴏP', 'Frog'], ['FROG', 'Qwoop Official'], ['FROG', 'Official QWOOP']] as const) {
+      expect(notOfficial(ticker, name, '777', {}, theirs, team)).toBe('QWOOP')
+    }
+    expect(notOfficial('‮CDSU', 'Frog', '777', {}, theirs, team)).toBe('USDC')
+    expect(notOfficial('QWOOP', 'Qwoop', '777', {}, ours, team)).toBeNull()
+    expect(notOfficial('FROG', 'Slow Neon Frog', '777', {}, theirs, team)).toBeNull()
+  })
+
+  it('refuses a Window deposit into a QWOOP ticker the team did not launch, until the id is set', () => {
+    expect(qwoopDepositRefused('QWOOP', 'Qwoop', theirs, {}, team)).toBe(true)
+    expect(qwoopDepositRefused('QW00P', 'Frog', theirs, {}, team)).toBe(true)
+    expect(qwoopDepositRefused('‮POOWQ', 'Frog', theirs, {}, team)).toBe(true)
+    expect(qwoopDepositRefused('QWOOP', 'Qwoop', ours, {}, team)).toBe(false)
+    expect(qwoopDepositRefused('QWOOP', 'Qwoop', { creator: TEAM, factoryAppId: '9999' }, {}, team)).toBe(true)
+    // other tokens, and everything once the id is set, are left to the badge
+    expect(qwoopDepositRefused('FROG', 'Frog', theirs, {}, team)).toBe(false)
+    expect(qwoopDepositRefused('QWOOP', 'Qwoop', theirs, { QWOOP: '123' }, team)).toBe(false)
+  })
+})
+
+describe('the /market list', () => {
+  const token = (o: Partial<MarketToken>): Pick<MarketToken, 'assetId' | 'unitName' | 'name' | 'verified'> => ({ assetId: '555', unitName: 'QWOOP', name: 'Qwoop', verified: false, ...o })
+  it('marks an unverified "QWOOP" (the real one has no pool before it graduates), not a verified token or an ordinary one', () => {
+    expect(marketNotOfficial(token({}), {})).toBe('QWOOP')
+    expect(marketNotOfficial(token({ unitName: 'QW00P' }), {})).toBe('QWOOP')
+    expect(marketNotOfficial(token({ unitName: 'USDC', name: 'USD Coin', verified: true }), {})).toBeNull()
+    expect(marketNotOfficial(token({ unitName: 'FROG', name: 'Frog' }), {})).toBeNull()
+    // after graduation the real one, by its id
+    expect(marketNotOfficial(token({}), { QWOOP: '555' })).toBeNull()
+  })
+})
 
 describe('notOfficial', () => {
   it('names the well-known ticker a token copies', () => {

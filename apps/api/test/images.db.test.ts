@@ -63,6 +63,8 @@ beforeAll(async () => {
     db,
     algorand: AlgorandClient.defaultLocalNet(),
     images: new ImageService(db, { gateways: ['https://gw.test'], pinataJwt: 'test-jwt', fetchFn: fakeFetch }),
+    // the creator's wallet holds ALGO (the check itself: test/hardening.test.ts)
+    funded: async () => true,
     config: { origins: [ORIGIN], domain: 'qwoop.test', genesisHash: 'x', factoryAppIds: [FACTORY], buybackAppId: 2n, tinymanAppId: 3n, secureCookies: false, ipSalt: 'test-salt' },
   })
 }, 60_000)
@@ -164,6 +166,8 @@ describe('POST /v1/me/image', () => {
       db,
       algorand: AlgorandClient.defaultLocalNet(),
       images: new ImageService(db, { gateways: ['https://gw.test'], pinataJwt: 'test-jwt', fetchFn: fakeFetch }),
+    // the creator's wallet holds ALGO (the check itself: test/hardening.test.ts)
+    funded: async () => true,
       config: { origins: [ORIGIN], domain: 'qwoop.test', genesisHash: 'x', factoryAppIds: [FACTORY], buybackAppId: 2n, tinymanAppId: 3n, secureCookies: false, ipSalt: 'test-salt', uploadsPerDayTotal: 1 },
     })
     try {
@@ -181,6 +185,8 @@ describe('POST /v1/me/image', () => {
       db,
       algorand: AlgorandClient.defaultLocalNet(),
       images: new ImageService(db, { gateways: ['https://gw.test'], pinataJwt: 'test-jwt', fetchFn: fakeFetch }),
+    // the creator's wallet holds ALGO (the check itself: test/hardening.test.ts)
+    funded: async () => true,
       config: { origins: [ORIGIN], domain: 'qwoop.test', genesisHash: 'x', factoryAppIds: [FACTORY], buybackAppId: 2n, tinymanAppId: 3n, secureCookies: false, ipSalt: 'test-salt', uploadsPerDayTotal: 1000, uploadsTotal: 1 },
     })
     try {
@@ -189,6 +195,25 @@ describe('POST /v1/me/image', () => {
       expect(r.json()).toMatchObject({ error: 'uploads_busy', message: expect.stringMatching(/full: paste/) })
     } finally {
       await full.close()
+    }
+  })
+
+  it('refuses a wallet without 1 ALGO before any cap or pin', async () => {
+    const empty = await buildApp({
+      db,
+      algorand: AlgorandClient.defaultLocalNet(),
+      images: new ImageService(db, { gateways: ['https://gw.test'], pinataJwt: 'test-jwt', fetchFn: fakeFetch }),
+      funded: async () => false,
+      config: { origins: [ORIGIN], domain: 'qwoop.test', genesisHash: 'x', factoryAppIds: [FACTORY], buybackAppId: 2n, tinymanAppId: 3n, secureCookies: false, ipSalt: 'test-salt' },
+    })
+    try {
+      const was = pinned
+      const r = await empty.inject({ method: 'POST', url: '/v1/me/image', payload: png, headers: { origin: ORIGIN, 'content-type': 'image/png', cookie } })
+      expect(r.statusCode).toBe(403)
+      expect(r.json()).toEqual({ error: 'fund_wallet_first', message: 'Fund this wallet with at least 1 ALGO first.' })
+      expect(pinned).toBe(was)
+    } finally {
+      await empty.close()
     }
   })
 

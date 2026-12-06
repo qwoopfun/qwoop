@@ -33,6 +33,8 @@ interface SummaryRow {
   status: string
   launched_at: Date
   launch_round: bigint
+  creator_deposit: bigint
+  creator_buy_tokens: bigint | null
   graduated_round: bigint | null
   pool_address: string | null
   real_algo: bigint
@@ -92,6 +94,14 @@ export interface LaunchSummary {
   /** The ASA url: the image (ipfs://<cid>) the creator set at launch. */
   url: string
   creator: string
+  /**
+   * The creator's first buy, gross microAlgo (0: none). From factory 1.1 it executes in the launch
+   * call, before the Window, from the start price (at most 2% of the supply, locked until graduation);
+   * on older factories it was the creator's Window deposit.
+   */
+  creatorBuy: bigint
+  /** Tokens the first buy at launch got (locked until graduation); null without one, and on older factories. */
+  creatorBuyTokens: bigint | null
   status: string
   launchedAt: number
   launchRound: bigint
@@ -136,7 +146,10 @@ function summarySql(spark: Interval = '24h') {
   const supply = (P.supply / 1_000_000n).toString()
   return sql`
     select l.factory_app_id, l.launch_id, l.asset_id, l.name, l.unit_name, l.url, l.image_cid, l.creator, l.status, l.launched_at, l.launch_round,
-      l.graduated_round, l.pool_address, c.real_algo, c.token_reserve, c.price::text as price,
+      l.graduated_round, l.pool_address, l.creator_deposit,
+      -- the creator's first buy at launch is the trade logged by the launch transaction itself
+      (select t.tokens from qwoop.trades t where t.txid = l.launch_txid and t.factory_app_id = l.factory_app_id and t.launch_id = l.launch_id
+        order by t.event_index limit 1) as creator_buy_tokens, c.real_algo, c.token_reserve, c.price::text as price,
       (c.price * ${(P.supply / 1_000_000n).toString()}::numeric)::text as market_cap, c.volume_micro, c.trades, c.window_total,
       c.window_depositors, c.last_trade_at, c.creator_fees, c.liquidity_fund,
       -- the block time of the trade that filled the curve: the exit opens 30 days after it
@@ -206,7 +219,8 @@ export function toSummary(r: SummaryRow, sparkInterval: Interval = '24h'): Launc
   const done = r.status === 'completed' || r.status === 'graduated'
   const progress = done ? 10_000 : Number(C.progressBps(P, { realAlgo: r.real_algo, tokenReserve: r.token_reserve }))
   const before = r.price_24h_ago !== null ? Number(r.price_24h_ago) : launchPrice()
-  const now = r.status === 'window' ? launchPrice() : Number(r.price)
+  // in the Window the curve has not traded, except for the creator's first buy at launch, which moved it
+  const now = Number(r.price)
   // no trade between 24 hours ago and the interval's start: the price then was the price 24 hours ago
   const base = (p: string | null) => (p !== null ? Number(p) : before)
   const ath = r.ath_market_cap !== null && r.status !== 'window' ? (Number(r.ath_market_cap) >= Number(r.market_cap) ? r.ath_market_cap : r.market_cap) : null
@@ -218,6 +232,8 @@ export function toSummary(r: SummaryRow, sparkInterval: Interval = '24h'): Launc
     ticker: r.unit_name,
     url: r.url,
     creator: r.creator,
+    creatorBuy: r.creator_deposit,
+    creatorBuyTokens: r.creator_buy_tokens,
     status: r.status,
     launchedAt: Math.floor(r.launched_at.getTime() / 1000),
     launchRound: r.launch_round,

@@ -2,10 +2,11 @@
 
 import { lute } from '@galaxypay/use-wallet-lute'
 import { pera } from '@perawallet/use-wallet-pera'
-import { NetworkConfigBuilder, WalletManager, WalletProvider, getSignatureType, useWallet } from '@txnlab/use-wallet-react'
+import { NetworkConfigBuilder, WalletManager, WalletProvider, useWallet } from '@txnlab/use-wallet-react'
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import { LIVE, NETWORK } from '@/lib/api'
+import { isFalconSignature } from '@/lib/falcon'
 import { shortAddress, walletName } from '@/lib/format'
 import { captureRef } from '@/lib/referral'
 import { useFocusTrap } from '@/lib/useFocusTrap'
@@ -34,11 +35,13 @@ export function Wallets({ children }: { children: React.ReactNode }) {
   return <WalletProvider manager={manager}>{children}</WalletProvider>
 }
 
-/** Falcon (Pera Quantum) accounts sign with a logicsig: the API adds their extra fee. */
+/**
+ * Falcon (Pera Quantum) accounts sign with a Falcon-1024 signature (pqsig), natively or inside
+ * a logicsig that carries one: the API adds their extra fee. A plain logicsig is not Falcon.
+ */
 export function useIsFalcon(): boolean {
   const { activeAccount } = useWallet()
-  const t = getSignatureType(activeAccount?.emptySignature)
-  return t === 'lsig' || t === 'pqsig'
+  return isFalconSignature(activeAccount?.emptySignature)
 }
 
 /** The wallet button of the rail: connect, the account's name, disconnect. */

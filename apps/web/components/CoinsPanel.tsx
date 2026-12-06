@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { api } from '@/lib/api'
 import { type CoinRow, TABS, TAB_SOURCE, type Tab, liveCoinRow, tabRows } from '@/lib/coins'
 import { fmtAge, fmtCompact, fmtPct, fmtPrice } from '@/lib/format'
-import { NotOfficial } from './NotOfficial'
+import { Label, NotOfficial, OfficialQwoop } from './NotOfficial'
 import { ScoreBadge, TokenImage } from './bits'
 
 /** The /coins table's tabs, without "Last trade" (the panel is narrow); the rows and their order come from lib/coins. */
@@ -20,10 +20,16 @@ function Row({ r, now }: { r: CoinRow; now: number }) {
       <TokenImage t={t} size={36} />
       <span className="cp-id">
         <span className="cp-name">
-          <b>{t.ticker}</b> <span className="mut">{t.name}</span>
+          <b>
+            <Label s={t.ticker} />
+          </b>{' '}
+          <span className="mut">
+            <Label s={t.name} />
+          </span>
         </span>
         <span className="cp-meta">
           <NotOfficial ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} />
+          <OfficialQwoop ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} />
           <span>{fmtAge(now - t.launchTime)}</span>
           <span>
             {t.holders} {t.holders === 1 ? 'holder' : 'holders'}

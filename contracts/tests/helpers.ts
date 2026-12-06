@@ -34,3 +34,34 @@ export function isqrt(v: bigint): bigint {
   }
   return x
 }
+
+/** First 4 bytes of sha512/256 of an ARC-4 method or ARC-28 event signature, as hex. */
+export function selectorHex(signature: string): string {
+  return createHash('sha512-256').update(signature).digest().subarray(0, 4).toString('hex')
+}
+
+/** Big-endian uint64 at `offset` (ARC-4 static encoding). */
+export function u64At(b: Uint8Array, offset: number): bigint {
+  return Buffer.from(b).readBigUInt64BE(offset)
+}
+
+/**
+ * Decodes an event logged by the algorand-typescript emulator, which writes the fields in
+ * alphabetical order (and hashes its own signature for the selector), unlike the compiled TEAL.
+ * The real layout and selector are checked against the TEAL and on LocalNet.
+ */
+export function emulatorEvent(log: Uint8Array, fields: Record<string, 'u64' | 'address'>): Record<string, bigint | string> {
+  const out: Record<string, bigint | string> = {}
+  let at = 4
+  for (const name of Object.keys(fields).sort()) {
+    if (fields[name] === 'u64') {
+      out[name] = u64At(log, at)
+      at += 8
+    } else {
+      out[name] = Buffer.from(log.subarray(at, at + 32)).toString('hex')
+      at += 32
+    }
+  }
+  if (at !== log.length) throw new Error(`event is ${log.length} bytes, fields take ${at}`)
+  return out
+}

@@ -110,6 +110,20 @@ export function tokenView(t: DemoToken): TokenView {
   for (const { time, event: e } of t.events) {
     book.apply(e, P.supply)
     switch (e.name) {
+      case 'CreatorBought': {
+        // the creator's first buy, in the launch call before the Window: a buy on the curve from the
+        // start price, whose tokens stay locked until graduation (HolderBook counts them as locked)
+        realAlgo = e.realAlgo
+        tokenReserve = e.tokenReserve
+        creatorEarned += e.feeCreator
+        tradeCount++
+        const pr = curvePrint(e, time)
+        prints.push(pr)
+        if (time >= DEMO_NOW - 86_400) volume24h += e.algo
+        addVolume(time, e.algo)
+        trades.push({ time, trader: e.creator, side: 'buy', algo: algo(e.algo), tokens: whole(e.tokens), price: pr.price })
+        break
+      }
       case 'Deposited':
         windowAlgo = e.windowTotal
         if (e.walletTotal === e.amount) windowDepositors++
@@ -151,7 +165,6 @@ export function tokenView(t: DemoToken): TokenView {
   const state: C.CurveState = { realAlgo, tokenReserve }
   const price = curvePrice(realAlgo, tokenReserve)
   const dayAgo = [...prints].reverse().find((p) => p.time <= DEMO_NOW - 86_400)?.price ?? launchPrice()
-  const shownPrice = stage === 'window' ? launchPrice() : price
 
   const report = safetyReport({
     supply: P.supply,
@@ -181,14 +194,15 @@ export function tokenView(t: DemoToken): TokenView {
     windowDepositors,
     windowAlgo: algo(windowAlgo),
     windowPrice,
-    price: stage === 'window' ? launchPrice() : price,
-    marketCap: marketCapAlgo(stage === 'window' ? launchPrice() : price),
+    // the curve's price, in the Window too: the creator's first buy at launch moves it before the Window
+    price,
+    marketCap: marketCapAlgo(price),
     progress: Number(C.progressBps(P, state) / 100n),
     holders: book.holderCount + (book.creatorLocked > 0n ? 1 : 0),
     trades: tradeCount,
     volume24h: algo(volume24h),
     volumes: { m5: algo(vol.m5), h1: algo(vol.h1), h6: algo(vol.h6) },
-    change24h: (shownPrice / dayAgo - 1) * 100,
+    change24h: (price / dayAgo - 1) * 100,
     creatorEarned: algo(creatorEarned),
     prints: prints.map((p) => ({ time: p.time, price: p.price, volume: algo(p.volume) })),
     firstOpen: launchPrice(),

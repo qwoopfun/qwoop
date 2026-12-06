@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { BurnVaultClient, BurnVaultFactory } from '../clients/BurnVaultClient'
 import { QwoopFactoryClient, QwoopFactoryFactory } from '../clients/QwoopFactoryClient'
-import { POOL_BOOTSTRAP_FUNDING, ceilSqrt, isqrt, poolProgram, u64, utf8 } from './helpers'
+import { POOL_BOOTSTRAP_FUNDING, ceilSqrt, eventLogs, isqrt, poolProgram, u64, utf8 } from './helpers'
 import { harvest } from '../deploy/deploy'
 
 /**
@@ -27,6 +27,9 @@ const CAP = C.windowWalletCap(P, F)
 const SUPPLY = P.supply
 const DEPOSITORS = 6
 const WHALE_BUY = algo(45_000).microAlgo
+const MAX_SHARE = (SUPPLY * C.WINDOW_WALLET_SHARE_BPS) / 10_000n
+const LAUNCHED = 'Launched(uint64,uint64,address,uint64,uint64)'
+const CREATOR_BOUGHT = 'CreatorBought(uint64,address,uint64,uint64,uint64,uint64,uint64,uint64,uint64)'
 
 const tinymanFile = (name: string) => new Uint8Array(readFileSync(new URL(`./tinyman/${name}`, import.meta.url)))
 const holderKey = (prefix: string, launchId: bigint, holder: algosdk.Address) =>
@@ -92,15 +95,20 @@ async function expectSolvent(): Promise<void> {
 const pay = (from: Signer, amount: bigint) =>
   algorand.createTransaction.payment({ sender: from, receiver: factory.appAddress, amount: microAlgo(amount) })
 
-/** A launched token, filled through the window and one whale buy, ready to graduate. */
+/** A launched token (with the creator's first buy at the cap), filled through the window and one whale buy, ready to graduate. */
 interface Filled {
   launchId: bigint
   asset: bigint
   creator: Signer
   depositors: Signer[]
   whale: Signer
+  firstBuy: C.BuyQuote
   settlement: C.BuyQuote
   whaleBuy: C.BuyQuote
+  /** Logs of the launch call. */
+  launchLogs: Uint8Array[]
+  /** Factory solvency right after the launch. */
+  afterLaunch: { free: bigint; owed: bigint }
 }
 
 async function launchAndFill(): Promise<Filled> {
@@ -110,25 +118,36 @@ async function launchAndFill(): Promise<Filled> {
   const whale = await funded(WHALE_BUY + algo(100).microAlgo)
 
   const launchId = (await factory.state.global.launches()) ?? 0n
-  const cost = (await factory.send.launchCost({ args: { creatorDeposit: CAP } })).return!
+  // the creator's first buy, at the cap: executed in the launch call, before the window
+  const cost = (await factory.send.launchCost({ args: { creatorBuy: CAP } })).return!
+  expect(cost).toBe((await factory.send.launchCost({ args: { creatorBuy: 0 } })).return! + CAP)
   const launched = await factory.send.launch({
     sender: creator,
-    args: { pay: pay(creator, cost), name: 'Qwoop Test', unitName: 'QTEST', url: 'https://qwoop.fun/t/test.json', metadataHash: new Uint8Array(32), creatorDeposit: CAP },
+    args: { pay: pay(creator, cost), name: 'Qwoop Test', unitName: 'QTEST', url: 'https://qwoop.fun/t/test.json', metadataHash: new Uint8Array(32), creatorBuy: CAP },
     coverAppCallInnerTransactionFees: true,
     maxFee: microAlgo(10_000),
   })
   const asset = launched.return!
+  // the group is [pay, launch]: the app call is the last transaction
+  const launchLogs = launched.confirmations.at(-1)!.logs ?? []
+  const afterLaunch = await solvency()
+  const firstBuy = C.quoteCreatorBuy(P, F, CAP)
 
   for (const d of depositors) {
     await factory.send.deposit({ sender: d, args: { pay: pay(d, CAP + boxMbr), launchId } })
   }
   await measure('deposit', factory.newGroup().deposit({ extraFee: MEASURE_FEE, sender: whale, args: { pay: pay(whale, CAP + boxMbr), launchId } }))
+  // the creator bought at launch and cannot deposit
+  await expect(
+    factory.send.deposit({ sender: creator, args: { pay: pay(creator, algo(1).microAlgo + boxMbr), launchId } }),
+  ).rejects.toThrow(/the creator buys at launch/)
   // the deposits landed inside the window
   expect((await factory.send.windowOpen({ args: { launchId } })).return).toBe(true)
   while ((await factory.send.windowOpen({ args: { launchId } })).return) await nextRound()
 
-  const total = CAP * BigInt(DEPOSITORS + 1)
-  const settlement = C.settleWindow(P, F, C.initialState(P), total)
+  // the window settles on the curve the creator's first buy left
+  const total = CAP * BigInt(DEPOSITORS)
+  const settlement = C.settleWindow(P, F, firstBuy.next, total)
   const whaleBuy = C.quoteBuy(P, F, settlement.next, WHALE_BUY)
   expect(whaleBuy.completesCurve).toBe(true)
 
@@ -148,7 +167,7 @@ async function launchAndFill(): Promise<Filled> {
   // the overshoot came back: the whale paid what the curve took, the box and the fees only
   expect(before - after).toBeLessThan(whaleBuy.algoSpent + boxMbr + 10_000n)
 
-  return { launchId, asset, creator, depositors, whale, settlement, whaleBuy }
+  return { launchId, asset, creator, depositors, whale, firstBuy, settlement, whaleBuy, launchLogs, afterLaunch }
 }
 
 beforeAll(async () => {
@@ -219,10 +238,10 @@ describe('the factory on LocalNet', () => {
     // before ours, so references can only use what is known when the group is built.
     const creator = await funded(algo(20).microAlgo)
     const launchId = (await factory.state.global.launches()) ?? 0n
-    const cost = (await factory.send.launchCost({ args: { creatorDeposit: 0 } })).return!
+    const cost = (await factory.send.launchCost({ args: { creatorBuy: 0 } })).return!
     const params = await factory.params.launch({
       sender: creator,
-      args: { pay: pay(creator, cost), name: 'Race', unitName: 'RACE', url: '', metadataHash: new Uint8Array(32), creatorDeposit: 0 },
+      args: { pay: pay(creator, cost), name: 'Race', unitName: 'RACE', url: '', metadataHash: new Uint8Array(32), creatorBuy: 0 },
       boxReferences: [new Uint8Array([...utf8('c'), ...u64(launchId)])],
       extraFee: microAlgo(1_000),
     })
@@ -296,6 +315,45 @@ describe('a token from launch to Tinyman, on LocalNet', () => {
     await expectSolvent()
   })
 
+  it('executed the creator first buy in the launch call, before the window, and logged it', async () => {
+    // the factory owed exactly the launch fee and the buy, and held it, right after the launch
+    expect(t.afterLaunch.free).toBeGreaterThanOrEqual(t.afterLaunch.owed)
+    const c = await curveOf(t.launchId)
+    expect(c.creatorLocked).toBe(t.firstBuy.tokensOut)
+    expect(c.creatorLocked).toBeLessThanOrEqual(MAX_SHARE)
+    // Launched first, then CreatorBought: the real ABI encoding, read back from the chain
+    const launched = eventLogs(t.launchLogs, LAUNCHED)
+    const bought = eventLogs(t.launchLogs, CREATOR_BOUGHT)
+    expect(launched).toHaveLength(1)
+    expect(bought).toHaveLength(1)
+    const sel = (sig: string) => createHash('sha512-256').update(sig).digest().subarray(0, 4).toString('hex')
+    const order = t.launchLogs.map((l) => Buffer.from(l).subarray(0, 4).toString('hex'))
+    expect(order.indexOf(sel(LAUNCHED))).toBeLessThan(order.indexOf(sel(CREATOR_BOUGHT)))
+    // no Traded and no Deposited for the first buy
+    expect(order).not.toContain(sel('Traded(uint64,address,bool,uint64,uint64,uint64,uint64,uint64,uint64,uint64)'))
+    expect(order).not.toContain(sel('Deposited(uint64,address,uint64,uint64,uint64)'))
+    // Launched(launchId, asset, creator, creatorBuy, round)
+    expect(launched[0].readBigUInt64BE(0)).toBe(t.launchId)
+    expect(launched[0].readBigUInt64BE(8)).toBe(t.asset)
+    expect(Buffer.from(launched[0].subarray(16, 48))).toEqual(Buffer.from(t.creator.publicKey))
+    expect(launched[0].readBigUInt64BE(48)).toBe(CAP)
+    // CreatorBought(asset, creator, algo, tokens, feeCreator, feePlatform, feeLiquidity, realAlgo, tokenReserve)
+    const b = bought[0]
+    expect(b.length).toBe(8 + 32 + 7 * 8)
+    expect(b.readBigUInt64BE(0)).toBe(t.asset)
+    expect(Buffer.from(b.subarray(8, 40))).toEqual(Buffer.from(t.creator.publicKey))
+    const words = Array.from({ length: 7 }, (_, i) => b.readBigUInt64BE(40 + 8 * i))
+    expect(words).toEqual([
+      t.firstBuy.algoSpent,
+      t.firstBuy.tokensOut,
+      t.firstBuy.fee.creator,
+      t.firstBuy.fee.platform,
+      t.firstBuy.fee.liquidity,
+      t.firstBuy.next.realAlgo,
+      t.firstBuy.next.tokenReserve,
+    ])
+  })
+
   it('settled the window and the whale buy exactly as packages/curve', async () => {
     const c = await curveOf(t.launchId)
     expect(c.settled).toBe(true)
@@ -304,7 +362,9 @@ describe('a token from launch to Tinyman, on LocalNet', () => {
     expect(c.windowRefund).toBe(t.settlement.refund)
     expect(c.realAlgo).toBe(t.whaleBuy.next.realAlgo)
     expect(c.tokenReserve).toBe(t.whaleBuy.next.tokenReserve)
-    expect(c.liquidityFund).toBe(t.settlement.fee.liquidity + t.whaleBuy.fee.liquidity)
+    expect(c.liquidityFund).toBe(t.firstBuy.fee.liquidity + t.settlement.fee.liquidity + t.whaleBuy.fee.liquidity)
+    // the window paid at least the creator's price per token
+    expect(t.settlement.algoSpent * t.firstBuy.tokensOut).toBeGreaterThanOrEqual(t.firstBuy.algoSpent * t.settlement.tokensOut)
     // nothing left the factory before graduation
     expect((await algorand.asset.getAccountInformation(factory.appAddress, t.asset)).balance).toBe(SUPPLY)
     await expectSolvent()
@@ -444,10 +504,13 @@ describe('a token from launch to Tinyman, on LocalNet', () => {
       expect(got).toBe(r.return)
       claimed += got
     }
-    // each depositor got their pro-rata share of the window (same price for all)
-    const share = C.windowShare(t.settlement, CAP * BigInt(DEPOSITORS + 1), CAP).tokens
-    expect((await algorand.asset.getAccountInformation(t.depositors[0], t.asset)).balance).toBe(share)
-    expect((await algorand.asset.getAccountInformation(t.creator, t.asset)).balance).toBe(share)
+    // each depositor got their pro-rata share of the window (same price for all), at most 2%
+    const share = C.windowShare(t.settlement, CAP * BigInt(DEPOSITORS), CAP).tokens
+    expect(share).toBeLessThanOrEqual(MAX_SHARE)
+    for (const d of t.depositors) expect((await algorand.asset.getAccountInformation(d, t.asset)).balance).toBe(share)
+    // the creator got the first buy, locked until now
+    expect((await algorand.asset.getAccountInformation(t.creator, t.asset)).balance).toBe(t.firstBuy.tokensOut)
+    expect((await curveOf(t.launchId)).creatorLocked).toBe(0n)
 
     // every token is accounted for: holders + pool + BurnVault + window dust in the factory
     const inPool = (await algorand.asset.getAccountInformation(pool, t.asset)).balance
@@ -604,10 +667,22 @@ describe('opcode budget of trading on the curve, on LocalNet', () => {
     const a = await funded(CAP + algo(50).microAlgo)
     const b = await funded(algo(2_000).microAlgo)
     const launchId = (await factory.state.global.launches()) ?? 0n
-    const cost = (await factory.send.launchCost({ args: { creatorDeposit: CAP } })).return!
-    const launchArgs = { pay: pay(creator, cost), name: 'Budget', unitName: 'BDGT', url: '', metadataHash: new Uint8Array(32), creatorDeposit: CAP }
-    await measure('launch with the creator deposit', factory.newGroup().launch({ extraFee: MEASURE_FEE, sender: creator, args: launchArgs }))
-    await factory.send.launch({ sender: creator, args: { ...launchArgs, pay: pay(creator, cost) }, coverAppCallInnerTransactionFees: true, maxFee: microAlgo(20_000) })
+    const cost = (await factory.send.launchCost({ args: { creatorBuy: CAP } })).return!
+    const launchArgs = { pay: pay(creator, cost), name: 'Budget', unitName: 'BDGT', url: '', metadataHash: new Uint8Array(32), creatorBuy: CAP }
+    const bareCost = (await factory.send.launchCost({ args: { creatorBuy: 0 } })).return!
+    const bareArgs = { pay: pay(creator, bareCost), name: 'Budget', unitName: 'BDGT', url: '', metadataHash: new Uint8Array(32), creatorBuy: 0 }
+    await measure('launch without a first buy', factory.newGroup().launch({ extraFee: MEASURE_FEE, sender: creator, args: bareArgs }))
+    await measure('launch with the creator first buy (cap)', factory.newGroup().launch({ extraFee: MEASURE_FEE, sender: creator, args: launchArgs }))
+    await measure('launch with the creator first buy (minimum)', factory.newGroup().launch({ extraFee: MEASURE_FEE, sender: creator, args: { ...launchArgs, pay: pay(creator, cost - CAP + C.MIN_WINDOW_DEPOSIT), creatorBuy: C.MIN_WINDOW_DEPOSIT } }))
+    // 2 min fees cover the app call and the ASA creation, not the op-up the first buy needs
+    await expect(
+      factory.send.launch({ sender: creator, args: { ...launchArgs, pay: pay(creator, cost) }, staticFee: microAlgo(2_000), populateAppCallResources: true }),
+    ).rejects.toThrow(/fee/i)
+    const sent = await factory.send.launch({ sender: creator, args: { ...launchArgs, pay: pay(creator, cost) }, coverAppCallInnerTransactionFees: true, maxFee: microAlgo(20_000) })
+    // the first buy's quote tops the budget up with one op-up call, paid from the group's fee
+    // credit: a launch with a first buy costs 3 min fees (app call, ASA creation, op-up), not 2
+    const inner = (sent.confirmations.at(-1)!.innerTxns ?? []).map((x) => String(x.txn.txn.type))
+    expect({ inner, fee: sent.transactions.at(-1)!.fee }).toEqual({ inner: ['acfg', 'appl'], fee: 3_000n })
     await factory.send.deposit({ sender: a, args: { pay: pay(a, CAP + boxMbr), launchId } })
     while ((await factory.send.windowOpen({ args: { launchId } })).return) await nextRound()
 

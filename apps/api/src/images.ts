@@ -27,6 +27,15 @@ export function sniffImage(b: Uint8Array): ImageKind | null {
 }
 
 export const MAX_UPLOAD_BYTES = 2_000_000
+/** One frame (or a still image), as for the thumbnail. */
+export const MAX_FRAME_PIXELS = 40_000_000
+/** Frames of an animated GIF or WebP that is pinned. */
+export const MAX_FRAMES = 300
+/**
+ * All frames of an animation together: 60 M (a 640 x 640 animation of ~145 frames). Decoding holds
+ * ~4 bytes a pixel, so one clean takes at most ~240 MB, and cleans run one at a time (cleanSlot).
+ */
+export const MAX_ANIMATION_PIXELS = 60_000_000
 const MAX_GATEWAY_BYTES = 5_000_000
 const THUMB = 256
 
@@ -57,11 +66,41 @@ export async function readCapped(r: Response, max: number): Promise<Uint8Array |
 
 /** The 256 x 256 WebP copy (first frame of an animation), or an error when the bytes do not decode as an image. */
 export async function makeThumb(bytes: Uint8Array): Promise<Buffer> {
-  return sharp(bytes, { limitInputPixels: 40_000_000, animated: false })
+  return sharp(bytes, { limitInputPixels: MAX_FRAME_PIXELS, animated: false })
     .rotate()
     .resize(THUMB, THUMB, { fit: 'cover' })
     .webp({ quality: 82 })
     .toBuffer()
+}
+
+/**
+ * The image encoded again in its own format, without its metadata (sharp writes no EXIF, XMP or
+ * ICC by default): a JPEG is turned upright first, since its orientation tag goes with the EXIF;
+ * an animated GIF or WebP keeps all its frames.
+ */
+export async function cleanImage(bytes: Uint8Array, kind: ImageKind): Promise<Buffer> {
+  // one decode at a time: parallel uploads of large animations must not add up in memory (the API also builds the trades)
+  const run = cleanSlot.then(() => cleanOne(bytes, kind))
+  cleanSlot = run.then(
+    () => undefined,
+    () => undefined,
+  )
+  return run
+}
+let cleanSlot: Promise<void> = Promise.resolve()
+
+async function cleanOne(bytes: Uint8Array, kind: ImageKind): Promise<Buffer> {
+  const animated = kind === 'gif' || kind === 'webp'
+  // sharp's limitInputPixels counts every frame of an animation, so the limits are checked here per
+  // frame, in frames and in all frames together (the header only: nothing is decoded yet)
+  const meta = await sharp(bytes, { limitInputPixels: false, animated }).metadata()
+  const frame = (meta.width ?? 0) * (meta.pageHeight ?? meta.height ?? 0)
+  const pages = animated ? Math.max(1, meta.pages ?? 1) : 1
+  if (frame > MAX_FRAME_PIXELS) throw new ImageError('too_large', `images up to ${MAX_FRAME_PIXELS / 1_000_000} megapixels`)
+  if (pages > MAX_FRAMES) throw new ImageError('too_large', `too many frames: animations up to ${MAX_FRAMES} frames`)
+  if (frame * pages > MAX_ANIMATION_PIXELS) throw new ImageError('too_large', `animation too large: up to ${MAX_ANIMATION_PIXELS / 1_000_000} megapixels over all frames`)
+  const img = sharp(bytes, { limitInputPixels: Math.max(1, frame * pages), animated })
+  return (kind === 'jpeg' ? img.rotate() : img).toFormat(kind).toBuffer()
 }
 
 export class ImageError extends Error {
@@ -152,22 +191,30 @@ export class ImageService {
     throw new ImageError('gateway_failed', 'no gateway gave an image for this CID')
   }
 
-  /** Pins the creator's image on IPFS and keeps its thumbnail. Returns the CID for ipfs://<cid>. */
+  /**
+   * Pins the creator's image on IPFS and keeps its thumbnail. Returns the CID for ipfs://<cid>.
+   * What is pinned is a fresh encoding of the image, never the file as sent: the ASA's URL never
+   * changes, so EXIF, GPS and other metadata from the creator's camera must not reach IPFS.
+   */
   async upload(bytes: Uint8Array, uploader: string): Promise<{ cid: string }> {
     if (!this.uploadsOn) throw new ImageError('upload_off', 'image uploads are not switched on: paste an IPFS link (ipfs://<CID> or https://<gateway>/ipfs/<CID>)')
     if (bytes.length > MAX_UPLOAD_BYTES) throw new ImageError('too_large', `images up to ${MAX_UPLOAD_BYTES / 1_000_000} MB`)
     const kind = sniffImage(bytes)
     if (kind === null) throw new ImageError('not_an_image', 'PNG, JPEG, GIF or WebP only')
     let thumb: Buffer
+    let clean: Buffer
     try {
       thumb = await makeThumb(bytes)
-    } catch {
+      clean = await cleanImage(bytes, kind)
+    } catch (e) {
+      if (e instanceof ImageError) throw e
       throw new ImageError('not_an_image', 'the file does not open as an image')
     }
+    if (clean.length > MAX_UPLOAD_BYTES) throw new ImageError('too_large', `images up to ${MAX_UPLOAD_BYTES / 1_000_000} MB`)
     const form = new FormData()
     form.append('network', 'public')
     form.append('name', `qwoop-${Date.now()}.${kind === 'jpeg' ? 'jpg' : kind}`)
-    form.append('file', new Blob([bytes], { type: `image/${kind}` }), `image.${kind === 'jpeg' ? 'jpg' : kind}`)
+    form.append('file', new Blob([new Uint8Array(clean)], { type: `image/${kind}` }), `image.${kind === 'jpeg' ? 'jpg' : kind}`)
     let cid: string | undefined
     try {
       const r = await this.fetchFn('https://uploads.pinata.cloud/v3/files', {

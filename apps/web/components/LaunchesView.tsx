@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { Carousel } from '@/components/Carousel'
 import { Sparkline } from '@/components/Chart'
-import { NotOfficial } from '@/components/NotOfficial'
+import { Label, NotOfficial, OfficialQwoop } from '@/components/NotOfficial'
 import { Creator, DemoNote, ScoreBadge, TokenImage } from '@/components/bits'
 import { fmtAge, fmtCompact, fmtPct } from '@/lib/format'
 import type { TokenView } from '@/lib/view'
@@ -32,6 +32,7 @@ function Badges({ t }: { t: TokenView }) {
   return (
     <>
       <NotOfficial ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} />
+      <OfficialQwoop ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} />
       {t.stage === 'window' && <span className="badge badge-window">Window · {t.windowSecondsLeft}s</span>}
       {t.stage === 'graduated' && <span className="badge">Graduated</span>}
       {t.stage === 'curve' && t.progress >= 60 && <span className="badge">{t.progress}% to graduation</span>}
@@ -50,9 +51,10 @@ export function TokenCard({ t, now, change, stats }: { t: TokenView; now: number
         <TokenImage t={t} size="100%" />
       </span>
       <span className="tcard-name">
-        {t.name} <span className="ticker">{t.ticker}</span>
+        <Label s={t.name} /> <span className="ticker"><Label s={t.ticker} /></span>
       </span>
       <NotOfficial ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} />
+      <OfficialQwoop ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} />
       <span className="lmeta">
         <Creator address={t.creator} />
         <span>{fmtAge(now - t.launchTime)}</span>
@@ -113,9 +115,10 @@ export function LaunchesView({ all, sort, view, now, demo, notice }: Props) {
               {t.stage === 'window' && <span className="badge badge-window on-img">Window · {t.windowSecondsLeft}s</span>}
             </span>
             <span className="tcard-name">
-              <span className="pos">{i + 1}</span> {t.name}
+              <span className="pos">{i + 1}</span> <Label s={t.name} />
             </span>
             <NotOfficial ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} />
+            <OfficialQwoop ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} />
             <span className="tcard-cap">
               <b>{fmtCompact(t.marketCap)} ALGO</b> <Change v={t.change24h} />
             </span>
@@ -164,7 +167,7 @@ export function LaunchesView({ all, sort, view, now, demo, notice }: Props) {
               <TokenImage t={t} size={40} />
               <span className="lid">
                 <span className="lname">
-                  {t.name} <span className="ticker">{t.ticker}</span>
+                  <Label s={t.name} /> <span className="ticker"><Label s={t.ticker} /></span>
                 </span>
                 <span className="lmeta">
                   <Creator address={t.creator} />
@@ -173,7 +176,7 @@ export function LaunchesView({ all, sort, view, now, demo, notice }: Props) {
                 </span>
               </span>
               <span>{t.stage === 'window' ? <span className="score score-wait">…</span> : <ScoreBadge score={t.safety.score} level={t.safety.level} />}</span>
-              <span className="r">{t.stage === 'window' ? <span className="fine">first candle in {t.windowSecondsLeft}s</span> : <Sparkline prints={t.prints} firstOpen={t.firstOpen} />}</span>
+              <span className="r">{t.stage === 'window' ? <span className="fine">{t.trades === 0 ? 'first candle' : 'Window settles'} in {t.windowSecondsLeft}s</span> : <Sparkline prints={t.prints} firstOpen={t.firstOpen} />}</span>
               <span className="r lcap">
                 <b>{fmtCompact(t.marketCap)}</b>
                 <Change v={t.change24h} />

@@ -14,7 +14,10 @@ export interface Totals {
   graduations: number
   /** Of the launches made in the period, how many have graduated by now, in basis points; null with no launches. */
   graduatedOfLaunchedBps: number | null
-  /** Rows of qwoop.trades: buys and sells on the curve and the pool, plus one per settled Window. */
+  /**
+   * Rows of qwoop.trades: buys and sells on the curve and the pool (the creator's first buy at
+   * launch is a curve buy), plus one per settled Window.
+   */
   trades: number
   /** Wallets that bought, sold or deposited in a Window. */
   traders: number

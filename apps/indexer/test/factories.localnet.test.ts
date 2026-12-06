@@ -57,11 +57,11 @@ async function syncToChain(): Promise<void> {
 
 async function launch(f: QwoopFactoryClient, creator: Signer, name: string): Promise<{ launchId: bigint; asset: bigint }> {
   const launchId = (await f.state.global.launches()) ?? 0n
-  const cost = (await f.send.launchCost({ args: { creatorDeposit: 0n } })).return!
+  const cost = (await f.send.launchCost({ args: { creatorBuy: 0n } })).return!
   const asset = (
     await f.send.launch({
       sender: creator,
-      args: { pay: pay(f, creator, cost), name, unitName: name.slice(0, 4).toUpperCase(), url: `ipfs://bafy-${name}`, metadataHash: new Uint8Array(32), creatorDeposit: 0n },
+      args: { pay: pay(f, creator, cost), name, unitName: name.slice(0, 4).toUpperCase(), url: `ipfs://bafy-${name}`, metadataHash: new Uint8Array(32), creatorBuy: 0n },
       coverAppCallInnerTransactionFees: true,
       maxFee: microAlgo(10_000),
     })

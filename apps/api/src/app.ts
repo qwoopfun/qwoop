@@ -1,6 +1,6 @@
 import { ImageService } from './images.js'
 import { NameService } from './names.js'
-import { imagesRoutes } from './routes/images.js'
+import { imagesRoutes, walletFunded } from './routes/images.js'
 import { namesRoutes } from './routes/names.js'
 import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import cookie from '@fastify/cookie'
@@ -69,6 +69,12 @@ export interface ApiConfig {
    */
   trustCloudflare?: boolean
   originSecret?: string
+  /**
+   * A header the edge proxy overwrites with the client's IP (Railway documents x-real-ip), lowercase;
+   * when set and valid it wins over X-Forwarded-For (QWOOP_CLIENT_IP_HEADER). Opt-in: only where
+   * every request comes through that proxy.
+   */
+  clientIpHeader?: string
   /** Simulations the transaction builder runs at once, all requests together (default 8). */
   simulateConcurrency?: number
   /** NFD API origin for name lookups (https://api.nf.domains on mainnet); unset: no names. */
@@ -77,7 +83,7 @@ export interface ApiConfig {
   ipfsGateways?: string[]
   /** Pinata JWT for the creator's image upload; unset: uploads are off, the creator pastes a link. */
   pinataJwt?: string
-  /** Uploads by everyone in a day (default 200). */
+  /** Uploads by everyone in a day (default 50). */
   uploadsPerDayTotal?: number
   /** All uploads ever (Pinata's free plan holds 500 files). */
   uploadsTotal?: number
@@ -93,6 +99,8 @@ export interface ApiDeps {
   names?: NameService
   /** Token images; built from config unless a test passes its own. */
   images?: ImageService
+  /** Whether an account holds enough ALGO to upload an image; read from algod unless a test passes its own. */
+  funded?: (address: string) => Promise<boolean>
   /** The cashback reader; built from config.rewardsAppId unless a test passes its own. */
   rewards?: RewardsService
   /** Live events; created here unless a test passes its own. */
@@ -126,7 +134,7 @@ export function requestLogFields(req: Pick<FastifyRequest, 'method' | 'url' | 'i
 export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   const hops = deps.config.trustedProxyHops ?? 1
   // hop 0 is the socket peer (our proxy): trust exactly `hops` of them, never the client's own XFF entries
-  const ipConfig = { trustCloudflare: deps.config.trustCloudflare === true, ...(deps.config.originSecret ? { originSecret: deps.config.originSecret } : {}) }
+  const ipConfig = { trustCloudflare: deps.config.trustCloudflare === true, ...(deps.config.originSecret ? { originSecret: deps.config.originSecret } : {}), ...(deps.config.clientIpHeader ? { clientIpHeader: deps.config.clientIpHeader } : {}) }
   const app = Fastify({
     logger: deps.logger === true ? { serializers: { req: (req: FastifyRequest) => requestLogFields(req) }, ...(deps.logStream ? { stream: deps.logStream } : {}) } : false,
     trustProxy: (_addr: string, hop: number) => hop < hops,
@@ -193,7 +201,7 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   await app.register(rewardsRoutes(deps.rewards), { prefix: '/v1' })
   await app.register(namesRoutes(deps.names ?? new NameService(deps.config.nfdApi)), { prefix: '/v1' })
   await app.register(
-    imagesRoutes(deps.images ?? new ImageService(deps.db, { ...(deps.config.ipfsGateways ? { gateways: deps.config.ipfsGateways } : {}), ...(deps.config.pinataJwt ? { pinataJwt: deps.config.pinataJwt } : {}) }), deps.config.uploadsPerDayTotal, deps.config.uploadsTotal),
+    imagesRoutes(deps.images ?? new ImageService(deps.db, { ...(deps.config.ipfsGateways ? { gateways: deps.config.ipfsGateways } : {}), ...(deps.config.pinataJwt ? { pinataJwt: deps.config.pinataJwt } : {}) }), deps.config.uploadsPerDayTotal, deps.config.uploadsTotal, deps.funded ?? ((who) => walletFunded(deps.algorand.client.algod, who))),
     { prefix: '/v1' },
   )
   app.register(async (scope) => {

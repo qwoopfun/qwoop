@@ -12,6 +12,7 @@ import { type LaunchRef, factoryField, resolveFactory } from '../launch.js'
 import { hashIp } from '../session.js'
 import { poolAlert, tinymanAlarm } from '../poolwatch.js'
 import { chainFor, isRefCode, payableLevels, recordConfirmed, refNote, refPayments, shareOf } from '../referrals.js'
+import { MIN_SPENDABLE_MICRO, SIM_FEE } from '../sponsor.js'
 import { address } from './public.js'
 
 /** The methods a client can ask a group for. */
@@ -33,14 +34,106 @@ const QUOTE_TTL_MS = 2 * 60_000
 const VALIDITY_ROUNDS = 20n
 /** A round's shortest likely length, for turning the validity window into time (mainnet: ~2.8 s). */
 const MIN_ROUND_MS = 2_500
-/** Fee used only while simulating, before the real fee is known. */
-const SIM_FEE = 50_000n
 const MAX_QUOTES = 20_000
-/** Live quotes one IP and one sender may hold: building costs simulations, so it is capped before them. */
+/**
+ * Live quotes one IP may hold, and one sender from that same IP: building costs simulations, so it
+ * is capped before them. The sender in a request is not signed, so the sender cap never counts
+ * quotes asked from other IPs: nobody can lock an address out by asking quotes in its name.
+ */
 const MAX_QUOTES_PER_IP = 20
 const MAX_QUOTES_PER_SENDER = 5
+/** The widest slippage a request may ask for (bps); a pool sell's Terminal fee is never taken on less. */
+const SLIPPAGE_CAP_BPS = 5_000n
+/**
+ * Curve boxes a launch group names: c||N for the launch the quote saw, and the next ones, so the
+ * group still lands when other tokens launch while the creator signs (all 8 references of the call).
+ */
+const LAUNCH_BOX_REFS = 8
+/** At most this many references (accounts, assets, apps, boxes) in one app call. */
+const MAX_APP_REFS = 8
 const ABI_RETURN = Buffer.from('151f7c75', 'hex')
 const utf8 = (s: string) => new TextEncoder().encode(s)
+
+/** What a launch group that lost its race says (algod: "invalid Box reference"). */
+export const LAUNCH_RACED = 'Another token launched at the same moment. Nothing was sent; build it again.'
+/** A box the group names was not there when the node ran it (any group but a launch). */
+export const CHAIN_MOVED = 'The chain changed while you were signing. Nothing was sent; build it again.'
+
+/** The name of launch `id`'s curve box on a factory: "c" + the id as 8 bytes, big-endian. */
+export function curveBoxName(id: bigint): Uint8Array {
+  return new Uint8Array([0x63, ...algosdk.bigIntToBytes(id, 8)])
+}
+
+/** References one app call names, all kinds together (at most MAX_APP_REFS). */
+export function appCallRefs(t: algosdk.Transaction): number {
+  const c = t.applicationCall
+  if (c === undefined) return 0
+  return c.accounts.length + c.foreignApps.length + c.foreignAssets.length + c.boxes.length
+}
+
+/** Live quotes from this IP, and for this sender from this same IP; expired ones are dropped on the way. */
+export function countOpenQuotes(quotes: Map<string, { address: string; ipHash: Buffer; expiresAt: number }>, sender: string, ipHash: Buffer, now: number): { fromIp: number; fromSender: number } {
+  let fromIp = 0
+  let fromSender = 0
+  for (const [id, q] of quotes) {
+    if (q.expiresAt < now) {
+      quotes.delete(id)
+      continue
+    }
+    if (!q.ipHash.equals(ipHash)) continue
+    fromIp++
+    if (q.address === sender) fromSender++
+  }
+  return { fromIp, fromSender }
+}
+
+/**
+ * The checks on one signed transaction of a kept group, past the byte-for-byte match: a signature
+ * is there (ed25519, multisig, logicsig, or a Falcon pqsig, native or in a logicsig), and the
+ * Falcon surcharge the quote counted matches the signature. Null when it passes.
+ */
+export function checkSignature(stxn: algosdk.SignedTransaction, q: { falcon: boolean; carrierIdx: number | null }): { status: number; error: string; message?: string } | null {
+  const pq = stxn.pqsig !== undefined || stxn.lsig?.pqsig !== undefined
+  if (stxn.sig === undefined && stxn.msig === undefined && stxn.lsig === undefined && stxn.pqsig === undefined) return { status: 400, error: 'signature_missing' }
+  // a Falcon signature costs more to verify: a group built without the surcharge would be refused for its fee
+  if (pq && !q.falcon) return { status: 409, error: 'falcon_rebuild', message: 'This account is a Falcon account. Build it again.' }
+  // the sponsor pays the surcharge only for a Falcon signature, not for a plain key or any other logicsig
+  if (q.falcon && q.carrierIdx !== null && !pq) return { status: 400, error: 'not_falcon', message: 'This quote was built for a Falcon account. Build it again.' }
+  return null
+}
+
+/**
+ * The ALGO a pool sell's Terminal fee is taken on: its minimum ALGO out, and never less than the
+ * output at the widest slippage allowed, so a client cannot shrink the fee with a tiny minOut.
+ */
+export function sellFeeBase(minOut: bigint, out: bigint | null): bigint {
+  const floor = out !== null && out > 0n ? (out * (10_000n - SLIPPAGE_CAP_BPS)) / 10_000n : 0n
+  return minOut > floor ? minOut : floor
+}
+
+/** Whether a client's own minOut is below the widest slippage allowed on the expected output. */
+export function minOutTooLow(explicitMin: bigint | undefined, out: bigint | null): boolean {
+  return explicitMin !== undefined && out !== null && explicitMin < (out * (10_000n - SLIPPAGE_CAP_BPS)) / 10_000n
+}
+
+/** UTF-8 bytes of a string (the ASA fields are limited in bytes, not in characters). */
+const bytesOf = (s: string) => Buffer.byteLength(s, 'utf8')
+/**
+ * Format and control characters: bidi overrides, zero-width marks and the like hide what a name shows.
+ * The emoji joiners (U+200C/U+200D) stay, as in cleanLabel: they only build emoji. Tag characters
+ * (subdivision flags) do not: cleanLabel keeps them, and on their own they show as nothing.
+ */
+const HIDDEN = /(?![\u200C\u200D])[\p{Cf}\p{Cc}]/u
+
+/** What is wrong with a launch's name, ticker or image link, in words for the creator; null when nothing. */
+export function launchFieldProblem(f: { name: string; unitName: string; url: string }): string | null {
+  if (HIDDEN.test(f.name)) return 'The name has hidden characters (such as text-direction marks). Remove them and try again.'
+  if (bytesOf(f.name) > 32) return `The name is too long: at most 32 bytes, and it has ${bytesOf(f.name)} (letters with accents and emoji take 2 to 4 bytes each).`
+  if (bytesOf(f.unitName) > 8) return 'The ticker is too long: at most 8 letters or digits.'
+  if (HIDDEN.test(f.url)) return 'The image link has hidden characters. Paste it again.'
+  if (bytesOf(f.url) > 96) return `The image link is too long: at most 96 bytes, and it has ${bytesOf(f.url)}.`
+  return null
+}
 
 interface Quote {
   id: string
@@ -59,7 +152,7 @@ interface Quote {
   /** The launch the group trades or claims on (for the live channel), or null. */
   launch: LaunchRef | null
   feeMicro: bigint
-  /** The quote counted 2 more min fees per user transaction for a Falcon (logicsig) signature. */
+  /** The quote counted 2 more min fees per user transaction for a Falcon-1024 signature (pqsig). */
   falcon: boolean
   expiresAt: number
   /** The link's referrer, bound to the trader once this group is confirmed (src/referrals.ts). */
@@ -105,7 +198,10 @@ function errorMap(spec: unknown = factorySpec): ErrorMap {
  * The contract's message for an algod failure ("... assert failed pc=1234 ..."), or a short generic
  * one. `others` maps the other apps a group may call (QwoopRewards) to their own messages.
  */
-export function explain(failure: string, errors: ErrorMap, factoryAppId: bigint, others?: ReadonlyMap<bigint, ErrorMap>): string {
+export function explain(failure: string, errors: ErrorMap, factoryAppId: bigint, others?: ReadonlyMap<bigint, ErrorMap>, method?: string): string {
+  // a launch group names the curve boxes of the next launch ids; it fails like this only when more
+  // tokens launched while the creator signed than the group has room for. Any other group: its state moved
+  if (/invalid Box reference/i.test(failure)) return method === undefined || method === 'launch' ? LAUNCH_RACED : CHAIN_MOVED
   const app = /app=(\d+)/.exec(failure)
   const pc = /pc=(\d+)/.exec(failure)
   if (pc) {
@@ -143,7 +239,7 @@ function swapOutput(r: algosdk.modelsv2.PendingTransactionResponse): bigint | nu
 }
 
 /** One part of a group: built again for each pass, with the fee and the minimum output of that pass. */
-type Compose = (o: { minOut: bigint; mainFee: bigint; carrier: { sender: string; fee: bigint } | null }) => Promise<{ txns: algosdk.Transaction[]; mainIdx: number; terminalFee?: bigint; refPending?: string | null }>
+type Compose = (o: { minOut: bigint; out?: bigint | null; mainFee: bigint; carrier: { sender: string; fee: bigint } | null }) => Promise<{ txns: algosdk.Transaction[]; mainIdx: number; terminalFee?: bigint; refPending?: string | null }>
 
 interface Plan {
   compose: Compose
@@ -153,6 +249,8 @@ interface Plan {
   claim?: bigint
   /** Whether the result is an output that slippage protects. */
   slippage: boolean
+  /** A sell through a Tinyman pool: its Terminal fee and its sponsoring go by the minimum ALGO out. */
+  poolSell?: boolean
   /** Reads the expected output from the simulation of the main transaction. */
   output: (r: algosdk.modelsv2.PendingTransactionResponse) => bigint | null
   launch: LaunchRef | null
@@ -170,7 +268,7 @@ interface Plan {
  * 4. at submit, every signed transaction must match the kept bytes exactly; only then does the
  *    sponsor sign its 0 ALGO fee carrier (under the caps) and the group is sent.
  *
- * Signatures are checked by algod itself (ed25519, multisig, rekeyed and Falcon logicsig
+ * Signatures are checked by algod itself (ed25519, multisig, rekeyed, logicsig and Falcon pqsig
  * accounts alike): a bad one rejects the whole group, which costs nobody anything.
  *
  * Several factories: a launch lives on the factory that created it (each numbers its launches
@@ -184,10 +282,11 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
   const algod = algorand.client.algod
   const factories = config.factoryAppIds
   const current = currentFactory(factories)
-  // every version so far shares v1's ABI and source map; a version with another one gets its own spec here
+  // the messages come from this artifact's source map (qwoop-factory/1.1, same ABI as 1.0): a served
+  // factory deployed from another artifact needs its own spec here, or its refusals read wrong
   const errors = errorMap()
   const others = new Map<bigint, ErrorMap>([...factories.filter((f) => f !== current).map((f): [bigint, ErrorMap] => [f, errors]), ...(config.rewardsAppId !== undefined ? [[config.rewardsAppId, errorMap(rewardsSpec)] as [bigint, ErrorMap]] : [])])
-  const why = (failure: string) => explain(failure, errors, current, others)
+  const why = (failure: string, method?: string) => explain(failure, errors, current, others, method)
   const quotes = new Map<string, Quote>()
   const sweep = setInterval(() => {
     const now = Date.now()
@@ -235,6 +334,13 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
     let v = boxMbr.get(f)
     if (v === undefined) boxMbr.set(f, (v = await readonly(f, 'holderBoxMbr', [], sender)))
     return v
+  }
+
+  /** A factory's launch counter (global "n"): the id its next launch gets. */
+  async function launchCounter(f: bigint): Promise<bigint> {
+    const a = await algod.getApplicationByID(f).do()
+    for (const kv of a.params?.globalState ?? []) if (Buffer.from(kv.key).toString() === 'n') return BigInt(kv.value.uint)
+    return 0n
   }
 
   async function boxExists(prefix: 'b' | 'd', k: LaunchRef, who: string): Promise<boolean> {
@@ -368,7 +474,7 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
     const feeEstimate = side === 'buy' || chain.levels.length === 0 ? buyFee : ((await sellOutEstimate(pool, amountIn)) * terminalFeeBps) / 10_000n
     const refs = chain.levels.length > 0 ? await payableLevels(chain, feeEstimate, balanceOf) : []
     const refPending = refs.some((x) => x.level === 1) ? chain.pending : null
-    return async ({ minOut, mainFee, carrier }) => {
+    return async ({ minOut, out, mainFee, carrier }) => {
       const g = composer()
       if (needsOptIn) g.addAssetOptIn({ sender, assetId: asset, ...fee(0n) })
       if (side === 'buy') g.addPayment({ sender, receiver: pool, amount: microAlgo(amountIn - buyFee), ...fee(0n) })
@@ -383,8 +489,9 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
         ...fee(mainFee),
       })
       // always there when the fee is on, so both passes have the same transactions (a sell's fee is
-      // 0 in the first pass, before the minimum output is known)
-      const terminalFee = side === 'buy' ? buyFee : (minOut * terminalFeeBps) / 10_000n
+      // 0 in the first pass, before the minimum output is known); a sell's fee is on its minimum
+      // ALGO out, never on less than the output at the widest slippage allowed
+      const terminalFee = side === 'buy' ? buyFee : (sellFeeBase(minOut, out ?? null) * terminalFeeBps) / 10_000n
       const shares = refs.map((x) => ({ ...x, amount: shareOf(terminalFee, x.level) }))
       const toBuyback = terminalFee - shares.reduce((t, x) => t + x.amount, 0n)
       if (terminalFeeBps > 0n) g.addPayment({ sender, receiver: terminalFeeTo, amount: microAlgo(toBuyback), note: utf8('qwoop/terminal-fee'), ...fee(0n) })
@@ -396,7 +503,7 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
   }
 
   /** A factory method call with an optional payment before it and opt-in before that. */
-  function factoryCall(o: { factory: bigint; sender: string; method: string; args: (b: { minOut: bigint; pay?: algosdk.Transaction }) => unknown[]; pay?: bigint; optInAsset?: bigint; note?: Uint8Array | undefined }): Compose {
+  function factoryCall(o: { factory: bigint; sender: string; method: string; args: (b: { minOut: bigint; pay?: algosdk.Transaction }) => unknown[]; pay?: bigint; optInAsset?: bigint; note?: Uint8Array | undefined; boxReferences?: { appId: bigint; name: Uint8Array }[] }): Compose {
     return async ({ minOut, mainFee, carrier }) => {
       const g = composer()
       let mainIdx = 0
@@ -409,7 +516,7 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
         pay = await algorand.createTransaction.payment({ sender: o.sender, receiver: factoryOf(o.factory).appAddress, amount: microAlgo(o.pay), ...fee(0n) })
         mainIdx++
       }
-      g.addAppCallMethodCall(await factoryOf(o.factory).params.call({ method: o.method, args: o.args({ minOut, ...(pay ? { pay } : {}) }) as never, sender: o.sender, ...fee(mainFee), ...(o.note ? { note: o.note } : {}) }))
+      g.addAppCallMethodCall(await factoryOf(o.factory).params.call({ method: o.method, args: o.args({ minOut, ...(pay ? { pay } : {}) }) as never, sender: o.sender, ...fee(mainFee), ...(o.note ? { note: o.note } : {}), ...(o.boxReferences ? { boxReferences: o.boxReferences } : {}) }))
       if (carrier) g.addPayment({ sender: carrier.sender, receiver: carrier.sender, amount: microAlgo(0), ...fee(carrier.fee) })
       const { transactions } = await g.buildTransactions()
       return { txns: transactions, mainIdx }
@@ -455,7 +562,7 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
         const k = ref(b)
         const l = await launchRow(k)
         const n = note('exit', b.thesis)
-        if (l.status === 'graduated') return { compose: await poolSwap(b.sender, l.asset_id, 'sell', b.tokensIn, n, undefined, refOf(body)), trade: (out) => out, slippage: true, output: swapOutput, launch: k }
+        if (l.status === 'graduated') return { compose: await poolSwap(b.sender, l.asset_id, 'sell', b.tokensIn, n, undefined, refOf(body)), trade: (out) => out, slippage: true, poolSell: true, output: swapOutput, launch: k }
         // a closed but unsettled window still reads 'window' here: the contract settles it on this
         // trade, or refuses ("window open: use deposit", "curve complete") in the simulation
         return {
@@ -512,24 +619,38 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       case 'marketSell': {
         const b = base.extend({ assetId: z.coerce.bigint().min(1n).max(2n ** 63n - 1n), tokensIn: z.coerce.bigint().min(1n).max(2n ** 64n - 1n), slippageBps: slippage, minOut: z.coerce.bigint().min(1n).max(2n ** 64n - 1n).optional() }).parse(body)
         const pool = await tinymanPool(b.assetId)
-        return { compose: await poolSwap(b.sender, b.assetId, 'sell', b.tokensIn, utf8('qwoop/terminal'), pool, refOf(body)), trade: (out) => out, slippage: true, output: swapOutput, launch: null }
+        return { compose: await poolSwap(b.sender, b.assetId, 'sell', b.tokensIn, utf8('qwoop/terminal'), pool, refOf(body)), trade: (out) => out, slippage: true, poolSell: true, output: swapOutput, launch: null }
       }
       case 'launch': {
+        // a page from before the rename would otherwise launch without the first buy it shows
+        if ((body as { creatorDeposit?: unknown } | null)?.creatorDeposit !== undefined) throw new Refused('Reload the page: the launch form has changed since you opened it.')
         const b = base
           .extend({
             name: z.string().trim().min(1).max(32),
             unitName: z.string().trim().min(1).max(8).regex(/^[A-Za-z0-9$]+$/, 'letters and digits'),
             url: z.string().max(96).regex(/^(ipfs:\/\/|https:\/\/)/, 'ipfs:// or https://'),
             metadataHash: z.string().refine((s) => Buffer.from(s, 'base64').length === 32, '32 bytes, base64'),
-            creatorDeposit: z.coerce.bigint().min(0n).max(10n ** 13n).default(0n),
+            // the creator's first buy in microAlgo, gross (0: none): it executes in the launch call,
+            // before the window, from the start price; the contract allows 0.1 ALGO up to the window
+            // wallet cap (2% of the supply) and refuses the rest ('buy below minimum', 'creator buy cap')
+            creatorBuy: z.coerce.bigint().min(0n).max(10n ** 13n).default(0n),
             thesis: thesisField,
           })
           .parse(body)
-        // new launches go to the current factory
-        const cost = await readonly(current, 'launchCost', [b.creatorDeposit], b.sender)
+        // the ASA fields are limited in bytes, and a hidden character can make a name show as another
+        const problem = launchFieldProblem(b)
+        if (problem !== null) throw new Refused(problem)
+        // New launches go to the current factory. A first buy runs the curve quote inside the launch,
+        // whose op-up call is paid from the group's fee credit: it shows up as an inner transaction
+        // in the first simulation, so the fee below (one min fee per transaction) already counts it.
+        const cost = await readonly(current, 'launchCost', [b.creatorBuy], b.sender)
         const hash = new Uint8Array(Buffer.from(b.metadataHash, 'base64'))
+        // the launch writes the curve box of the id the factory is at when it lands: name this one and
+        // the next ones, so other launches confirmed while the creator signs do not break the group
+        const n = await launchCounter(current)
+        const boxReferences = Array.from({ length: LAUNCH_BOX_REFS }, (_, k) => ({ appId: current, name: curveBoxName(n + BigInt(k)) }))
         return {
-          compose: factoryCall({ factory: current, sender: b.sender, method: 'launch', pay: cost, args: ({ pay }) => [pay, b.name, b.unitName, b.url, hash, b.creatorDeposit], note: note('launch', b.thesis) }),
+          compose: factoryCall({ factory: current, sender: b.sender, method: 'launch', pay: cost, args: ({ pay }) => [pay, b.name, b.unitName, b.url, hash, b.creatorBuy], note: note('launch', b.thesis), boxReferences }),
           trade: () => null,
           slippage: false,
           output: abiUint64,
@@ -563,9 +684,8 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       }
       // the wallet signed exactly what we built: nothing added, removed or changed
       if (!Buffer.from(algosdk.encodeUnsignedTransaction(stxn.txn)).equals(Buffer.from(q.unsigned[i]!))) return fail(reply, 400, 'signed_txn_mismatch')
-      if (stxn.sig === undefined && stxn.msig === undefined && stxn.lsig === undefined) return fail(reply, 400, 'signature_missing')
-      // the Falcon surcharge is only for logicsig signatures: a plain key does not get the sponsor to burn it
-      if (q.falcon && q.carrierIdx !== null && stxn.lsig === undefined) return fail(reply, 400, 'not_falcon', 'This quote was built for a Falcon account. Build it again.')
+      const bad = checkSignature(stxn, q)
+      if (bad !== null) return fail(reply, bad.status, bad.error, bad.message)
       blobs[i] = algosdk.encodeMsgpack(stxn)
     }
     // one use per quote, even under two concurrent submits
@@ -598,7 +718,9 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       }
       await markRequest(q, 'rejected', null)
       const text = (e as { response?: { body?: { message?: string } } }).response?.body?.message ?? (e as Error).message
-      return fail(reply, 422, 'rejected', why(text))
+      // more tokens launched while the creator signed than the group names boxes for
+      if (/invalid Box reference/i.test(text)) return q.method === 'launch' ? fail(reply, 409, 'launch_raced', LAUNCH_RACED) : fail(reply, 409, 'chain_moved', CHAIN_MOVED)
+      return fail(reply, 422, 'rejected', why(text, q.method))
     }
     await markRequest(q, 'sent', txid)
 
@@ -629,22 +751,12 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
     const ipHash = hashIp(req.clientIp, config.ipSalt)
     const slippageBps = BigInt(z.object({ slippageBps: slippage }).passthrough().parse(req.body ?? {}).slippageBps)
     const explicitMin = z.object({ minOut: z.coerce.bigint().min(1n).optional() }).passthrough().parse(req.body ?? {}).minOut
-    // a Falcon (Pera Quantum) account signs with a logicsig: its transactions cost more to verify,
-    // so each one it signs carries 2 more min fees
+    // a Falcon (Pera Quantum) account signs with a Falcon-1024 signature (pqsig): its transactions
+    // cost more to verify, so each one it signs carries 2 more min fees
     const falcon = z.object({ falcon: z.boolean().default(false) }).passthrough().parse(req.body ?? {}).falcon
 
-    // building costs node calls: cap the live quotes per IP and per sender before any of them
-    let fromIp = 0
-    let fromSender = 0
-    const now = Date.now()
-    for (const [id, q] of quotes) {
-      if (q.expiresAt < now) {
-        quotes.delete(id)
-        continue
-      }
-      if (q.ipHash.equals(ipHash)) fromIp++
-      if (q.address === sender) fromSender++
-    }
+    // building costs node calls: cap the live quotes per IP, and per sender within that IP, before any of them
+    const { fromIp, fromSender } = countOpenQuotes(quotes, sender, ipHash, Date.now())
     if (fromIp >= MAX_QUOTES_PER_IP || fromSender >= MAX_QUOTES_PER_SENDER) return fail(reply, 429, 'rate_limited', 'Too many open quotes. Finish or wait for the last ones (about a minute).')
     if (quotes.size >= MAX_QUOTES) return fail(reply, 503, 'busy')
 
@@ -660,8 +772,11 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       if (e instanceof Refused) return fail(reply, 422, 'refused', e.message)
       throw e
     }
+    // the sponsor's carrier is in the group only while it can pay the simulation's fee: a drained
+    // sponsor turns sponsoring off, it never stops the groups users pay for themselves
+    const usable = sponsor !== undefined && !config.pause?.sponsor && (await sponsor.spendable()) >= MIN_SPENDABLE_MICRO
     // pass 1: as asked, to read the output, the inner transactions and any refusal
-    const simCarrier = sponsor ? { sender: sponsor.address, fee: SIM_FEE } : null
+    const simCarrier = usable ? { sender: sponsor.address, fee: SIM_FEE } : null
     let first: algosdk.modelsv2.PendingTransactionResponse[]
     let firstBuilt: { txns: algosdk.Transaction[]; mainIdx: number }
     try {
@@ -677,22 +792,27 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
     // one min fee per transaction, inner ones included, plus one for the opcode budget moving a little
     const feeFor = (outer: number) => minFee * BigInt(outer + inner + 1 + (falcon ? 2 * userCount : 0))
 
+    // a pool sell's Terminal fee is taken on its minimum ALGO out: a minOut far under the output would shrink it
+    if (p.poolSell === true && minOutTooLow(explicitMin, out)) return fail(reply, 422, 'min_out_too_low', 'The minimum you would get back is more than 50% under the expected amount. Raise it, or leave it out.')
+    const minOut = p.slippage ? (explicitMin ?? (out !== null ? (out * (10_000n - slippageBps)) / 10_000n : 0n)) : 0n
+    if (p.slippage && minOut === 0n) return fail(reply, 422, 'amount_too_small', 'This amount buys nothing after fees.')
+
     let sponsored = false
-    let reason: string | undefined = !sponsor ? 'sponsor_not_configured' : config.pause?.sponsor ? 'sponsor_paused' : undefined
+    let reason: string | undefined = !sponsor ? 'sponsor_not_configured' : config.pause?.sponsor ? 'sponsor_paused' : usable ? undefined : 'sponsor_low_balance'
     let feeMicro = feeFor(userCount)
-    if (sponsor && !config.pause?.sponsor) {
+    if (usable) {
       const withCarrier = feeFor(userCount + 1)
-      const d = await sponsor.decide({ address: sender, ipHash, method, tradeMicro: p.trade(out), feeMicro: withCarrier, ...(p.claim !== undefined ? { claimMicro: p.claim } : {}) })
+      // a pool sell is judged on the ALGO it is sure to bring (its minimum out), not on the simulated output
+      const tradeMicro = p.trade(p.poolSell === true ? minOut : out)
+      const d = await sponsor.decide({ address: sender, ipHash, method, tradeMicro, feeMicro: withCarrier, ...(p.claim !== undefined ? { claimMicro: p.claim } : {}) })
       if (d.sponsored) {
         sponsored = true
         feeMicro = withCarrier
       } else reason = d.reason
     }
-    const minOut = p.slippage ? (explicitMin ?? (out !== null ? (out * (10_000n - slippageBps)) / 10_000n : 0n)) : 0n
-    if (p.slippage && minOut === 0n) return fail(reply, 422, 'amount_too_small', 'This amount buys nothing after fees.')
 
     // pass 2: the real group, references filled in by simulation, then the group id
-    const built = await p.compose({ minOut, mainFee: sponsored ? 0n : feeMicro, carrier: sponsored ? { sender: sponsor!.address, fee: feeMicro } : null })
+    const built = await p.compose({ minOut, out, mainFee: sponsored ? 0n : feeMicro, carrier: sponsored ? { sender: sponsor!.address, fee: feeMicro } : null })
     const atc = new algosdk.AtomicTransactionComposer()
     const empty = algosdk.makeEmptyTransactionSigner()
     for (const t of built.txns) {
@@ -706,10 +826,13 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
     } catch (e) {
       if ((e as { publicError?: string }).publicError === 'busy') throw e
       const msg = (e as Error).message
-      return fail(reply, 422, 'refused', why(msg))
+      return fail(reply, 422, 'refused', why(msg, method))
     }
     // the API composed this group; still, nothing is kept (or paid for) that calls an app it does not serve
-    for (const t of txns) if (t.applicationCall !== undefined && !servedApps.has(t.applicationCall.appIndex)) throw new Error(`built a group calling app ${t.applicationCall.appIndex}`)
+    for (const t of txns) {
+      if (t.applicationCall !== undefined && !servedApps.has(t.applicationCall.appIndex)) throw new Error(`built a group calling app ${t.applicationCall.appIndex}`)
+      if (appCallRefs(t) > MAX_APP_REFS) throw new Error(`built an app call with ${appCallRefs(t)} references`)
+    }
     const carrierIdx = sponsored ? txns.length - 1 : null
     const userIdx = txns.map((_, i) => i).filter((i) => i !== carrierIdx)
 

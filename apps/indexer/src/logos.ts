@@ -7,6 +7,8 @@ export const TINYMAN_LIST_URL = 'https://asa-list.tinyman.org/assets.json'
 /** A token without a logo is looked at again after this long (a creator may add ARC-69 metadata later). */
 const RETRY_DAYS = 7
 const MAX_JSON_BYTES = 1_000_000
+/** Per gateway request: a CID nobody pins must not cost the loop more than a few seconds. */
+export const GATEWAY_TIMEOUT_MS = 2_000
 
 export interface LogoFinderOptions {
   db: QwoopDb
@@ -108,7 +110,7 @@ export class LogoFinder {
     for (const gw of this.gateways) {
       let r: Response
       try {
-        r = await this.fetchFn(`${gw}/ipfs/${path}`, { signal: AbortSignal.timeout(8_000), redirect: 'follow' })
+        r = await this.fetchFn(`${gw}/ipfs/${path}`, { signal: AbortSignal.timeout(GATEWAY_TIMEOUT_MS), redirect: 'follow' })
       } catch {
         continue
       }

@@ -30,8 +30,12 @@ import { tinymanPoolAddress } from '../lib/tinyman.algo'
  *
  * One immutable application for every token (docs/RULES.md):
  *  - `launch` creates the ASA with every role empty and the whole supply held here;
+ *  - the creator's first buy (optional) executes inside `launch`, on the fresh curve, before the
+ *    window: from the start price, with the normal fee, at most 2% of the supply (the window wallet
+ *    cap), and its tokens stay locked until graduation;
  *  - the first WINDOW_ROUNDS rounds are the Qwoop Window (§4): buys are deposits, and all
- *    deposits execute as one buy on the fresh curve, so everyone in the window pays the same price;
+ *    deposits execute as one buy on the curve as the launch left it, so everyone in the window pays
+ *    the same price (the creator does not deposit: the creator bought at launch);
  *  - after the window, `buy` / `sell` trade on a constant-product curve with a virtual ALGO reserve;
  *  - balances live in boxes until graduation (no opt-in on the curve);
  *  - fees accrue here and are paid out only to fixed destinations (creator, platform).
@@ -68,9 +72,12 @@ const PLATFORM_SHARE_BPS: uint64 = 3_000
 
 /** Rounds the window stays open, counting the launch round (~28 s). */
 const WINDOW_ROUNDS: uint64 = 10
-/** Largest total deposit per wallet in the window: the cost of 2% of supply on the fresh curve (windowWalletCap). */
+/**
+ * Largest total deposit per wallet in the window, and largest creator first buy at launch: the cost
+ * of 2% of supply on the fresh curve (windowWalletCap).
+ */
 const WINDOW_WALLET_CAP: uint64 = 329_828_901
-/** Smallest single deposit (0.1 ALGO), against dust and box spam. */
+/** Smallest single deposit, and smallest creator first buy (0.1 ALGO), against dust and box spam. */
 const MIN_WINDOW_DEPOSIT: uint64 = 100_000
 
 /** Anti-spam launch fee, to the platform. */
@@ -109,7 +116,7 @@ const GRADUATION_REWARD: uint64 = 2_000_000
 /**
  * The way out if graduation never comes (Tinyman retires its validator, or the pool cannot be made):
  * this long after a curve completes without graduating, sells on the curve open again, at the curve's
- * price and fee, and the creator may sell the locked window tokens too. Buys stay closed, and the
+ * price and fee, and the creator may sell the locked tokens too. Buys stay closed, and the
  * graduation stays possible. 30 days, by block timestamp (round times change; time does not).
  */
 const EXIT_DELAY_SECONDS: uint64 = 2_592_000
@@ -131,7 +138,7 @@ export type CurveData = {
   creatorFees: uint64
   /** 10% of fees plus the window's refund dust; goes into the pool at graduation. */
   liquidityFund: uint64
-  /** Creator's tokens from the window, released after graduation. */
+  /** Creator's locked tokens (the first buy at launch), released after graduation. */
   creatorLocked: uint64
   /** Sum of all window deposits (net of box MBR). */
   windowDeposits: uint64
@@ -159,7 +166,19 @@ export type CurveData = {
 }
 
 // ARC-28 events, read by the indexer
-type Launched = { launchId: uint64; asset: uint64; creator: Account; creatorDeposit: uint64; round: uint64 }
+type Launched = { launchId: uint64; asset: uint64; creator: Account; creatorBuy: uint64; round: uint64 }
+/** The creator's first buy, inside the launch call, before the window (no Traded or Deposited for it). */
+type CreatorBought = {
+  asset: uint64
+  creator: Account
+  algo: uint64
+  tokens: uint64
+  feeCreator: uint64
+  feePlatform: uint64
+  feeLiquidity: uint64
+  realAlgo: uint64
+  tokenReserve: uint64
+}
 type Deposited = { asset: uint64; depositor: Account; amount: uint64; walletTotal: uint64; windowTotal: uint64 }
 type WindowSettled = {
   asset: uint64
@@ -241,10 +260,9 @@ function holderBoxMbr(): uint64 {
   return BOX_FLAT_MBR + BOX_BYTE_MBR * (1 + 8 + 32 + 8)
 }
 
-function launchCost(creatorDeposit: uint64): uint64 {
-  let cost: uint64 = LAUNCH_FEE + Global.assetCreateMinBalance + curveBoxMbr()
-  if (creatorDeposit > 0) cost += holderBoxMbr() + creatorDeposit
-  return cost
+/** The creator's first buy needs no box: its tokens are counted in the curve box (creatorLocked). */
+function launchCost(creatorBuy: uint64): uint64 {
+  return LAUNCH_FEE + Global.assetCreateMinBalance + curveBoxMbr() + creatorBuy
 }
 
 /** floor(a * b / c) without 64-bit overflow. */
@@ -335,7 +353,7 @@ export class QwoopFactory extends Contract {
   /** Contract name and version, for indexers and wallets. */
   @readonly
   version(): string {
-    return 'qwoop-factory/1'
+    return 'qwoop-factory/1.1'
   }
 
   @readonly
@@ -349,10 +367,10 @@ export class QwoopFactory extends Contract {
     return holderBoxMbr()
   }
 
-  /** Exact payment `launch` expects. */
+  /** Exact payment `launch` expects for a first buy of `creatorBuy` microAlgo (0: none). */
   @readonly
-  launchCost(creatorDeposit: uint64): uint64 {
-    return launchCost(creatorDeposit)
+  launchCost(creatorBuy: uint64): uint64 {
+    return launchCost(creatorBuy)
   }
 
   @readonly
@@ -400,10 +418,15 @@ export class QwoopFactory extends Contract {
   // ------------------------------------------------------------ launch
 
   /**
-   * Creates the token and its curve, and opens the window. The creator may deposit into the
-   * window in the same call, with the same per-wallet cap and the same price as everyone else;
-   * the creator's window tokens are locked until after graduation.
-   * `pay` must be exactly launchCost(creatorDeposit).
+   * Creates the token and its curve, and opens the window. `creatorBuy` is the creator's first buy
+   * in microAlgo, gross (0: none): it executes here, on the fresh curve, before the window opens,
+   * from the start price and with the normal fee. It is capped like a window wallet
+   * (MIN_WINDOW_DEPOSIT..WINDOW_WALLET_CAP, so at most 2% of the supply), and its tokens are locked
+   * in the curve until graduation (claimTokens); if the curve completes but never graduates, the
+   * 30-day exit lets the creator sell them; if the curve never completes, they stay locked for good.
+   * The creator cannot deposit in the window. The window then settles on the curve this buy left.
+   * `pay` must be exactly launchCost(creatorBuy). With a first buy, the quote may need inner op-up
+   * calls, paid from the group's fee credit (OpUpFeeSource.GroupCredit), like a buy.
    * The token's launch id is `launches` before this call (also in the Launched event); every other
    * method takes it. Returns the ASA id.
    */
@@ -413,10 +436,13 @@ export class QwoopFactory extends Contract {
     unitName: string,
     url: string,
     metadataHash: bytes<32>,
-    creatorDeposit: uint64,
+    creatorBuy: uint64,
   ): uint64 {
     this.checkPayment(pay)
-    assert(pay.amount === launchCost(creatorDeposit), 'wrong launch payment')
+    // the creator's first buy is capped like a window wallet (0: no buy)
+    assert(creatorBuy === 0 || creatorBuy >= MIN_WINDOW_DEPOSIT, 'buy below minimum')
+    assert(creatorBuy <= WINDOW_WALLET_CAP, 'creator buy cap')
+    assert(pay.amount === launchCost(creatorBuy), 'wrong launch payment')
     // Boxes are keyed by the launch number, which the caller knows before sending (the ASA id is
     // only known once the transaction is in a block, too late for the box references).
     const id: uint64 = this.launches.value
@@ -463,14 +489,32 @@ export class QwoopFactory extends Contract {
     }
     this.platformFees.value += LAUNCH_FEE
     this.liabilities.value += LAUNCH_FEE
+    emit<Launched>({ launchId: id, asset: created.id, creator: Txn.sender, creatorBuy: creatorBuy, round: Global.round })
 
-    if (creatorDeposit > 0) {
-      curve = this.depositInternal(id, curve, Txn.sender, creatorDeposit)
+    if (creatorBuy > 0) {
+      // the creator's first buy: on the fresh curve, before the window, from the start price
+      const q = this.quoteBuyInternal(curve, creatorBuy)
+      // 2% of the supply never reaches the end of the curve, so nothing is refunded
+      assert(!q.completesCurve, 'creator buy completes the curve')
+      curve = this.applyBuy(curve, q)
+      this.liabilities.value += q.algoSpent
+      curve.creatorLocked = q.tokensOut
+      const split = this.splitFee(q.fee)
+      emit<CreatorBought>({
+        asset: created.id,
+        creator: Txn.sender,
+        algo: q.algoSpent,
+        tokens: q.tokensOut,
+        feeCreator: split.creator,
+        feePlatform: split.platform,
+        feeLiquidity: split.liquidity,
+        realAlgo: curve.realAlgo,
+        tokenReserve: curve.tokenReserve,
+      })
     }
 
     this.curves(id).value = clone(curve)
     this.launches.value = id + 1
-    emit<Launched>({ launchId: id, asset: created.id, creator: Txn.sender, creatorDeposit: creatorDeposit, round: Global.round })
     this.checkSolvency()
     return created.id
   }
@@ -480,12 +524,14 @@ export class QwoopFactory extends Contract {
   /**
    * Deposits ALGO into the window. Nothing is bought yet: the deposit becomes a pro-rata share of
    * one buy when the window settles. On a wallet's first deposit, `pay` also covers the deposit box
-   * MBR, which comes back on claim. Returns the wallet's total deposit.
+   * MBR, which comes back on claim. The creator cannot deposit (the creator's first buy happens in
+   * `launch`). Returns the wallet's total deposit.
    */
   deposit(pay: gtxn.PaymentTxn, launchId: uint64): uint64 {
     this.checkPayment(pay)
     let curve = this.loadCurve(launchId)
     assert(this.isWindowOpen(curve), 'window closed')
+    assert(Txn.sender !== curve.creator, 'the creator buys at launch')
 
     let amount: uint64 = pay.amount
     if (!this.deposits(this.holderKey(launchId, Txn.sender)).exists) {
@@ -499,7 +545,10 @@ export class QwoopFactory extends Contract {
     return this.deposits(this.holderKey(launchId, Txn.sender)).value
   }
 
-  /** Executes all window deposits as one buy on the fresh curve. Anyone may call, once the window is closed. */
+  /**
+   * Executes all window deposits as one buy on the curve as the launch left it (after the creator's
+   * first buy, if any). Anyone may call, once the window is closed.
+   */
   settleWindow(launchId: uint64): void {
     // a payout never makes the app shorter than it was; a shortfall from outside (a change of the
     // network's minimum balances) must not lock everyone's exits
@@ -513,10 +562,10 @@ export class QwoopFactory extends Contract {
   }
 
   /**
-   * Turns `holder`'s deposit into its share of the window: tokens into the internal balance (the
-   * creator's are locked instead) and the refund share in ALGO, plus the deposit box MBR when no
-   * new box is needed. Anyone may call; everything goes to `holder`. Settles the window if needed.
-   * Returns the tokens credited.
+   * Turns `holder`'s deposit into its share of the window: tokens into the internal balance (a
+   * creator's deposit, which only an older version took, is locked instead) and the refund share in
+   * ALGO, plus the deposit box MBR when no new box is needed. Anyone may call; everything goes to
+   * `holder`. Settles the window if needed. Returns the tokens credited.
    */
   claimWindow(launchId: uint64, holder: Account): uint64 {
     // a payout never makes the app shorter than it was; a shortfall from outside (a change of the
@@ -575,7 +624,7 @@ export class QwoopFactory extends Contract {
    * Sells back to the curve. Settles the window and claims the caller's window share first, if
    * needed. Selling the whole balance deletes the box and returns its MBR.
    * On a complete curve this only works once the exit is open (EXIT_DELAY_SECONDS after completion,
-   * never graduated); then the creator's locked window tokens can be sold too, before the balance.
+   * never graduated); then the creator's locked tokens can be sold too, before the balance.
    */
   sell(launchId: uint64, tokensIn: uint64, minAlgoOut: uint64): uint64 {
     // a payout never makes the app shorter than it was; a shortfall from outside (a change of the
@@ -586,7 +635,7 @@ export class QwoopFactory extends Contract {
     const key = this.holderKey(launchId, Txn.sender)
     const hasBox = this.balances(key).exists
     const balance: uint64 = hasBox ? this.balances(key).value : 0
-    // graduation never came: the creator's locked window tokens may leave the same way
+    // graduation never came: the creator's locked tokens may leave the same way
     const locked: uint64 = Txn.sender === curve.creator && this.isExitOpen(curve) ? curve.creatorLocked : 0
     assert(hasBox || locked > 0, 'no balance')
     assert(tokensIn <= balance + locked, 'insufficient balance')
@@ -742,8 +791,9 @@ export class QwoopFactory extends Contract {
 
   /**
    * After graduation: sends `holder` their tokens as the ASA (the internal balance, an unclaimed
-   * window share, and for the creator the locked window tokens) and returns the box MBR. Anyone may
-   * call; everything goes to `holder`, who must be opted in to the ASA. Returns the tokens sent.
+   * window share, and for the creator the locked tokens of the first buy) and returns the box MBR.
+   * Anyone may call; everything goes to `holder`, who must be opted in to the ASA. Returns the
+   * tokens sent.
    */
   claimTokens(launchId: uint64, holder: Account): uint64 {
     // a payout never makes the app shorter than it was; a shortfall from outside (a change of the

@@ -87,12 +87,22 @@ export const KNOWN_APPS: KnownApps = {
 
 export class GroupRefused extends Error {}
 
-/** The most a user pays in fees for one group (the API's fee is a few thousandths of an ALGO). */
+/**
+ * The most a user pays in fees for one group (the API's fee is a few thousandths of an ALGO). It
+ * also covers the op-up a launch with a first buy needs: the factory quotes that buy with an inner
+ * op-up call paid from the group's fee credit, so such a launch pays one minimum fee more (3 instead
+ * of 2, plus 2 per transaction the user signs with a Falcon account).
+ */
 export const MAX_USER_FEE = 100_000n
 /** The most a first trade adds for the holder box's minimum balance (the factory's is ~0.02 ALGO). */
 export const MAX_BOX_MBR = 100_000n
-/** The most a launch costs above the creator's own deposit: 10 ALGO fee + asset and box deposits. */
-export const MAX_LAUNCH_OVER_DEPOSIT = 11_000_000n
+/**
+ * The most a launch costs above the creator's first buy: the factory's launchCost(creatorBuy) is the
+ * 10 ALGO fee, the asset's and the curve box's minimum balances (~0.17 ALGO), and the first buy itself
+ * (no holder box: its tokens are counted in the curve box). The rest is room for the network raising
+ * its minimum balances.
+ */
+export const MAX_LAUNCH_OVER_BUY = 11_000_000n
 
 /** What the user asked for, from the button they pressed (never from the API's answer). */
 export type Intent =
@@ -100,7 +110,13 @@ export type Intent =
   | { kind: 'curveBuy'; factory: bigint; launchId: bigint; algoIn: bigint; minOutFloor: bigint }
   | { kind: 'curveSell'; factory: bigint; launchId: bigint; tokensIn: bigint; minOutFloor: bigint }
   | { kind: 'claimWindow' | 'claimTokens' | 'claimCreatorFees'; factory: bigint; launchId: bigint }
-  | { kind: 'launch'; creatorDeposit: bigint }
+  /**
+   * creatorBuy: the first buy the creator typed, gross microAlgo (0: none), bought in the launch call before the Window.
+   * name, unitName, url, metadataHash: what the form sent, as the API reads it (name and ticker trimmed); the
+   * ASA keeps them for good (it has no manager), so they must be exactly these. note: the About as the
+   * shared thesis note (absent when there is none).
+   */
+  | { kind: 'launch'; creatorBuy: bigint; name: string; unitName: string; url: string; metadataHash: Uint8Array; note?: Uint8Array }
   | { kind: 'claimRewards' }
   | { kind: 'poolBuy'; algoIn: bigint; minOutFloor: bigint }
   | { kind: 'poolSell'; tokensIn: bigint; minOutFloor: bigint }
@@ -122,6 +138,7 @@ const SELECTOR = {
   claimCreatorFees: sel('claimCreatorFees(uint64)uint64'),
   rewardsClaim: sel('claim(address,uint64,byte[])uint64'),
 }
+const ABI_STRING = algosdk.ABIType.from('string')
 const eq = (a: Uint8Array | undefined, b: Uint8Array) => a !== undefined && a.length === b.length && a.every((v, i) => v === b[i])
 const argU64 = (a: Uint8Array | undefined): bigint | null => (a !== undefined && a.length === 8 ? algosdk.bytesToBigInt(a) : null)
 const argAddr = (a: Uint8Array | undefined): string | null => (a !== undefined && a.length === 32 ? new algosdk.Address(a).toString() : null)
@@ -331,6 +348,11 @@ function checkIntent(txns: algosdk.Transaction[], signIndexes: number[], me: str
     if (algoOut !== 0n) throw new GroupRefused('This action should not pay anything. Nothing was sent.')
   }
   if (sends.length !== 0) throw new GroupRefused('This action should not send any tokens out of your wallet. Nothing was sent.')
+  // a launch and a rebate claim take no token, so they opt in to none (the API builds no opt-in for them):
+  // an opt-in here would lock ALGO in a minimum balance and put an unknown token in the wallet
+  if ((intent.kind === 'launch' || intent.kind === 'claimRewards') && mine.some(({ t }) => t.type === algosdk.TransactionType.axfer)) {
+    throw new GroupRefused('This group would add a token to your wallet that this action does not need. Nothing was sent.')
+  }
   switch (intent.kind) {
     case 'deposit': {
       if (!eq(a[0], SELECTOR.deposit)) throw ALGOD_REFUSE('This is not the Window deposit you asked for.')
@@ -373,9 +395,15 @@ function checkIntent(txns: algosdk.Transaction[], signIndexes: number[], me: str
     }
     case 'launch': {
       if (!isFactory(c.appIndex) || !eq(a[0], SELECTOR.launch)) throw ALGOD_REFUSE('This is not the launch you asked for.')
-      if (argU64(a[5]) !== intent.creatorDeposit) throw ALGOD_REFUSE('This launch has a different first buy than you typed.')
+      if (argU64(a[5]) !== intent.creatorBuy) throw ALGOD_REFUSE('This launch has a different first buy than you typed.')
+      // byte for byte the ABI strings the API encodes: the ASA keeps them for good
+      if (!eq(a[1], ABI_STRING.encode(intent.name))) throw ALGOD_REFUSE('This launch has a different name than you typed.')
+      if (!eq(a[2], ABI_STRING.encode(intent.unitName))) throw ALGOD_REFUSE('This launch has a different ticker than you typed.')
+      if (!eq(a[3], ABI_STRING.encode(intent.url))) throw ALGOD_REFUSE('This launch has a different image link than you typed.')
+      if (!eq(a[4], intent.metadataHash)) throw ALGOD_REFUSE('This launch has a different image hash than the image you picked.')
+      if (!eq(call.t.note ?? new Uint8Array(), intent.note ?? new Uint8Array())) throw ALGOD_REFUSE('This launch carries a different note than your About.')
       const amt = payArg()
-      if (amt > intent.creatorDeposit + MAX_LAUNCH_OVER_DEPOSIT) throw ALGOD_REFUSE(`This launch would cost ${Number(amt) / 1e6} ALGO, more than the fee and your first buy.`)
+      if (amt > intent.creatorBuy + MAX_LAUNCH_OVER_BUY) throw ALGOD_REFUSE(`This launch would cost ${Number(amt) / 1e6} ALGO, more than the fee and your first buy.`)
       return
     }
     case 'claimRewards': {

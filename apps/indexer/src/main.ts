@@ -7,9 +7,11 @@ import { QwoopIndexer } from './indexer.js'
 import { type KeeperSigner, QwoopKeeper } from './keeper.js'
 import { Leader } from './leader.js'
 import { LogoFinder } from './logos.js'
-import { MarketIndexer, pruneMarket, roundsAgo } from './market.js'
+import { MARKET_MAX_ROUNDS, MarketIndexer, pruneMarket, roundsAgo } from './market.js'
 import { alertSinkFromEnv } from './alert.js'
 import { PoolWatch } from './poolwatch.js'
+import { readStartupFacts, startupProblems } from './startup.js'
+import { SyncWatch } from './syncwatch.js'
 
 /**
  * The long-running process (Railway "indexer" service). Everything comes from the environment:
@@ -34,6 +36,8 @@ import { PoolWatch } from './poolwatch.js'
  *                          back the launchpad's indexing.
  *   QWOOP_MARKET_START_ROUND  where it starts on its first run (default: QWOOP_MARKET_DAYS back from
  *                          the tip, 7 days). Ignored once it has a watermark.
+ *   QWOOP_MARKET_MAX_ROUNDS  rounds the Terminal covers per sync while it catches up (default 300), so
+ *                          its first catch-up never holds the launchpad's indexing and the keeper back.
  *   QWOOP_MARKET_EVERY_S   seconds between two syncs of the Terminal's pools (default 10). Each sync is
  *                          ~2 indexer requests whatever the number of rounds it covers: one per block
  *                          would be ~62,000 a day, half of Nodely's free daily quota; one per 10 s ~17,000.
@@ -45,11 +49,17 @@ import { PoolWatch } from './poolwatch.js'
  *   QWOOP_ALERT_TG_TOKEN, QWOOP_ALERT_TG_CHAT  optional, both or neither: every alert also goes to
  *                          this Telegram chat (same kind at most every 10 min, 20 an hour); the
  *                          log line is written either way.
+ *   QWOOP_GENESIS_HASH     optional: the network's genesis hash (base64; mainnet
+ *                          wGHE2Pwdvd7S12BL5FaOP20EGYesN73ktiC1qzkkit8=). Set, the process refuses to start
+ *                          on a node of another network.
  *   QWOOP_SYNC_EVERY_S     the least time between two passes of the launchpad's indexing (default 8).
  *                          A pass costs ~5 indexer requests (one search per app, plus the indexer's
  *                          tip) whatever the number of rounds it covers: one per block (~2.8 s) is
  *                          ~155,000 a day, over Nodely's free 128,000 alone; one per 8 s is ~54,000.
  *                          So a trade or a Window close shows up at most ~8 s after its block.
+ * At start it refuses to run (an alert, then exit) when the node is on another network than
+ * QWOOP_GENESIS_HASH, when the current factory (the last of QWOOP_FACTORY_APP_IDS) runs other code
+ * than the factory artifact this build was made from, or when QWOOP_TINYMAN_APP_ID does not exist.
  * No cron: it syncs, re-reads the holders that are due, runs the keeper, then waits for the next
  * block and at least QWOOP_SYNC_EVERY_S since the pass began. Only one process sends transactions at a time (a Postgres advisory lock); a
  * second one pointed at the same database keeps indexing and sends nothing.
@@ -79,6 +89,19 @@ const apps = {
   // the cashback claims, for the numbers page (the posting job below needs a poster key too)
   ...(process.env.QWOOP_REWARDS_APP_ID ? { rewards: BigInt(process.env.QWOOP_REWARDS_APP_ID) } : {}),
 }
+// before anything else: the right network, the current factory on this build's code, Tinyman there
+{
+  const problems = startupProblems(
+    await readStartupFacts(algod, { expectedGenesisHash: process.env.QWOOP_GENESIS_HASH, factoryAppId: apps.factories.at(-1)!, tinymanAppId: apps.tinyman }),
+  )
+  if (problems.length > 0) {
+    const message = `the indexer refuses to start: ${problems.join('; ')}`
+    alert({ kind: 'indexer_start_refused', message, problems })
+    // the Telegram send is not awaited by the sink: give it a moment before the process exits
+    await new Promise((res) => setTimeout(res, 3_000))
+    throw new Error(message)
+  }
+}
 const qi = new QwoopIndexer({
   db, algod, indexer, apps,
   startRound: BigInt(env('QWOOP_START_ROUND')),
@@ -101,7 +124,9 @@ if ((process.env.QWOOP_MARKET ?? 'on') !== 'off') {
   const startRound = process.env.QWOOP_MARKET_START_ROUND
     ? BigInt(process.env.QWOOP_MARKET_START_ROUND)
     : roundsAgo(BigInt((await indexer.makeHealthCheck().do()).round), Number(process.env.QWOOP_MARKET_DAYS ?? '7'))
-  market = new MarketIndexer({ db, algod, indexer, tinyman: apps.tinyman, startRound, tipLagRounds: Number(env('QWOOP_TIP_LAG', '2')), rescanRounds: Number(env('QWOOP_RESCAN_ROUNDS', '8')) })
+  const marketMaxRounds = Number(process.env.QWOOP_MARKET_MAX_ROUNDS ?? MARKET_MAX_ROUNDS)
+  if (!Number.isInteger(marketMaxRounds) || marketMaxRounds < 1) throw new Error('QWOOP_MARKET_MAX_ROUNDS must be a whole number of rounds, at least 1')
+  market = new MarketIndexer({ db, algod, indexer, tinyman: apps.tinyman, startRound, maxIndexerRoundsToSync: marketMaxRounds, tipLagRounds: Number(env('QWOOP_TIP_LAG', '2')), rescanRounds: Number(env('QWOOP_RESCAN_ROUNDS', '8')) })
   logos = new LogoFinder({ db, algod, indexer, ...(process.env.QWOOP_IPFS_GATEWAYS ? { gateways: process.env.QWOOP_IPFS_GATEWAYS.split(',').map((g) => g.trim().replace(/\/$/, '')).filter(Boolean) } : {}) })
   const perPass = Number(process.env.QWOOP_WATCH_PER_PASS ?? '8')
   if (perPass > 0) watch = new PoolWatch({ db, algod, tinyman: apps.tinyman, perPass })
@@ -142,10 +167,15 @@ let backoff = 1_000
 let pruned = 0
 /** The round the last statusAfterBlock returned: the keeper and the cashback reuse it. */
 let chainRound: bigint | undefined
+/** Failed passes for too long (indexer_stuck) and a watermark far behind the chain (indexer_lag). */
+const syncWatch = new SyncWatch()
 while (!stopping) {
   const passAt = Date.now()
+  /** The launchpad's pass, undefined when it failed. */
+  let r: Awaited<ReturnType<typeof qi.syncOnce>> | undefined
   try {
-    const r = await qi.syncOnce()
+    r = await qi.syncOnce()
+    syncWatch.ok()
     if (r.events > 0) console.info(`rounds ${r.from}..${r.to}: ${r.events} events`)
     // the Terminal's pools: a failure here never stops the launchpad's indexing
     if (market !== undefined && Date.now() - marketAt >= marketEveryMs) {
@@ -173,12 +203,23 @@ while (!stopping) {
             logoListAt = Date.now()
             console.info(`logos: ${await logos.refreshList()} from Tinyman's list`)
           }
-          await logos.resolve(10)
+          // few per pass: each unpinned CID can cost a gateway timeout, and this runs in the launchpad's loop
+          await logos.resolve(2)
         } catch (e) {
           console.error('logo pass failed:', (e as Error).message)
         }
       }
     }
+  } catch (e) {
+    // a batch that keeps failing (an event a lagging node left out) never heals by itself: alert
+    console.error('sync failed, retrying:', (e as Error).message)
+    const a = syncWatch.failed(e)
+    if (a !== null) alert(a)
+    chainRound = undefined
+  }
+  // the rest runs whether or not the launchpad's pass went through: a stuck indexing must not also
+  // stop the keeper's settles, the cashback, the holders and the heartbeat
+  try {
     // wallet balances of graduated tokens, re-read soon after activity; failures never stop the indexing
     try {
       await holders.pass()
@@ -224,19 +265,29 @@ while (!stopping) {
         }
       }
     }
-    // liveness: a monitor alerts when this stops moving (/v1/status heartbeatAgeSeconds)
-    try {
-      await qi.heartbeat()
-    } catch (e) {
-      console.error('heartbeat failed:', (e as Error).message)
+    // liveness: a monitor alerts when this stops moving (/v1/status heartbeatAgeSeconds). Only after a
+    // pass that indexed: a process that runs but cannot index must look stale from outside
+    if (r !== undefined) {
+      try {
+        await qi.heartbeat()
+      } catch (e) {
+        console.error('heartbeat failed:', (e as Error).message)
+      }
     }
-    backoff = 1_000
+  } catch (e) {
+    console.error('pass failed:', (e as Error).message)
+  }
+  try {
+    if (r === undefined) throw new Error('the launchpad pass failed')
     // pace: at least QWOOP_SYNC_EVERY_S per pass (the Nodely quota), then the next block past the lag
     const rest = syncEveryMs - (Date.now() - passAt)
     if (rest > 0) await new Promise((res) => setTimeout(res, rest))
     chainRound = BigInt((await algod.statusAfterBlock(Number(r.to) + qi.lag).do()).lastRound)
+    backoff = 1_000
+    const a = syncWatch.lag(r.to, chainRound)
+    if (a !== null) alert(a)
   } catch (e) {
-    console.error('sync failed, retrying:', (e as Error).message)
+    if (r !== undefined) console.error('waiting for the next block failed:', (e as Error).message)
     chainRound = undefined
     await new Promise((res) => setTimeout(res, backoff))
     backoff = Math.min(backoff * 2, 60_000)

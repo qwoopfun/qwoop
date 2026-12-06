@@ -33,6 +33,13 @@ function books(t: DemoToken): Map<string, Book> {
   }
   let settledAt = 0
   for (const { time, event: e } of t.events) {
+    if (e.name === 'CreatorBought') {
+      // the creator's first buy, at launch before the Window: locked until graduation, still the creator's
+      const b = get(e.creator)
+      b.spent += e.algo
+      b.bought += e.tokens
+      b.flows.push({ time, cash: -e.algo, dtok: e.tokens, vol: e.algo })
+    }
     if (e.name === 'Deposited') get(e.depositor).pending += e.amount
     if (e.name === 'WindowSettled') settledAt = time
     if (e.name === 'WindowClaimed') {
@@ -84,7 +91,7 @@ function position(b: Book, price: number): CallPosition {
 
 /** The demo writers' words: reasons and facts, never a price target. */
 const WORDS = [
-  'Got in during the Window at the same price as everyone. Creator share is locked and the top 10 is spread out. Holding.',
+  'Got in during the Window at the same price as every other depositor. Creator share is locked and the top 10 is spread out. Holding.',
   'The creator launched nothing else today and the safety score is clean. That is why I bought.',
   'Added after the first sellers left. Volume comes from many wallets, not one.',
   'Took some off after the run, keeping the rest. The holders list still looks healthy.',
@@ -92,7 +99,7 @@ const WORDS = [
   'Liquidity locked forever once it graduates is the whole reason I am here.',
   'Small bag. I like the name and the joke lands.',
   'Watching the curve fill. Not selling before it graduates, that is my plan, not advice.',
-  'Deposited in the Window. Nobody gets a better price than anyone else here.',
+  'Deposited in the Window. Every depositor gets the same price, so being first in the block buys nothing.',
 ]
 
 const PERIOD_SECONDS: Record<Period, number> = { '24h': 86_400, '1w': 604_800, '1m': 2_592_000, all: Number.POSITIVE_INFINITY }

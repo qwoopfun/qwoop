@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useId, useState } from 'react'
 import { DemoNote, ScoreBadge, TokenImage } from '@/components/bits'
 import { TokenCard } from '@/components/LaunchesView'
-import { NotOfficial } from '@/components/NotOfficial'
+import { Label, NotOfficial, OfficialQwoop } from '@/components/NotOfficial'
 import { COLUMNS, type CoinRow, type CoinsQuery, type Column, FIRST_DIR, INTERVALS, QUICKBUY_DEFAULT, QUICKBUY_KEY, type SortDir, TABS, type Tab, columnHref, coinsHref, parseAlgo, quickBuyBlocked, sortByColumn, tabRows } from '@/lib/coins'
 import { fmtAge, fmtCompact, fmtPct } from '@/lib/format'
 
@@ -339,7 +339,7 @@ export function CoinsView({ rows, query, now, demo, notice, buy, toast }: Props)
                   const label = inWindow ? `Deposit ${amount} ALGO in the ${t.ticker} Window` : `Quick buy ${amount} ALGO of ${t.ticker}`
                   const athShare = r.ath && r.ath > 0 ? Math.min(100, Math.round((t.marketCap / r.ath) * 100)) : 0
                   const noStats = <Missing label="n/a" why="This API does not send interval numbers yet" />
-                  const windowWhy = 'No trading in the Window: everyone pays one price when it closes'
+                  const windowWhy = 'No trading in the Window: every depositor pays one price when it closes'
                   return (
                     <tr key={t.asset} onClick={(e) => openRow(e, t.asset)}>
                       <th scope="row" className="c-coin">
@@ -347,11 +347,14 @@ export function CoinsView({ rows, query, now, demo, notice, buy, toast }: Props)
                           <TokenImage t={t} size={34} />
                           <span className="coin-id">
                             <Link href={`/t/${t.asset}`} className="coin-name">
-                              {t.name}
+                              <Label s={t.name} />
                             </Link>
                             <span className="coin-meta">
-                              <span className="ticker">{t.ticker}</span>
+                              <span className="ticker">
+                                <Label s={t.ticker} />
+                              </span>
                               <NotOfficial ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} />
+                              <OfficialQwoop ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} />
                               <button type="button" className="coin-copy" onClick={() => copy(t.asset)} aria-label={`Copy asset ID of ${t.ticker}`} title={`Copy asset ID ${t.asset}`}>
                                 <CopyIcon done={copied === t.asset} />
                               </button>
@@ -369,7 +372,7 @@ export function CoinsView({ rows, query, now, demo, notice, buy, toast }: Props)
                           </span>
                         </span>
                       </th>
-                      <td className="c-spark">{inWindow ? <span className="fine">first candle in {t.windowSecondsLeft}s</span> : <CoinSpark points={r.spark} iv={iv} />}</td>
+                      <td className="c-spark">{inWindow ? <span className="fine">{t.trades === 0 ? 'first candle' : 'Window settles'} in {t.windowSecondsLeft}s</span> : <CoinSpark points={r.spark} iv={iv} />}</td>
                       <td className="r num c-mc" data-l="MC">
                         <b>{fmtCompact(t.marketCap)}</b>
                       </td>

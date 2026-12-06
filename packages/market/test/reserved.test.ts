@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { RESERVED, reservedMatch, skeleton } from '../src/reserved.js'
+import { BIDI, RESERVED, cleanLabel, reservedMatch, skeleton, visualOrder, wildcardSkeleton } from '../src/reserved.js'
 
 const REQUIRED = ['ALGO', 'USDC', 'USDT', 'goBTC', 'goETH', 'gALGO', 'xALGO', 'tALGO', 'mALGO', 'COOP', 'VEST', 'TINY', 'PACT', 'FOLKS', 'OPUL', 'DEFLY', 'PERA', 'AKTA', 'BALLSACK', 'ORA', 'NIKO', 'HAY', 'ALPHA', 'QWOOP']
 
@@ -43,6 +43,12 @@ describe('reservedMatch', () => {
     expect(reservedMatch('FROG', '  usd   coin ')).toEqual({ ticker: 'USDC', reason: 'name' })
     expect(reservedMatch('FROG', 'Algorand')).toEqual({ ticker: 'ALGO', reason: 'name' })
     expect(reservedMatch('FROG', 'qwoop')).toEqual({ ticker: 'QWOOP', reason: 'name' })
+  })
+
+  it('reads letter pairs that look like one letter: vv as w', () => {
+    expect(reservedMatch('QVVOOP', 'Frog')?.ticker).toBe('QWOOP')
+    expect(reservedMatch('FROG', 'Qvvoop')?.ticker).toBe('QWOOP')
+    expect(reservedMatch('FROG', 'Corn Field')).toBeNull()
   })
 
   it('checks the ticker before the name', () => {
@@ -95,6 +101,48 @@ describe('reservedMatch', () => {
     // a plain word that is also a ticker is not a lookalike as a name
     expect(reservedMatch('SHELL', 'Tiny')).toBeNull()
     expect(reservedMatch('SHELL', 'Vest')).toBeNull()
+  })
+
+  it('catches tickers and names that only look like a listed one on screen', () => {
+    const marked = (ticker: string, name: string) => reservedMatch(ticker, name)?.ticker ?? null
+    // a right-to-left override: stored backwards, shown as $QWOOP / Qwoop / USDC / USD Coin
+    expect(marked('‮POOWQ', 'Frog')).toBe('QWOOP')
+    expect(marked('FROG', '‮poowQ')).toBe('QWOOP')
+    expect(marked('‮CDSU', 'Frog')).toBe('USDC')
+    expect(marked('FROG', '‮nioC DSU')).toBe('USDC')
+    // letters no table folds: Armenian O, a slashed O, Cherokee W, Lisu P, small capital O
+    expect(marked('QWՕՕP', 'Frog')).toBe('QWOOP')
+    expect(marked('QWØØP', 'Frog')).toBe('QWOOP')
+    expect(marked('QᏔOOP', 'Frog')).toBe('QWOOP')
+    expect(marked('QWOOꓑ', 'Frog')).toBe('QWOOP')
+    expect(marked('QWᴏᴏP', 'Frog')).toBe('QWOOP')
+    // a name that spells out Qwoop
+    expect(marked('FROG', 'Qwoop Official')).toBe('QWOOP')
+    expect(marked('FROG', 'Official QWOOP')).toBe('QWOOP')
+    // invisible characters inside a name do not hide it
+    expect(reservedMatch('FROG', 'Qw​oop')).toEqual({ ticker: 'QWOOP', reason: 'name' })
+    // the existing reasons, no new one
+    expect(reservedMatch('QWՕՕP', 'Frog')?.reason).toBe('ticker-lookalike')
+    expect(reservedMatch('FROG', 'Qwoop Official')?.reason).toBe('name-lookalike')
+    // the real thing and ordinary tokens stay as they were
+    expect(reservedMatch('QWOOP', 'Qwoop')).toEqual({ ticker: 'QWOOP', reason: 'ticker' })
+    expect(reservedMatch('FROG', 'Slow Neon Frog')).toBeNull()
+    expect(reservedMatch('FROG', 'Frog')).toBeNull()
+    // a wildcard needs two written-out letters that agree
+    expect(reservedMatch('ՕՕՕՕՕ', 'Frog')).toBeNull()
+  })
+
+  it('reads a right-to-left override in the order it shows, and cleans labels for display', () => {
+    expect(visualOrder('‮POOWQ')).toBe('QWOOP')
+    expect(visualOrder('ab‮dc‬ef')).toBe('abcdef')
+    expect(visualOrder('plain')).toBe('plain')
+    expect(BIDI.test('‮POOWQ')).toBe(true)
+    expect(BIDI.test('QWOOP')).toBe(false)
+    expect(cleanLabel('‮POOWQ')).toBe('POOWQ')
+    expect(cleanLabel('Qw​o­o﻿p⁠')).toBe('Qwoop')
+    // emoji joiners stay
+    expect(cleanLabel('\u{1F468}‍\u{1F469}')).toBe('\u{1F468}‍\u{1F469}')
+    expect(wildcardSkeleton('QWՕՕP')).toBe('qw??p')
   })
 
   it('handles empty and missing input', () => {

@@ -184,7 +184,8 @@ export function LiveToken({ asset }: { asset: string }) {
           factoryAppId={data.extras.factoryAppId}
           ticker={t.ticker}
           name={t.name}
-          asset={t.asset}
+          // the route's asset, not the API's answer: the browser then checks the launch's curve box names it (lib/useTx.ts)
+          asset={asset}
           stage={t.stage}
           graduating={data.extras.graduating}
           exitOpensAt={data.extras.exitOpensAt}

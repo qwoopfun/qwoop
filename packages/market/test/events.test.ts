@@ -148,6 +148,44 @@ describe('factory events', () => {
     expect(decodeFactoryLogs([swept, abiReturn, settled]).map((e) => e.name)).toEqual(['PlatformSwept', 'CurveCompleted'])
   })
 
+  it("decodes the creator's first buy (CreatorBought) with the selector of its signature", () => {
+    const creator = randomBytes(32)
+    const signature = 'CreatorBought(uint64,address,uint64,uint64,uint64,uint64,uint64,uint64,uint64)'
+    expect(eventSignature('CreatorBought')).toBe(signature)
+    const spec = FACTORY_EVENT_SPECS.CreatorBought
+    const values = [42n, creator, 329_828_901n, 20_000_000_000_000n, 1_979_000n, 989_000n, 330_000n, 326_530_612n, 980_000_000_000_000n]
+    const log = Uint8Array.from([
+      ...sha512_256(signature).subarray(0, 4),
+      ...encodeTuple(
+        spec.map(([, t]) => t),
+        values,
+      ),
+    ])
+    expect(decodeFactoryLog(log)).toEqual({
+      name: 'CreatorBought',
+      asset: 42n,
+      creator: encodeAddress(creator),
+      algo: 329_828_901n,
+      tokens: 20_000_000_000_000n,
+      feeCreator: 1_979_000n,
+      feePlatform: 989_000n,
+      feeLiquidity: 330_000n,
+      realAlgo: 326_530_612n,
+      tokenReserve: 980_000_000_000_000n,
+    })
+  })
+
+  it('keeps the Launched selector of older factories (the creator deposit field is now creatorBuy)', () => {
+    const creator = randomBytes(32)
+    const signature = 'Launched(uint64,uint64,address,uint64,uint64)'
+    expect(eventSignature('Launched')).toBe(signature)
+    const log = Uint8Array.from([
+      ...sha512_256(signature).subarray(0, 4),
+      ...encodeTuple(['uint64', 'uint64', 'address', 'uint64', 'uint64'], [3n, 42n, creator, 5_000_000n, 77n]),
+    ])
+    expect(decodeFactoryLog(log)).toEqual({ name: 'Launched', launchId: 3n, asset: 42n, creator: encodeAddress(creator), creatorBuy: 5_000_000n, round: 77n })
+  })
+
   it('throws on a known selector with a malformed body', () => {
     const bad = Uint8Array.from([...sha512_256(eventSignature('Launched')).subarray(0, 4), 1, 2, 3])
     expect(() => decodeFactoryLog(bad)).toThrow(AbiError)

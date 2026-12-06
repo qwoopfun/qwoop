@@ -4,6 +4,9 @@ import { type MarketTrade, type QwoopDb, assetsToFetch, priceDecimal, recordMark
 import type algosdk from 'algosdk'
 import { decodeSwap, flatten, isTinymanSwap, signerOf } from './events.js'
 
+/** The Terminal's default rounds per catch-up request (QWOOP_MARKET_MAX_ROUNDS overrides it in main.ts). */
+export const MARKET_MAX_ROUNDS = 300
+
 export interface MarketIndexerOptions {
   db: QwoopDb
   algod: algosdk.Algodv2
@@ -12,7 +15,11 @@ export interface MarketIndexerOptions {
   tinyman: bigint
   /** The first round read. Its own watermark: it can start before the launchpad's start round. */
   startRound: bigint
-  /** Rounds per indexer catch-up request (default 5,000). */
+  /**
+   * Rounds per indexer catch-up request (default 300). Kept small: the Terminal runs in the launchpad's
+   * loop, so a long first catch-up (days of Tinyman swaps) is cut into short passes that never hold
+   * the launchpad's indexing and the keeper back for minutes.
+   */
   maxIndexerRoundsToSync?: number
   /** Watermark row in qwoop.indexer_state (default 'market'). */
   name?: string
@@ -130,7 +137,7 @@ export class MarketIndexer {
         currentRound: tip,
         syncBehaviour: 'catchup-with-indexer',
         maxRoundsToSync: 0,
-        maxIndexerRoundsToSync: this.o.maxIndexerRoundsToSync ?? 5_000,
+        maxIndexerRoundsToSync: this.o.maxIndexerRoundsToSync ?? MARKET_MAX_ROUNDS,
       },
       this.o.algod,
       this.o.indexer,

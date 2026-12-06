@@ -49,6 +49,16 @@ export const DEFAULT_LIMITS: SponsorLimits = {
 
 export type SponsorDecision = { sponsored: true } | { sponsored: false; reason: string }
 
+/** Fee the transaction builder puts on a group only while simulating it, before the real fee is known. */
+export const SIM_FEE = 50_000n
+/**
+ * What the sponsor must hold above its minimum balance for its carrier to go into a group: the
+ * simulation's fee and a margin. Below it, sponsoring is off and users pay their own fee.
+ */
+export const MIN_SPENDABLE_MICRO = SIM_FEE + 20_000n
+/** How long the sponsor's balance is kept between node reads. */
+const BALANCE_TTL_MS = 20_000
+
 /** The row of the whole day's spend in qwoop.sponsor_ledger. */
 const ALL = 'ALL'
 
@@ -68,18 +78,44 @@ const ipKey = (ipHash: Buffer) => `IP:${ipHash.toString('hex').padEnd(64, '0').s
  */
 export class Sponsor {
   readonly limits: SponsorLimits
+  /** The last balance read (one node call for every request in BALANCE_TTL_MS); null amount: the read failed. */
+  private funds: { at: number; read: Promise<{ amount: bigint | null; spendable: bigint }> } | null = null
 
   constructor(
     private readonly db: QwoopDb,
     private readonly algorand: AlgorandClient,
     readonly account: SponsorAccount,
     limits: Partial<SponsorLimits> = {},
+    private readonly now: () => number = Date.now,
   ) {
     this.limits = { ...DEFAULT_LIMITS, ...limits }
   }
 
   get address(): string {
     return this.account.addr.toString()
+  }
+
+  /** The account's balance and what it can spend above its minimum balance, kept BALANCE_TTL_MS. */
+  private balance(): Promise<{ amount: bigint | null; spendable: bigint }> {
+    const t = this.now()
+    if (this.funds !== null && t - this.funds.at < BALANCE_TTL_MS) return this.funds.read
+    const read = this.algorand.client.algod
+      .accountInformation(this.account.addr)
+      .do()
+      .then((a) => {
+        const amount = BigInt(a.amount)
+        const min = BigInt(a.minBalance)
+        return { amount, spendable: amount > min ? amount - min : 0n }
+      })
+      // a node that does not answer: nothing to spend, so users pay their own fee until it answers
+      .catch(() => ({ amount: null, spendable: 0n }))
+    this.funds = { at: t, read }
+    return read
+  }
+
+  /** What the sponsor can pay in fees right now (balance minus minimum balance), microAlgo. */
+  async spendable(): Promise<bigint> {
+    return (await this.balance()).spendable
   }
 
   /** Whether a group would be sponsored now (checked again, atomically, at submit). */
@@ -174,14 +210,11 @@ export class Sponsor {
 
   async status(): Promise<{ enabled: boolean; address: string; spentTodayMicro: bigint; budgetMicro: bigint; balanceMicro: bigint | null }> {
     const row = await this.db.selectFrom('sponsor_ledger').select('fee_micro').where('address', '=', ALL).where('day', '=', sql<Date>`${today()}::date`).executeTakeFirst()
-    let balance: bigint | null = null
-    try {
-      balance = (await this.algorand.client.algod.accountInformation(this.account.addr).do()).amount
-    } catch {
-      balance = null
-    }
+    const funds = await this.balance()
     const spent = row?.fee_micro ?? 0n
-    return { enabled: spent < this.limits.dailyBudgetMicro, address: this.address, spentTodayMicro: spent, budgetMicro: this.limits.dailyBudgetMicro, balanceMicro: balance }
+    // a drained account sponsors nothing, whatever is left of the day's budget (a monitor reads this)
+    const enabled = spent < this.limits.dailyBudgetMicro && funds.spendable >= MIN_SPENDABLE_MICRO
+    return { enabled, address: this.address, spentTodayMicro: spent, budgetMicro: this.limits.dailyBudgetMicro, balanceMicro: funds.amount }
   }
 }
 
