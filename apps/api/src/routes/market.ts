@@ -279,8 +279,23 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
     return reply.type('image/webp').header('cache-control', 'public, max-age=86400').send(small === null ? thumb : await smallCopy(`logo:${assetId}`, thumb, small))
   })
 
+  /**
+   * Wallets that traded each token in the last 24 hours. The count over every trade of the day was
+   * most of each list query's time and grows with the volume, so it runs once every 30 s per process
+   * and the lists read its result as a parameter (a day's crowd moves slowly; 0 s in tests).
+   */
+  const traders24h = () =>
+    memo('traders24h', shared(30_000), async () => {
+      const r = await sql<{ asset_id: string; n: number }>`
+        select asset_id::text as asset_id, count(distinct trader)::int as n
+        from qwoop.market_trades where block_time >= now() - interval '24 hours'
+        group by asset_id`.execute(db)
+      return { ids: r.rows.map((x) => x.asset_id), ns: r.rows.map((x) => x.n) }
+    })
+
   /** One query for the list and the detail: pool, asset, the last 24 hours, the Qwoop launch. */
   const rows = async (where: RawBuilder<unknown>, order: RawBuilder<unknown>, limit: number, offset: number): Promise<MarketRow[]> => {
+    const tr = await traders24h()
     const r = await sql<MarketRow>`
       with day as (
         select asset_id, sum(volume_micro) as volume, sum(buys + sells)::int as trades
@@ -291,9 +306,7 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
         from qwoop.market_candles where span = '1h' and start_at >= now() - interval '24 hours'
         order by asset_id, start_at
       ), traders as (
-        select asset_id, count(distinct trader)::int as n
-        from qwoop.market_trades where block_time >= now() - interval '24 hours'
-        group by asset_id
+        select unnest(${tr.ids}::bigint[]) as asset_id, unnest(${tr.ns}::int[]) as n
       )
       select p.asset_id, p.pool, a.name, a.unit_name, a.decimals, a.total::text as total, a.url, a.creator, a.reserve, a.manager, a."freeze", a.clawback,
         a.default_frozen, p.reserve_asset::text as reserve_asset, p.reserve_algo,

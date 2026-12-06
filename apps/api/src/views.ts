@@ -291,7 +291,23 @@ export async function listLaunches(db: QwoopDb, o: { sort: Sort; limit: number; 
   }[o.sort]
   const filter = where.length > 0 ? sql`where ${sql.join(where, sql` and `)}` : sql``
   const spark = o.spark ?? '24h'
-  const r = await sql<SummaryRow>`${summarySql(spark)} ${filter} order by ${order} limit ${o.limit} offset ${o.offset}`.execute(db)
+  // the page is picked first, from launches and curves alone (trending adds its two volumes), and
+  // only its rows get the summary's per-launch reads (holders, spark, ATH, the 24 h trades): those
+  // used to run for every launch before the limit. Same order inside and out, ending on the unique
+  // (factory, launch id), so the page and its order are what one query gave.
+  const vols =
+    o.sort === 'trending'
+      ? sql`, coalesce(v.vol24, 0)::bigint as volume_24h, coalesce(v.vol1h, 0)::bigint as volume_1h from qwoop.launches l
+          join qwoop.curves c on c.factory_app_id = l.factory_app_id and c.launch_id = l.launch_id
+          left join lateral (
+            select sum(volume_micro) as vol24, sum(volume_micro) filter (where start_at >= now() - interval '1 hour') as vol1h
+            from qwoop.candles where factory_app_id = l.factory_app_id and launch_id = l.launch_id and span = '5m' and start_at >= now() - interval '24 hours'
+          ) v on true`
+      : sql` from qwoop.launches l join qwoop.curves c on c.factory_app_id = l.factory_app_id and c.launch_id = l.launch_id`
+  const r = await sql<SummaryRow>`with page as (
+      select l.factory_app_id as pf, l.launch_id as pl${vols} ${filter} order by ${order} limit ${o.limit} offset ${o.offset}
+    )
+    ${summarySql(spark)} join page on page.pf = l.factory_app_id and page.pl = l.launch_id order by ${order}`.execute(db)
   return r.rows.map((row) => toSummary(row, spark))
 }
 
