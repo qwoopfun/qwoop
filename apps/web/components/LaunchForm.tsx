@@ -103,6 +103,8 @@ export function LaunchForm() {
             : !buyOk
               ? `Your first buy must be 0, or 0.1 to ${CAP_TEXT} ALGO.`
               : null
+  // an empty field disables the button too: say which, or the button looks broken
+  const missing = [!name.trim() && 'a name', !ticker && 'a ticker', !image && 'an image (upload one or paste an IPFS link)'].filter(Boolean) as string[]
   const total = 10 + 0.2 + (buyOk ? buyAlgo : 0)
   // launching is permissionless, so a well-known name is allowed; the site marks the token instead
   const clash = reservedMatch(ticker, name)
@@ -214,6 +216,11 @@ export function LaunchForm() {
       {problem && (
         <p className="fine dn" role="alert">
           {problem}
+        </p>
+      )}
+      {!problem && missing.length > 0 && tx.address && (
+        <p className="fine warn-note" role="status">
+          To launch, add {missing.join(', ')}.
         </p>
       )}
       {tx.address ? (
