@@ -4,9 +4,10 @@ import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '@/lib/api'
 import { type CoinRow, TABS, TAB_SOURCE, type Tab, liveCoinRow, tabRows } from '@/lib/coins'
-import { fmtAge, fmtCompact, fmtPct, fmtPrice } from '@/lib/format'
+import { fmtAge, fmtPct, fmtPrice } from '@/lib/format'
 import { Label, NotOfficial, OfficialQwoop } from './NotOfficial'
 import { ScoreBadge, TokenImage } from './bits'
+import { UsdCompact } from './Usd'
 
 /** The /coins table's tabs, without "Last trade" (the panel is narrow); the rows and their order come from lib/coins. */
 const PANEL_TABS = (Object.keys(TABS) as Tab[]).filter((t) => t !== 'lasttrade')
@@ -42,7 +43,9 @@ export function CoinListRow({ r, now }: { r: CoinRow; now: number }) {
         </span>
       </span>
       <span className="cp-num">
-        <b className="tnum">{fmtCompact(t.marketCap)}</b>
+        <b className="tnum">
+          <UsdCompact algo={t.marketCap} unit={false} />
+        </b>
         <span className="fine tnum">{fmtPrice(t.price)}</span>
         <span className={`chg tnum ${change >= 0 ? 'up' : 'dn'}`}>{fmtPct(change)}</span>
       </span>

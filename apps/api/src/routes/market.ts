@@ -290,6 +290,12 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
     return r.rows
   }
 
+  // USD per ALGO alone, for the pages that show ALGO numbers in dollars (market caps, burns)
+  app.get('/market/algo-usd', async (_req, reply) => {
+    reply.header('cache-control', 'public, max-age=30, s-maxage=30')
+    return { algoUsd: await algoUsd() }
+  })
+
   app.get('/market/tokens', async (req, reply) => {
     const q = z
       .object({

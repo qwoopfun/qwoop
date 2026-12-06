@@ -19,6 +19,7 @@ import { leaderboardRoutes } from './routes/leaderboard.js'
 import { meRoutes } from './routes/me.js'
 import { profilesRoutes } from './routes/profiles.js'
 import { profileRoutes } from './routes/profile.js'
+import { burnsRoutes } from './routes/burns.js'
 import { marketRoutes } from './routes/market.js'
 import { publicRoutes } from './routes/public.js'
 import { referralsRoutes } from './routes/referrals.js'
@@ -210,6 +211,7 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   await app.register(profilesRoutes(deps.funded ?? ((who) => walletFunded(deps.algorand.client.algod, who))), { prefix: '/v1' })
   await app.register(statsRoutes, { prefix: '/v1' })
   await app.register(marketRoutes, { prefix: '/v1' })
+  await app.register(burnsRoutes, { prefix: '/v1' })
   await app.register(referralsRoutes, { prefix: '/v1' })
   await app.register(callsMeRoutes, { prefix: '/v1/me' })
   await app.register(txRoutes, { prefix: '/v1/tx' })

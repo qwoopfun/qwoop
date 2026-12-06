@@ -8,6 +8,7 @@ import { TokenCard } from '@/components/LaunchesView'
 import { Label, NotOfficial, OfficialQwoop } from '@/components/NotOfficial'
 import { COLUMNS, type CoinRow, type CoinsQuery, type Column, FIRST_DIR, INTERVALS, QUICKBUY_DEFAULT, QUICKBUY_KEY, type SortDir, TABS, type Tab, columnHref, coinsHref, parseAlgo, quickBuyBlocked, sortByColumn, tabRows } from '@/lib/coins'
 import { fmtAge, fmtCompact, fmtPct } from '@/lib/format'
+import { UsdCompact, UsdUnit } from './Usd'
 
 /** What the live page lends the table to buy with (the demo has none: nothing is on chain). */
 export interface QuickBuyApi {
@@ -296,7 +297,7 @@ export function CoinsView({ rows, query, now, demo, notice, buy, toast }: Props)
           <div className="ctable-wrap" tabIndex={0} role="region" aria-label={`${TABS[tab]} coins`}>
             <table className="ctable">
               <caption className="sr-only">
-                {TABS[tab]} coins{query.by ? `, sorted by ${COLUMNS[query.by].toLowerCase()}` : ''}, numbers over the last {iv}. Market cap, ATH and volume in ALGO. Column headers sort the table.
+                {TABS[tab]} coins{query.by ? `, sorted by ${COLUMNS[query.by].toLowerCase()}` : ''}, numbers over the last {iv}. Market cap in dollars when the ALGO price is known (else ALGO); ATH and volume in ALGO. Column headers sort the table.
               </caption>
               <thead>
                 <tr>
@@ -305,7 +306,7 @@ export function CoinsView({ rows, query, now, demo, notice, buy, toast }: Props)
                   </th>
                   <th scope="col">Last {iv}</th>
                   <SortTh col="mc" query={query} right>
-                    Market cap <span className="unit">(ALGO)</span>
+                    Market cap <span className="unit">(<UsdUnit />)</span>
                   </SortTh>
                   <SortTh col="chg" query={query} right>
                     Change {iv}
@@ -374,7 +375,9 @@ export function CoinsView({ rows, query, now, demo, notice, buy, toast }: Props)
                       </th>
                       <td className="c-spark">{inWindow ? <span className="fine">{t.trades === 0 ? 'first candle' : 'Window settles'} in {t.windowSecondsLeft}s</span> : <CoinSpark points={r.spark} iv={iv} />}</td>
                       <td className="r num c-mc" data-l="MC">
-                        <b>{fmtCompact(t.marketCap)}</b>
+                        <b>
+                          <UsdCompact algo={t.marketCap} unit={false} />
+                        </b>
                       </td>
                       <td className="r num c-chg">{inWindow ? <Missing label="Window" why={windowWhy} /> : s ? <span className={s.changePct >= 0 ? 'up' : 'dn'}>{fmtPct(s.changePct)}</span> : noStats}</td>
                       <td className="c-ath">

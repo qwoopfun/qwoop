@@ -33,6 +33,7 @@ export function RailNav({ canLaunch }: { canLaunch: boolean }) {
       {/* the phone tab bar has room for five entries: Leaderboard and Stats stay in the rail (and the footer) there */}
       {item('leaderboard', '/#leaderboard', 'Leaderboard', 'trophy', 'nav-wide')}
       {item('stats', '/stats', 'Stats', 'stats', 'nav-wide')}
+      {item('burn', '/burn', 'Burn', 'flame', 'nav-wide')}
       {item('referral', '/referral', 'Referrals', 'share', 'nav-wide')}
       {canLaunch ? (
         item('launch', '/launch', 'Launch', 'launches')

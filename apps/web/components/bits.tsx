@@ -64,6 +64,7 @@ const ICONS = {
   user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21a8 8 0 0 1 16 0',
   share: 'M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM8.6 13.5l6.8 4M15.4 6.5l-6.8 4',
   stats: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+  flame: 'M12 22c4 0 7-3 7-7 0-3-2-6-4-8 0 2-1 4-3 4 0-3-1-6-4-9 0 4-3 6-3 10 0 2 0 3 1 4-1 0-2-1-2-2-1 1-1 2-1 3 0 3 3 5 9 5Z',
   market: 'M3 17l6-6 4 4 8-8M15 7h6v6',
 } as const
 
@@ -115,6 +116,7 @@ function SiteFoot() {
         <Link href="/about">About</Link>
         <Link href="/roadmap">Roadmap</Link>
         <Link href="/stats">Stats</Link>
+        <Link href="/burn">Burn</Link>
         <Link href="/risks">Risks</Link>
         <Link href="/terms">Terms</Link>
         <a href="https://github.com/qwoopfun/qwoop/blob/main/docs/RULES.md" rel="noreferrer">

@@ -13,6 +13,7 @@ import type { TokenView } from '@/lib/view'
 import { vestingWords } from '@/lib/vesting'
 import { callBadge, callDomId, thesisDomId } from './CallsFeed'
 import { ThesisFeed } from './ThesisFeed'
+import { UsdCompact } from './Usd'
 
 const launched = (s: number) =>
   new Date(s * 1000).toLocaleString('en-US', {
@@ -157,7 +158,9 @@ export function TokenPageView({ t, now, demo, panel, theses, graduating, calls, 
         <dl className="tbar-stats">
           <div className="big">
             <dt>Market cap</dt>
-            <dd className="tnum">{fmtCompact(t.marketCap)} ALGO</dd>
+            <dd className="tnum">
+              <UsdCompact algo={t.marketCap} />
+            </dd>
           </div>
           <div>
             <dt>Price (ALGO)</dt>

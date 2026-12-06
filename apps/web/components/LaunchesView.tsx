@@ -3,8 +3,9 @@ import { Carousel } from '@/components/Carousel'
 import { Sparkline } from '@/components/Chart'
 import { Label, NotOfficial, OfficialQwoop } from '@/components/NotOfficial'
 import { Creator, DemoNote, ScoreBadge, TokenImage } from '@/components/bits'
-import { fmtAge, fmtCompact, fmtPct } from '@/lib/format'
+import { fmtAge, fmtPct } from '@/lib/format'
 import type { TokenView } from '@/lib/view'
+import { UsdCompact, UsdUnit } from '@/components/Usd'
 
 export const SORTS = {
   mcap: { label: 'Market cap', by: (a: TokenView, b: TokenView) => b.marketCap - a.marketCap },
@@ -60,7 +61,9 @@ export function TokenCard({ t, now, change, stats }: { t: TokenView; now: number
         <span>{fmtAge(now - t.launchTime)}</span>
       </span>
       <span className="tcard-cap">
-        <b>{fmtCompact(t.marketCap)} ALGO</b> {change === undefined ? <Change v={t.change24h} /> : change}
+        <b>
+          <UsdCompact algo={t.marketCap} />
+        </b> {change === undefined ? <Change v={t.change24h} /> : change}
       </span>
       {stats !== undefined && <span className="lmeta tcard-stats">{stats}</span>}
       <span className="lmeta">
@@ -120,7 +123,9 @@ export function LaunchesView({ all, sort, view, now, demo, notice }: Props) {
             <NotOfficial ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} />
             <OfficialQwoop ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} />
             <span className="tcard-cap">
-              <b>{fmtCompact(t.marketCap)} ALGO</b> <Change v={t.change24h} />
+              <b>
+          <UsdCompact algo={t.marketCap} />
+        </b> <Change v={t.change24h} />
             </span>
           </Link>
         ))}
@@ -159,7 +164,9 @@ export function LaunchesView({ all, sort, view, now, demo, notice }: Props) {
               <span>Token</span>
               <span>Safety</span>
               <span className="r">Graph</span>
-              <span className="r">Market cap (ALGO)</span>
+              <span className="r">
+                Market cap (<UsdUnit />)
+              </span>
             </div>
           )}
           {rows.map((t) => (
@@ -178,7 +185,9 @@ export function LaunchesView({ all, sort, view, now, demo, notice }: Props) {
               <span>{t.stage === 'window' ? <span className="score score-wait">…</span> : <ScoreBadge score={t.safety.score} level={t.safety.level} />}</span>
               <span className="r">{t.stage === 'window' ? <span className="fine">{t.trades === 0 ? 'first candle' : 'Window settles'} in {t.windowSecondsLeft}s</span> : <Sparkline prints={t.prints} firstOpen={t.firstOpen} />}</span>
               <span className="r lcap">
-                <b>{fmtCompact(t.marketCap)}</b>
+                <b>
+                  <UsdCompact algo={t.marketCap} unit={false} />
+                </b>
                 <Change v={t.change24h} />
               </span>
             </Link>
