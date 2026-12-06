@@ -1,5 +1,5 @@
 import { API, ApiError, type Micro, NETWORK, humanError } from './api'
-import { ALGOD } from './chain'
+import { ALGOD } from './nodes'
 
 /**
  * QwoopLocker in the browser: anyone can lock tokens they hold until a date, and nobody (not the

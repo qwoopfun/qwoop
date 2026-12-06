@@ -5,6 +5,7 @@ import { API } from '@/lib/api'
 import { cidOfUrl, imageSrc, uploadImage } from '@/lib/image'
 import { setOwnProfile } from '@/lib/names'
 import { useSession } from '@/lib/useSession'
+import { useWalletPreload } from '@/lib/wallet'
 import { WalletDot } from './WalletDot'
 
 export interface ProfileData {
@@ -88,6 +89,8 @@ export function ProfileLinks({ profile }: { profile: ProfileData | null }) {
  */
 export function ProfileEditor({ address, profile, onSaved, onClose }: { address: string; profile: ProfileData; onSaved: (p: ProfileData, done: boolean) => void; onClose: () => void }) {
   const session = useSession()
+  // saving signs in first: the wallet stack loads now, the editor is open (lib/wallet.ts)
+  useWalletPreload()
   const [name, setName] = useState(profile.name ?? '')
   const [bio, setBio] = useState(profile.bio ?? '')
   const [avatarCid, setAvatarCid] = useState<string | null>(profile.avatarCid)

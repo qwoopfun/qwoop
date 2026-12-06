@@ -1,7 +1,7 @@
 import { MAINNET_MAJORS, reservedMatch } from '@qwoop/market'
-import { isValidAddress } from 'algosdk'
+import { isAlgorandAddress } from './address'
 import type { MarketToken } from './api'
-import { KNOWN_APPS } from './guard'
+import { KNOWN_APPS } from './apps'
 import { tokenLabel } from './market'
 
 /** Circle's USDC on testnet: the one well-known token the testnet rehearsal trades. */
@@ -47,7 +47,7 @@ export interface TeamLaunch {
 /** The team account (NEXT_PUBLIC_QWOOP_TEAM_ADDRESS, public by design) and our factory ids. */
 export function teamFor(address: string | undefined, factories: readonly bigint[]): TeamLaunch {
   const a = address?.trim()
-  return { address: a !== undefined && /^[A-Z2-7]{58}$/.test(a) && isValidAddress(a) ? a : null, factories: factories.map((f) => f.toString()) }
+  return { address: a !== undefined && isAlgorandAddress(a) ? a : null, factories: factories.map((f) => f.toString()) }
 }
 
 // literal name: Next.js inlines only process.env.NEXT_PUBLIC_* written out in full

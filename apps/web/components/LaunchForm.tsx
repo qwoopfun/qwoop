@@ -9,6 +9,7 @@ import { fmtAlgo, fmtBps, fmtTokens } from '@/lib/format'
 import { type ImageUploads, imageUploads, uploadImage } from '@/lib/image'
 import { useSession } from '@/lib/useSession'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
+import { useWalletPreload } from '@/lib/wallet'
 import { ConnectButton, useIsFalcon } from './Wallet'
 import { VestingNote } from './VestingNote'
 
@@ -36,6 +37,8 @@ async function sha256(text: string): Promise<string> {
 export function LaunchForm() {
   const router = useRouter()
   const tx = useTx()
+  // the form signs: the wallet stack loads once the page has settled (lib/wallet.ts)
+  useWalletPreload()
   const falcon = useIsFalcon()
   const [name, setName] = useState('')
   const [ticker, setTicker] = useState('')

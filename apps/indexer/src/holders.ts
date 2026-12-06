@@ -17,6 +17,13 @@ export interface HolderSyncOptions {
   maxAgeMs?: number
   /** Tokens re-read per pass, so one pass stays short (default 10). */
   perPass?: number
+  /**
+   * Wraps each snapshot, from the balance read to the write (main.ts: the lock the launchpad's
+   * batch writes take). A trade applied between the read and the write would set holders_dirty
+   * only for the write to clear it, leaving the snapshot without that trade for up to maxAge.
+   * Default: none (one loop does both, one after the other).
+   */
+  lock?: <T>(fn: () => Promise<T>) => Promise<T>
 }
 
 const PAGE = 1_000
@@ -92,6 +99,11 @@ export class HolderSync {
 
   async snapshot(k: { factory: bigint; launchId: bigint }, asset: bigint, pool: string | null): Promise<void> {
     const system = await this.system()
+    const take = () => this.take(k, asset, pool, system)
+    await (this.o.lock !== undefined ? this.o.lock(take) : take())
+  }
+
+  private async take(k: { factory: bigint; launchId: bigint }, asset: bigint, pool: string | null, system: Map<string, HolderKind>): Promise<void> {
     const balances: { address: string; amount: bigint }[] = []
     let round = 0n
     let next: string | undefined

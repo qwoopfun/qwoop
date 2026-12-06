@@ -1,5 +1,11 @@
 import { poolProgram } from '@qwoop/market'
 import algosdk from 'algosdk'
+import { KNOWN_APPS, type KnownApps } from './apps'
+import { GroupRefused } from './refused'
+
+// re-exported: the tests and older imports read them from here
+export { KNOWN_APPS, type KnownApps, parseFactories } from './apps'
+export { GroupRefused } from './refused'
 
 /**
  * The wallet's last line of defence: before anything goes to the wallet, the browser checks the
@@ -34,17 +40,6 @@ import algosdk from 'algosdk'
  *     from the chain minus the slippage and a small margin. Wallets show app arguments as raw
  *     bytes, so this is the only place a "minOut = 0" or another launch id can be caught.
  */
-export interface KnownApps {
-  /**
-   * Every QwoopFactory version, oldest first (the contracts are immutable: a fix is a new factory
-   * next to the old one, which keeps trading). Empty when the build has no factory id.
-   */
-  factories: readonly bigint[]
-  rewards: bigint | null
-  tinyman: bigint | null
-  /** QwoopBuyback, which the Terminal fee is paid to (no calls to it are signed through Qwoop). */
-  buyback?: bigint | null
-}
 
 /** The most a Terminal fee may be, in bps of the swap (the API charges 50). */
 export const MAX_TERMINAL_FEE_BPS = 100n
@@ -57,35 +52,6 @@ export function refLevelOf(note: Uint8Array | undefined): number | null {
   const m = /^qwoop\/ref\/([123])$/.exec(new TextDecoder().decode(note))
   return m === null ? null : Number(m[1])
 }
-
-const id = (v: string | undefined): bigint | null => {
-  const t = v?.trim()
-  return t !== undefined && /^\d{1,20}$/.test(t) && BigInt(t) > 0n ? BigInt(t) : null
-}
-
-/**
- * NEXT_PUBLIC_QWOOP_FACTORY_APP_IDS (comma-separated, oldest first), or else the older single
- * NEXT_PUBLIC_QWOOP_FACTORY_APP_ID. A list with an entry that is not an app id counts as no id at
- * all: the check then fails closed (on mainnet it refuses to sign) instead of trusting part of it.
- */
-export function parseFactories(list: string | undefined, single: string | undefined): bigint[] {
-  if (list !== undefined && list.trim() !== '') {
-    const ids = list.split(',').map(id)
-    return ids.every((v): v is bigint => v !== null) ? ids : []
-  }
-  const one = id(single)
-  return one === null ? [] : [one]
-}
-
-export const KNOWN_APPS: KnownApps = {
-  // literal names: Next.js inlines only process.env.NEXT_PUBLIC_* written out in full
-  factories: parseFactories(process.env.NEXT_PUBLIC_QWOOP_FACTORY_APP_IDS, process.env.NEXT_PUBLIC_QWOOP_FACTORY_APP_ID),
-  rewards: id(process.env.NEXT_PUBLIC_QWOOP_REWARDS_APP_ID),
-  tinyman: id(process.env.NEXT_PUBLIC_QWOOP_TINYMAN_APP_ID),
-  buyback: id(process.env.NEXT_PUBLIC_QWOOP_BUYBACK_APP_ID),
-}
-
-export class GroupRefused extends Error {}
 
 /**
  * The most a user pays in fees for one group (the API's fee is a few thousandths of an ALGO). It

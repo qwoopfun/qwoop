@@ -1,6 +1,6 @@
 'use client'
 
-import { useWallet } from '@txnlab/use-wallet-react'
+import { useWallet, useWalletPreload } from '@/lib/wallet'
 import { useEffect, useState } from 'react'
 import { type ReferralView, api, micro } from '@/lib/api'
 import { shortAddress } from '@/lib/format'
@@ -11,6 +11,8 @@ const algo = (v: number) => new Intl.NumberFormat('en-US', { maximumFractionDigi
 /** The connected wallet's referral link, and what its three levels brought in. */
 export function Referral() {
   const { activeAddress } = useWallet()
+  // the wallet stack loads once the page has settled (lib/wallet.ts)
+  useWalletPreload()
   const [view, setView] = useState<ReferralView | null>(null)
   const [failed, setFailed] = useState(false)
   const [copied, setCopied] = useState(false)

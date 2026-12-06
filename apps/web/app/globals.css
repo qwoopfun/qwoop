@@ -344,6 +344,8 @@ a.lrow:hover { background: var(--s1); }
 .claims { margin-top: 16px; padding-top: 6px; border-top: 1px solid var(--line); }
 .claims .btn.wide { margin-top: 10px; padding: 12px; font-size: 15px; background: var(--s2); }
 .claims .btn.wide:hover:not(:disabled) { background: var(--s3); }
+.claims.verify .fine { margin: 10px 0 0; }
+.claims.verify a.btn.wide { display: block; text-align: center; text-decoration: none; }
 .buy p[role] { margin-top: 10px; }
 .wrap.narrow { max-width: 640px; }
 .launch-form { display: flex; flex-direction: column; gap: 18px; margin-top: 24px; }

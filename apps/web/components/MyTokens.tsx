@@ -1,6 +1,6 @@
 'use client'
 
-import { useWallet } from '@txnlab/use-wallet-react'
+import { useWallet, useWalletPreload } from '@/lib/wallet'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { type Positions, api, micro } from '@/lib/api'
@@ -12,6 +12,8 @@ import { ConnectButton } from './Wallet'
 /** The connected wallet's positions: in the app (on the curve), in the wallet, locked, and Window deposits. */
 export function MyTokens() {
   const { activeAddress } = useWallet()
+  // /me claims and locks: the wallet stack loads once the page has settled (lib/wallet.ts)
+  useWalletPreload()
   const [pos, setPos] = useState<Positions | null>(null)
   const [failed, setFailed] = useState(false)
 

@@ -1,47 +1,58 @@
 'use client'
 
-import { lute } from '@galaxypay/use-wallet-lute'
-import { pera } from '@perawallet/use-wallet-pera'
-import { NetworkConfigBuilder, WalletManager, WalletProvider, useWallet } from '@txnlab/use-wallet-react'
 import Link from 'next/link'
-import { useEffect, useRef, useState } from 'react'
-import { LIVE, NETWORK } from '@/lib/api'
-import { isFalconSignature } from '@/lib/falcon'
+import { type ComponentType, useEffect, useRef, useState } from 'react'
+import { LIVE } from '@/lib/api'
 import { shortAddress, walletName } from '@/lib/format'
 import { captureRef } from '@/lib/referral'
 import { useFocusTrap } from '@/lib/useFocusTrap'
+import { ensureWallet, hasSavedWallet, preloadWallet, useWallet, useWalletWanted, walletLoadFailed } from '@/lib/wallet'
 import { Icon, WalletDot } from './bits'
 import { Name } from './Name'
 
 /**
- * Wallet connection with use-wallet 5.4: Pera (its
- * own adapter, the beta that reports Falcon accounts) and Lute. Defly is left out: its adapter
- * still ships WalletConnect v1, with known high-severity advisories and no fix.
- * The wallets' code loads only when someone opens the connect dialog's wallet.
+ * Wallet connection. The wallet stack (use-wallet, Pera, Lute, algosdk) is not part of the page: it
+ * loads when someone opens the wallet menu, after the page has settled when the browser kept a
+ * connected wallet, or on the pages that trade (lib/wallet.ts, components/WalletRuntime.tsx). It
+ * mounts next to the page, never around it, so loading it does not remount anything.
  */
-function makeManager(): WalletManager {
-  return new WalletManager({
-    wallets: [pera({ compactMode: true }), lute({ siteName: 'Qwoop' })],
-    networks: new NetworkConfigBuilder().build(),
-    defaultNetwork: NETWORK,
-  })
-}
-
 export function Wallets({ children }: { children: React.ReactNode }) {
-  const [manager] = useState(makeManager)
+  const wanted = useWalletWanted()
+  const [Runtime, setRuntime] = useState<ComponentType | null>(null)
   // a referral link's code is kept on the first page the visitor opens (lib/referral.ts)
   useEffect(() => captureRef(), [])
-  if (!LIVE) return <>{children}</>
-  return <WalletProvider manager={manager}>{children}</WalletProvider>
+  // a wallet connected on an earlier visit: reconnect once the page has settled
+  useEffect(() => {
+    if (LIVE && hasSavedWallet()) preloadWallet()
+  }, [])
+  useEffect(() => {
+    if (!LIVE || !wanted || Runtime) return
+    let live = true
+    import('./WalletRuntime').then(
+      (m) => {
+        if (live) setRuntime(() => m.default)
+      },
+      (e: unknown) => walletLoadFailed(e),
+    )
+    return () => {
+      live = false
+    }
+  }, [wanted, Runtime])
+  return (
+    <>
+      {children}
+      {Runtime ? <Runtime /> : null}
+    </>
+  )
 }
 
 /**
  * Falcon (Pera Quantum) accounts sign with a Falcon-1024 signature (pqsig), natively or inside
  * a logicsig that carries one: the API adds their extra fee. A plain logicsig is not Falcon.
+ * False until the wallet stack has loaded.
  */
 export function useIsFalcon(): boolean {
-  const { activeAccount } = useWallet()
-  return isFalconSignature(activeAccount?.emptySignature)
+  return useWallet().falcon
 }
 
 /** The wallet button of the rail: connect, the account's name, disconnect. */
@@ -96,7 +107,7 @@ export function WalletButton() {
 }
 
 function WalletMenu() {
-  const { wallets, activeAddress, activeWallet } = useWallet()
+  const { wallets, activeAddress, activeWallet, ready } = useWallet()
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -110,15 +121,17 @@ function WalletMenu() {
   /**
    * `auto`: started by the wallet button itself (Pera first, its QR at once). Closing Pera's modal
    * then just leaves the wallet list behind it, without a "cancelled" line; real errors still show.
-   * The wallet's code loads here, when a connection starts, never before.
+   * The wallet stack loads here if it has not yet, and the wallet's own code when a connection
+   * starts, never before.
    */
   const connect = async (id: string, auto = false) => {
-    const w = wallets.find((x) => x.id === id)
-    if (!w || connecting.current) return
+    if (connecting.current) return
     connecting.current = true
     setBusy(id)
     setError(null)
     try {
+      const w = (await ensureWallet()).wallets.find((x) => x.id === id)
+      if (!w) return
       await w.connect()
       w.setActive()
       setOpen(false)
@@ -134,7 +147,9 @@ function WalletMenu() {
   /** Opens the menu; with no wallet connected, Pera's connection starts at once behind it. */
   const show = () => {
     setOpen(true)
-    if (!activeAddress && wallets.some((w) => w.id === 'pera')) void connect('pera', true)
+    if (!activeAddress) void connect('pera', true)
+    // a saved wallet shown before the stack loaded: load it now, for Disconnect
+    else void ensureWallet().catch(() => undefined)
   }
   // the window event outlives renders: it calls the latest `show`
   const showRef = useRef(show)
@@ -196,13 +211,22 @@ function WalletMenu() {
               >
                 <span aria-live="polite">{copied ? 'Copied' : 'Copy address'}</span>
               </button>
-              <button className="btn wide" onClick={() => void activeWallet?.disconnect().then(() => setOpen(false))}>
-                Disconnect {activeWallet?.metadata.name}
+              <button
+                className="btn wide"
+                onClick={() =>
+                  void ensureWallet()
+                    .then((w) => w.activeWallet?.disconnect())
+                    .then(() => setOpen(false))
+                    .catch(() => undefined)
+                }
+              >
+                Disconnect{activeWallet ? ` ${activeWallet.metadata.name}` : ''}
               </button>
             </>
           ) : (
             <>
               <h2>Connect a wallet</h2>
+              {!ready && wallets.length === 0 && <p className="fine">Loading wallets…</p>}
               {wallets.map((w) => (
                 <button key={w.id} className="btn wide wallet-opt" onClick={() => void connect(w.id)} disabled={busy !== null}>
                   {/* the wallet's own icon, a data: URI shipped in its adapter */}

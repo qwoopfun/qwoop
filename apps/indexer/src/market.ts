@@ -16,9 +16,9 @@ export interface MarketIndexerOptions {
   /** The first round read. Its own watermark: it can start before the launchpad's start round. */
   startRound: bigint
   /**
-   * Rounds per indexer catch-up request (default 300). Kept small: the Terminal runs in the launchpad's
-   * loop, so a long first catch-up (days of Tinyman swaps) is cut into short passes that never hold
-   * the launchpad's indexing and the keeper back for minutes.
+   * Rounds per indexer catch-up request (default 300). Kept small: a long first catch-up (days of
+   * Tinyman swaps) is cut into short passes, so no single write holds a connection for minutes. The
+   * Terminal runs in its own loop (main.ts), never holding the launchpad's indexing back.
    */
   maxIndexerRoundsToSync?: number
   /** Watermark row in qwoop.indexer_state (default 'market'). */

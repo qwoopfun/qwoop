@@ -30,6 +30,11 @@ export interface IndexerOptions {
   rescanRounds?: number
   /** The watermark's block time is re-read at most this often (default 30 s): one header read. */
   blockTimeEveryMs?: number
+  /**
+   * Wraps the write of a batch that has events (main.ts: the lock the holder snapshots take), so a
+   * snapshot running in its own loop never straddles the write of a trade. Default: none.
+   */
+  applyLock?: <T>(fn: () => Promise<T>) => Promise<T>
 }
 
 export interface SyncResult {
@@ -140,7 +145,7 @@ export class QwoopIndexer {
         this.blockTimeAt = Date.now()
       }
     }
-    await this.o.db.transaction().execute(async (trx) => {
+    const write = () => this.o.db.transaction().execute(async (trx) => {
       // the row lock serialises two indexers pointed at the same database by mistake
       const current = await trx.selectFrom('indexer_state').select('last_round').where('name', '=', this.name).forUpdate().executeTakeFirst()
       if ((current?.last_round ?? this.o.startRound - 1n) !== watermark) throw new Error('watermark moved during the sync: another indexer is running')
@@ -151,6 +156,8 @@ export class QwoopIndexer {
         .onConflict((oc) => oc.column('name').doUpdateSet({ last_round: r.newWatermark, updated_at: new Date(), heartbeat_at: new Date(), ...stamp }))
         .execute()
     })
+    // only a batch with events can mark holders due; a bare watermark move never waits for a snapshot
+    await (events.length > 0 && this.o.applyLock !== undefined ? this.o.applyLock(write) : write())
     // the count is of what is new: the tail read again was applied before
     return { from: watermark + 1n, to: r.newWatermark, events: events.filter((e) => e.round > watermark).length }
   }

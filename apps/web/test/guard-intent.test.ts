@@ -4,8 +4,8 @@ import * as C from '@qwoop/curve'
 import { thesisNote } from '@qwoop/market'
 import { decodeCurve, decodeWindowShare, poolFromLocalState, tradeState } from '../lib/chain'
 import { GroupRefused, type GuardOpts, type Intent, type KnownApps, MAX_LAUNCH_OVER_BUY, MAX_USER_FEE, checkGroup, minOutFloor, tinymanPool } from '../lib/guard'
-import { checkSignIn } from '../lib/useSession'
-import { intentFor } from '../lib/useTx'
+import { checkSignIn } from '../lib/signInGuard'
+import { intentFor } from '../lib/txGuard'
 
 // the build's team account and factory, read when the modules load (Next.js inlines them at build time)
 const TEAM_ADDR = vi.hoisted(() => {

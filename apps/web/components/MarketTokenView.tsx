@@ -1,7 +1,7 @@
 'use client'
 
 import { type Candle, type IntervalName } from '@qwoop/market'
-import { useWallet } from '@txnlab/use-wallet-react'
+import { useWallet, useWalletPreload } from '@/lib/wallet'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -380,6 +380,8 @@ function HoldersSection({ asset, label }: { asset: string; label: string }) {
 function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: string | null; onDone: () => void }) {
   const { activeAddress, algodClient } = useWallet()
   const falcon = useIsFalcon()
+  // this panel signs: the wallet stack loads once the page has settled (lib/wallet.ts)
+  useWalletPreload()
   const tx = useTx()
   const { settings, save, slippageBps } = useSwapSettings()
   const [side, setSide] = useState<'buy' | 'sell'>('buy')
@@ -390,6 +392,8 @@ function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: str
 
   const loadBalance = useCallback(async () => {
     if (!activeAddress) return setHeld(null)
+    // the wallet stack (and its algod client) loads after the page: read again once it is there
+    if (!algodClient) return
     try {
       const r = await algodClient.accountAssetInformation(activeAddress, BigInt(t.assetId)).do()
       setHeld(r.assetHolding?.amount ?? 0n)

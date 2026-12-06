@@ -94,3 +94,12 @@ export function fmtPct(v: number): string {
   const sign = Math.round(a * 10 ** d) === 0 ? '' : v > 0 ? '+' : '-'
   return `${sign}${nf(d).format(a)}%`
 }
+
+/** A transaction on Pera's explorer (Lora on LocalNet, which has no public explorer). */
+export function explorerTx(txid: string): string {
+  const network = process.env.NEXT_PUBLIC_QWOOP_NETWORK
+  // LocalNet has no public explorer: Lora reads the local node
+  if (network === 'localnet') return `https://lora.algokit.io/localnet/transaction/${txid}`
+  const net = network === 'mainnet' ? '' : 'testnet.'
+  return `https://${net}explorer.perawallet.app/tx/${txid}/`
+}

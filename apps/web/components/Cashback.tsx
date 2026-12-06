@@ -1,6 +1,6 @@
 'use client'
 
-import { useWallet } from '@txnlab/use-wallet-react'
+import { useWallet } from '@/lib/wallet'
 import { useCallback, useEffect, useState } from 'react'
 import { API, type RewardsView, api, micro } from '@/lib/api'
 import { PHASE_LABEL, type TxPhase, useTx } from '@/lib/useTx'

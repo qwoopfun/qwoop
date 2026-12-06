@@ -2,12 +2,12 @@
 
 import * as C from '@qwoop/curve'
 import { cleanLabel } from '@qwoop/market'
-import { useWallet } from '@txnlab/use-wallet-react'
+import { useWallet, useWalletPreload } from '@/lib/wallet'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { NETWORK, type Positions, api, micro, quoteErrorText } from '@/lib/api'
-import { type ChainCurve, type ChainWindowShare, readCurve, readWindowShare } from '@/lib/chain'
-import { fmtAlgo, fmtTokens } from '@/lib/format'
+import type { ChainCurve, ChainWindowShare } from '@/lib/chain'
+import { explorerTx, fmtAlgo, fmtTokens } from '@/lib/format'
 import { findLaunch } from '@/lib/launch'
 import { TERMINAL_FEE_BPS, poolBuyInput, poolSellNet } from '@/lib/market'
 import { decimalToMicro, shareOf, useSwapSettings } from '@/lib/useSwapSettings'
@@ -70,6 +70,8 @@ const fmtDate = (t: number) => new Date(t * 1000).toLocaleString('en-GB', { day:
 export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, stage, graduating, exitOpensAt = null, creator, creatorFees, realAlgo, tokenReserve, windowLeft, rev, vesting = null, onDone }: Props) {
   const { activeAddress } = useWallet()
   const falcon = useIsFalcon()
+  // this panel signs: the wallet stack loads once the page has settled (lib/wallet.ts)
+  useWalletPreload()
   const tx = useTx()
   const { settings, save, slippageBps } = useSwapSettings()
   const [side, setSide] = useState<'buy' | 'sell'>('buy')
@@ -126,7 +128,9 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
     let live = true
     const f = BigInt(factoryAppId)
     const id = BigInt(launchId)
-    Promise.all([readCurve(NETWORK, f, id), readWindowShare(NETWORK, f, id, activeAddress)])
+    // lib/chain.ts decodes with algosdk: it loads here, for a staked wallet, not with the page
+    import('@/lib/chain')
+      .then(({ readCurve, readWindowShare }) => Promise.all([readCurve(NETWORK, f, id), readWindowShare(NETWORK, f, id, activeAddress)]))
       .then(([curve, box]) => live && setVestState({ curve, box }))
       .catch(() => live && setVestState(null))
     return () => {
@@ -471,14 +475,18 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
           )}
         </div>
       )}
+      {isCreator && NETWORK === 'mainnet' && (
+        // Pera's own forms: the ASA gets its badge in Pera and its explorer, the project its page
+        <div className="claims verify">
+          <p className="fine">You launched this token. Get it verified on Pera:</p>
+          <a className="btn wide" href="https://explorer.perawallet.app/asa-verification/" target="_blank" rel="noopener noreferrer">
+            Verify the ASA on Pera
+          </a>
+          <a className="btn wide" href="https://explorer.perawallet.app/project-verification/" target="_blank" rel="noopener noreferrer">
+            Verify your project on Pera
+          </a>
+        </div>
+      )}
     </aside>
   )
-}
-
-export function explorerTx(txid: string): string {
-  const network = process.env.NEXT_PUBLIC_QWOOP_NETWORK
-  // LocalNet has no public explorer: Lora reads the local node
-  if (network === 'localnet') return `https://lora.algokit.io/localnet/transaction/${txid}`
-  const net = network === 'mainnet' ? '' : 'testnet.'
-  return `https://${net}explorer.perawallet.app/tx/${txid}/`
 }

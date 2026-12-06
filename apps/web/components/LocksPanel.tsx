@@ -1,11 +1,11 @@
 'use client'
 
 import { cleanLabel } from '@qwoop/market'
-import { useWallet } from '@txnlab/use-wallet-react'
+import { useWallet } from '@/lib/wallet'
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { api, micro } from '@/lib/api'
-import { fmtBps, fmtTokens } from '@/lib/format'
+import { explorerTx, fmtBps, fmtTokens } from '@/lib/format'
 import {
   type AssetLocks,
   DEFAULT_LOCK_BOX_MBR,
@@ -26,7 +26,6 @@ import {
 } from '@/lib/locker'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
 import { Creator } from './bits'
-import { explorerTx } from './TradePanel'
 
 type Tx = ReturnType<typeof useTx>
 
