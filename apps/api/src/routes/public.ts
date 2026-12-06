@@ -30,7 +30,33 @@ function notFound(reply: FastifyReply, what = 'launch') {
   return reply.code(404).send({ error: `${what}_not_found` })
 }
 
+/** The public reads every token page repeats on each block: one database read per URL and data version. */
+const CACHED_ROUTES = new Set(['/launches', '/launches/:launchId', '/launches/:launchId/trades', '/launches/:launchId/candles', '/launches/:launchId/holders', '/launches/:launchId/theses'])
+/** An answer is reused only while the indexer has written nothing new, and never longer than this. */
+const READ_CACHE_MS = 2_000
+const READ_CACHE_MAX = 2_000
+
 export const publicRoutes: FastifyPluginAsync = async (app) => {
+  const reads = new Map<string, { at: number; body: string; cc: string | undefined }>()
+  const readKey = (req: FastifyRequest): string | null =>
+    req.method === 'GET' && CACHED_ROUTES.has(req.routeOptions.url ?? '') ? `${app.hub?.version ?? 0}|${req.url}` : null
+  app.addHook('onRequest', async (req, reply) => {
+    const k = readKey(req)
+    if (k === null) return
+    const c = reads.get(k)
+    if (c === undefined || Date.now() - c.at > READ_CACHE_MS) return
+    if (c.cc !== undefined) reply.header('cache-control', c.cc)
+    reply.header('x-qwoop-cache', 'hit').type('application/json; charset=utf-8').send(c.body)
+    return reply
+  })
+  app.addHook('onSend', async (req, reply, payload) => {
+    const k = readKey(req)
+    if (k === null || reply.statusCode !== 200 || typeof payload !== 'string' || reply.getHeader('x-qwoop-cache') === 'hit') return payload
+    if (reads.size >= READ_CACHE_MAX) reads.clear()
+    const cc = reply.getHeader('cache-control')
+    reads.set(k, { at: Date.now(), body: payload, cc: typeof cc === 'string' ? cc : undefined })
+    return payload
+  })
   const { db, algorand } = app.deps
   const factories = app.deps.config.factoryAppIds
   /** `/launches/:launchId?factory=<app id>`; without `factory`, a launch of the current factory. */

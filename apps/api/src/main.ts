@@ -59,7 +59,7 @@ function intEnv(name: string, fallback: number, min: number, max: number): numbe
   return v
 }
 
-const pool = createPool({ connectionString: env('QWOOP_DATABASE_URL'), applicationName: 'qwoop-api' })
+const pool = createPool({ connectionString: env('QWOOP_DATABASE_URL'), applicationName: 'qwoop-api', max: intEnv('QWOOP_DB_POOL_MAX', 5, 1, 60) })
 const db = createDb(pool)
 // the node tokens may be empty (Nodely's free tier has none): read them as they are, never through env()
 // algosdk takes the port apart: with port '' it would drop one written in the URL and use 80/443

@@ -46,6 +46,8 @@ export class LiveHub {
   private readonly clients = new Set<Client>()
   private readonly perIp = new Map<string, number>()
   private cursor: bigint | null = null
+  /** Moves whenever the indexer committed something new (a public read cache keys on it). */
+  version = 0
   private lastRound: bigint | null = null
   private seq = 0
   private timer: NodeJS.Timeout | null = null
@@ -222,6 +224,7 @@ export class LiveHub {
 
   /** The fast path: a group the API just saw confirmed, before the indexer has the block. */
   fast(k: LaunchRef, payload: Record<string, unknown>): void {
+    this.version++
     this.toLaunch(k, { type: 'confirmed', ...payload })
   }
 
@@ -265,6 +268,7 @@ export class LiveHub {
       const rows = await this.db.selectFrom('outbox').select(['id', 'topic', 'payload']).where('id', '>', this.cursor).orderBy('id').limit(500).execute()
       for (const row of rows) {
         this.cursor = row.id
+        this.version++
         const p = (typeof row.payload === 'string' ? JSON.parse(row.payload) : row.payload) as Record<string, unknown>
         const name = row.topic.startsWith('chain.') ? row.topic.slice(6) : row.topic
         const msg = { type: 'event', event: name, data: p }
@@ -274,6 +278,7 @@ export class LiveHub {
       const s = await this.db.selectFrom('indexer_state').select('last_round').where('name', '=', 'main').executeTakeFirst()
       if (s && s.last_round !== this.lastRound) {
         this.lastRound = s.last_round
+        this.version++
         this.broadcast('round', { type: 'round', round: s.last_round })
       }
     } catch {
