@@ -1,4 +1,5 @@
 import { AlgorandClient } from '@algorandfoundation/algokit-utils'
+import sharp from 'sharp'
 import { type QwoopDb, createDb, createPool, loadMigrations, migrateUp } from '@qwoop/db'
 import algosdk from 'algosdk'
 import type { FastifyInstance } from 'fastify'
@@ -23,6 +24,7 @@ let app: FastifyInstance
 let cookieA = ''
 let cookieB = ''
 
+const NO_LINKS = { bannerV: null, x: null, telegram: null, website: null }
 const put = (cookie: string, body: unknown) => app.inject({ method: 'PUT', url: '/v1/me/profile', headers: { cookie, origin: ORIGIN, 'content-type': 'application/json' }, payload: JSON.stringify(body) })
 
 beforeAll(async () => {
@@ -44,6 +46,7 @@ beforeAll(async () => {
     db,
     algorand: AlgorandClient.defaultLocalNet(),
     names: new NameService(undefined),
+    funded: async () => true,
     config: { origins: [ORIGIN], domain: 'qwoop.test', genesisHash: 'x', factoryAppIds: [1n], buybackAppId: 2n, tinymanAppId: 3n, secureCookies: false, ipSalt: 'test-salt' },
   })
 }, 60_000)
@@ -75,9 +78,9 @@ describe('PUT /v1/me/profile', () => {
   it('saves a name, a bio (cleaned) and a picture the wallet pinned, and serves them', async () => {
     const r = await put(cookieA, { name: 'CalmSky', bio: '  gm​  from   algorand  ', avatarCid: CID_A })
     expect(r.statusCode).toBe(200)
-    expect(r.json()).toEqual({ address: A, name: 'CalmSky', bio: 'gm from algorand', avatarCid: CID_A })
+    expect(r.json()).toEqual({ address: A, name: 'CalmSky', bio: 'gm from algorand', avatarCid: CID_A, ...NO_LINKS })
     const g = await app.inject({ method: 'GET', url: `/v1/profiles/${A}` })
-    expect(g.json()).toEqual({ address: A, name: 'CalmSky', bio: 'gm from algorand', avatarCid: CID_A })
+    expect(g.json()).toEqual({ address: A, name: 'CalmSky', bio: 'gm from algorand', avatarCid: CID_A, ...NO_LINKS })
     const n = await app.inject({ method: 'GET', url: `/v1/names?address=${A}&address=${B}` })
     expect(n.json()).toEqual({ names: {}, profiles: { [A]: { name: 'CalmSky', avatarCid: CID_A } } })
     // the picture is served now that a profile shows it; B's pinned one is not
@@ -97,7 +100,38 @@ describe('PUT /v1/me/profile', () => {
     expect((await put(cookieB, { name: 'OtherOne', bio: 'hi', avatarCid: CID_B })).statusCode).toBe(200)
     await db.updateTable('accounts').set({ banned_at: new Date() }).where('address', '=', B).execute()
     expect((await app.inject({ method: 'GET', url: `/v1/profiles/${B}` })).json().name).toBeNull()
-    expect((await put(cookieA, { name: null, bio: null, avatarCid: null })).json()).toEqual({ address: A, name: null, bio: null, avatarCid: null })
+    expect((await put(cookieA, { name: null, bio: null, avatarCid: null })).json()).toEqual({ address: A, name: null, bio: null, avatarCid: null, ...NO_LINKS })
     expect((await app.inject({ method: 'GET', url: `/v1/names?address=${A}` })).json()).toEqual({ names: {}, profiles: {} })
+  })
+})
+
+describe('links and banner', () => {
+  it('cleans the X handle, the Telegram username and the website, refuses bad ones, and keeps them when a page leaves them out', async () => {
+    const r = await put(cookieA, { name: null, bio: null, avatarCid: null, x: 'https://x.com/qwoopfan?s=1', telegram: '@qwoop_chat', website: 'qwoop.fun/' })
+    expect(r.statusCode).toBe(200)
+    expect(r.json()).toMatchObject({ x: 'qwoopfan', telegram: 'qwoop_chat', website: 'https://qwoop.fun' })
+    expect((await put(cookieA, { name: null, bio: null, avatarCid: null, x: 'way_too_long_handle_here' })).json().error).toBe('bad_x')
+    expect((await put(cookieA, { name: null, bio: null, avatarCid: null, telegram: 'abc' })).json().error).toBe('bad_telegram')
+    expect((await put(cookieA, { name: null, bio: null, avatarCid: null, website: 'https://user:pw@evil.example' })).json().error).toBe('bad_website')
+    const kept = await put(cookieA, { name: 'CalmSky', bio: null, avatarCid: null })
+    expect(kept.json()).toMatchObject({ x: 'qwoopfan', telegram: 'qwoop_chat', website: 'https://qwoop.fun' })
+  })
+
+  it('makes a 1500 x 500 WebP banner from an upload, serves it by version and removes it', async () => {
+    const png = await sharp({ create: { width: 800, height: 800, channels: 3, background: '#2040ff' } }).png().toBuffer()
+    const up = await app.inject({ method: 'PUT', url: '/v1/me/banner', headers: { cookie: cookieA, origin: ORIGIN, 'content-type': 'image/png' }, payload: png })
+    expect(up.statusCode).toBe(200)
+    const v = up.json().bannerV as string
+    expect(v).toMatch(/^[0-9a-f]{16}$/)
+    expect((await app.inject({ method: 'GET', url: `/v1/profiles/${A}` })).json().bannerV).toBe(v)
+    const img = await app.inject({ method: 'GET', url: `/v1/profiles/${A}/banner?v=${v}` })
+    expect(img.statusCode).toBe(200)
+    expect(img.headers['cache-control']).toContain('immutable')
+    const meta = await sharp(img.rawPayload).metadata()
+    expect([meta.format, meta.width, meta.height]).toEqual(['webp', 1500, 500])
+    expect((await app.inject({ method: 'PUT', url: '/v1/me/banner', headers: { origin: ORIGIN, 'content-type': 'image/png' }, payload: png })).statusCode).toBe(401)
+    expect((await app.inject({ method: 'PUT', url: '/v1/me/banner', headers: { cookie: cookieA, origin: ORIGIN, 'content-type': 'image/png' }, payload: Buffer.from('not an image') })).statusCode).toBe(415)
+    expect((await app.inject({ method: 'DELETE', url: '/v1/me/banner', headers: { cookie: cookieA, origin: ORIGIN } })).statusCode).toBe(200)
+    expect((await app.inject({ method: 'GET', url: `/v1/profiles/${A}/banner` })).statusCode).toBe(404)
   })
 })

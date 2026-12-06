@@ -67,3 +67,24 @@
 .pf-edit-field input, .pf-edit-field textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line2); border-radius: 10px; background: var(--bg); color: inherit; font: inherit; resize: vertical; }
 .pf-edit-field input[aria-invalid='true'] { border-color: var(--dn, #e5484d); }
 .pf-edit-actions { display: flex; gap: 8px; }
+
+/* the banner over the header (3:1), the links under the bio, and the editor's banner and link fields */
+.pf-banner { aspect-ratio: 3 / 1; width: 100%; border-radius: 18px; background: var(--s2) center / cover no-repeat; box-shadow: inset 0 0 0 1px var(--line2); margin-bottom: 14px; }
+.pf-head.with-banner { margin-top: -52px; padding: 0 16px; align-items: start; }
+.pf-head.with-banner .pf-av .wdot { box-shadow: 0 0 0 4px var(--bg), 0 0 0 5px var(--line2); }
+.pf-head.with-banner .pf-id { padding-top: 48px; }
+.pf-head.with-banner .pf-actions { padding-top: 48px; }
+.pf-links { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; font-weight: 700; }
+.pf-links a { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; color: var(--tx); }
+.pf-links a:hover { text-decoration: underline; }
+.pf-links a span { color: var(--mut); }
+.pf-edit-banner { aspect-ratio: 3 / 1; border-radius: 12px; border: 1px dashed var(--line2); background: var(--bg) center / cover no-repeat; display: grid; place-items: center; }
+.pf-edit-banner .pf-btn { background: color-mix(in srgb, var(--s1) 85%, transparent); }
+.pf-edit-links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 760px) {
+  .pf-banner { border-radius: 14px; margin-bottom: 10px; }
+  .pf-head.with-banner { margin-top: -36px; padding: 0 10px; }
+  .pf-head.with-banner .pf-id, .pf-head.with-banner .pf-actions { padding-top: 34px; }
+  .pf-head.with-banner .pf-actions { padding-top: 0; }
+  .pf-edit-links { grid-template-columns: 1fr; }
+}

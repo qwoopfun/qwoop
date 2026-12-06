@@ -196,7 +196,7 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   await app.register(callsRoutes, { prefix: '/v1' })
   await app.register(leaderboardRoutes, { prefix: '/v1' })
   await app.register(profileRoutes, { prefix: '/v1' })
-  await app.register(profilesRoutes, { prefix: '/v1' })
+  await app.register(profilesRoutes(deps.funded ?? ((who) => walletFunded(deps.algorand.client.algod, who))), { prefix: '/v1' })
   await app.register(statsRoutes, { prefix: '/v1' })
   await app.register(marketRoutes, { prefix: '/v1' })
   await app.register(referralsRoutes, { prefix: '/v1' })

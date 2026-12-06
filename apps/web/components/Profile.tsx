@@ -17,7 +17,7 @@ import { CoinListRow } from './CoinsPanel'
 import { PERIODS, signedAlgo } from './LeaderboardPanel'
 import { PositionsTable } from './MyTokens'
 import { Name } from './Name'
-import { ProfileBio, ProfileEditor, useProfile } from './ProfileEditor'
+import { EMPTY_PROFILE, ProfileBio, ProfileEditor, ProfileLinks, bannerSrc, useProfile } from './ProfileEditor'
 import { openWallet } from './Wallet'
 
 /** A list that is loading (null), failed, or here. */
@@ -100,9 +100,11 @@ function Header({ address, me, follow, demo }: { address: string; me: boolean; f
   const link = accountLink(address)
   const [profile, setProfile] = useProfile(address)
   const [editing, setEditing] = useState(false)
+  const banner = bannerSrc(profile)
   return (
     <>
-    <header className="pf-head">
+    {banner && <div className="pf-banner" style={{ backgroundImage: `url(${banner})` }} role="img" aria-label="Profile banner" />}
+    <header className={`pf-head${banner ? ' with-banner' : ''}`}>
       <span className="pf-av">
         <WalletDot address={address} />
       </span>
@@ -136,9 +138,10 @@ function Header({ address, me, follow, demo }: { address: string; me: boolean; f
           {me && <span className="badge">You</span>}
         </p>
         <ProfileBio bio={profile?.bio} />
+        <ProfileLinks profile={profile} />
       </div>
       <div className="pf-actions">
-        {me && !demo && profile !== null && !editing && (
+        {me && !demo && !editing && (
           <button type="button" className="btn btn-sm pf-btn" onClick={() => setEditing(true)}>
             Edit profile
           </button>
@@ -153,13 +156,13 @@ function Header({ address, me, follow, demo }: { address: string; me: boolean; f
         <ShareButton name={name} />
       </div>
     </header>
-    {editing && profile !== null && (
+    {editing && (
       <ProfileEditor
         address={address}
-        profile={profile}
-        onSaved={(p) => {
+        profile={profile ?? EMPTY_PROFILE(address)}
+        onSaved={(p, done) => {
           setProfile(p)
-          setEditing(false)
+          if (done) setEditing(false)
         }}
         onClose={() => setEditing(false)}
       />

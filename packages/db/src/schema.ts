@@ -377,6 +377,11 @@ export interface ProfilesTable {
   name_key: ColumnType<string | null, never, never>
   bio: string | null
   avatar_cid: string | null
+  banner: Buffer | null
+  banner_v: string | null
+  x: string | null
+  telegram: string | null
+  website: string | null
   updated_at: Timestamp
 }
 
