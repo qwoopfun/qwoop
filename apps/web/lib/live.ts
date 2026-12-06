@@ -132,6 +132,7 @@ export function detailView(d: LaunchDetail, trades: TradeRow[], holders: HolderR
     topHolders: wallets.map((h) => ({ address: h.address, bps: h.bps, tokens: micro(h.total), tag: TAG(h) })),
     recentTrades: trades.map((t) => ({ time: t.time, trader: t.trader ?? '', side: t.side, algo: micro(t.algo), tokens: micro(t.tokens), price: Number(t.price) })),
     safety: { score: d.safety.score, level: d.safety.level, signals: d.safety.signals, bundleWallets: 0 },
+    links: d.links ?? null,
   }
   return {
     view,

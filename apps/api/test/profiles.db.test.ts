@@ -65,6 +65,9 @@ describe('names', () => {
     expect(nameProblem('has space')).not.toBeNull()
     expect(nameProblem('QwoopTeam')).not.toBeNull()
     expect(nameProblem('the_admin')).not.toBeNull()
+    // the team's wallet may take a reserved name; anyone else may not
+    expect(nameProblem('qwoop_team', '5PDMJTSNPJT4DTQPKOYVZLXWFRV4JPRRPGSQRQSUAJXDVHRT2AJQLK2DRA')).toBeNull()
+    expect(nameProblem('qwoop_team', 'A'.repeat(58))).not.toBeNull()
     expect(nameProblem('Team')).not.toBeNull()
   })
 })

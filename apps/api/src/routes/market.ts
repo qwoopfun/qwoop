@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { type Holding, topHolders } from '../holders.js'
 import { makeThumb, readCapped, sniffImage } from '../images.js'
 import { alertView, tinymanAlarm } from '../poolwatch.js'
+import { readTokenLinks } from './links.js'
 import { cache } from './public.js'
 
 /**
@@ -357,13 +358,18 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
   app.get('/market/tokens/:assetId', async (req, reply) => {
     const { assetId } = z.object({ assetId: uint }).parse(req.params)
     // the deepest pool when an asset has more than one (one per Tinyman app)
-    const body = await memo(`token:${assetId}`, shared(3_000), async () => {
-      const [[r], usd, alarm] = await Promise.all([rows(sql`p.asset_id = ${assetId}`, sql`coalesce(p.reserve_algo, 0) desc`, 1, 0), algoUsd(), tinymanAlarm(db)])
-      return r === undefined ? null : { token: view(r), algoUsd: usd, alarm }
-    })
+    // the links are read on every request, outside the memo: a creator who just saved them sees them at once
+    const [body, links] = await Promise.all([
+      memo(`token:${assetId}`, shared(3_000), async () => {
+        const [[r], usd, alarm] = await Promise.all([rows(sql`p.asset_id = ${assetId}`, sql`coalesce(p.reserve_algo, 0) desc`, 1, 0), algoUsd(), tinymanAlarm(db)])
+        return r === undefined ? null : { token: view(r), algoUsd: usd, alarm }
+      }),
+      readTokenLinks(db, assetId),
+    ])
     if (body === null) return notFound(reply)
     cache(reply, 3)
-    return body
+    // new objects: the memo's value is shared and never changed
+    return { ...body, token: { ...body.token, links } }
   })
 
   app.get('/market/tokens/:assetId/trades', async (req, reply) => {

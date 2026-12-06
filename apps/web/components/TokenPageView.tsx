@@ -13,6 +13,7 @@ import type { TokenView } from '@/lib/view'
 import { vestingWords } from '@/lib/vesting'
 import { callBadge, callDomId, thesisDomId } from './CallsFeed'
 import { ThesisFeed } from './ThesisFeed'
+import { TokenLinks } from './TokenLinks'
 import { UsdCompact } from './Usd'
 
 const launched = (s: number) =>
@@ -145,13 +146,15 @@ export function TokenPageView({ t, now, demo, panel, theses, graduating, calls, 
           <h1>
             <Label s={t.name} /> <span className="ticker"><Label s={t.ticker} /></span>
           </h1>
-          <p className="lmeta">
+          <div className="lmeta">
             <span>by</span>
             <Creator address={t.creator} />
             <span>{fmtAge(now - t.launchTime)} ago</span>
             <span>ALGO pair</span>
             <span className="tnum">ASA {t.asset}</span>
-          </p>
+            {/* the creator's website, X, Telegram and Discord; the creator's wallet edits them here */}
+            <TokenLinks key={t.asset} asset={t.asset} links={t.links} editor={t.creator} />
+          </div>
           <NotOfficial ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} long />
           <OfficialQwoop ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} />
         </div>

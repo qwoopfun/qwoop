@@ -385,6 +385,18 @@ export interface ProfilesTable {
   updated_at: Timestamp
 }
 
+/** A token's links, set by its creator (migrations/0020_token_links.up.sql). */
+export interface TokenLinksTable {
+  asset_id: bigint
+  website: string | null
+  x: string | null
+  telegram: string | null
+  discord: string | null
+  /** The wallet that saved them; null when the team set them in the database. */
+  updated_by: string | null
+  updated_at: Timestamp
+}
+
 /** A referral link's code (migrations/0015_referrals.up.sql). */
 export interface ReferralCodesTable {
   code: string
@@ -705,6 +717,7 @@ export interface Database {
   referral_payouts: ReferralPayoutsTable
   profiles: ProfilesTable
   locks: LocksTable
+  token_links: TokenLinksTable
 }
 
 /** Every table, with the role that writes it. */
@@ -759,6 +772,7 @@ export const TABLE_WRITERS: Record<keyof Database, 'indexer' | 'api' | 'both'> =
   referral_payouts: 'api',
   profiles: 'api',
   locks: 'indexer',
+  token_links: 'api',
 }
 
 export type Launch = Selectable<LaunchesTable>

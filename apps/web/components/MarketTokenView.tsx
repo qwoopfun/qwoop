@@ -16,6 +16,7 @@ import { Missing } from './CoinsView'
 import { Name } from './Name'
 import { Flags, TokenAvatar } from './MarketView'
 import { NotOfficial } from './NotOfficial'
+import { TokenLinks } from './TokenLinks'
 import { PresetRow, TradeHead } from './SwapSettings'
 import { openWallet, useIsFalcon } from './Wallet'
 
@@ -124,7 +125,7 @@ export function MarketTokenView({ asset }: { asset: string }) {
           <h1>
             {t.name?.trim() || label} <span className="ticker">{label}</span>
           </h1>
-          <p className="coin-meta">
+          <div className="coin-meta">
             <span className="fine num">Asset {t.assetId}</span>
             <Flags t={t} />
             {!t.verified && <NotOfficial ticker={label} name={t.name ?? ''} asset={t.assetId} />}
@@ -134,7 +135,9 @@ export function MarketTokenView({ asset }: { asset: string }) {
             <a className="linkish" href={explorer(NETWORK, 'account', t.pool)} target="_blank" rel="noopener noreferrer">
               Pool
             </a>
-          </p>
+            {/* set by the ASA's creator (a Qwoop launch redirects to its own page) */}
+            <TokenLinks key={t.assetId} asset={t.assetId} links={t.links} editor={t.creator} />
+          </div>
         </div>
         <dl className="tbar-stats">
           <div className="big">
@@ -286,7 +289,7 @@ function TradesSection({ t, label, trades, now }: { t: MarketToken; label: strin
                   <td className="r num">{fmtCompact(wholeTokens(x.tokens, t.decimals))}</td>
                   <td className="r num">{fmtPrice(Number(x.price))}</td>
                   <td>
-                    <Link className="linkish who-link" href={`/u/${x.trader}`} title={x.trader}>
+                    <Link prefetch={false} className="linkish who-link" href={`/u/${x.trader}`} title={x.trader}>
                       <WalletDot address={x.trader} />
                       <Name address={x.trader} />
                     </Link>
@@ -358,7 +361,7 @@ function HoldersSection({ asset, label }: { asset: string; label: string }) {
                           {HOLDER_LABEL[x.label]}
                         </a>
                       ) : (
-                        <Link className="linkish who-link" href={`/u/${x.address}`} title={x.address}>
+                        <Link prefetch={false} className="linkish who-link" href={`/u/${x.address}`} title={x.address}>
                           <WalletDot address={x.address} />
                           <Name address={x.address} />
                         </Link>

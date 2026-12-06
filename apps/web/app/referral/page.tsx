@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { Referral } from '@/components/Referral'
+import { RefKit, Referral } from '@/components/Referral'
 import { LIVE } from '@/lib/api'
 
 export const metadata: Metadata = {
@@ -14,6 +14,7 @@ export default function ReferralPage() {
         <h1>Referrals</h1>
       </header>
       {LIVE ? <Referral /> : <p className="empty">Referral links open with the app on chain.</p>}
+      <RefKit />
     </main>
   )
 }

@@ -80,7 +80,11 @@ CI runs the offline tests, the integration tests and a reproducible-build check 
 
 ## Security
 
-Please report bugs privately, see [SECURITY.md](SECURITY.md). It also lists every role that holds a key and what it can and cannot do.
+Please report vulnerabilities privately, see [SECURITY.md](SECURITY.md). It also lists every role that holds a key and what it can and cannot do.
+
+## Contributing
+
+Issues and pull requests are welcome; [CONTRIBUTING.md](CONTRIBUTING.md) says how, and who approves.
 
 ## License
 

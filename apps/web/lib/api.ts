@@ -56,12 +56,26 @@ export interface LaunchSummary {
   stats?: Record<'5m' | '1h' | '6h' | '24h', { changeBps: number; volume: Micro; traders: number; txns: number }>
 }
 
+/** A token's links, set by its creator (GET/PUT /v1/tokens/:assetId/links): cleaned by the API, null when not set. */
+export interface TokenLinks {
+  /** An https URL. */
+  website: string | null
+  /** An X handle, without the @. */
+  x: string | null
+  /** A public Telegram username, without the @. */
+  telegram: string | null
+  /** A Discord invite, https://discord.gg/<code>. */
+  discord: string | null
+}
+
 export interface LaunchDetail {
   /** The indexer's round when this was read (API from 7 Dec): the Window countdown needs no /v1/status call. */
   indexedRound?: string | null
   launch: LaunchSummary
   /** The version of the factory that holds the launch, found from its code on chain ('1.1', '2'); null when the API does not say. */
   factoryVersion?: string | null
+  /** The creator's links (API from 6 Dec). */
+  links?: TokenLinks | null
   window: {
     /** qwoop-factory/2: how the Window shares vest; null: they do not (1.1). */
     vesting?: VestingTerms | null
@@ -234,6 +248,8 @@ export interface MarketToken {
   verified?: boolean
   /** The reserve watch: the value behind each pool share fell (unix seconds, basis points); buys paused. */
   poolAlert?: { at: number; dropBps: number } | null
+  /** The creator's links, on the single-token read only (API from 6 Dec). */
+  links?: TokenLinks | null
 }
 
 /** The biggest holders of a Terminal token (GET /v1/market/tokens/:id/holders). */

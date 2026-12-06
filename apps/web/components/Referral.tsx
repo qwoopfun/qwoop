@@ -6,6 +6,45 @@ import { type ReferralView, api, micro } from '@/lib/api'
 import { shortAddress } from '@/lib/format'
 import { REF_LEVELS, forgetRef, refLink } from '@/lib/referral'
 
+// the post a sharer starts from (X and Telegram add the link after it); no promise of any return
+const SHARE_TEXT =
+  'I trade on @qwoopfun, the launchpad and terminal on Algorand. Every launch opens with a Window where everyone gets the same price, and the network fee is on them on most trades.'
+
+/** Banners anyone can post with their link (docs/design/social/ref-kit.mjs renders them into public/kit). */
+const KIT = [
+  { slug: 'launch', alt: 'Launch and trade, made fun' },
+  { slug: 'window', alt: 'The Window: every launch starts with one price for all' },
+  { slug: 'gas', alt: 'Gas on us on most trades' },
+]
+
+export function RefKit() {
+  return (
+    <section className="panel ref-kit" aria-labelledby="kit-title">
+      <div className="panel-head">
+        <h2 id="kit-title">Banners to post</h2>
+        <span className="tag">16:9 and 1:1</span>
+      </div>
+      <p className="fine">Post one with your link. 16:9 fits X and Telegram, 1:1 fits Instagram and the rest.</p>
+      <ul className="kit-grid">
+        {KIT.map((k) => (
+          <li key={k.slug}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- a 480 px WebP thumbnail made with the kit; no optimizer needed */}
+            <img src={`/kit/qwoop-${k.slug}-16x9-thumb.webp`} alt={k.alt} width={480} height={270} loading="lazy" decoding="async" />
+            <span className="kit-dl">
+              <a href={`/kit/qwoop-${k.slug}-16x9.png`} download>
+                16:9
+              </a>
+              <a href={`/kit/qwoop-${k.slug}-1x1.png`} download>
+                1:1
+              </a>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 const algo = (v: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 4, minimumFractionDigits: 0 }).format(v)
 
 /** The connected wallet's referral link, and what its three levels brought in. */
@@ -54,6 +93,15 @@ export function Referral() {
         <button className="btn btn-brand" onClick={copy}>
           {copied ? 'Copied' : 'Copy link'}
         </button>
+      </div>
+
+      <div className="ref-share">
+        <a className="btn" href={`https://x.com/intent/post?text=${encodeURIComponent(SHARE_TEXT)}&url=${encodeURIComponent(link)}`} target="_blank" rel="noopener noreferrer">
+          Post on X
+        </a>
+        <a className="btn" href={`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(SHARE_TEXT)}`} target="_blank" rel="noopener noreferrer">
+          Share on Telegram
+        </a>
       </div>
 
       <div className="cb-main">

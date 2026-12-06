@@ -199,12 +199,12 @@ function ReportForm({ onSend, onClose }: { onSend: (reason: string) => Promise<b
 function Head({ address, now, time, children }: { address: string; now: number; time: number; children?: React.ReactNode }) {
   return (
     <header className="call-head">
-      <Link href={`/u/${address}`} className="call-av" tabIndex={-1} aria-hidden>
+      <Link prefetch={false} href={`/u/${address}`} className="call-av" tabIndex={-1} aria-hidden>
         <WalletDot address={address} />
       </Link>
       <span className="call-who">
         <b title={address}>
-          <Link href={`/u/${address}`} className="plink">
+          <Link prefetch={false} href={`/u/${address}`} className="plink">
             <Name address={address} />
           </Link>
         </b>

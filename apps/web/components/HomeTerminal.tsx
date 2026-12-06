@@ -53,7 +53,7 @@ function TickerBand({ period, demo }: { period: Period; demo?: HomeDemo['leaders
     loop.map((r, i) => (
       <li key={`${hidden ? 'b' : 'a'}${i}`} aria-hidden={hidden || i >= top.length || undefined}>
         {/* the copies that keep the loop seamless are hidden from screen readers and out of the Tab order */}
-        <Link href={`/u/${r.address}`} tabIndex={hidden || i >= top.length ? -1 : undefined}>
+        <Link prefetch={false} href={`/u/${r.address}`} tabIndex={hidden || i >= top.length ? -1 : undefined}>
           <WalletDot address={r.address} />
           <span>
             <Name address={r.address} />

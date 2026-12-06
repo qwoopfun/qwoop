@@ -79,10 +79,10 @@ export function TokenTabs({ ticker, now, trades, holders, holderCount, tradeCoun
               <div key={i} className="drow">
                 <span className={r.side === 'sell' ? 'dn' : r.side === 'buy' ? 'up' : 'sky'}>{SIDE[r.side]}</span>
                 <span className="who" title={r.trader}>
-                  <Link href={`/u/${r.trader}`} className="who-dot" tabIndex={-1} aria-hidden>
+                  <Link prefetch={false} href={`/u/${r.trader}`} className="who-dot" tabIndex={-1} aria-hidden>
                     <WalletDot address={r.trader} />
                   </Link>
-                  <Link href={`/u/${r.trader}`} className="who-name plink">
+                  <Link prefetch={false} href={`/u/${r.trader}`} className="who-name plink">
                     <Name address={r.trader} />
                   </Link>
                 </span>
@@ -112,11 +112,11 @@ export function TokenTabs({ ticker, now, trades, holders, holderCount, tradeCoun
                 <div key={h.address + (h.tag ?? '')} className="drow">
                   <span className="mut tnum">{i + 1}</span>
                   <span className="who" title={h.address}>
-                    <Link href={`/u/${h.address}`} className="who-dot" tabIndex={-1} aria-hidden>
+                    <Link prefetch={false} href={`/u/${h.address}`} className="who-dot" tabIndex={-1} aria-hidden>
                       <WalletDot address={h.address} />
                     </Link>
                     <span className="who-text">
-                      <Link href={`/u/${h.address}`} className="who-name plink">
+                      <Link prefetch={false} href={`/u/${h.address}`} className="who-name plink">
                         <Name address={h.address} />
                       </Link>
                       {h.tag && <span className="tag">{h.tag}</span>}

@@ -81,7 +81,7 @@ export function TopConnect() {
   if (!LIVE) return null
   if (activeAddress)
     return (
-      <Link href={`/u/${activeAddress}`} className="topconnect on" title={activeAddress}>
+      <Link prefetch={false} href={`/u/${activeAddress}`} className="topconnect on" title={activeAddress}>
         <WalletDot address={activeAddress} />
         <span className="topconnect-name">
           <Name address={activeAddress} />
@@ -182,7 +182,7 @@ function WalletMenu() {
         <div ref={pop} className="wallet-pop" role="dialog" aria-label={activeAddress ? 'Your wallet' : 'Connect a wallet'}>
           {activeAddress ? (
             <>
-              <Link className="wallet-who" href={`/u/${activeAddress}`} onClick={() => setOpen(false)} title="Your public profile">
+              <Link prefetch={false} className="wallet-who" href={`/u/${activeAddress}`} onClick={() => setOpen(false)} title="Your public profile">
                 <WalletDot address={activeAddress} />
                 <span>
                   <b>
@@ -191,7 +191,7 @@ function WalletMenu() {
                   <span className="fine tnum">{shortAddress(activeAddress)}</span>
                 </span>
               </Link>
-              <Link className="btn wide" href={`/u/${activeAddress}`} onClick={() => setOpen(false)}>
+              <Link prefetch={false} className="btn wide" href={`/u/${activeAddress}`} onClick={() => setOpen(false)}>
                 Your profile
               </Link>
               <Link className="btn wide" href="/me" onClick={() => setOpen(false)}>

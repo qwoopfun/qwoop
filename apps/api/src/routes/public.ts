@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { factoryKind } from '../factories.js'
 import { type LaunchRef, factoryField, launchKey, resolveFactory } from '../launch.js'
 import { lockedLaunchPositions, withLocker } from '../locks-db.js'
+import { readTokenLinks } from './links.js'
 import { tinymanAlarm } from '../poolwatch.js'
 import { INTERVALS, SORTS, exitOpensAt, getLaunch, launchOfAsset, listLaunches, listSafety } from '../views.js'
 
@@ -149,7 +150,7 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
     const k = launchRef(req)
     const launch = await getLaunch(db, k)
     if (launch === undefined) return notFound(reply)
-    const [settlement, graduation, holders, creatorLaunches24h, round] = await Promise.all([
+    const [settlement, graduation, holders, creatorLaunches24h, round, links] = await Promise.all([
       db.selectFrom('window_settlements').selectAll().where('factory_app_id', '=', k.factory).where('launch_id', '=', k.launchId).executeTakeFirst(),
       db.selectFrom('graduations').selectAll().where('factory_app_id', '=', k.factory).where('launch_id', '=', k.launchId).executeTakeFirst(),
       // the score reads only the ten biggest wallets and the creator (no funding graph yet): not every holder
@@ -164,6 +165,8 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
         .then((r) => r.rows),
       db.selectFrom('launches').select(sql<number>`count(*)::int`.as('n')).where('creator', '=', launch.creator).where('launched_at', '>=', sql<Date>`now() - interval '24 hours'`).executeTakeFirstOrThrow(),
       indexedRound(),
+      // the creator's website, X, Telegram and Discord (routes/links.ts): the page needs no extra request
+      readTokenLinks(db, launch.assetId),
     ])
     const balances = new Map<string, bigint>()
     let creatorLocked = 0n
@@ -186,6 +189,7 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
       indexedRound: round,
       launch,
       factoryVersion,
+      links,
       window: {
         vesting,
         endsRound: launch.windowEndsRound,

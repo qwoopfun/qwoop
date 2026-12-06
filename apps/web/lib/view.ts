@@ -8,6 +8,7 @@ import * as C from '@qwoop/curve'
 import { demoImage } from './image'
 import { type Print, HolderBook, curvePrice, curvePrint, launchPrice, marketCapAlgo, safetyReport } from '@qwoop/market'
 import { DEMO_NOW, type DemoToken } from './demo'
+import type { TokenLinks } from './api'
 import type { VestingTerms } from './vesting'
 
 const P = C.DEFAULT_PARAMS
@@ -86,6 +87,8 @@ export interface TokenView {
   readonly imageCid?: string | null
   /** A local image (the demo tokens' art in /public/demo); live tokens use imageCid. */
   readonly image?: string
+  /** The creator's website, X, Telegram and Discord (live data only). */
+  readonly links?: TokenLinks | null
 }
 
 const algo = (micro: bigint) => Number(micro) / 1e6

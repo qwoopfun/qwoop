@@ -106,12 +106,12 @@ export function LeaderboardBody({ period, onPeriod, demo, hues }: Props) {
             return (
               <li key={r.address} className="lead-row">
                 <span className={`lead-rank tnum ${r.rank <= 3 ? 'top' : ''}`}>{r.rank}</span>
-                <Link href={`/u/${r.address}`} className="call-av" tabIndex={-1} aria-hidden>
+                <Link prefetch={false} href={`/u/${r.address}`} className="call-av" tabIndex={-1} aria-hidden>
                   <WalletDot address={r.address} />
                 </Link>
                 <span className="lead-who">
                   <b title={r.address}>
-                    <Link href={`/u/${r.address}`} className="plink">
+                    <Link prefetch={false} href={`/u/${r.address}`} className="plink">
                       <Name address={r.address} />
                     </Link>
                   </b>

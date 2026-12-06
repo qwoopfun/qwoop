@@ -240,6 +240,16 @@ describe('who can do what', () => {
     expect(await denied('anon', `select * from qwoop.follows`)).toMatch(/permission denied/)
   })
 
+  it('lets the API keep token links, cleaned as the checks want, and keeps the indexer out', async () => {
+    const row = (discord: string) => `insert into qwoop.token_links (asset_id, website, x, telegram, discord, updated_by) values (1001, 'https://qwoop.fun', 'qwoopfun', 'qwoopfun', '${discord}', '${CREATOR}')`
+    expect(await denied('qwoop_api', row('https://discord.gg/qwoop'))).toBe('allowed')
+    expect(await denied('qwoop_api', row('https://evil.example/discord.gg/qwoop'))).toMatch(/check constraint/)
+    expect(await denied('qwoop_api', `insert into qwoop.token_links (asset_id, website) values (1001, 'javascript:alert(1)')`)).toMatch(/check constraint/)
+    expect(await denied('qwoop_api', `insert into qwoop.token_links (asset_id, x) values (1001, 'has space')`)).toMatch(/check constraint/)
+    expect(await denied('qwoop_indexer', `select * from qwoop.token_links`)).toMatch(/permission denied/)
+    expect(await denied('anon', `select * from qwoop.token_links`)).toMatch(/permission denied/)
+  })
+
   it('keeps the sponsor ledger to known keys: ALL, an address, or a hashed IP', async () => {
     const day = `'2026-12-04'`
     expect(await denied('qwoop_api', `insert into qwoop.sponsor_ledger (address, day) values ('IP:${'a'.repeat(64)}', ${day})`)).toBe('allowed')

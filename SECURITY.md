@@ -1,6 +1,6 @@
 # Security
 
-Qwoop's contracts are immutable once deployed: no update, no delete, no admin key that can move funds. A bug cannot be patched in place, only replaced by a new version, so we would much rather hear about it before mainnet.
+Qwoop's contracts are immutable once deployed: no update, no delete, no admin key that can move funds. A bug cannot be patched in place, only replaced by a new version, so we would much rather hear about it privately and early.
 
 ## Reporting a vulnerability
 
@@ -55,4 +55,4 @@ None of these can take user funds. They are listed so you can check that claim.
 
 ## Status
 
-Nothing is deployed on mainnet yet.
+Live on Algorand mainnet since 6 Dec 2026: factory app 3802288143, buyback app 3802287944, rewards app 3802288052, $QWOOP ASA 3802719869.

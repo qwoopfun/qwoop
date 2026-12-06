@@ -228,7 +228,7 @@ describe('the API on LocalNet', () => {
     // the browser modules read their network and app ids from NEXT_PUBLIC_* when they load
     process.env.NEXT_PUBLIC_QWOOP_NETWORK = 'localnet'
     const { checkGroup } = await import('../../web/lib/guard')
-    const { intentFor } = await import('../../web/lib/useTx')
+    const { intentFor } = await import('../../web/lib/txGuard')
     const maker = await wallet(CAP + algo(20).microAlgo)
     const image = 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
     const name = '  Șoarecele Țânțar Ăîâ șț '

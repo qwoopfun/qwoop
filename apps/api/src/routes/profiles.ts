@@ -8,8 +8,8 @@ import { sessionAddress } from '../session.js'
 import { address, cache } from './public.js'
 
 /** An X handle, a Telegram username and a website, as stored (the database checks the same). */
-const X_HANDLE = /^[A-Za-z0-9_]{1,15}$/
-const TG_USER = /^[A-Za-z0-9_]{5,32}$/
+export const X_HANDLE = /^[A-Za-z0-9_]{1,15}$/
+export const TG_USER = /^[A-Za-z0-9_]{5,32}$/
 const BANNER_W = 1500
 const BANNER_H = 500
 
@@ -45,9 +45,13 @@ const BLOCKED_WHOLE = new Set(['team', 'dev', 'devs', 'mod', 'mods', 'staff', 's
 /** Control and invisible characters (zero-width, direction marks), never kept in a bio. */
 const INVISIBLE = /[\u0000-\u0008\u000b-\u001f\u007f​-‏‪-‮⁠-⁤﻿]/g
 
-export function nameProblem(name: string): string | null {
+/** The team's own wallets, which may take the reserved names (qwoop_team and the like). Public addresses. */
+const TEAM_WALLETS = new Set(['5PDMJTSNPJT4DTQPKOYVZLXWFRV4JPRRPGSQRQSUAJXDVHRT2AJQLK2DRA'])
+
+export function nameProblem(name: string, who?: string): string | null {
   if (!NAME.test(name)) return 'A name is 3 to 20 letters, digits or underscores.'
   const key = name.toLowerCase()
+  if (who !== undefined && TEAM_WALLETS.has(who)) return null
   if (BLOCKED_WHOLE.has(key) || BLOCKED_PARTS.some((p) => key.includes(p))) return 'That name is reserved.'
   return null
 }
@@ -139,7 +143,7 @@ export function profilesRoutes(funded: (address: string) => Promise<boolean> = a
         links.website = w
       }
       if (name !== null) {
-        const problem = nameProblem(name)
+        const problem = nameProblem(name, who)
         if (problem) return reply.code(400).send({ error: 'bad_name', message: problem })
       }
       if (bio !== null && bio.length > 160) return reply.code(400).send({ error: 'bad_bio', message: 'A bio is at most 160 characters.' })
