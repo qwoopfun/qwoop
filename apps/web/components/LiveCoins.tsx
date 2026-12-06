@@ -11,7 +11,7 @@ import { CoinsView } from './CoinsView'
 import { openWallet, useIsFalcon } from './Wallet'
 
 /** The list refreshes this often while the tab is visible (the API caches each answer for a block). */
-const REFRESH_MS = 5_000
+const REFRESH_MS = 8_000 // the indexer writes about every 8 s: a faster poll mostly fetches the same rows
 /** Quick buys go out with a 2% floor on the tokens received. */
 const QUICK_SLIPPAGE_BPS = 200
 

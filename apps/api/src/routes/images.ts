@@ -1,7 +1,7 @@
 import type algosdk from 'algosdk'
 import type { FastifyPluginAsync } from 'fastify'
 import sharp from 'sharp'
-import { ImageError, type ImageService, MAX_UPLOAD_BYTES, isCid } from '../images.js'
+import { ImageError, type ImageService, MAX_UPLOAD_BYTES, isCid, smallCopy, smallSize } from '../images.js'
 import { sessionAddress } from '../session.js'
 
 /** Uploads per address per day: a launch needs one image, a few tries are plenty. */
@@ -20,7 +20,8 @@ export async function walletFunded(algod: Pick<algosdk.Algodv2, 'accountInformat
 }
 
 /**
- * GET  /img/:cid      the token image, 256 x 256 WebP, cached for a year (a CID never changes); ?format=png for the share cards
+ * GET  /img/:cid      the token image, 256 x 256 WebP, cached for a year (a CID never changes); ?format=png for the share cards,
+ *                     ?s=64 or ?s=128 for a smaller copy (lists)
  * GET  /images        whether uploads are on, and their limits (the launch form reads it)
  * POST /me/image      the creator's image (raw PNG, JPEG, GIF or WebP body), pinned on IPFS; needs a session
  *                     from a wallet holding at least 1 ALGO
@@ -36,7 +37,8 @@ export function imagesRoutes(images: ImageService, uploadsPerDayTotal = 50, uplo
         const thumb = await images.thumb(cid)
         // the share cards' renderer reads PNG, not WebP
         if ((req.query as { format?: unknown }).format === 'png') return reply.type('image/png').header('cache-control', 'public, max-age=31536000, immutable').send(await sharp(thumb).png().toBuffer())
-        return reply.type('image/webp').header('cache-control', 'public, max-age=31536000, immutable').send(thumb)
+        const small = smallSize(req.query)
+        return reply.type('image/webp').header('cache-control', 'public, max-age=31536000, immutable').send(small === null ? thumb : await smallCopy(`img:${cid}`, thumb, small))
       } catch (e) {
         const code = e instanceof ImageError ? e.code : 'gateway_failed'
         // a short cache either way: a launch may point to it soon, a gateway may answer next time

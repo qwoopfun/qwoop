@@ -179,9 +179,26 @@ export function useWalletWanted(): boolean {
   return useSyncExternalStore(subscribe, () => clientSnapshot().wanted, () => false)
 }
 
-/** For pages that trade or sign: load the stack once the page has settled, so the first click is quick. */
+/** What shows a visitor is using the page (not only loading it). */
+const STIRS = ['pointermove', 'pointerdown', 'touchstart', 'keydown', 'scroll'] as const
+
+/**
+ * For pages that trade or sign: load the stack so the first click is quick. A wallet kept from an
+ * earlier visit loads once the page has settled; for anyone else it waits for the first sign of use
+ * (a move, a touch, a key, a scroll), so a visitor who only reads never downloads algosdk (~80 KB).
+ */
 export function useWalletPreload(): void {
-  useEffect(() => preloadWallet(), [])
+  useEffect(() => {
+    if (hasSavedWallet()) return preloadWallet()
+    const go = () => {
+      for (const e of STIRS) window.removeEventListener(e, go)
+      preloadWallet()
+    }
+    for (const e of STIRS) window.addEventListener(e, go, { passive: true })
+    return () => {
+      for (const e of STIRS) window.removeEventListener(e, go)
+    }
+  }, [])
 }
 
 /** Whether the browser kept a connected wallet from an earlier visit. */

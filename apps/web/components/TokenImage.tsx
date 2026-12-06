@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useState } from 'react'
-import { imageSrc } from '@/lib/image'
+import { imageSrc, sized } from '@/lib/image'
 import type { TokenView } from '@/lib/view'
 
 /**
@@ -10,7 +10,7 @@ import type { TokenView } from '@/lib/view'
  */
 export function TokenImage({ t, size = 40, className = '' }: { t: Pick<TokenView, 'hue' | 'ticker' | 'name' | 'imageCid' | 'image'>; size?: number | '100%'; className?: string }) {
   const [a] = t.hue
-  const src = t.image ?? imageSrc(t.imageCid)
+  const src = t.image ? sized(t.image, size) : imageSrc(t.imageCid, size)
   const [failed, setFailed] = useState<string | null>(null)
   const [loaded, setLoaded] = useState<string | null>(null)
   const show = src !== null && failed !== src
@@ -30,7 +30,7 @@ export function TokenImage({ t, size = 40, className = '' }: { t: Pick<TokenView
         </text>
       </svg>
       {show && (
-        // eslint-disable-next-line @next/next/no-img-element -- already a 256 px WebP from the API; next/image would resize it again
+        // eslint-disable-next-line @next/next/no-img-element -- already a WebP sized by the API; next/image would resize it again
         <img
           src={src}
           alt=""

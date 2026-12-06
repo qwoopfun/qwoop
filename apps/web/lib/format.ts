@@ -19,10 +19,10 @@ export function walletName(address: string): string {
   return `${ADJ[h & 15]}${COL[(h >>> 4) & 15]}${ANI[(h >>> 8) & 15]}`
 }
 
-/** The wallet's picture: the animal of its name on the colour of its name (/public/pfp). */
+/** The wallet's picture: the animal of its name on the colour of its name (/public/pfp/72: shown at 16 to 36 px, cached for good). */
 export function walletPicture(address: string): { src: string; color: string } {
   const h = walletHash(address)
-  return { src: `/pfp/${ANI[(h >>> 8) & 15]!.toLowerCase()}.webp`, color: COL_HEX[(h >>> 4) & 15]! }
+  return { src: `/pfp/72/${ANI[(h >>> 8) & 15]!.toLowerCase()}.webp`, color: COL_HEX[(h >>> 4) & 15]! }
 }
 
 export const shortAddress = (a: string) => `${a.slice(0, 5)}…${a.slice(-4)}`

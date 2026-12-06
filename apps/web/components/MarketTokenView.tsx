@@ -20,7 +20,7 @@ import { TokenLinks } from './TokenLinks'
 import { PresetRow, TradeHead } from './SwapSettings'
 import { openWallet, useIsFalcon } from './Wallet'
 
-const REFRESH_MS = 5_000
+const REFRESH_MS = 10_000 // the Terminal's market sync runs about every 16 s: a faster poll mostly fetches the same rows
 const int = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
 const toCandle = (c: MarketCandle): Candle => ({ time: c.t, open: Number(c.o), high: Number(c.h), low: Number(c.l), close: Number(c.c), volume: BigInt(c.v), trades: c.buys + c.sells })
 
@@ -69,7 +69,7 @@ export function MarketTokenView({ asset }: { asset: string }) {
     }
   }, [asset, router, rev])
 
-  // the shown interval refreshes with the trades (every 5 s); the other intervals load once in the background,
+  // the shown interval refreshes with the trades (every 10 s); the other intervals load once in the background,
   // so switching between them is instant
   useEffect(() => {
     let alive = true

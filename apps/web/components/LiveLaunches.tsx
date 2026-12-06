@@ -9,7 +9,7 @@ import { LaunchesView, type SortKey, parseSort } from './LaunchesView'
 /** Which API list feeds each tab (the API sorts each one, so the first 100 are the right 100). */
 const SOURCE: Record<SortKey, string> = { mcap: 'mcap', volume: 'trending', new: 'new', graduation: 'graduating', window: 'window' }
 /** The feed refreshes this often while the tab is visible (the API caches each answer for a block). */
-const REFRESH_MS = 5_000
+const REFRESH_MS = 8_000 // the indexer writes about every 8 s: a faster poll mostly fetches the same rows
 
 export function LiveLaunches() {
   const sp = useSearchParams()

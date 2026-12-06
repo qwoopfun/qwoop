@@ -5,7 +5,7 @@ import { type RawBuilder, sql } from 'kysely'
 import sharp from 'sharp'
 import { z } from 'zod'
 import { type Holding, topHolders } from '../holders.js'
-import { makeThumb, readCapped, sniffImage } from '../images.js'
+import { makeThumb, readCapped, smallCopy, smallSize, sniffImage } from '../images.js'
 import { alertView, tinymanAlarm } from '../poolwatch.js'
 import { readTokenLinks } from './links.js'
 import { cache } from './public.js'
@@ -275,7 +275,8 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
     if (thumb === null) return reply.code(404).header('cache-control', 'public, max-age=600').send({ error: 'no_logo' })
     // a token's logo rarely changes; a day keeps the CDN in front of the API
     if (format === 'png') return reply.type('image/png').header('cache-control', 'public, max-age=86400').send(await sharp(thumb).png().toBuffer())
-    return reply.type('image/webp').header('cache-control', 'public, max-age=86400').send(thumb)
+    const small = smallSize(req.query)
+    return reply.type('image/webp').header('cache-control', 'public, max-age=86400').send(small === null ? thumb : await smallCopy(`logo:${assetId}`, thumb, small))
   })
 
   /** One query for the list and the detail: pool, asset, the last 24 hours, the Qwoop launch. */

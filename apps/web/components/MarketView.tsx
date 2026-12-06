@@ -8,6 +8,7 @@ import { API, type MarketToken, api } from '@/lib/api'
 import { parseAlgo } from '@/lib/coins'
 import { fmtAge, fmtCompact, fmtPct, fmtPrice, fmtUsd, fmtUsdCompact } from '@/lib/format'
 import { MARKET_SORTS, MIN_LIQUIDITY_CHOICES, type MarketQuery, SORT_HINT, SORT_LABEL, marketApiQuery, marketHref, parseMarketQuery, tokenLabel, tokenWarnings } from '@/lib/market'
+import { sized } from '@/lib/image'
 import { marketNotOfficial } from '@/lib/reserved'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
 import { Bolt, Missing, useQuickBuy } from './CoinsView'
@@ -32,8 +33,8 @@ export function TokenAvatar({ t, size = 34 }: { t: Pick<MarketToken, 'assetId' |
   const hue = Number(BigInt(t.assetId) % 360n)
   const letter = tokenLabel(t).replace(/^#/, '').charAt(0).toUpperCase() || '?'
   if (t.logo && !broken) {
-    // eslint-disable-next-line @next/next/no-img-element -- a 256 px WebP the API already made; no optimizer needed
-    return <img className="mk-ava mk-logo" src={`${API}${t.logo}`} alt="" width={size} height={size} loading="lazy" decoding="async" onError={() => setBroken(true)} style={{ width: size, height: size }} />
+    // eslint-disable-next-line @next/next/no-img-element -- a WebP the API already sized; no optimizer needed
+    return <img className="mk-ava mk-logo" src={sized(`${API}${t.logo}`, size)} alt="" width={size} height={size} loading="lazy" decoding="async" onError={() => setBroken(true)} style={{ width: size, height: size }} />
   }
   return (
     <span className="mk-ava" style={{ width: size, height: size, background: `hsl(${hue} 70% 42%)`, fontSize: Math.round(size * 0.42) }} aria-hidden>

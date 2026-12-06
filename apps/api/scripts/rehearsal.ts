@@ -8,6 +8,7 @@
  *   npx tsx apps/api/scripts/rehearsal.ts status     their testnet balances
  *   npx tsx apps/api/scripts/rehearsal.ts db         the Postgres container, migrations, login roles
  *   npx tsx apps/api/scripts/rehearsal.ts deploy     the contracts on testnet (contracts/deploy/cli.ts)
+ *   npx tsx apps/api/scripts/rehearsal.ts deploy-locker   QwoopLocker on testnet (contracts/deploy/locker-cli.ts)
  *   npx tsx apps/api/scripts/rehearsal.ts up         indexer + keeper + API on :8787, until Ctrl+C
  *
  * With --localnet the same steps run on AlgoKit LocalNet (accounts funded by its dispenser, files
@@ -203,6 +204,19 @@ async function deploy(): Promise<void> {
   if (r.status !== 0) throw new Error('deploy failed (nothing was written)')
 }
 
+/** QwoopLocker on its own (no parameters, no link to the other apps), from the same deployer. */
+async function deployLocker(): Promise<void> {
+  await chainNode()
+  const e = readEnv()
+  // node itself, not npx: no shell in between (the mnemonic goes through the environment only)
+  const r = spawnSync(process.execPath, ['--import', 'tsx', 'deploy/locker-cli.ts', NET.name], {
+    cwd: `${ROOT}contracts`,
+    stdio: 'inherit',
+    env: { ...process.env, ...(LOCAL ? {} : { DEPLOYER_MNEMONIC: e.DEPLOYER_MNEMONIC }) },
+  })
+  if (r.status !== 0) throw new Error('locker deploy failed')
+}
+
 async function up(): Promise<void> {
   await chainNode()
   if (!existsSync(DEPLOYMENT)) throw new Error('not deployed yet: run "deploy" first')
@@ -275,10 +289,10 @@ async function up(): Promise<void> {
 }
 
 const cmd = process.argv[2]
-const commands: Record<string, () => unknown> = { accounts, status, db, deploy, up }
+const commands: Record<string, () => unknown> = { accounts, status, db, deploy, 'deploy-locker': deployLocker, up }
 const f = cmd !== undefined ? commands[cmd] : undefined
 if (!f) {
-  console.error('usage: rehearsal.ts <accounts|status|db|deploy|up>')
+  console.error('usage: rehearsal.ts <accounts|status|db|deploy|deploy-locker|up>')
   process.exit(1)
 }
 try {

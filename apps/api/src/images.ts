@@ -65,6 +65,26 @@ export async function readCapped(r: Response, max: number): Promise<Uint8Array |
   return out
 }
 
+/** The smaller copies lists ask for (?s=64 or ?s=128): a token row shows its logo at 16 to 48 px. */
+export const SMALL_SIZES = [64, 128] as const
+export type SmallSize = (typeof SMALL_SIZES)[number]
+/** ?s= read as one of SMALL_SIZES, else null (the 256 px copy). */
+export const smallSize = (q: unknown): SmallSize | null => {
+  const n = Number((q as { s?: unknown } | null)?.s)
+  return (SMALL_SIZES as readonly number[]).includes(n) ? (n as SmallSize) : null
+}
+const smallMemo = new Map<string, Buffer>()
+/** The 256 px copy made smaller, kept in memory per key (a few KB each, the oldest dropped past 2,000). */
+export async function smallCopy(key: string, thumb: Buffer, size: SmallSize): Promise<Buffer> {
+  const k = `${key}|${size}`
+  const hit = smallMemo.get(k)
+  if (hit) return hit
+  const out = await sharp(thumb).resize(size, size, { fit: 'cover' }).webp({ quality: 80 }).toBuffer()
+  smallMemo.set(k, out)
+  if (smallMemo.size > 2000) smallMemo.delete(smallMemo.keys().next().value as string)
+  return out
+}
+
 /** The 256 x 256 WebP copy (first frame of an animation), or an error when the bytes do not decode as an image. */
 export async function makeThumb(bytes: Uint8Array): Promise<Buffer> {
   return sharp(bytes, { limitInputPixels: MAX_FRAME_PIXELS, animated: false })

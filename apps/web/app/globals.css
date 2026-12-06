@@ -686,7 +686,7 @@ a.cp-row:hover { background: var(--s2); }
 
 @media (max-width: 1180px) {
   .term { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
-  .tp-leaderboard { grid-column: 1 / -1; height: auto; min-height: 0; max-height: 720px; }
+  .tp-leaderboard { grid-column: 1 / -1; height: auto; min-height: 420px; max-height: 720px; }
 }
 /* phones and narrow tablets: one panel at a time, behind a switcher */
 @media (max-width: 900px) {
@@ -699,6 +699,8 @@ a.cp-row:hover { background: var(--s2); }
   .tp, .tp-leaderboard { height: auto; min-height: 0; max-height: none; overflow: visible; border: 0; background: none; border-radius: 0; }
   .tp-head { display: none; }
   .tp-body { overflow: visible; padding: 0; }
+  /* the panels fill in the browser: holding a screen's height keeps the footer below the fold, so nothing on screen moves (CLS) */
+  .term { min-height: calc(100dvh - 120px); align-content: start; }
   .calls-head.bare { position: static; margin: 0 0 8px; padding: 0; background: none; }
   .tickerband { height: 34px; padding-left: 10px; }
   .tickerband-tag { font-size: 11px; }

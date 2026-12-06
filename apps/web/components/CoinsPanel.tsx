@@ -11,7 +11,7 @@ import { UsdCompact } from './Usd'
 
 /** The /coins table's tabs, without "Last trade" (the panel is narrow); the rows and their order come from lib/coins. */
 const PANEL_TABS = (Object.keys(TABS) as Tab[]).filter((t) => t !== 'lasttrade')
-const REFRESH_MS = 5_000
+const REFRESH_MS = 8_000 // the indexer writes about every 8 s: a faster poll mostly fetches the same rows
 
 export function CoinListRow({ r, now }: { r: CoinRow; now: number }) {
   const t = r.t
