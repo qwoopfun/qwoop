@@ -12,6 +12,7 @@ import { type LaunchRef, launchKey } from '@/lib/launch'
 import { useFocusTrap } from '@/lib/useFocusTrap'
 import { TokenImage, WalletDot } from './bits'
 import { Name } from './Name'
+import { UsdCompact } from './Usd'
 
 /** A call, or an on-chain thesis (a note written in the trade itself), in one time-ordered feed. */
 export type FeedItem = { kind: 'call'; call: CallItem; hue?: readonly [number, number] } | { kind: 'thesis'; thesis: Thesis; ticker: string }
@@ -252,12 +253,12 @@ export function CallCard({ call: c, hue, now, actions, demo, compact = false }: 
         <p className="fine call-mc tnum">
           {called !== null ? (
             <>
-              Called at {fmtCompact(called)} MC <span aria-hidden>→</span> {fmtCompact(mc)} now
+              Called at <UsdCompact algo={called} unit={false} /> MC <span aria-hidden>→</span> <UsdCompact algo={mc} unit={false} /> now
               {x !== null && Math.abs(x - 1) >= 0.005 && <span className={`slip-x ${x > 1 ? 'up' : x < 1 ? 'dn' : ''}`}>{fmtX(x)}</span>}
             </>
           ) : (
             <>
-              {c.position?.reason === 'window_open' ? 'Called in the Window' : 'Called before the first trade'} · {fmtCompact(mc)} MC now
+              {c.position?.reason === 'window_open' ? 'Called in the Window' : 'Called before the first trade'} · <UsdCompact algo={mc} unit={false} /> MC now
             </>
           )}
         </p>
@@ -276,11 +277,11 @@ export function CallCard({ call: c, hue, now, actions, demo, compact = false }: 
         <span className="slip-mc">
           {called !== null ? (
             <>
-              <span className="fine">Called at</span> <b className="tnum">{fmtCompact(called)}</b>
+              <span className="fine">Called at</span> <b className="tnum"><UsdCompact algo={called} unit={false} /></b>
               <span className="slip-arrow" aria-hidden>
                 →
               </span>
-              <b className="tnum">{fmtCompact(mc)}</b> <span className="fine">MC</span>
+              <b className="tnum"><UsdCompact algo={mc} unit={false} /></b> <span className="fine">MC</span>
               {x !== null && Math.abs(x - 1) >= 0.005 && <span className={`slip-x ${x > 1 ? 'up' : x < 1 ? 'dn' : ''}`}>{fmtX(x)}</span>}
             </>
           ) : (
@@ -289,7 +290,7 @@ export function CallCard({ call: c, hue, now, actions, demo, compact = false }: 
               <span className="slip-arrow" aria-hidden>
                 ·
               </span>
-              <b className="tnum">{fmtCompact(mc)}</b> <span className="fine">MC now</span>
+              <b className="tnum"><UsdCompact algo={mc} unit={false} /></b> <span className="fine">MC now</span>
             </>
           )}
         </span>

@@ -297,7 +297,7 @@ export function CoinsView({ rows, query, now, demo, notice, buy, toast }: Props)
           <div className="ctable-wrap" tabIndex={0} role="region" aria-label={`${TABS[tab]} coins`}>
             <table className="ctable">
               <caption className="sr-only">
-                {TABS[tab]} coins{query.by ? `, sorted by ${COLUMNS[query.by].toLowerCase()}` : ''}, numbers over the last {iv}. Market cap in dollars when the ALGO price is known (else ALGO); ATH and volume in ALGO. Column headers sort the table.
+                {TABS[tab]} coins{query.by ? `, sorted by ${COLUMNS[query.by].toLowerCase()}` : ''}, numbers over the last {iv}. Market cap and ATH in dollars when the ALGO price is known (else ALGO); volume in ALGO. Column headers sort the table.
               </caption>
               <thead>
                 <tr>
@@ -386,7 +386,7 @@ export function CoinsView({ rows, query, now, demo, notice, buy, toast }: Props)
                             <span className="ath-bar" aria-hidden>
                               <b style={{ width: `${athShare}%` }} />
                             </span>
-                            <span className="num">{fmtCompact(r.ath)}</span>
+                            <span className="num"><UsdCompact algo={r.ath} unit={false} /></span>
                             <span className="sr-only">, now at {athShare}%</span>
                           </span>
                         ) : (

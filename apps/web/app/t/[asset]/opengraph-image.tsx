@@ -1,7 +1,7 @@
 import { cleanLabel } from '@qwoop/market'
-import { ApiError, LIVE, api } from '@/lib/api'
+import { API, ApiError, LIVE, api } from '@/lib/api'
 import { demoToken } from '@/lib/demo'
-import { fmtAlgo } from '@/lib/format'
+import { fmtAlgo, fmtUsdCompact } from '@/lib/format'
 import { cidOfUrl } from '@/lib/image'
 import { OG_SIZE, OG_TYPE, OgPrice, SiteCard, TokenCard, card, logoData, siteCardRedirect, type OgChip } from '@/lib/og'
 import { notOfficial } from '@/lib/reserved'
@@ -27,6 +27,8 @@ interface Card {
   progress: number
   holders: number
   safety: { score: number; level: 'ok' | 'caution' | 'warning' } | null
+  /** Dollars per ALGO, when known: the market cap is then shown in dollars. */
+  usd?: number | null
   /** The launch's creator and factory (live only): $QWOOP's own launch is known by them before its ASA id is set. */
   creator?: string
   factoryAppId?: string
@@ -48,7 +50,7 @@ function render(c: Card) {
       change={c.stage === 'window' || c.price <= 0 ? null : c.change}
       progress={open ? c.progress : null}
       facts={[
-        { label: 'Market cap', value: `${fmtAlgo(c.marketCap)} ALGO` },
+        { label: 'Market cap', value: c.usd ? fmtUsdCompact(c.marketCap * c.usd) : `${fmtAlgo(c.marketCap)} ALGO` },
         { label: 'Holders', value: c.holders.toLocaleString('en-US') },
         { label: 'Curve', value: open ? `${Math.floor(c.progress)}%` : 'Filled' },
       ]}
@@ -78,6 +80,10 @@ export default async function Image({ params }: { params: Promise<{ asset: strin
       throw e
     }
     const { launch: l, safety } = await api.launch(ref, revalidate)
+    const usd = await fetch(`${API}/v1/market/algo-usd`, { next: { revalidate } })
+      .then((r) => (r.ok ? (r.json() as Promise<{ algoUsd: number | null }>) : null))
+      .then((r) => r?.algoUsd ?? null)
+      .catch(() => null)
     const cid = cidOfUrl(l.url)
     return render({
       src: await logoData(cid ? `/v1/img/${cid}` : null),
@@ -93,6 +99,7 @@ export default async function Image({ params }: { params: Promise<{ asset: strin
       safety,
       creator: l.creator,
       factoryAppId: l.factoryAppId,
+      usd,
     })
   } catch {
     return card(<SiteCard />, 60)
