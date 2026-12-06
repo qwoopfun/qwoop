@@ -31,7 +31,7 @@ export function MarketTokenView({ asset }: { asset: string }) {
   const [failed, setFailed] = useState(false)
   const [trades, setTrades] = useState<MarketTrade[]>([])
   const [candles, setCandles] = useState<Partial<Record<IntervalName, Candle[]>>>({})
-  const [iv, setIv] = useState<IntervalName>('5m')
+  const [iv, setIv] = useState<IntervalName>('15m')
   const [rev, setRev] = useState(0)
   const [usd, setUsd] = useState<number | null>(null)
   const [alarm, setAlarm] = useState(false)
@@ -190,7 +190,7 @@ export function MarketTokenView({ asset }: { asset: string }) {
       )}
       <div className="tlayout">
         <section className="tchart" aria-label="Price chart">
-          <Chart prints={[]} firstOpen={0} price={price} change24h={(t.change24hBps ?? 0) / 100} candles={candles} onInterval={setIv} usdPerAlgo={usd} emptyText="No trades in this interval yet. Pick a longer one." tall />
+          <Chart prints={[]} firstOpen={0} price={price} change24h={(t.change24hBps ?? 0) / 100} candles={candles} onInterval={setIv} defaultInterval="15m" usdPerAlgo={usd} emptyText="No trades in this interval yet. Pick a longer one." tall />
         </section>
 
         <div className="tside">

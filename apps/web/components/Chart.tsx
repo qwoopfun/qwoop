@@ -3,7 +3,7 @@
 import { type Candle, INTERVALS, type IntervalName, buildCandles } from '@qwoop/market'
 import type { AutoscaleInfo, IChartApi, ISeriesApi, MouseEventParams, Time, UTCTimestamp } from 'lightweight-charts'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { type Slot, fillGaps } from '@/lib/chart'
+import type { Slot } from '@/lib/chart'
 import { fmtAlgo, fmtPct, fmtPrice, fmtUsd } from '@/lib/format'
 import { WalletDot } from './bits'
 import { Name } from './Name'
@@ -44,13 +44,13 @@ interface ChartProps extends Props {
   readonly onMarker?: (id: string) => void
   /** The token page's big chart: its height follows the window's (about half of it). */
   readonly tall?: boolean
-  /** A fixed "now" (unix seconds) for the quiet buckets: the demo's simulated clock. */
+  /** The demo's simulated clock (unix seconds); the chart no longer draws quiet buckets, so it is unused. */
   readonly clock?: number
 }
 
 /** The smallest price range the axis shows, as a share of the price. */
 const MIN_SPAN = 0.06
-/** How many buckets the chart keeps (quiet ones included); older ones are dropped. */
+/** How many candles the chart keeps; older ones are dropped. */
 const MAX_SLOTS = 1500
 
 const fullFmt = (utc: boolean) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, ...(utc ? { timeZone: 'UTC' } : {}) })
@@ -65,7 +65,7 @@ const cssVar = (name: string, fallback: string) => getComputedStyle(document.doc
  * stretch it, double-click the axis to reset it; the OHLC of the candle under the pointer above it.
  * Calls sit on their candles as the writers' pictures.
  */
-export function Chart({ prints, firstOpen, price, change24h, candles: given, onInterval, emptyText, usdPerAlgo, defaultInterval = '5m', markers, onMarker, tall = false, clock }: ChartProps) {
+export function Chart({ prints, firstOpen, price, change24h, candles: given, onInterval, emptyText, usdPerAlgo, defaultInterval = '5m', markers, onMarker, tall = false }: ChartProps) {
   const [iv, setIvState] = useState<IntervalName>(defaultInterval)
   const [mode, setMode] = useState<'line' | 'candles'>('candles')
   const [unit, setUnit] = useState<'usd' | 'algo'>('usd')
@@ -76,15 +76,7 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
   const [ready, setReady] = useState(false)
   // local time once in the browser; UTC while the server renders, so both render the same text
   const [local, setLocal] = useState(false)
-  // quiet buckets are drawn up to now only in the browser (the server draws up to the last candle)
-  const [tick, setNow] = useState(0)
-  const now = clock ?? tick
-  useEffect(() => {
-    setLocal(true)
-    setNow(Math.floor(Date.now() / 1000))
-    const id = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 30_000)
-    return () => clearInterval(id)
-  }, [])
+  useEffect(() => setLocal(true), [])
 
   const box = useRef<HTMLDivElement>(null)
   const plot = useRef<HTMLDivElement>(null)
@@ -112,12 +104,13 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
     [prints, firstOpen, iv, given],
   )
   const raw: readonly Candle[] = given ? (given[iv] ?? []) : built
-  // one slot per bucket up to now (a quiet bucket is flat at the last close), old to new, one per time
+  // the candles that traded, old to new, one per time: a quiet stretch is skipped, not drawn as flat
+  // dashes (like most DEX charts), so a token that trades every few minutes does not look dead
   const slots: Slot[] = useMemo(() => {
     const seen = new Map<number, Slot>()
-    for (const s of fillGaps(raw, INTERVALS[iv], now, MAX_SLOTS)) seen.set(s.time, s)
-    return [...seen.values()].sort((a, b) => a.time - b.time)
-  }, [raw, iv, now])
+    for (const c of raw) seen.set(c.time, { ...c, gap: false })
+    return [...seen.values()].sort((a, b) => a.time - b.time).slice(-MAX_SLOTS)
+  }, [raw])
   const byTimeRef = useRef(new Map<number, Slot>())
   byTimeRef.current = useMemo(() => new Map(slots.map((s) => [s.time, s])), [slots])
 
@@ -174,6 +167,7 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
           rightOffset: 6,
           barSpacing: 9,
           minBarSpacing: 1,
+          maxBarSpacing: 22,
           tickMarkFormatter: (t: Time) => {
             const d = new Date(Number(t) * 1000)
             const hm = hmFmt.format(d)
@@ -235,10 +229,25 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
     setView((v) => v + 1)
   }, [ready, slots, k])
 
+  // the first data of a chart (or of a new interval) starts in view
+  const fitted = useRef('')
+  useEffect(() => {
+    if (!ready || slots.length === 0 || fitted.current === iv) return
+    fitted.current = iv
+    toNow()
+  }, [ready, slots.length, iv])
+
   // a new interval or unit starts at the newest candle, with the price axis on automatic again
+  // few candles fill the width (up to a max bar width); many end at the newest one
+  const slotCount = useRef(0)
+  slotCount.current = slots.length
   const toNow = () => {
-    chart.current?.timeScale().scrollToRealTime()
-    chart.current?.priceScale('right').applyOptions({ autoScale: true })
+    const c = chart.current
+    if (!c) return
+    const ts = c.timeScale()
+    if (slotCount.current * 9 < ts.width()) ts.fitContent()
+    else ts.scrollToRealTime()
+    c.priceScale('right').applyOptions({ autoScale: true })
   }
   useEffect(() => {
     if (ready) toNow()
