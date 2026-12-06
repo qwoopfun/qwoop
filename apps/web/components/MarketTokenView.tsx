@@ -6,13 +6,14 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { type MarketCandle, type MarketHolders, type MarketToken, type MarketTrade, NETWORK, api } from '@/lib/api'
-import { fmtAge, fmtAlgo, fmtCompact, fmtPct, fmtPrice, fmtUsd, fmtUsdCompact, shortAddress, walletName } from '@/lib/format'
+import { fmtAge, fmtAlgo, fmtCompact, fmtPct, fmtPrice, fmtUsd, fmtUsdCompact, shortAddress } from '@/lib/format'
 import { TERMINAL_FEE_BPS, estimateBuy, estimateSell, explorer, fromBase, priceImpactBps, toBase, tokenLabel, tokenWarnings, wholeTokens } from '@/lib/market'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
 import { useSwapSettings } from '@/lib/useSwapSettings'
 import { WalletDot } from './bits'
 import { Chart } from './Chart'
 import { Missing } from './CoinsView'
+import { Name } from './Name'
 import { Flags, TokenAvatar } from './MarketView'
 import { NotOfficial } from './NotOfficial'
 import { PresetRow, TradeHead } from './SwapSettings'
@@ -300,10 +301,10 @@ function TradesSection({ t, label, trades, now }: { t: MarketToken; label: strin
                   <td className="r num">{fmtCompact(wholeTokens(x.tokens, t.decimals))}</td>
                   <td className="r num">{fmtPrice(Number(x.price))}</td>
                   <td>
-                    <a className="linkish who-link" href={explorer(NETWORK, 'account', x.trader)} target="_blank" rel="noopener noreferrer" title={x.trader}>
+                    <Link className="linkish who-link" href={`/u/${x.trader}`} title={x.trader}>
                       <WalletDot address={x.trader} />
-                      {walletName(x.trader)}
-                    </a>
+                      <Name address={x.trader} />
+                    </Link>
                   </td>
                 </tr>
               ))}
@@ -366,10 +367,17 @@ function HoldersSection({ asset, label }: { asset: string; label: string }) {
                   <tr key={x.address}>
                     <td className="num mut">{i + 1}</td>
                     <td>
-                      <a className="linkish who-link" href={explorer(NETWORK, 'account', x.address)} target="_blank" rel="noopener noreferrer" title={x.address}>
-                        {x.label ? <span className="wdot wdot-none" aria-hidden /> : <WalletDot address={x.address} />}
-                        {x.label ? HOLDER_LABEL[x.label] : walletName(x.address)}
-                      </a>
+                      {x.label ? (
+                        <a className="linkish who-link" href={explorer(NETWORK, 'account', x.address)} target="_blank" rel="noopener noreferrer" title={x.address}>
+                          <span className="wdot wdot-none" aria-hidden />
+                          {HOLDER_LABEL[x.label]}
+                        </a>
+                      ) : (
+                        <Link className="linkish who-link" href={`/u/${x.address}`} title={x.address}>
+                          <WalletDot address={x.address} />
+                          <Name address={x.address} />
+                        </Link>
+                      )}
                     </td>
                     <td className="r num">{h.decimals !== null ? fmtCompact(wholeTokens(x.amount, h.decimals)) : x.amount}</td>
                     <td className="r num">{x.bps === null ? <span className="mut" title="The reserve holds the supply not issued yet">not circulating</span> : pct(x.bps)}</td>
