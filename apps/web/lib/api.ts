@@ -112,6 +112,34 @@ export interface Positions {
   windowDeposits: { factoryAppId: string; launchId: string; assetId: string; name: string; status: string; deposited: Micro; claimable: boolean }[]
 }
 
+/**
+ * A wallet's public profile numbers (GET /v1/accounts/:address/summary, apps/api/src/profile.ts).
+ * pnl: the leaderboard's estimate per period; null when the address made no trade in that period.
+ */
+export interface AccountSummary {
+  address: string
+  trades: number
+  volume: Micro
+  launches: number
+  graduated: number
+  calls: number
+  followers: number
+  following: number
+  firstSeen: number | null
+  pnl: Record<'24h' | '1w' | '1m' | 'all', { profit: Micro; trades: number } | null>
+  basis: string
+}
+
+/** A creator's launches and fees (GET /v1/creators/:address); amounts in microALGO. */
+export interface CreatorView {
+  address: string
+  launches: LaunchSummary[]
+  graduated: number
+  feesEarned: Micro
+  feesClaimed: Micro
+  feesClaimable: Micro
+}
+
 /** The fee rebate of one address (GET /v1/rewards/:address); amounts in microALGO. */
 /** An address's Terminal referrals (apps/api/src/routes/referrals.ts). */
 export interface ReferralView {
@@ -307,6 +335,8 @@ export const api = {
   holders: (r: LaunchRef) => call<{ holders: HolderRow[] }>(launchPath(r, '/holders', 'limit=20')),
   theses: (r: LaunchRef, minAlgo = '10000000') => call<{ theses: Thesis[] }>(launchPath(r, '/theses', `minAlgo=${minAlgo}&limit=20`)),
   positions: (address: string) => call<Positions>(`/v1/accounts/${address}/positions`),
+  profile: (address: string) => call<AccountSummary>(`/v1/accounts/${address}/summary`),
+  creator: (address: string) => call<CreatorView>(`/v1/creators/${address}`),
   rewards: (address: string) => call<RewardsView>(`/v1/rewards/${address}`),
   referrals: (address: string) => call<ReferralView>(`/v1/referrals/${address}`),
   referralCode: (code: string) => call<{ code: string; address: string }>(`/v1/referrals/code/${encodeURIComponent(code)}`),

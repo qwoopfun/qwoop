@@ -1,6 +1,6 @@
 'use client'
 
-import type { Candle, IntervalName } from '@qwoop/market'
+import { type Candle, INTERVALS, type IntervalName } from '@qwoop/market'
 import { useWallet } from '@txnlab/use-wallet-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -67,20 +67,37 @@ export function MarketTokenView({ asset }: { asset: string }) {
     }
   }, [asset, router, rev])
 
+  // the shown interval refreshes with the trades (every 5 s); the other intervals load once in the background,
+  // so switching between them is instant
   useEffect(() => {
     let alive = true
-    const load = () =>
+    const load = (span: IntervalName) =>
       api
-        .marketCandles(asset, iv)
-        .then((r) => alive && setCandles((c) => ({ ...c, [iv]: r.candles.map(toCandle) })))
+        .marketCandles(asset, span)
+        .then((r) => alive && setCandles((c) => ({ ...c, [span]: r.candles.map(toCandle) })))
         .catch(() => undefined)
-    void load()
-    const id = setInterval(() => void load(), 15_000)
+    void load(iv)
+    const id = setInterval(() => document.visibilityState === 'visible' && void load(iv), REFRESH_MS)
     return () => {
       alive = false
       clearInterval(id)
     }
   }, [asset, iv, rev])
+  useEffect(() => {
+    let alive = true
+    const t = setTimeout(() => {
+      for (const span of Object.keys(INTERVALS) as IntervalName[]) {
+        api
+          .marketCandles(asset, span)
+          .then((r) => alive && setCandles((c) => (c[span] ? c : { ...c, [span]: r.candles.map(toCandle) })))
+          .catch(() => undefined)
+      }
+    }, 1_500)
+    return () => {
+      alive = false
+      clearTimeout(t)
+    }
+  }, [asset, rev])
 
   if (missing) {
     return (

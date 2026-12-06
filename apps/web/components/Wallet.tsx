@@ -81,25 +81,18 @@ function WalletMenu() {
   const [copied, setCopied] = useState(false)
   // focus moves into the dialog, Tab stays inside, Escape closes, and focus returns to what opened it
   const pop = useFocusTrap<HTMLDivElement>(open, { onEscape: () => setOpen(false) })
+  // a connection under way: Pera's own modal sits outside the popover, so a click in it must not close it
+  const connecting = useRef(false)
 
-  useEffect(() => {
-    const show = () => setOpen(true)
-    window.addEventListener(OPEN_EVENT, show)
-    return () => window.removeEventListener(OPEN_EVENT, show)
-  }, [])
-
-  useEffect(() => {
-    if (!open) return
-    const close = (e: MouseEvent) => {
-      if (box.current && !box.current.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', close)
-    return () => document.removeEventListener('mousedown', close)
-  }, [open])
-
-  const connect = async (id: string) => {
+  /**
+   * `auto`: started by the wallet button itself (Pera first, its QR at once). Closing Pera's modal
+   * then just leaves the wallet list behind it, without a "cancelled" line; real errors still show.
+   * The wallet's code loads here, when a connection starts, never before.
+   */
+  const connect = async (id: string, auto = false) => {
     const w = wallets.find((x) => x.id === id)
-    if (!w) return
+    if (!w || connecting.current) return
+    connecting.current = true
     setBusy(id)
     setError(null)
     try {
@@ -107,22 +100,51 @@ function WalletMenu() {
       w.setActive()
       setOpen(false)
     } catch (e) {
-      setError((e as Error).message?.includes('closed') ? 'Connection cancelled.' : 'Could not connect. Open the wallet and try again.')
+      const cancelled = /closed|cancel/i.test((e as Error).message ?? '')
+      setError(auto && cancelled ? null : cancelled ? 'Connection cancelled.' : 'Could not connect. Open the wallet and try again.')
     } finally {
+      connecting.current = false
       setBusy(null)
     }
   }
 
+  /** Opens the menu; with no wallet connected, Pera's connection starts at once behind it. */
+  const show = () => {
+    setOpen(true)
+    if (!activeAddress && wallets.some((w) => w.id === 'pera')) void connect('pera', true)
+  }
+  // the window event outlives renders: it calls the latest `show`
+  const showRef = useRef(show)
+  useEffect(() => {
+    showRef.current = show
+  })
+
+  useEffect(() => {
+    const onOpen = () => showRef.current()
+    window.addEventListener(OPEN_EVENT, onOpen)
+    return () => window.removeEventListener(OPEN_EVENT, onOpen)
+  }, [])
+
+  useEffect(() => {
+    if (!open) return
+    const close = (e: MouseEvent) => {
+      if (connecting.current) return
+      if (box.current && !box.current.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [open])
+
   return (
     <div className="wallet" ref={box}>
-      <button className={`wallet-btn ${activeAddress ? 'on' : ''}`} onClick={() => setOpen((v) => !v)} aria-haspopup="dialog" aria-expanded={open} aria-label={activeAddress ? `Wallet: ${walletName(activeAddress)}` : 'Connect a wallet'} title={activeAddress ? walletName(activeAddress) : 'Connect a wallet'}>
+      <button className={`wallet-btn ${activeAddress ? 'on' : ''}`} onClick={() => (open ? setOpen(false) : show())} aria-haspopup="dialog" aria-expanded={open} aria-label={activeAddress ? `Wallet: ${walletName(activeAddress)}` : 'Connect a wallet'} title={activeAddress ? walletName(activeAddress) : 'Connect a wallet'}>
         {activeAddress ? <WalletDot address={activeAddress} /> : <Icon name="wallet" />}
       </button>
       {open && (
         <div ref={pop} className="wallet-pop" role="dialog" aria-label={activeAddress ? 'Your wallet' : 'Connect a wallet'}>
           {activeAddress ? (
             <>
-              <p className="wallet-who">
+              <Link className="wallet-who" href={`/u/${activeAddress}`} onClick={() => setOpen(false)} title="Your public profile">
                 <WalletDot address={activeAddress} />
                 <span>
                   <b>
@@ -130,7 +152,10 @@ function WalletMenu() {
                   </b>
                   <span className="fine tnum">{shortAddress(activeAddress)}</span>
                 </span>
-              </p>
+              </Link>
+              <Link className="btn wide" href={`/u/${activeAddress}`} onClick={() => setOpen(false)}>
+                Your profile
+              </Link>
               <Link className="btn wide" href="/me" onClick={() => setOpen(false)}>
                 Your tokens
               </Link>

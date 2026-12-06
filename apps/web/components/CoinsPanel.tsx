@@ -12,7 +12,7 @@ import { ScoreBadge, TokenImage } from './bits'
 const PANEL_TABS = (Object.keys(TABS) as Tab[]).filter((t) => t !== 'lasttrade')
 const REFRESH_MS = 5_000
 
-function Row({ r, now }: { r: CoinRow; now: number }) {
+export function CoinListRow({ r, now }: { r: CoinRow; now: number }) {
   const t = r.t
   const change = r.stats?.['24h'].changePct ?? t.change24h
   return (
@@ -127,7 +127,7 @@ export function CoinsBody({ demo, now: demoNow }: { demo?: readonly CoinRow[] | 
             <span className="r">MC (ALGO)</span>
           </div>
           {shown.map((r) => (
-            <Row key={r.t.asset} r={r} now={now} />
+            <CoinListRow key={r.t.asset} r={r} now={now} />
           ))}
         </div>
       )}

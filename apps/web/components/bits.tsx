@@ -116,6 +116,7 @@ function SiteFoot() {
     <footer className="site-foot">
       <nav aria-label="About Qwoop">
         <Link href="/about">About</Link>
+        <Link href="/roadmap">Roadmap</Link>
         <Link href="/stats">Stats</Link>
         <Link href="/risks">Risks</Link>
         <Link href="/terms">Terms</Link>

@@ -979,3 +979,16 @@ a.cp-row:hover { background: var(--s2); }
 .tbottom .mk-trades { margin-top: 0; }
 .tbottom .mk-trades .ctable-wrap, .tbottom .mk-holders .ctable-wrap { max-height: 640px; }
 .tbottom .mk-holders > .fine { margin: 12px 4px 8px; }
+
+/* chart: zoom / pan / full screen */
+.chart .seg2 button:disabled { opacity: .4; cursor: default; }
+.chart-full { position: fixed; inset: 0; z-index: 80; margin: 0; border-radius: 0; background: var(--bg); padding: 14px 16px; overflow: auto; }
+html.chart-full-on, html.chart-full-on body { overflow: hidden; }
+
+/* names and pictures that open a wallet's profile (/u/<address>) */
+.plink:hover { text-decoration: underline; }
+.who-dot { display: inline-flex; flex: none; }
+.tickerband-track li a { display: inline-flex; align-items: center; gap: 7px; }
+.tickerband-track li a:hover span { text-decoration: underline; }
+a.wallet-who { border-radius: 12px; padding: 4px; margin: -4px -4px 0; min-height: 44px; }
+a.wallet-who:hover { background: var(--s2); }

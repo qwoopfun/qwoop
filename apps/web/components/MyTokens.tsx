@@ -40,6 +40,11 @@ export function MyTokens() {
       </p>
     )
   }
+  return <PositionsTable pos={pos} />
+}
+
+/** One wallet's positions as a table (/me, and the Positions tab of a profile). */
+export function PositionsTable({ pos }: { pos: Positions }) {
   return (
     <div className="dtable mine">
       <div className="drow dhead">

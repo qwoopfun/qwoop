@@ -50,8 +50,12 @@ interface ChartProps extends Props {
 const PAD = { l: 6, r: 92, t: 18, b: 26 }
 /** Width of one slot the chart aims for; the slot count follows the box width. */
 const SLOT_PX = 10
-const MIN_SLOTS = 30
-const MAX_SLOTS = 120
+const MIN_SLOTS = 12
+const MAX_SLOTS = 360
+/** Zoom: a slot can be drawn from a quarter to four times its normal width. */
+const ZOOM_MIN = 0.25
+const ZOOM_MAX = 4
+const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z))
 const MAX_BODY = 12
 /** The smallest price range the axis shows, as a share of the price. */
 const MIN_SPAN = 0.06
@@ -85,8 +89,18 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
   const setIv = (k: IntervalName) => {
     setIvState(k)
     setCross(null)
+    setZoom(1)
+    setBack(0)
     onInterval?.(k)
   }
+  // zoom (slot width) and pan (how many slots the view is moved back from now)
+  const [zoom, setZoom] = useState(1)
+  const [back, setBack] = useState(0)
+  const [full, setFull] = useState(false)
+  const svgRef = useRef<SVGSVGElement>(null)
+  const drag = useRef<{ x: number; back: number } | null>(null)
+  const touches = useRef(new Map<number, number>())
+  const pinch = useRef<{ d: number; zoom: number } | null>(null)
   const [mode, setMode] = useState<'line' | 'candles'>('candles')
   const [unit, setUnit] = useState<'usd' | 'algo'>('usd')
   const [cross, setCross] = useState<{ i: number; y: number } | null>(null)
@@ -121,7 +135,18 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
       window.removeEventListener('resize', onResize)
     }
   }, [])
-  const H = W < 600 ? 300 : tall && vh > 0 ? Math.min(560, Math.max(260, Math.round(vh * 0.58 - 265))) : 400
+  const H = full && vh > 0 ? Math.max(260, vh - (W < 600 ? 210 : 170)) : W < 600 ? 300 : tall && vh > 0 ? Math.min(560, Math.max(260, Math.round(vh * 0.58 - 265))) : 400
+  // full screen: Escape closes it, and the page under it does not scroll
+  useEffect(() => {
+    if (!full) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setFull(false)
+    document.addEventListener('keydown', onKey)
+    document.documentElement.classList.add('chart-full-on')
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.documentElement.classList.remove('chart-full-on')
+    }
+  }, [full])
 
   const usd = usdPerAlgo != null && usdPerAlgo > 0 ? usdPerAlgo : null
   const inUsd = unit === 'usd' && usd !== null
@@ -134,8 +159,31 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
   )
   const raw: readonly Candle[] = given ? (given[iv] ?? []) : built
   const plotW = W - PAD.l - PAD.r
-  const slotsWanted = Math.min(MAX_SLOTS, Math.max(MIN_SLOTS, Math.round(plotW / SLOT_PX)))
-  const slots: Slot[] = useMemo(() => fillGaps(raw, INTERVALS[iv], now, slotsWanted), [raw, iv, now, slotsWanted])
+  const slotsWanted = Math.min(MAX_SLOTS, Math.max(MIN_SLOTS, Math.round(plotW / (SLOT_PX * zoom))))
+  const allSlots: Slot[] = useMemo(() => fillGaps(raw, INTERVALS[iv], now, slotsWanted + back), [raw, iv, now, slotsWanted, back])
+  // panned back: the newest `back` slots are cut off the right edge (at least a few stay on screen)
+  const maxBack = Math.max(0, allSlots.length - 8)
+  const cut = Math.min(back, maxBack)
+  const slots: Slot[] = useMemo(() => (cut > 0 ? allSlots.slice(0, allSlots.length - cut) : allSlots), [allSlots, cut])
+  const moved = zoom !== 1 || cut > 0
+
+  // the wheel zooms (shift or a sideways swipe pans); it needs a non-passive listener to keep the page still
+  useEffect(() => {
+    const el = svgRef.current
+    if (!el) return
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) {
+        e.preventDefault()
+        const d = e.shiftKey ? e.deltaY : e.deltaX
+        setBack((b) => Math.max(0, b + Math.round(d / 12)))
+        return
+      }
+      e.preventDefault()
+      setZoom((z) => clampZoom(z * Math.exp(-e.deltaY * 0.0015)))
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  })
 
   const controls = (
     <div className="chart-ctl">
@@ -154,6 +202,29 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
             {m === 'line' ? 'Line' : 'Candles'}
           </button>
         ))}
+      </div>
+      <div className="seg2" role="group" aria-label="Zoom">
+        <button aria-label="Zoom out" title="Zoom out (or scroll on the chart)" onClick={() => setZoom((z) => clampZoom(z / 1.5))} disabled={zoom <= ZOOM_MIN}>
+          −
+        </button>
+        <button aria-label="Zoom in" title="Zoom in (or scroll on the chart)" onClick={() => setZoom((z) => clampZoom(z * 1.5))} disabled={zoom >= ZOOM_MAX}>
+          +
+        </button>
+        {moved && (
+          <button
+            aria-label="Back to now"
+            title="Back to now, normal zoom"
+            onClick={() => {
+              setZoom(1)
+              setBack(0)
+            }}
+          >
+            Now
+          </button>
+        )}
+        <button aria-pressed={full} className={full ? 'on' : ''} aria-label={full ? 'Exit full screen' : 'Full screen'} title={full ? 'Exit full screen (Esc)' : 'Full screen'} onClick={() => setFull((v) => !v)}>
+          {full ? '✕' : '⤢'}
+        </button>
       </div>
       <div className="seg2" role="group" aria-label="Candle interval">
         {(Object.keys(INTERVALS) as IntervalName[]).map((key) => (
@@ -180,7 +251,7 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
 
   if (slots.length === 0) {
     return (
-      <div className="chart" ref={box}>
+      <div className={`chart${full ? ' chart-full' : ''}`} ref={box}>
         <div className="chart-bar">
           {price > 0 && head}
           {given && controls}
@@ -238,11 +309,49 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
   const timeTicks = slots.map((c, i) => ({ c, i })).filter(({ c, i }) => Math.round(c.time / sec) % every === 0 && xAt(i) > PAD.l + 24 && xAt(i) < W - PAD.r - 24)
 
   const onMove = (e: PointerEvent<SVGSVGElement>) => {
+    if (e.pointerType === 'touch' && touches.current.has(e.pointerId)) touches.current.set(e.pointerId, e.clientX)
+    if (pinch.current && touches.current.size === 2) {
+      const [a, b] = [...touches.current.values()]
+      const d = Math.abs(a! - b!) || 1
+      setZoom(clampZoom(pinch.current.zoom * (d / pinch.current.d)))
+      return
+    }
+    if (drag.current) {
+      const r0 = e.currentTarget.getBoundingClientRect()
+      const dx = ((e.clientX - drag.current.x) * W) / r0.width
+      const moveBy = Math.round(dx / step)
+      if (moveBy !== 0) {
+        setBack(Math.max(0, drag.current.back + moveBy))
+        setCross(null)
+        if (Math.abs(dx) > 4) return
+      }
+    }
     const r = e.currentTarget.getBoundingClientRect()
     const px = ((e.clientX - r.left) * W) / r.width
     const py = ((e.clientY - r.top) * H) / r.height
     const i = Math.min(slots.length - 1, Math.max(0, Math.floor((px - PAD.l) / step) - offset))
     setCross({ i, y: Math.min(priceBottom, Math.max(PAD.t, py)) })
+  }
+  const onDown = (e: PointerEvent<SVGSVGElement>) => {
+    if (e.pointerType === 'touch') {
+      touches.current.set(e.pointerId, e.clientX)
+      if (touches.current.size === 2) {
+        const [a, b] = [...touches.current.values()]
+        pinch.current = { d: Math.abs(a! - b!) || 1, zoom }
+        drag.current = null
+        return
+      }
+    }
+    if (e.button === 0) {
+      drag.current = { x: e.clientX, back: cut }
+      e.currentTarget.setPointerCapture?.(e.pointerId)
+    }
+    onMove(e)
+  }
+  const onUp = (e: PointerEvent<SVGSVGElement>) => {
+    touches.current.delete(e.pointerId)
+    if (touches.current.size < 2) pinch.current = null
+    drag.current = null
   }
   const crossPrice = cross !== null ? yToPrice(cross.y) : null
   const lastY = y(last.close)
@@ -261,7 +370,7 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
   }
 
   return (
-    <div className="chart" ref={box}>
+    <div className={`chart${full ? ' chart-full' : ''}`} ref={box}>
       <div className="chart-bar">
         {head}
         {controls}
@@ -285,9 +394,15 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
         viewBox={`0 0 ${W} ${H}`}
         role="img"
         aria-label={`Price chart, ${inUsd ? 'US dollars' : 'ALGO'} per token, ${iv} candles`}
+        ref={svgRef}
         onPointerMove={onMove}
-        onPointerDown={onMove}
-        onPointerLeave={() => setCross(null)}
+        onPointerDown={onDown}
+        onPointerUp={onUp}
+        onPointerCancel={onUp}
+        onPointerLeave={(e) => {
+          setCross(null)
+          if (e.pointerType !== 'touch') drag.current = null
+        }}
       >
         <defs>
           <linearGradient id={`area-${gid}`} x1="0" x2="0" y1="0" y2="1">

@@ -1,0 +1,49 @@
+/* /roadmap: Live / Next / Later. Same flat cards as /about; one line drawing per item. */
+.rm { max-width: 1160px; margin: 0 auto; padding: 28px 32px 48px; }
+
+.rm-hero { position: relative; background: var(--brand); border-radius: 32px; padding: 56px; overflow: hidden; color: #fff; }
+.rm-hero::before { content: ""; position: absolute; inset: 0; background-image: radial-gradient(circle, rgba(255, 255, 255, .13) 1.4px, transparent 2px); background-size: 30px 30px; pointer-events: none; }
+.rm-hero > * { position: relative; }
+.rm-kicker { font-size: 13px; font-weight: 900; text-transform: uppercase; letter-spacing: .1em; color: rgba(255, 255, 255, .75); }
+.rm-hero h1 { margin-top: 14px; font-size: clamp(36px, 5.2vw, 64px); line-height: 1; font-weight: 1000; letter-spacing: -.04em; }
+.rm-hero h1 span { color: var(--up); }
+.rm-sub { margin-top: 18px; font-size: 18px; line-height: 1.5; max-width: 56ch; color: rgba(255, 255, 255, .9); }
+.rm-jump { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
+.rm-jump a { padding: 10px 18px; border-radius: 99px; border: 2px solid rgba(255, 255, 255, .35); color: #fff; font-weight: 900; text-decoration: none; }
+.rm-jump a:hover { border-color: #fff; }
+
+.rm-phase { margin-top: 64px; scroll-margin-top: 24px; }
+.rm-phase-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; }
+.rm-phase h2 { display: flex; align-items: center; gap: 12px; font-size: 32px; font-weight: 1000; letter-spacing: -.03em; }
+.rm-phase-head p { color: var(--mut); font-weight: 700; }
+.rm-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--mut); }
+.rm-live .rm-dot { background: var(--up); box-shadow: 0 0 14px var(--up); }
+.rm-next .rm-dot { background: var(--sky); }
+.rm-later .rm-dot { background: var(--warn); }
+
+.rm-grid { list-style: none; padding: 0; margin-top: 20px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.rm-item { background: var(--s1); border: 1px solid var(--line2); border-radius: 22px; padding: 22px; }
+.rm-live .rm-item { border-color: rgba(61, 255, 176, .3); }
+.rm-art { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 18px; background: var(--s2); color: var(--tx); }
+.rm-art .rm-a1 { stroke: var(--up); fill: none; }
+.rm-art circle.rm-a1 { fill: var(--up); stroke: none; }
+.rm-art .rm-a2 { fill: var(--sky); stroke: var(--sky); }
+.rm-art .rm-a3 { fill: none; stroke: var(--warn); }
+.rm-art circle.rm-a3 { fill: var(--warn); stroke: none; }
+.rm-item h3 { margin-top: 16px; font-size: 19px; font-weight: 900; letter-spacing: -.015em; }
+.rm-item p { margin-top: 8px; color: var(--mut); line-height: 1.55; font-size: 15px; }
+
+.rm-explore { background: var(--s1); border: 1px dashed var(--line2); border-radius: 22px; padding: 24px; }
+.rm-explore h2 { font-size: 22px; }
+.rm-explore p { margin-top: 8px; color: var(--mut); line-height: 1.55; }
+
+.rm-fine { margin-top: 36px; color: var(--mut); font-size: 14px; line-height: 1.6; max-width: 80ch; }
+.rm-fine a { color: var(--sky); }
+
+@media (max-width: 900px) { .rm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) {
+  .rm { padding: 16px 14px 36px; }
+  .rm-hero { padding: 36px 24px; border-radius: 24px; }
+  .rm-grid { grid-template-columns: minmax(0, 1fr); }
+  .rm-phase h2 { font-size: 26px; }
+}

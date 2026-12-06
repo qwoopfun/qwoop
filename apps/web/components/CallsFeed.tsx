@@ -198,12 +198,14 @@ function ReportForm({ onSend, onClose }: { onSend: (reason: string) => Promise<b
 function Head({ address, now, time, children }: { address: string; now: number; time: number; children?: React.ReactNode }) {
   return (
     <header className="call-head">
-      <span className="call-av">
+      <Link href={`/u/${address}`} className="call-av" tabIndex={-1} aria-hidden>
         <WalletDot address={address} />
-      </span>
+      </Link>
       <span className="call-who">
         <b title={address}>
-          <Name address={address} />
+          <Link href={`/u/${address}`} className="plink">
+            <Name address={address} />
+          </Link>
         </b>
         <span className="fine">
           <time dateTime={new Date(time * 1000).toISOString()}>{fmtAge(now - time)}</time>

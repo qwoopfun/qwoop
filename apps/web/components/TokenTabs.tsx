@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState } from 'react'
 import { fmtAge, fmtAlgo, fmtBps, fmtPrice, fmtTokens } from '@/lib/format'
 import type { TokenView } from '@/lib/view'
@@ -78,10 +79,12 @@ export function TokenTabs({ ticker, now, trades, holders, holderCount, tradeCoun
               <div key={i} className="drow">
                 <span className={r.side === 'sell' ? 'dn' : r.side === 'buy' ? 'up' : 'sky'}>{SIDE[r.side]}</span>
                 <span className="who" title={r.trader}>
-                  <WalletDot address={r.trader} />
-                  <span className="who-name">
+                  <Link href={`/u/${r.trader}`} className="who-dot" tabIndex={-1} aria-hidden>
+                    <WalletDot address={r.trader} />
+                  </Link>
+                  <Link href={`/u/${r.trader}`} className="who-name plink">
                     <Name address={r.trader} />
-                  </span>
+                  </Link>
                 </span>
                 <span className="r tnum">{fmtAlgo(r.algo)}</span>
                 <span className="r tnum">{fmtTokens(r.tokens)}</span>
@@ -109,11 +112,13 @@ export function TokenTabs({ ticker, now, trades, holders, holderCount, tradeCoun
                 <div key={h.address + (h.tag ?? '')} className="drow">
                   <span className="mut tnum">{i + 1}</span>
                   <span className="who" title={h.address}>
-                    <WalletDot address={h.address} />
+                    <Link href={`/u/${h.address}`} className="who-dot" tabIndex={-1} aria-hidden>
+                      <WalletDot address={h.address} />
+                    </Link>
                     <span className="who-text">
-                      <span className="who-name">
+                      <Link href={`/u/${h.address}`} className="who-name plink">
                         <Name address={h.address} />
-                      </span>
+                      </Link>
                       {h.tag && <span className="tag">{h.tag}</span>}
                     </span>
                   </span>

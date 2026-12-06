@@ -76,12 +76,14 @@ const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.strin
 
 export const social = {
   /** One coin's calls when `launch` is given: `?launchId=&factory=` (launch ids repeat across factories). */
-  calls: (o: { tab: CallTab; launch?: LaunchRef; cursor?: string; limit?: number }) => {
+  calls: (o: { tab: CallTab; launch?: LaunchRef; author?: string; cursor?: string; limit?: number }) => {
     const q = new URLSearchParams({ tab: o.tab, limit: String(o.limit ?? 20) })
     if (o.launch) {
       q.set('launchId', o.launch.launchId)
       if (o.launch.factoryAppId) q.set('factory', o.launch.factoryAppId)
     }
+    // one writer's calls (a profile page)
+    if (o.author) q.set('author', o.author)
     if (o.cursor) q.set('cursor', o.cursor)
     return call<{ calls: CallItem[]; next: string | null }>(`/v1/calls?${q}`)
   },
@@ -89,6 +91,8 @@ export const social = {
   remove: (id: string) => call<{ ok: true }>(`/v1/me/calls/${id}`, { method: 'DELETE' }),
   like: (id: string, on: boolean) => call<{ liked: boolean; likes: number }>(`/v1/me/calls/${id}/like`, { method: on ? 'POST' : 'DELETE' }),
   follow: (address: string, on: boolean) => call<{ following: boolean }>(`/v1/me/follows/${address}`, { method: on ? 'POST' : 'DELETE' }),
+  /** The wallets the signed-in wallet follows (at most 1,000). */
+  following: () => call<{ following: string[] }>('/v1/me/follows'),
   /** A report on a post (its id), a thesis (its txid) or a launch (its asset id: launch ids repeat across factories). */
   report: (target: 'post' | 'thesis' | 'launch', targetId: string, reason: string) => call<{ id: string }>('/v1/me/reports', post({ target, targetId, reason })),
   /** Add a launch to the signed-in wallet's watchlist, or take it off. */

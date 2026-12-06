@@ -1,0 +1,58 @@
+/* /u/<address>: a wallet's public profile. Flat like the rest: panels on --s1, lines on --line2. Phones first: one column, nothing wider than the screen. */
+.pf { max-width: 880px; }
+
+.pf-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 16px; }
+.pf-av .wdot { width: 72px; height: 72px; border-radius: 22px; box-shadow: 0 0 0 1px var(--line2); }
+.pf-id { min-width: 0; display: grid; gap: 6px; }
+.pf-id h1 { font-size: 34px; font-weight: 900; letter-spacing: -.03em; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-addr { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; color: var(--mut); font-size: 14px; font-weight: 700; }
+.pf-icon { display: inline-grid; place-items: center; width: 40px; height: 40px; margin: -8px -6px; border-radius: 10px; color: var(--mut); }
+.pf-icon:hover { color: var(--tx); background: var(--s2); }
+.pf-ext { display: inline-flex; align-items: center; min-height: 40px; }
+.pf-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.pf-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; border: 1px solid var(--line2); background: var(--s1); }
+.pf-btn:hover { background: var(--s2); }
+.pf-follow { min-height: 40px; padding: 8px 18px; font-size: 14px; }
+.pf-follow:not(.on) { background: var(--brand); border-color: var(--brand); color: #fff; }
+.pf-follow:not(.on):hover:not(:disabled) { background: var(--brand-h); }
+
+.pf .demo-note { margin: 14px 0 0; }
+
+.pf-stats-wrap { margin-top: 24px; display: grid; gap: 12px; }
+.pf-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.pf-stats > div { background: var(--s1); border: 1px solid var(--line2); border-radius: 16px; padding: 12px 14px; min-width: 0; }
+.pf-stats dt { font-size: 12px; font-weight: 800; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-stats dd { margin-top: 4px; font-size: 20px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-pnl { background: var(--s1); border: 1px solid var(--line2); border-radius: 16px; padding: 14px; display: grid; gap: 8px; }
+.pf-pnl-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.pf-pnl-v { font-size: 28px; font-weight: 900; letter-spacing: -.02em; }
+.pf-pnl-v .fine { font-size: 13px; font-weight: 700; }
+.pf-pnl-v .mut { font-size: 16px; font-weight: 700; }
+
+.pf-tabs { display: flex; gap: 4px; margin-top: 26px; border-bottom: 1px solid var(--line2); padding-bottom: 8px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.pf-tabs::-webkit-scrollbar { display: none; }
+.pf-tabs button { flex: none; display: inline-flex; align-items: center; min-height: 40px; padding: 6px 14px; border-radius: 99px; color: var(--mut); font-weight: 800; font-size: 14px; white-space: nowrap; }
+.pf-tabs button:hover { color: var(--tx); background: var(--s2); }
+.pf-tabs button.on { color: var(--tx); background: var(--s3); }
+.pf-panel { padding-top: 10px; min-width: 0; }
+.pf-creator { margin: 4px 0 8px; }
+.pf-creator b { color: var(--tx); font-weight: 800; }
+.pf-coins .cp-row { min-height: 56px; }
+
+@media (max-width: 760px) {
+  .pf-head { grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
+  .pf-av .wdot { width: 56px; height: 56px; border-radius: 18px; }
+  .pf-id h1 { font-size: 26px; }
+  .pf-actions { grid-column: 1 / -1; justify-content: stretch; }
+  .pf-actions > * { flex: 1 1 0; }
+  .pf-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* first seen takes the last row on its own */
+  .pf-stats > div:last-child { grid-column: 1 / -1; }
+  .pf-stats dd { font-size: 18px; }
+  .pf-pnl-v { font-size: 24px; }
+  /* the positions table keeps three columns on a phone (globals: .mine) */
+  .pf .mine .drow { gap: 8px; padding: 10px 4px; }
+}
+@media (pointer: coarse) {
+  .pf .seg2 button { min-height: 40px; min-width: 44px; }
+}
