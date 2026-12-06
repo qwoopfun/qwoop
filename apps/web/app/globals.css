@@ -153,7 +153,7 @@ a.lrow:hover { background: var(--s1); }
 .seg2 .on { background: var(--s3); color: var(--tx); }
 .ohlc { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--mut); min-height: 18px; margin: 10px 0 4px; }
 .ohlc-t { color: var(--tx); font-weight: 700; }
-.chart svg { width: 100%; height: auto; display: block; touch-action: pan-y; cursor: crosshair; user-select: none; }
+.chart-canvas { position: relative; width: 100%; user-select: none; }
 .chart .grid { stroke: var(--line); stroke-width: 1; }
 .chart .base { stroke: var(--line2); stroke-width: 1; }
 .chart .axis { fill: var(--mut); font-size: 12px; font-family: var(--font-nunito), sans-serif; font-variant-numeric: tabular-nums; }
