@@ -322,19 +322,25 @@ export function launchPath(r: LaunchRef, rest = '', more = ''): string {
   return `/v1/launches/${encodeURIComponent(r.launchId)}${rest}${q ? `?${q}` : ''}`
 }
 
-const cached = (revalidate?: number) => (revalidate !== undefined ? { next: { revalidate } } : undefined)
+/**
+ * Live data in the browser skips the HTTP cache: the API marks it public for 2-5 s (for a CDN), and a
+ * reload right after a WebSocket event or a poll would otherwise get the browser's copy from a block or
+ * two ago. Server renders pass `revalidate` instead and keep Next's data cache.
+ */
+const fresh = { cache: 'no-cache' } as const
+const cached = (revalidate?: number) => (revalidate !== undefined ? { next: { revalidate } } : fresh)
 
 export const api = {
-  status: () => call<Status>('/v1/status'),
-  launches: (sort: string, limit = 60, spark?: string) => call<{ launches: LaunchSummary[] }>(`/v1/launches?sort=${encodeURIComponent(sort)}&limit=${limit}${spark ? `&spark=${encodeURIComponent(spark)}` : ''}`),
+  status: () => call<Status>('/v1/status', fresh),
+  launches: (sort: string, limit = 60, spark?: string) => call<{ launches: LaunchSummary[] }>(`/v1/launches?sort=${encodeURIComponent(sort)}&limit=${limit}${spark ? `&spark=${encodeURIComponent(spark)}` : ''}`, fresh),
   /** The launch behind an ASA (asset ids are unique across factories). */
   launchOfAsset: (asset: string, revalidate?: number) => call<LaunchRef>(`/v1/assets/${asset}`, cached(revalidate)),
   launch: (r: LaunchRef, revalidate?: number) => call<LaunchDetail>(launchPath(r), cached(revalidate)),
-  trades: (r: LaunchRef, limit = 60) => call<{ trades: TradeRow[] }>(launchPath(r, '/trades', `limit=${limit}`)),
-  candles: (r: LaunchRef, span = '1m', limit = 1500) => call<{ candles: Candle[] }>(launchPath(r, '/candles', `span=${span}&limit=${limit}`)),
-  holders: (r: LaunchRef) => call<{ holders: HolderRow[] }>(launchPath(r, '/holders', 'limit=20')),
-  theses: (r: LaunchRef, minAlgo = '10000000') => call<{ theses: Thesis[] }>(launchPath(r, '/theses', `minAlgo=${minAlgo}&limit=20`)),
-  positions: (address: string) => call<Positions>(`/v1/accounts/${address}/positions`),
+  trades: (r: LaunchRef, limit = 60) => call<{ trades: TradeRow[] }>(launchPath(r, '/trades', `limit=${limit}`), fresh),
+  candles: (r: LaunchRef, span = '1m', limit = 1500) => call<{ candles: Candle[] }>(launchPath(r, '/candles', `span=${span}&limit=${limit}`), fresh),
+  holders: (r: LaunchRef) => call<{ holders: HolderRow[] }>(launchPath(r, '/holders', 'limit=20'), fresh),
+  theses: (r: LaunchRef, minAlgo = '10000000') => call<{ theses: Thesis[] }>(launchPath(r, '/theses', `minAlgo=${minAlgo}&limit=20`), fresh),
+  positions: (address: string) => call<Positions>(`/v1/accounts/${address}/positions`, fresh),
   profile: (address: string) => call<AccountSummary>(`/v1/accounts/${address}/summary`),
   creator: (address: string) => call<CreatorView>(`/v1/creators/${address}`),
   rewards: (address: string) => call<RewardsView>(`/v1/rewards/${address}`),
@@ -343,13 +349,13 @@ export const api = {
   poolQuote: (r: LaunchRef, side: 'buy' | 'sell', amount: string, signal?: AbortSignal) =>
     call<{ amountOut?: Micro; tokensOut?: Micro; algoOut?: Micro }>(
       `/v1/quote?${[`launchId=${encodeURIComponent(r.launchId)}`, factoryParam(r), `side=${side}`, `amount=${amount}`].filter(Boolean).join('&')}`,
-      signal ? { signal } : undefined,
+      signal ? { ...fresh, signal } : fresh,
     ),
-  marketTokens: (q: string) => call<{ tokens: MarketToken[]; algoUsd?: number | null; alarm?: boolean }>(`/v1/market/tokens${q ? `?${q}` : ''}`),
+  marketTokens: (q: string) => call<{ tokens: MarketToken[]; algoUsd?: number | null; alarm?: boolean }>(`/v1/market/tokens${q ? `?${q}` : ''}`, fresh),
   marketToken: (asset: string, revalidate?: number) => call<{ token: MarketToken; algoUsd?: number | null; alarm?: boolean }>(`/v1/market/tokens/${encodeURIComponent(asset)}`, cached(revalidate)),
-  marketTrades: (asset: string, limit = 50) => call<{ trades: MarketTrade[] }>(`/v1/market/tokens/${encodeURIComponent(asset)}/trades?limit=${limit}`),
-  marketHolders: (asset: string) => call<MarketHolders>(`/v1/market/tokens/${encodeURIComponent(asset)}/holders`),
-  marketCandles: (asset: string, span: string, limit = 500) => call<{ candles: MarketCandle[] }>(`/v1/market/tokens/${encodeURIComponent(asset)}/candles?span=${encodeURIComponent(span)}&limit=${limit}`),
+  marketTrades: (asset: string, limit = 50) => call<{ trades: MarketTrade[] }>(`/v1/market/tokens/${encodeURIComponent(asset)}/trades?limit=${limit}`, fresh),
+  marketHolders: (asset: string) => call<MarketHolders>(`/v1/market/tokens/${encodeURIComponent(asset)}/holders`, fresh),
+  marketCandles: (asset: string, span: string, limit = 500) => call<{ candles: MarketCandle[] }>(`/v1/market/tokens/${encodeURIComponent(asset)}/candles?span=${encodeURIComponent(span)}&limit=${limit}`, fresh),
   build: (method: string, body: Record<string, unknown>) => call<TxQuote>(`/v1/tx/${method}`, { method: 'POST', body: JSON.stringify(body), credentials: 'include' }),
   submit: (quoteId: string, signed: string[]) => call<TxResult>('/v1/tx/submit', { method: 'POST', body: JSON.stringify({ quoteId, signed }), credentials: 'include' }),
 }
