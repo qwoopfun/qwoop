@@ -9,6 +9,7 @@ import { type LaunchSummary, micro } from './api'
 import { DEMO_NOW, type DemoToken } from './demo'
 import type { LaunchRef } from './launch'
 import { summaryView } from './live'
+import { notOfficial } from './reserved'
 import { type TokenView, tokenView } from './view'
 
 export const INTERVALS = ['5m', '1h', '6h', '24h'] as const
@@ -266,4 +267,30 @@ export function quickBuyBlocked(r: CoinRow, amount: bigint | null): string | nul
     if (amount > cap) return `Above the Window cap of ${Number(cap) / 1e6} ALGO per wallet`
   }
   return null
+}
+
+// ---------------------------------------------------------------- next to bond
+
+/** Below this, no coin is shown as "next to bond": a coin at 2% is not close to anything. */
+export const NEXT_TO_BOND_MIN_PCT = 10
+
+/**
+ * The home's "Next to bond" (7 Dec): the coin on its curve with the most progress, at least minPct,
+ * never one whose name or ticker copies a well-known token. Attention spread over many coins at once
+ * fills none of them; one coin in front gives the next buyer one place to go. Null when none qualifies.
+ */
+export function nextToBond(rows: readonly CoinRow[], minPct = NEXT_TO_BOND_MIN_PCT): CoinRow | null {
+  let best: CoinRow | null = null
+  for (const r of rows) {
+    if (r.status !== 'curve' || r.t.progress < minPct) continue
+    if (notOfficial(r.t.ticker, r.t.name, r.t.asset, undefined, { creator: r.t.creator, factoryAppId: r.t.factoryAppId }) !== null) continue
+    if (best === null || BigInt(r.t.curve.realAlgo) > BigInt(best.t.curve.realAlgo)) best = r
+  }
+  return best
+}
+
+/** The ALGO still to come in before the curve completes, in whole ALGO, rounded up. */
+export function algoToBond(r: CoinRow, p: C.CurveParams = C.DEFAULT_PARAMS): number {
+  const left = p.targetAlgo - BigInt(r.t.curve.realAlgo)
+  return left <= 0n ? 0 : Number((left + 999_999n) / 1_000_000n)
 }

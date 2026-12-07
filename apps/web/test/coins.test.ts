@@ -2,7 +2,7 @@ import * as C from '@qwoop/curve'
 import { describe, expect, it } from 'vitest'
 import { activeEntry } from '../lib/nav'
 import type { LaunchSummary } from '../lib/api'
-import { INTERVALS, columnHref, columnValue, coinsHref, demoCoinRow, liveCoinRow, parseAlgo, parseCoinsQuery, quickBuyBlocked, sortByColumn, tabRows } from '../lib/coins'
+import { INTERVALS, type CoinRow, algoToBond, columnHref, columnValue, coinsHref, demoCoinRow, liveCoinRow, nextToBond, parseAlgo, parseCoinsQuery, quickBuyBlocked, sortByColumn, tabRows } from '../lib/coins'
 import { demoTokens } from '../lib/demo'
 import { tokenView } from '../lib/view'
 
@@ -183,5 +183,37 @@ describe('the main navigation', () => {
     expect(activeEntry('/stats', '')).toBe('stats')
     expect(activeEntry('/t/123', '')).toBeNull()
     expect(activeEntry('/coinsx', '')).toBeNull()
+  })
+})
+
+describe('next to bond', () => {
+  const base = demoCoinRow(demoTokens()[0]!, '24h')
+  const row = (o: { asset: string; ticker?: string; name?: string; status?: CoinRow['status']; real: bigint }): CoinRow => {
+    const progress = Number((o.real * 100n) / C.DEFAULT_PARAMS.targetAlgo)
+    return { ...base, status: o.status ?? 'curve', t: { ...base.t, asset: o.asset, ticker: o.ticker ?? `T${o.asset}`, name: o.name ?? `Token ${o.asset}`, progress, curve: { realAlgo: o.real.toString(), tokenReserve: '1' } } }
+  }
+
+  it('is the coin on its curve with the most ALGO in it, from 10% of the target', () => {
+    expect(nextToBond([])).toBeNull()
+    // under 10% (4,000 ALGO of 40,000): nothing is close yet
+    expect(nextToBond([row({ asset: '1', real: 3_999_000_000n })])).toBeNull()
+    const derby = row({ asset: '2', real: 12_966_000_000n })
+    const poq = row({ asset: '3', real: 12_401_000_000n })
+    expect(nextToBond([poq, derby, row({ asset: '4', real: 4_969_000_000n })])?.t.asset).toBe('2')
+    // a full curve waiting for its graduation, a graduated coin and an open Window are not on offer
+    expect(nextToBond([poq, row({ asset: '5', status: 'completed', real: 40_000_000_000n }), row({ asset: '6', status: 'graduated', real: 40_000_000_000n }), row({ asset: '7', status: 'window', real: 30_000_000_000n })])?.t.asset).toBe('3')
+  })
+
+  it('never puts a coin that copies a well-known name in front', () => {
+    const fake = row({ asset: '8', ticker: 'USDC', real: 30_000_000_000n })
+    const real = row({ asset: '9', real: 5_000_000_000n })
+    expect(nextToBond([fake, real])?.t.asset).toBe('9')
+    expect(nextToBond([fake])).toBeNull()
+  })
+
+  it('says what is still missing, in whole ALGO rounded up', () => {
+    expect(algoToBond(row({ asset: '1', real: 12_966_000_000n }))).toBe(27_034)
+    expect(algoToBond(row({ asset: '1', real: 39_999_000_001n }))).toBe(1)
+    expect(algoToBond(row({ asset: '1', real: 40_000_000_000n }))).toBe(0)
   })
 })

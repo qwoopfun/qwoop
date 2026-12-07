@@ -243,6 +243,8 @@ export function LaunchForm() {
         )}
         <dt>Network fee</dt>
         <dd>paid by Qwoop</dd>
+        <dt>Bond bonus</dt>
+        <dd className="up">+100 ALGO to you when your curve fills</dd>
         <dt>Total from your wallet</dt>
         <dd>~{fmtAlgo(total)} ALGO</dd>
       </dl>
@@ -276,6 +278,10 @@ export function LaunchForm() {
       <p className="fine">
         1,000,000,000 tokens, 6 decimals. Nobody can mint more, freeze or claw back. Your first buy, if any, comes first, on the fresh curve from the start price. Then the first 10 blocks (~28 s) are the Window, where every
         deposit gets the same price. Then the bonding curve, then Tinyman v2 with the liquidity locked forever. Nothing about the token can be changed after launch. Read the <Link href="/risks">risks</Link> first.
+      </p>
+      <p className="fine">
+        Bond bonus: when your token&apos;s curve fills and it moves to Tinyman, Qwoop sends 100 ALGO to the wallet that launched it, within 7 days. One bonus per token. It is paid by the Qwoop team, not by the contract, so it
+        can end for new launches at any time; a token launched while it is on keeps it. It is not paid when the curve was filled mostly by the creator&apos;s own wallets.
       </p>
       <VestingNote current>
         <p className="fine">Window shares on a new launch unlock over time: 25% when the Window settles, right after it closes, and the rest linearly over the next 48 hours.</p>

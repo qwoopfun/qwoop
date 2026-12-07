@@ -1093,3 +1093,18 @@ a.wallet-who:hover { background: var(--s2); }
 .locks-table .drow { grid-template-columns: minmax(0, 1.6fr) 1fr 1.4fr 1fr; }
 .locks-table .locks-acts { grid-column: 1 / -1; }
 @media (prefers-reduced-motion: reduce) { .locks-form { animation: none; } }
+
+/* next to bond (7 Dec): the coin closest to graduation, in front of the coins list */
+.ntb { display: flex; flex-direction: column; gap: 9px; margin: 0 0 10px; padding: 12px 12px 11px; border: 1px solid rgba(61, 255, 176, .35); border-radius: 14px; background: linear-gradient(180deg, rgba(61, 255, 176, .08), rgba(61, 255, 176, .02)); }
+a.ntb:hover { border-color: var(--up); }
+.ntb-tag { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--up); }
+.ntb-tag .live-dot { width: 8px; height: 8px; }
+.ntb-main { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.ntb-id { display: flex; flex-direction: column; min-width: 0; }
+.ntb-id b { font-size: 16px; font-weight: 900; }
+.ntb-id .mut { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ntb-pct { font-size: 22px; font-weight: 900; color: var(--up); }
+.ntb .progress { height: 8px; }
+.ntb-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--mut); }
+.ntb-foot b { color: var(--tx); font-weight: 800; }
+.ntb-cta { flex: none; font-size: 13px; font-weight: 800; color: #00131f; background: var(--up); border-radius: 99px; padding: 5px 14px; }
