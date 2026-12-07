@@ -16,6 +16,7 @@ import { clientIp, ipGroup } from './ip.js'
 import { toJson } from './json.js'
 import { authRoutes } from './routes/auth.js'
 import { callsMeRoutes, callsRoutes } from './routes/calls.js'
+import { scheduledRoutes } from './routes/scheduled.js'
 import { leaderboardRoutes } from './routes/leaderboard.js'
 import { linksRoutes } from './routes/links.js'
 import { meRoutes } from './routes/me.js'
@@ -232,6 +233,7 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   await app.register(marketRoutes, { prefix: '/v1' })
   await app.register(burnsRoutes, { prefix: '/v1' })
   await app.register(linksRoutes, { prefix: '/v1' })
+  await app.register(scheduledRoutes, { prefix: '/v1' })
   await app.register(referralsRoutes, { prefix: '/v1' })
   await app.register(callsMeRoutes, { prefix: '/v1/me' })
   await app.register(txRoutes, { prefix: '/v1/tx' })

@@ -7,11 +7,11 @@ import { useWallet, useWalletPreload } from '@/lib/wallet'
 import { BrandIcon, Icon } from './bits'
 
 /** People write these links: no referrer, no ranking credit, a new tab. */
-const REL = 'noopener noreferrer nofollow ugc'
+export const REL = 'noopener noreferrer nofollow ugc'
 const EMPTY: Links = { website: null, x: null, telegram: null, discord: null }
 
 /** The set links as anchors; the API stores them cleaned, and the hrefs are checked again here. */
-function anchors(l: Links): { key: string; href: string; label: string; icon: React.ReactNode }[] {
+export function anchors(l: Links): { key: string; href: string; label: string; icon: React.ReactNode }[] {
   const out: { key: string; href: string; label: string; icon: React.ReactNode }[] = []
   if (l.website?.startsWith('https://')) {
     let host = l.website

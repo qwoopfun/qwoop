@@ -7,10 +7,11 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { fmtAlgo, fmtBps, fmtTokens } from '@/lib/format'
 import { type ImageUploads, imageUploads, uploadImage } from '@/lib/image'
+import { SCHEDULE_MAX_MS, SCHEDULE_MIN_MS, fromLocalInput, launchBody, scheduled, toLocalInput, whenText } from '@/lib/scheduled'
 import { useSession } from '@/lib/useSession'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
 import { useWalletPreload } from '@/lib/wallet'
-import { ConnectButton, useIsFalcon } from './Wallet'
+import { ConnectButton, openWallet, useIsFalcon } from './Wallet'
 import { VestingNote } from './VestingNote'
 
 // the creator's first buy is capped like a Window wallet: at most 2% of the supply, bought on the fresh curve
@@ -23,9 +24,10 @@ const NAME_MAX_BYTES = 32
 const URL_MAX_BYTES = 96
 const utf8Bytes = (s: string) => new TextEncoder().encode(s).length
 
-async function sha256(text: string): Promise<string> {
-  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
-  return btoa(String.fromCharCode(...d))
+// a schedule's default time: the next quarter hour at least an hour away
+const defaultWhen = () => {
+  const q = 15 * 60_000
+  return toLocalInput(Math.ceil((Date.now() + 60 * 60_000) / q) * q)
 }
 
 /**
@@ -50,6 +52,11 @@ export function LaunchForm() {
   const [xHandle, setXHandle] = useState('')
   const [telegram, setTelegram] = useState('')
   const [discord, setDiscord] = useState('')
+  // launch now, or schedule it: a countdown page and a time people can be there for the Window (lib/scheduled.ts)
+  const [mode, setMode] = useState<'now' | 'later'>('now')
+  const [when, setWhen] = useState('')
+  const [saving, setSaving] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null })
+  useEffect(() => setWhen((w) => w || defaultWhen()), [])
   const session = useSession()
   const [uploads, setUploads] = useState<ImageUploads | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
@@ -96,7 +103,9 @@ export function LaunchForm() {
       buyQuote = null
     }
   }
-  const ok = nameOk && tickerOk && imageOk && buyOk
+  const whenAt = fromLocalInput(when)
+  const whenOk = whenAt !== null && whenAt >= Date.now() + SCHEDULE_MIN_MS && whenAt <= Date.now() + SCHEDULE_MAX_MS
+  const ok = nameOk && tickerOk && imageOk && buyOk && (mode === 'now' || whenOk)
   const busy = tx.phase === 'building' || tx.phase === 'signing' || tx.phase === 'sending'
   // sent but not yet confirmed: the form stays locked, so the launch fee is never paid twice
   const sent = tx.phase === 'done'
@@ -111,7 +120,9 @@ export function LaunchForm() {
             ? 'The image must be an IPFS link: ipfs://<CID> or https://<gateway>/ipfs/<CID>.'
             : !buyOk
               ? `Your first buy must be 0, or 0.1 to ${CAP_TEXT} ALGO.`
-              : null
+              : mode === 'later' && when !== '' && !whenOk
+                ? 'Pick a time at least 10 minutes from now and within the next 7 days.'
+                : null
   // an empty field disables the button too: say which, or the button looks broken
   const missing = [!name.trim() && 'a name', !ticker && 'a ticker', !image && 'an image (upload one or paste an IPFS link)'].filter(Boolean) as string[]
   const total = 10 + 0.2 + (buyOk ? buyAlgo : 0)
@@ -123,19 +134,55 @@ export function LaunchForm() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!ok || busy || sent) return
-    const r = await tx.run('launch', async () => ({
-      name: name.trim(),
-      unitName: ticker.toUpperCase(),
-      url: image.trim(),
-      metadataHash: await sha256(image.trim()),
-      creatorBuy: buyMicro.toString(),
-      falcon,
-      ...(about.trim() ? { thesis: about.trim() } : {}),
-      ...(links ? { links } : {}),
-    }))
-    if (r?.result) router.push(`/t/${r.result}`)
+    if (!ok || busy || sent || saving.busy) return
+    if (mode === 'later') return void schedule()
+    const r = await tx.run('launch', () => launchBody({ name, ticker, url: image, creatorBuy: buyMicro.toString(), thesis: about, links }, falcon))
+    // ?launched=1: the token page shows its creator the share buttons for the Window (LaunchedShare)
+    if (r?.result) router.push(`/t/${r.result}?launched=1`)
   }
+
+  // nothing is signed ahead: the schedule is a row on the API, the launch happens later from /soon/<id>
+  const schedule = async () => {
+    if (whenAt === null) return
+    setSaving({ busy: true, error: null })
+    try {
+      if (!session.address && !(await session.signIn())) throw new Error(session.error ?? 'Sign in with your wallet to schedule (no transaction).')
+      const r = await scheduled.create({
+        name: name.trim(),
+        unitName: ticker.toUpperCase(),
+        url: image.trim(),
+        creatorBuy: buyMicro.toString(),
+        startsAt: whenAt,
+        ...(about.trim() ? { thesis: about.trim() } : {}),
+        ...(links ? { links } : {}),
+      })
+      router.push(`/soon/${r.scheduled.id}`)
+    } catch (e) {
+      setSaving({ busy: false, error: (e as Error).message })
+    }
+  }
+
+  // the IPFS link field: the main way in without uploads, under "Advanced" with them
+  const imageField = (
+    <label>
+      <span>Image link</span>
+      <input
+        value={image}
+        onChange={(e) => {
+          setImage(e.target.value.trim())
+          setPreview(null)
+        }}
+        placeholder="ipfs://bafy…"
+        required={!uploads?.uploads}
+      />
+      <span className="fine">
+        An IPFS link to the image (ipfs://&lt;CID&gt;, or a gateway link ending in /ipfs/&lt;CID&gt;). It becomes the token&apos;s URL on chain for good, the way explorers and Haystack read it; Qwoop shows images from IPFS only.{' '}
+        <span className={urlBytes > URL_MAX_BYTES ? 'dn' : ''}>
+          {urlBytes}/{URL_MAX_BYTES} bytes.
+        </span>
+      </span>
+    </label>
+  )
 
   return (
     <form className="panel launch-form" onSubmit={(e) => void submit(e)}>
@@ -157,16 +204,24 @@ export function LaunchForm() {
           &quot;Not the official {clash.ticker}&quot;.
         </p>
       )}
-      {uploads?.uploads && tx.address && (
+      {uploads?.uploads && (
         <div className="img-pick">
           {/* eslint-disable-next-line @next/next/no-img-element -- a local preview (blob:) of the file just chosen */}
           {preview && <img src={preview} alt="" className="img-preview" />}
-          <label className="btn">
-            {upload.busy ? 'Uploading…' : preview ? 'Change image' : 'Upload an image'}
-            <input type="file" accept={uploads.kinds.map((k) => `image/${k}`).join(',')} hidden disabled={upload.busy || busy || sent} onChange={(e) => void pick(e.target.files?.[0])} />
-          </label>
+          {tx.address ? (
+            <label className="btn img-btn">
+              {upload.busy ? 'Uploading…' : preview ? 'Change image' : 'Upload an image'}
+              <input type="file" accept={uploads.kinds.map((k) => `image/${k}`).join(',')} hidden disabled={upload.busy || busy || sent} onChange={(e) => void pick(e.target.files?.[0])} />
+            </label>
+          ) : (
+            // no wallet yet: the same button connects one first, then picks the file
+            <button type="button" className="btn img-btn" onClick={openWallet}>
+              Upload an image
+            </button>
+          )}
           <span className="fine">
-            PNG, JPEG, GIF or WebP, up to {uploads.maxBytes / 1_000_000} MB. It goes on IPFS for good{session.address ? '' : '; your wallet signs in first (no transaction)'}.
+            PNG, JPEG, GIF or WebP, up to {uploads.maxBytes / 1_000_000} MB. It goes on IPFS for good
+            {tx.address ? (session.address ? '' : '; your wallet signs in first (no transaction)') : '; connect a wallet first'}.
           </span>
           {upload.error && (
             <span className="fine dn" role="alert">
@@ -175,24 +230,14 @@ export function LaunchForm() {
           )}
         </div>
       )}
-      <label>
-        <span>{uploads?.uploads && tx.address ? 'Or an image link' : 'Image link'}</span>
-        <input
-          value={image}
-          onChange={(e) => {
-            setImage(e.target.value.trim())
-            setPreview(null)
-          }}
-          placeholder="ipfs://bafy…"
-          required
-        />
-        <span className="fine">
-          An IPFS link to the image (ipfs://&lt;CID&gt;, or a gateway link ending in /ipfs/&lt;CID&gt;). It becomes the token&apos;s URL on chain for good, the way explorers and Haystack read it; Qwoop shows images from IPFS only.{' '}
-          <span className={urlBytes > URL_MAX_BYTES ? 'dn' : ''}>
-            {urlBytes}/{URL_MAX_BYTES} bytes.
-          </span>
-        </span>
-      </label>
+      {uploads?.uploads ? (
+        <details className="adv" open={image !== '' && preview === null ? true : undefined}>
+          <summary>Advanced: paste an IPFS link instead</summary>
+          {imageField}
+        </details>
+      ) : (
+        imageField
+      )}
       <label>
         <span>Why this token (optional)</span>
         <textarea value={about} maxLength={280} rows={3} onChange={(e) => setAbout(e.target.value)} placeholder="One or two lines. It goes on chain with the launch and shows as the token's About." />
@@ -245,9 +290,32 @@ export function LaunchForm() {
         <dd>paid by Qwoop</dd>
         <dt>Bond bonus</dt>
         <dd className="up">+100 ALGO to you when your curve fills</dd>
-        <dt>Total from your wallet</dt>
+        <dt>{mode === 'later' ? 'From your wallet, when you launch' : 'Total from your wallet'}</dt>
         <dd>~{fmtAlgo(total)} ALGO</dd>
       </dl>
+      <fieldset className="launch-when">
+        <legend>When</legend>
+        <div className="when-seg" role="radiogroup" aria-label="When to launch">
+          <button type="button" role="radio" aria-checked={mode === 'now'} className={mode === 'now' ? 'on' : ''} onClick={() => setMode('now')}>
+            Launch now
+          </button>
+          <button type="button" role="radio" aria-checked={mode === 'later'} className={mode === 'later' ? 'on' : ''} onClick={() => setMode('later')}>
+            Schedule it
+          </button>
+        </div>
+        {mode === 'later' && (
+          <label>
+            <span>Launch time (your time zone)</span>
+            <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} min={toLocalInput(Date.now() + SCHEDULE_MIN_MS)} max={toLocalInput(Date.now() + SCHEDULE_MAX_MS)} />
+            {whenAt !== null && <span className="fine">{whenText(whenAt).utc}</span>}
+          </label>
+        )}
+        <span className="fine">
+          {mode === 'later'
+            ? 'The Window lasts only 10 blocks (~28 s), so it fills when people know when to be there. You get a countdown page to share; at the time, you launch from it with your wallet. Nothing is signed or paid now, and you can cancel it.'
+            : 'The Window opens the moment your launch confirms and lasts ~28 s. To give people a time to be there, schedule it.'}
+        </span>
+      </fieldset>
       {problem && (
         <p className="fine dn" role="alert">
           {problem}
@@ -255,15 +323,26 @@ export function LaunchForm() {
       )}
       {!problem && missing.length > 0 && tx.address && (
         <p className="fine warn-note" role="status">
-          To launch, add {missing.join(', ')}.
+          To {mode === 'later' ? 'schedule' : 'launch'}, add {missing.join(', ')}.
         </p>
       )}
       {tx.address ? (
-        <button className="btn btn-brand wide" disabled={!ok || busy || sent}>
-          {busy ? PHASE_LABEL[tx.phase] : sent ? 'Launched' : 'Launch'}
-        </button>
+        mode === 'later' ? (
+          <button className="btn btn-brand wide" disabled={!ok || saving.busy}>
+            {saving.busy ? (session.busy ? 'Signing in…' : 'Saving…') : 'Schedule the launch'}
+          </button>
+        ) : (
+          <button className="btn btn-brand wide" disabled={!ok || busy || sent}>
+            {busy ? PHASE_LABEL[tx.phase] : sent ? 'Launched' : 'Launch'}
+          </button>
+        )
       ) : (
-        <ConnectButton label="Connect a wallet to launch" />
+        <ConnectButton label={mode === 'later' ? 'Connect a wallet to schedule' : 'Connect a wallet to launch'} />
+      )}
+      {saving.error && (
+        <p className="fine dn" role="alert">
+          {saving.error}
+        </p>
       )}
       {sent && tx.result && !tx.result.result && (
         <p className="fine up" role="status">

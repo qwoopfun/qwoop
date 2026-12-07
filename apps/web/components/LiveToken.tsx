@@ -7,6 +7,7 @@ import { type LiveExtras, detailView } from '@/lib/live'
 import { LOCKER_ON } from '@/lib/locker'
 import type { CallItem } from '@/lib/social'
 import type { TokenView } from '@/lib/view'
+import { LaunchedShare } from './LaunchedShare'
 import { LiveCalls } from './LiveCalls'
 import { LocksPanel } from './LocksPanel'
 import { TokenPageView } from './TokenPageView'
@@ -176,6 +177,7 @@ export function LiveToken({ asset, initialRef = null }: { asset: string; initial
       callList={callList}
       panel={
         <>
+          <LaunchedShare asset={asset} ticker={t.ticker} creator={t.creator} windowOpen={t.stage === 'window' && t.windowSecondsLeft > 0} />
           <TradePanel
             launchId={data.extras.launchId}
             factoryAppId={data.extras.factoryAppId}

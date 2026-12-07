@@ -1108,3 +1108,42 @@ a.ntb:hover { border-color: var(--up); }
 .ntb-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--mut); }
 .ntb-foot b { color: var(--tx); font-weight: 800; }
 .ntb-cta { flex: none; font-size: 13px; font-weight: 800; color: #00131f; background: var(--up); border-radius: 99px; padding: 5px 14px; }
+
+/* scheduled launches (7 Dec): the form's When switch, the countdown page, the share banner after a launch */
+.launch-when { border: 1px solid var(--line2); border-radius: 14px; padding: 14px; margin: 0; display: grid; gap: 10px; min-width: 0; }
+.launch-when legend { font-weight: 800; padding: 0 6px; }
+.when-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: var(--s2); }
+.when-seg button { min-height: 40px; border-radius: 9px; font-weight: 800; color: var(--mut); }
+.when-seg button.on { background: var(--s3); color: var(--tx); }
+.launch-form .adv { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.launch-form .adv summary { cursor: pointer; color: var(--mut); font-size: 14px; font-weight: 700; }
+.launch-form .adv[open] summary { margin-bottom: 10px; }
+.img-pick .img-btn { min-height: 44px; }
+@media (max-width: 560px) { .img-pick .img-btn { flex: 1 1 100%; justify-content: center; } }
+.soon { display: grid; gap: 14px; }
+.soon-card { display: grid; gap: 14px; }
+.soon-head { display: flex; gap: 16px; align-items: center; min-width: 0; }
+.soon-head .timg { border-radius: 22px; flex: none; }
+.soon-id { min-width: 0; display: grid; gap: 4px; }
+.soon-id h1 { font-size: 28px; line-height: 1.1; overflow-wrap: anywhere; }
+.soon-tick { color: var(--mut); font-weight: 800; }
+.soon-tag { font-size: 12px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: var(--up); }
+.soon-thesis { color: var(--tx); overflow-wrap: anywhere; }
+.soon-clock { display: grid; gap: 4px; justify-items: center; padding: 18px 12px; border-radius: 16px; background: var(--s2); border: 1px solid var(--line2); text-align: center; }
+.soon-clock b { font-size: 48px; font-weight: 1000; letter-spacing: -.03em; font-variant-numeric: tabular-nums; color: var(--up); line-height: 1; }
+.soon-clock span { color: var(--mut); font-size: 14px; }
+.soon-share { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.soon-share .share-x, .launched-share .share-x { background: var(--brand); color: #fff; text-decoration: none; }
+.soon-share .btn:not(.share-x), .launched-share .btn:not(.share-x) { border: 1px solid var(--line2); background: var(--s2); text-decoration: none; }
+.soon-creator { display: grid; gap: 10px; justify-items: start; }
+.soon-creator .wide { justify-self: stretch; }
+.launched-share { display: grid; gap: 10px; margin-bottom: 12px; padding: 14px; border-radius: 14px; background: linear-gradient(135deg, rgba(61,255,176,.16), rgba(61,255,176,.04)); border: 1px solid rgba(61,255,176,.45); }
+.launched-share-row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.launched-close { margin-left: auto; color: var(--mut); }
+.upc { display: grid; gap: 6px; margin-bottom: 12px; }
+.upc-head { font-size: 12px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: var(--mut); }
+.upc-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: var(--s1); border: 1px solid var(--line); text-decoration: none; color: var(--tx); min-width: 0; }
+.upc-row:hover { border-color: var(--line2); }
+.upc-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }
+.upc-name small { color: var(--mut); font-weight: 700; margin-left: 6px; }
+.upc-left { flex: none; font-weight: 900; font-variant-numeric: tabular-nums; color: var(--up); }

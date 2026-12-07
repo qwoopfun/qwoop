@@ -7,6 +7,7 @@ import { type CoinRow, TABS, TAB_SOURCE, type Tab, algoToBond, liveCoinRow, next
 import { fmtAge, fmtAlgo, fmtPct, fmtPrice } from '@/lib/format'
 import { Label, NotOfficial, OfficialQwoop } from './NotOfficial'
 import { Progress, ScoreBadge, TokenImage } from './bits'
+import { Upcoming } from './Upcoming'
 import { UsdCompact } from './Usd'
 
 /** The /coins table's tabs, without "Last trade" (the panel is narrow); the rows and their order come from lib/coins. */
@@ -171,6 +172,7 @@ export function CoinsBody({ demo, now: demoNow }: { demo?: readonly CoinRow[] | 
   return (
     <div className="cp">
       <NextToBond demo={demo} />
+      {!demo && <Upcoming />}
       <div className="ptabs scroll" role="group" aria-label="Sort coins">
         {PANEL_TABS.map((t) => (
           <button key={t} type="button" className={t === tab ? 'on' : ''} aria-pressed={t === tab} onClick={() => setTab(t)}>

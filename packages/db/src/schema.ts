@@ -433,6 +433,24 @@ export interface CallPayoutsTable {
   created_at: Timestamp
 }
 
+export interface ScheduledLaunchesTable {
+  id: string
+  creator: string
+  name: string
+  /** Upper case, as the launch writes it. */
+  unit_name: string
+  url: string
+  thesis: string | null
+  creator_buy: Generated<bigint>
+  website: string | null
+  x: string | null
+  telegram: string | null
+  discord: string | null
+  starts_at: Timestamp
+  cancelled_at: Timestamp | null
+  created_at: Timestamp
+}
+
 export interface ReportsTable {
   id: string
   target: 'thesis' | 'post' | 'launch'
@@ -732,6 +750,7 @@ export interface Database {
   profiles: ProfilesTable
   locks: LocksTable
   token_links: TokenLinksTable
+  scheduled_launches: ScheduledLaunchesTable
 }
 
 /** Every table, with the role that writes it. */
@@ -788,6 +807,7 @@ export const TABLE_WRITERS: Record<keyof Database, 'indexer' | 'api' | 'both'> =
   profiles: 'api',
   locks: 'indexer',
   token_links: 'api',
+  scheduled_launches: 'api',
 }
 
 export type Launch = Selectable<LaunchesTable>
