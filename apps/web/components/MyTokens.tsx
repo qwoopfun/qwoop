@@ -59,6 +59,9 @@ export function PositionsTable({ pos }: { pos: Positions }) {
     <div className="dtable mine">
       <div className="drow dhead">
         <span>Token</span>
+        <span className="r m-hold" title="On the curve, in the wallet and locked, together">
+          Holding
+        </span>
         <span className="r">On the curve</span>
         <span className="r">In wallet</span>
         <span className="r">Locked</span>
@@ -72,6 +75,7 @@ export function PositionsTable({ pos }: { pos: Positions }) {
       {pos.windowDeposits.map((d) => (
         <div key={`w${d.assetId}`} className="drow">
           <span>{d.name}</span>
+          <span className="r m-hold">–</span>
           <span className="r sky">{d.claimable ? 'Window closed: claim on its page' : 'in the Window'}</span>
           <span className="r">–</span>
           <span className="r">–</span>
@@ -87,6 +91,7 @@ export function PositionsTable({ pos }: { pos: Positions }) {
             <span>
               {p.name} <span className="ticker">{p.ticker}</span>
             </span>
+            <span className="r tnum m-hold">{fmtTokens(total)}</span>
             <span className="r tnum">{fmtTokens(micro(p.inApp))}</span>
             <span className="r tnum">{fmtTokens(micro(p.wallet))}</span>
             <span className="r tnum" title={micro(p.lockerLocked) > 0 ? `${fmtTokens(micro(p.lockerLocked))} in time-locks (QwoopLocker)` : undefined}>

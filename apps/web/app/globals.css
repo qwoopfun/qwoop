@@ -386,12 +386,14 @@ a.lrow:hover { background: var(--s1); }
 .theses li { padding: 12px 0; border-bottom: 1px solid var(--line); }
 .thesis-body { font-size: 15px; line-height: 1.5; margin-bottom: 6px; overflow-wrap: anywhere; }
 .mine .drow { grid-template-columns: minmax(0, 1.5fr) 1fr 1fr 1fr 1.1fr 1.2fr; }
+.mine .drow > .m-hold { display: none; }
 .mine a.drow:hover { background: var(--s1); }
 @media (max-width: 760px) {
   .wallet-pop { left: auto; right: 0; bottom: auto; top: calc(100% + 10px); }
-  /* on the curve, the value and the PnL stay; wallet and locked are on the token page */
+  /* the whole holding (curve, wallet and locked together), the value and the PnL stay; the split is on the token page */
   .mine .drow { grid-template-columns: minmax(0, 1fr) 80px 80px 90px; }
-  .mine .drow > :nth-child(3), .mine .drow > :nth-child(4) { display: none; }
+  .mine .drow > .m-hold { display: block; }
+  .mine .drow > :nth-child(3), .mine .drow > :nth-child(4), .mine .drow > :nth-child(5) { display: none; }
 }
 /* fingers: small controls get a 40 px target on touch screens */
 @media (pointer: coarse) {
