@@ -227,6 +227,7 @@ a.lrow:hover { background: var(--s1); }
 .pay-row b { font-size: 20px; font-weight: 900; }
 .pay-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 20px; }
 .pay-top .linkish { font-size: 14px; }
+.pay-meta { display: inline-flex; align-items: center; gap: 10px; }
 .pay input::placeholder { color: var(--mut); opacity: .55; }
 /* trade box head: big Buy / Sell tabs and the settings gear */
 .swap-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }

@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { type MarketCandle, type MarketHolders, type MarketToken, type MarketTrade, NETWORK, api } from '@/lib/api'
 import { fmtAge, fmtAlgo, fmtCompact, fmtPct, fmtPrice, fmtUsd, fmtUsdCompact, shortAddress } from '@/lib/format'
 import { TERMINAL_FEE_BPS, estimateBuy, estimateSell, explorer, fromBase, priceImpactBps, toBase, tokenLabel, tokenWarnings, wholeTokens } from '@/lib/market'
+import { maxBuyText, useAlgoBalance } from '@/lib/useAlgoBalance'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
 import { useSwapSettings } from '@/lib/useSwapSettings'
 import { WalletDot } from './bits'
@@ -390,6 +391,8 @@ function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: str
   const [side, setSide] = useState<'buy' | 'sell'>('buy')
   const [amount, setAmount] = useState('10')
   const [held, setHeld] = useState<bigint | null>(null)
+  // the wallet's spendable ALGO, shown on the buy side
+  const { spendable, reload: reloadAlgo } = useAlgoBalance()
   const decimals = t.decimals ?? 0
   const label = tokenLabel(t)
 
@@ -434,6 +437,7 @@ function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: str
         : await tx.run('marketSell', { assetId: t.assetId, tokensIn: inBase.toString(), slippageBps, falcon }, t.assetId)
     if (r) {
       void loadBalance()
+      reloadAlgo()
       onDone()
     }
   }
@@ -455,6 +459,10 @@ function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: str
           {side === 'sell' && held !== null ? (
             <button type="button" className="linkish" onClick={() => setAmount(fromBase(held, decimals))}>
               You have {fmtCompact(wholeTokens(held, decimals))}
+            </button>
+          ) : side === 'buy' && activeAddress && spendable !== null ? (
+            <button type="button" className="linkish" onClick={() => setAmount(maxBuyText(spendable))} title="Fills your balance minus 0.2 ALGO kept for network fees and the token opt-in">
+              You have {fmtAlgo(Number(spendable) / 1e6)} ALGO
             </button>
           ) : (
             <span className="fine" aria-hidden="true">

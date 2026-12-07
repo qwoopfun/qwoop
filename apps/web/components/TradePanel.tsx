@@ -1,7 +1,7 @@
 'use client'
 
 import * as C from '@qwoop/curve'
-import { cleanLabel } from '@qwoop/market'
+import { cleanLabel, windowClaimHold } from '@qwoop/market'
 import { useWallet, useWalletPreload } from '@/lib/wallet'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
@@ -11,6 +11,7 @@ import { explorerTx, fmtAlgo, fmtTokens } from '@/lib/format'
 import { findLaunch } from '@/lib/launch'
 import { TERMINAL_FEE_BPS, poolBuyInput, poolSellNet } from '@/lib/market'
 import { decimalToMicro, shareOf, useSwapSettings } from '@/lib/useSwapSettings'
+import { maxBuyText, useAlgoBalance } from '@/lib/useAlgoBalance'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
 import { VEST_CLOCK_MARGIN_S, type VestingTerms, freeInApp, shareVesting, vestingWords } from '@/lib/vesting'
 import type { Stage } from '@/lib/view'
@@ -58,7 +59,8 @@ const big = (v: string) => {
 /** The pool estimate, net of the Terminal fee, with that fee in ALGO, tied to the side and amount it was asked for. */
 type PoolQuote = { readonly key: string; readonly out: number; readonly fee: number } | null
 // the Window cap per wallet, written out in full (329.828901): a rounded figure would be just above it and refused
-const CAP_TEXT = (Number(C.windowWalletCap(C.DEFAULT_PARAMS, C.DEFAULT_FEES)) / 1e6).toString()
+const CAP_MICRO = C.windowWalletCap(C.DEFAULT_PARAMS, C.DEFAULT_FEES)
+const CAP_TEXT = (Number(CAP_MICRO) / 1e6).toString()
 /** A quote that does not answer in this time counts as failed (the panel shows Retry). */
 const QUOTE_TIMEOUT_MS = 8_000
 /** After a failed quote the panel asks again on its own this often, until one arrives. */
@@ -78,6 +80,8 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
   const [amount, setAmount] = useState('50')
   const [thesis, setThesis] = useState('')
   const [pos, setPos] = useState<Positions | null>(null)
+  // the wallet's spendable ALGO, shown on the paying side (a buy or a Window deposit)
+  const { spendable, reload: reloadAlgo } = useAlgoBalance(rev)
   const [posFailed, setPosFailed] = useState(false)
   const [poolQuote, setPoolQuote] = useState<PoolQuote>(null)
   const [poolError, setPoolError] = useState<string | null>(null)
@@ -118,6 +122,8 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
   const ref = useMemo(() => ({ factoryAppId, launchId }), [factoryAppId, launchId])
   const mine = findLaunch(pos?.positions, ref)
   const deposit = findLaunch(pos?.windowDeposits, ref)
+  // a held Window claim (packages/market holds.ts): the site waits until the date, the share stays in the contract
+  const held = deposit ? windowClaimHold(BigInt(factoryAppId), BigInt(launchId)) : null
 
   // qwoop-factory/2: the wallet's Window share vests. Its state comes from the chain (the curve box and
   // the share box, the same state the factory reads), and only for a wallet with a stake in this launch
@@ -243,6 +249,7 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
     if (r) {
       setThesis('')
       loadPositions()
+      reloadAlgo()
       onDone()
     }
   }
@@ -332,8 +339,15 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
               You have {fmtTokens(sellable)}
             </button>
           ) : stage === 'window' ? (
-            <button type="button" className="linkish" onClick={() => setAmount(CAP_TEXT)}>
-              Max
+            <span className="pay-meta">
+              {activeAddress && spendable !== null && <span className="fine">You have {fmtAlgo(Number(spendable) / 1e6)} ALGO</span>}
+              <button type="button" className="linkish" onClick={() => setAmount(activeAddress && spendable !== null ? maxBuyText(spendable, CAP_MICRO) : CAP_TEXT)}>
+                Max
+              </button>
+            </span>
+          ) : activeAddress && spendable !== null ? (
+            <button type="button" className="linkish" onClick={() => setAmount(maxBuyText(spendable))} title="Fills your balance minus 0.2 ALGO kept for network fees and the token opt-in">
+              You have {fmtAlgo(Number(spendable) / 1e6)} ALGO
             </button>
           ) : (
             <span className="fine" aria-hidden="true">
@@ -458,12 +472,18 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
       )}
       {activeAddress && (deposit || (stage === 'graduated' && claimMicro > 0n) || (isCreator && creatorFees > 0)) && (
         <div className="claims">
-          {deposit && (
+          {deposit && held !== null && deposit.claimable && (
+            <p className="fine" role="status">
+              Your Window share ({fmtAlgo(micro(deposit.deposited))} ALGO in) is safe in the contract, whole and in your name. Claims open on qwoop.fun on{' '}
+              {held.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}, together with token locks with vesting.
+            </p>
+          )}
+          {deposit && !(held !== null && deposit.claimable) && (
             <button className="btn wide" disabled={busy || !deposit.claimable} onClick={() => void claim('claimWindow')} title={deposit.claimable ? '' : 'The Window is still open'}>
               {deposit.claimable ? `Claim your Window share (${fmtAlgo(micro(deposit.deposited))} ALGO in)` : `In the Window: ${fmtAlgo(micro(deposit.deposited))} ALGO`}
             </button>
           )}
-          {stage === 'graduated' && claimMicro > 0n && (
+          {stage === 'graduated' && claimMicro > 0n && held === null && (
             <button className="btn wide" disabled={busy} onClick={() => void claim('claimTokens')}>
               Move {fmtTokens(Number(claimMicro) / 1e6)} <Label s={ticker} /> to your wallet
             </button>

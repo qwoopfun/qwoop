@@ -3,7 +3,7 @@ import { type AlgorandClient, microAlgo, populateAppCallResources } from '@algor
 import type { AppClient } from '@algorandfoundation/algokit-utils/types/app-client'
 import rewardsSpec from '@qwoop/contracts/artifacts/qwoop_rewards/QwoopRewards.arc56.json' with { type: 'json' }
 import { currentFactory } from '@qwoop/db'
-import { decodeFactoryLogs, parseThesis, poolProgram, thesisNote, type ThesisKind } from '@qwoop/market'
+import { decodeFactoryLogs, parseThesis, poolProgram, thesisNote, type ThesisKind, windowClaimHold } from '@qwoop/market'
 import algosdk from 'algosdk'
 import type { FastifyPluginAsync, FastifyReply } from 'fastify'
 import { z } from 'zod'
@@ -164,6 +164,10 @@ interface Quote {
 
 /** A simulation the contract refused: the assertion's message when the ARC-56 source map has it. */
 class Refused extends Error {}
+
+/** Why qwoop.fun does not build a held Window claim yet (packages/market holds.ts). */
+const heldWords = (until: Date) =>
+  `Window share claims for this token open on qwoop.fun on ${until.toISOString().slice(0, 16).replace('T', ' ')} UTC, together with token locks. Your share stays in the contract, whole, in your name.`
 
 /**
  * At most `max` calls at once; up to `queue` more wait their turn, past that the request is
@@ -628,12 +632,17 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
         const b = base.extend({ launchId: launchIdField, factoryAppId: factoryField }).parse(body)
         const k = ref(b)
         await launchRow(k)
+        const held = windowClaimHold(k.factory, k.launchId)
+        if (held !== null) throw new Refused(heldWords(held))
         return { compose: factoryCall({ factory: k.factory, sender: b.sender, method: 'claimWindow', args: () => [b.launchId, b.sender] }), trade: () => null, slippage: false, output: abiUint64, launch: k }
       }
       case 'claimTokens': {
         const b = base.extend({ launchId: launchIdField, factoryAppId: factoryField }).parse(body)
         const k = ref(b)
         const l = await launchRow(k)
+        // claimTokens also pays out an unclaimed Window share: held the same way while that share waits
+        const held = windowClaimHold(k.factory, k.launchId)
+        if (held !== null && (await boxExists('d', k, b.sender))) throw new Refused(heldWords(held))
         const optIn = (await optedIn(b.sender, l.asset_id)) ? undefined : l.asset_id
         return { compose: factoryCall({ factory: k.factory, sender: b.sender, method: 'claimTokens', args: () => [b.launchId, b.sender], ...(optIn !== undefined ? { optInAsset: optIn } : {}) }), trade: () => null, slippage: false, output: abiUint64, launch: k }
       }
