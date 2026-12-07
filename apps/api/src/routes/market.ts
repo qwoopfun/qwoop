@@ -1,4 +1,5 @@
 import type { CandleSpan } from '@qwoop/db'
+import { DEFAULT_PARAMS } from '@qwoop/curve'
 import { MAINNET_MAJORS, logoLocation } from '@qwoop/market'
 import type { FastifyPluginAsync, FastifyReply } from 'fastify'
 import { type RawBuilder, sql } from 'kysely'
@@ -38,6 +39,8 @@ const HOLDERS_MISSES_PER_HOUR = 120
 /** Holders are listed for pools with this much ALGO, and for every Qwoop launch. */
 const HOLDERS_MIN_ALGO = 100n * 1_000_000n
 const uint = z.coerce.bigint().min(0n)
+/** Every Qwoop launch mints the same supply (1B tokens, 6 decimals). */
+const QWOOP_SUPPLY = DEFAULT_PARAMS.supply
 
 /** ALGO per whole token from a raw price column, as a decimal string without trailing zeros. */
 const wholePrice = (raw: RawBuilder<unknown>) => sql<string | null>`trim_scale(${raw} * power(10::numeric, coalesce(a.decimals, 6) - 6))::text`
@@ -414,6 +417,45 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
       trades: r.rows.map((t) => ({
         txid: t.txid, eventIndex: t.event_index, round: t.round, offset: t.intra_round_offset, time: Math.floor(t.block_time.getTime() / 1000),
         trader: t.trader, side: t.side, algo: t.algo_micro, tokens: t.tokens, price: t.price, via: t.via,
+      })),
+    }
+  })
+
+  // Trades made by the wallet that created the token, across Qwoop launches (every phase, from our own
+  // trades) and every other Terminal token (Tinyman and Pact, kept 30 days). It is the creator wallet
+  // the chain names: a creator can always trade from another wallet, and this cannot see that.
+  // For a Qwoop launch, heldAfter is what the creator wallet bought minus what it sold, after this trade.
+  app.get('/creator-trades', async (req, reply) => {
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(50), sinceRound: uint.optional() }).parse(req.query)
+    const r = await sql<{
+      source: 'qwoop' | 'terminal'; txid: string; event_index: number; round: bigint; intra_round_offset: number; block_time: Date; trader: string; side: 'buy' | 'sell'
+      phase: string | null; algo_micro: bigint; tokens: string; asset_id: bigint | null; name: string | null; unit_name: string | null; decimals: number | null
+      supply: string | null; launch_id: bigint | null; factory_app_id: bigint | null; held_after: string | null
+    }>`
+      select * from (
+        select 'qwoop' as source, t.txid, t.event_index, t.round, t.intra_round_offset, t.block_time, t.trader, t.side, t.phase, t.algo_micro, t.tokens::text as tokens,
+          l.asset_id, l.name, l.unit_name, 6 as decimals, ${QWOOP_SUPPLY.toString()}::text as supply, l.launch_id, l.factory_app_id,
+          (sum(case when t.side = 'buy' then t.tokens else -t.tokens end)
+            over (partition by t.factory_app_id, t.launch_id order by t.round, t.intra_round_offset, t.event_index))::text as held_after
+        from qwoop.trades t join qwoop.launches l on l.factory_app_id = t.factory_app_id and l.launch_id = t.launch_id
+        where t.trader = l.creator
+        union all
+        select 'terminal', t.txid, t.event_index, t.round, t.intra_round_offset, t.block_time, t.trader, t.side, null, t.algo_micro, t.tokens::text,
+          t.asset_id, a.name, a.unit_name, a.decimals, a.total::text, null, null, null
+        from qwoop.market_trades t join qwoop.market_assets a on a.asset_id = t.asset_id
+        where t.trader = a.creator and coalesce(a.deleted, false) = false
+          and not exists (select 1 from qwoop.launches l where l.asset_id = t.asset_id)
+      ) x
+      ${q.sinceRound !== undefined ? sql`where x.round > ${q.sinceRound}` : sql``}
+      order by x.round desc, x.intra_round_offset desc, x.event_index desc
+      limit ${q.limit}`.execute(db)
+    cache(reply, 5)
+    return {
+      trades: r.rows.map((t) => ({
+        source: t.source, txid: t.txid, eventIndex: t.event_index, round: t.round, offset: t.intra_round_offset, time: Math.floor(t.block_time.getTime() / 1000),
+        creator: t.trader, side: t.side, phase: t.phase, algo: t.algo_micro, tokens: t.tokens,
+        assetId: t.asset_id, name: t.name ?? '', ticker: t.unit_name ?? '', decimals: t.decimals ?? 0, supply: t.supply,
+        launchId: t.launch_id, factoryAppId: t.factory_app_id, heldAfter: t.held_after,
       })),
     }
   })

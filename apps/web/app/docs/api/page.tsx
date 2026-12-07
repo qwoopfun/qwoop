@@ -73,6 +73,12 @@ const GROUPS: { id: string; title: string; intro: string; routes: Endpoint[] }[]
       { path: '/market/tokens/:assetId/candles', what: 'Price candles.', params: 'span, from, to, limit, as for a launch', returns: '{ span, candles: [{ t, o, h, l, c, v, buys, sells }] }' },
       { path: '/market/tokens/:assetId/holders', what: 'The biggest holders, read from the chain (30 requests a minute).', returns: '{ decimals, complete, top10Bps, outsideReserve, holders: [{ address, amount, bps, label }] }' },
       { path: '/market/algo-usd', what: 'USD per ALGO, from the deepest USDC/ALGO pool.', returns: '{ algoUsd }' },
+      {
+        path: '/creator-trades',
+        what: 'Trades made by the wallet that created each token: on Qwoop launches (every phase) and on every other Terminal token, newest first. A creator can also trade from other wallets, which this cannot see.',
+        params: 'sinceRound (only later rounds); limit 1 to 100 (50)',
+        returns: '{ trades: [{ source, txid, round, time, creator, side, phase, algo, tokens, assetId, name, ticker, decimals, supply, launchId, heldAfter }] } (heldAfter: on a Qwoop launch, what the creator wallet bought minus what it sold)',
+      },
     ],
   },
   {

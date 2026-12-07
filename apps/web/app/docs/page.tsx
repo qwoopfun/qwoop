@@ -313,7 +313,7 @@ export default function DocsPage() {
           <section id="telegram" className="dc-sec">
             <h2>Telegram bot</h2>
             <p>
-              In <a href="https://t.me/qwoopfun">t.me/qwoopfun</a>, @qwoop_bot posts every new launch, big buys, a roundup every 5,000 ALGO and every $QWOOP burn with the share of the supply burned. Bruno, our community
+              In <a href="https://t.me/qwoopfun">t.me/qwoopfun</a>, @qwoop_bot posts every new launch, big buys, a roundup every 5,000 ALGO and every $QWOOP burn with the share of the supply burned. It also posts every buy and sell by the wallet that created a token, on Qwoop launches and on every other token in the Terminal, with how much of the supply it moved and, on a Qwoop launch, how much of what it bought it sold. A creator can also trade from other wallets, which no bot can see. Bruno, our community
               manager, answers questions and passes bugs to the devs. Commands:
             </p>
             <dl className="dc-cmds">

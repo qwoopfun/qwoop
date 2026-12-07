@@ -214,3 +214,33 @@ describe('the reserve watch and the dollar price', () => {
     await db.deleteFrom('market_pool_watch').execute()
   })
 })
+
+describe('/v1/creator-trades', () => {
+  it("lists the creator wallet's trades on Qwoop launches and on other Terminal tokens, newest first, once each", async () => {
+    const RUG = 504n
+    await db.insertInto('market_assets').values({ asset_id: RUG, name: 'Rug Cat', unit_name: 'RUG', decimals: 0, total: '1000', creator: A('R'), manager: null, clawback: null, freeze: null }).execute()
+    // the creator's sell on another token's pool, and someone else's buy (not listed)
+    await recordMarketTrade(db, trade({ asset_id: RUG, pool: A('G'), trader: A('R'), side: 'sell', algo_micro: 30_000_000n, tokens: 250n, price_after: '0.1', block_time: ago(0.5), round: 5_000n }))
+    await recordMarketTrade(db, trade({ asset_id: RUG, pool: A('G'), trader: BOB, side: 'buy', algo_micro: 1_000_000n, tokens: 5n, price_after: '0.1', block_time: ago(0.4), round: 5_001n }))
+    // KOI is a Qwoop launch: its creator's Tinyman trade comes from our own trades, not twice
+    await recordMarketTrade(db, trade({ asset_id: KOI, pool: A('P'), trader: A('Q'), side: 'sell', algo_micro: 1_000_000n, tokens: 10n, price_after: '0.0002', block_time: ago(0.3), round: 5_002n }))
+    const t = { factory_app_id: 7n, launch_id: 3n, intra_round_offset: 0, price_after: '1', via: 'qwoop' as const, fee_creator: 0n }
+    await db.insertInto('trades').values([
+      { ...t, txid: 'K1', event_index: 0, round: 4_000n, trader: A('Q'), side: 'buy', algo_micro: 100_000_000n, tokens: 40_000_000_000n, phase: 'curve', block_time: ago(2) },
+      { ...t, txid: 'K2', event_index: 0, round: 4_100n, trader: CARL, side: 'buy', algo_micro: 5_000_000n, tokens: 1_000_000_000n, phase: 'curve', block_time: ago(1.5) },
+      { ...t, txid: 'K3', event_index: 0, round: 5_002n, trader: A('Q'), side: 'sell', algo_micro: 30_000_000n, tokens: 10_000_000_000n, phase: 'pool', block_time: ago(0.3) },
+    ]).execute()
+
+    const r = await get('/v1/creator-trades')
+    expect(r.status).toBe(200)
+    expect(r.body.trades.map((x: Json) => [x.source, x.txid, x.side])).toEqual([['qwoop', 'K3', 'sell'], ['terminal', expect.any(String), 'sell'], ['qwoop', 'K1', 'buy']])
+    const [sell, rug, buy] = r.body.trades
+    // what the creator wallet bought minus what it sold on this launch, after each trade
+    expect(buy).toMatchObject({ assetId: '502', ticker: 'KOI', heldAfter: '40000000000', supply: '1000000000000000', creator: A('Q') })
+    expect(sell).toMatchObject({ heldAfter: '30000000000', phase: 'pool', algo: '30000000' })
+    expect(rug).toMatchObject({ assetId: '504', ticker: 'RUG', supply: '1000', tokens: '250', heldAfter: null, launchId: null })
+    // only what came after a round
+    expect((await get('/v1/creator-trades?sinceRound=5000')).body.trades.map((x: Json) => x.txid)).toEqual(['K3'])
+    expect((await get('/v1/creator-trades?limit=0')).status).toBe(400)
+  })
+})
