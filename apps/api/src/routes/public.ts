@@ -9,7 +9,7 @@ import { factoryKind } from '../factories.js'
 import { type LaunchRef, factoryField, launchKey, resolveFactory } from '../launch.js'
 import { lockedLaunchPositions, withLocker } from '../locks-db.js'
 import { positionKey, positionsFor } from '../social.js'
-import { readTokenLinks } from './links.js'
+import { listTokenLinks, readTokenLinks } from './links.js'
 import { tinymanAlarm } from '../poolwatch.js'
 import { INTERVALS, SORTS, exitOpensAt, getLaunch, launchOfAsset, listLaunches, listSafety } from '../views.js'
 
@@ -134,12 +134,13 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
 
   app.get('/launches', async (req, reply) => {
     const q = z
-      .object({ sort: z.enum(SORTS).default('new'), limit: z.coerce.number().int().min(1).max(100).default(30), offset: z.coerce.number().int().min(0).max(5_000).default(0), q: z.string().max(64).optional(), creator: address.optional(), spark: z.enum(INTERVALS).optional() })
+      .object({ sort: z.enum(SORTS).default('new'), limit: z.coerce.number().int().min(1).max(100).default(30), offset: z.coerce.number().int().min(0).max(5_000).default(0), q: z.string().max(64).optional(), creator: address.optional(), spark: z.enum(INTERVALS).optional(), socials: z.literal('1').optional() })
       .parse(req.query)
     cache(reply, 2)
-    const [launches, round] = await Promise.all([listLaunches(db, q), indexedRound()])
-    const safety = await listSafety(db, launches)
-    return { indexedRound: round, launches: launches.map((l) => ({ ...l, safety: safety.get(launchKey(l.factoryAppId, l.launchId)) ?? null })) }
+    const [launches, round] = await Promise.all([listLaunches(db, { ...q, socials: q.socials === '1' }), indexedRound()])
+    // the creator's website and socials, for the icons on each row (7 Dec, a community request)
+    const [safety, links] = await Promise.all([listSafety(db, launches), listTokenLinks(db, launches.map((l) => l.assetId))])
+    return { indexedRound: round, launches: launches.map((l) => ({ ...l, safety: safety.get(launchKey(l.factoryAppId, l.launchId)) ?? null, links: links.get(l.assetId.toString()) ?? null })) }
   })
 
   // A5 (7 Dec): tickers are not unique (anyone can launch any name), so the launch form warns when one is

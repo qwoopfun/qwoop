@@ -5,7 +5,7 @@
 
 import * as C from '@qwoop/curve'
 import { curvePrint, launchPrice, marketCapAlgo } from '@qwoop/market'
-import { type LaunchSummary, micro } from './api'
+import { type LaunchSummary, type TokenLinks, micro } from './api'
 import { DEMO_NOW, type DemoToken } from './demo'
 import type { LaunchRef } from './launch'
 import { summaryView } from './live'
@@ -104,6 +104,8 @@ export interface CoinRow {
   /** Prices over the interval asked for, old to new; the first point is the price when it started. */
   readonly spark: readonly number[]
   readonly lastTradeAt: number | null
+  /** The creator's website and socials (live rows, API from 7 Dec). */
+  readonly links?: TokenLinks | null
 }
 
 // ---------------------------------------------------------------- demo
@@ -176,6 +178,7 @@ export function liveCoinRow(l: LaunchSummary, round: bigint | null): CoinRow {
     ath: l.athMarketCap != null ? Number(l.athMarketCap) : null,
     spark: t.stage === 'window' ? [] : [start, ...l.spark.map(Number), now],
     lastTradeAt: l.lastTradeAt,
+    links: l.links ?? null,
   }
 }
 

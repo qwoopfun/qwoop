@@ -269,7 +269,7 @@ export function toSummary(r: SummaryRow, sparkInterval: Interval = '24h'): Launc
   }
 }
 
-export async function listLaunches(db: QwoopDb, o: { sort: Sort; limit: number; offset: number; q?: string | undefined; creator?: string | undefined; spark?: Interval | undefined }): Promise<LaunchSummary[]> {
+export async function listLaunches(db: QwoopDb, o: { sort: Sort; limit: number; offset: number; q?: string | undefined; creator?: string | undefined; spark?: Interval | undefined; socials?: boolean | undefined }): Promise<LaunchSummary[]> {
   const where: ReturnType<typeof sql>[] = []
   if (o.sort === 'window') where.push(sql`l.status = 'window'`)
   if (o.sort === 'graduating') where.push(sql`l.status in ('curve', 'completed')`)
@@ -279,6 +279,10 @@ export async function listLaunches(db: QwoopDb, o: { sort: Sort; limit: number; 
     where.push(sql`(l.name ilike ${like} or l.unit_name ilike ${like} or l.asset_id::text = ${o.q})`)
   }
   if (o.creator !== undefined) where.push(sql`l.creator = ${o.creator}`)
+  // only tokens whose creator set a website or a social (by a wallet that is not banned)
+  if (o.socials)
+    where.push(sql`exists (select 1 from qwoop.token_links tl left join qwoop.accounts ac on ac.address = tl.updated_by
+      where tl.asset_id = l.asset_id and ac.banned_at is null and coalesce(tl.website, tl.x, tl.telegram, tl.discord) is not null)`)
   const sortOrder = {
     new: sql`l.launch_round desc, l.factory_app_id desc, l.launch_id desc`,
     trending: sql`volume_1h desc, volume_24h desc, l.launch_round desc, l.factory_app_id desc, l.launch_id desc`,

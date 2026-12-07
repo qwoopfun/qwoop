@@ -71,6 +71,29 @@ describe('/v1/tickers/:ticker', () => {
   })
 })
 
+describe('links on the lists', () => {
+  it('sends each row its links, and socials=1 keeps only tokens with some (not set by a banned wallet)', async () => {
+    const now = new Date()
+    await db.insertInto('accounts').values([
+      { address: A('B'), created_at: now, last_seen_at: now, nfd: null, banned_at: null },
+      { address: A('C'), created_at: now, last_seen_at: now, nfd: null, banned_at: now },
+    ]).execute()
+    await db.insertInto('token_links').values([
+      { asset_id: 102n, website: null, x: 'frogtwo', telegram: 'frogtwo_chat', discord: null, updated_by: A('B'), updated_at: now },
+      { asset_id: 103n, website: 'https://frog3.example', x: null, telegram: null, discord: null, updated_by: A('C'), updated_at: now },
+      { asset_id: 105n, website: 'https://silvio.example', x: null, telegram: null, discord: null, updated_by: null, updated_at: now },
+    ]).execute()
+    const all = (await get('/v1/launches?sort=new&limit=10')).body.launches as Json[]
+    const links = Object.fromEntries(all.map((x) => [x.assetId, x.links]))
+    expect(links['102']).toEqual({ website: null, x: 'frogtwo', telegram: 'frogtwo_chat', discord: null })
+    expect(links['103']).toBeNull()
+    expect(links['101']).toBeNull()
+    expect(links['105']).toMatchObject({ website: 'https://silvio.example' })
+    const only = (await get('/v1/launches?sort=new&limit=10&socials=1')).body.launches as Json[]
+    expect(only.map((x) => x.assetId)).toEqual(['105', '102'])
+  })
+})
+
 describe('the search', () => {
   it('puts the exact ticker first, the furthest along first among those, then the rest', async () => {
     const r = await get('/v1/launches?q=frog&sort=new')

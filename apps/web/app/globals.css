@@ -1148,3 +1148,17 @@ a.ntb:hover { border-color: var(--up); }
 .upc-name small { color: var(--mut); font-weight: 700; margin-left: 6px; }
 .upc-left { flex: none; font-weight: 900; font-variant-numeric: tabular-nums; color: var(--up); }
 .ticker-twins { margin: 0 0 12px; }
+/* the Coins panel's social icons and the Socials filter (7 Dec, a community request) */
+.cp-socials { display: inline-flex; gap: 6px; margin-left: 8px; vertical-align: middle; }
+.cp-social { display: inline-flex; width: 18px; height: 18px; align-items: center; justify-content: center; color: var(--mut); border-radius: 5px; cursor: pointer; }
+.cp-social:hover, .cp-social:focus-visible { color: var(--tx); background: var(--s3); }
+.cp-social svg { width: 13px; height: 13px; }
+.cp-tabs { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cp-tabs .ptabs { flex: 1; min-width: 0; }
+.cp-filter { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; min-height: 30px; border-radius: 99px; border: 1px solid var(--line2); color: var(--mut); font-size: 13px; font-weight: 800; }
+.cp-filter svg { width: 13px; height: 13px; }
+.cp-filter:hover { color: var(--tx); }
+.cp-filter.on { color: #00131f; background: var(--up); border-color: var(--up); }
+.cp-name:has(.cp-socials) { display: flex; align-items: center; }
+.cp-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cp-socials { flex: none; }

@@ -6,13 +6,50 @@ import { api, roundOf } from '@/lib/api'
 import { type CoinRow, TABS, TAB_SOURCE, type Tab, algoToBond, liveCoinRow, nextToBond, tabRows } from '@/lib/coins'
 import { fmtAge, fmtAlgo, fmtPct, fmtPrice } from '@/lib/format'
 import { Label, NotOfficial, OfficialQwoop } from './NotOfficial'
-import { Progress, ScoreBadge, TokenImage } from './bits'
+import { Icon, Progress, ScoreBadge, TokenImage } from './bits'
+import { anchors } from './TokenLinks'
 import { Upcoming } from './Upcoming'
 import { UsdCompact } from './Usd'
 
 /** The /coins table's tabs, without "Last trade" (the panel is narrow); the rows and their order come from lib/coins. */
 const PANEL_TABS = (Object.keys(TABS) as Tab[]).filter((t) => t !== 'lasttrade')
+const SOCIALS_KEY = 'qwoop:coins:socials'
 const REFRESH_MS = 8_000 // the indexer writes about every 8 s: a faster poll mostly fetches the same rows
+
+/**
+ * The creator's website and socials as small icons on a row (7 Dec, asked for in the community chat).
+ * The row is a link to the token, and a link may not hold links: each icon opens its page itself.
+ */
+function RowSocials({ r }: { r: CoinRow }) {
+  if (!r.links) return null
+  const list = anchors(r.links)
+  if (list.length === 0) return null
+  const open = (e: React.SyntheticEvent, href: string) => {
+    e.preventDefault()
+    e.stopPropagation()
+    window.open(href, '_blank', 'noopener,noreferrer')
+  }
+  return (
+    <span className="cp-socials">
+      {list.map((a) => (
+        <span
+          key={a.key}
+          role="link"
+          tabIndex={0}
+          className="cp-social"
+          title={a.label}
+          aria-label={a.label}
+          onClick={(e) => open(e, a.href)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') open(e, a.href)
+          }}
+        >
+          {a.icon}
+        </span>
+      ))}
+    </span>
+  )
+}
 
 export function CoinListRow({ r, now }: { r: CoinRow; now: number }) {
   const t = r.t
@@ -22,12 +59,15 @@ export function CoinListRow({ r, now }: { r: CoinRow; now: number }) {
       <TokenImage t={t} size={36} />
       <span className="cp-id">
         <span className="cp-name">
-          <b>
-            <Label s={t.ticker} />
-          </b>{' '}
-          <span className="mut">
-            <Label s={t.name} />
+          <span className="cp-nm">
+            <b>
+              <Label s={t.ticker} />
+            </b>{' '}
+            <span className="mut">
+              <Label s={t.name} />
+            </span>
           </span>
+          <RowSocials r={r} />
         </span>
         <span className="cp-meta">
           <NotOfficial ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} />
@@ -121,6 +161,24 @@ export function NextToBond({ demo }: { demo?: readonly CoinRow[] | undefined }) 
 /** The home's Coins panel: compact rows of the coins table's data, its sorts as tabs. */
 export function CoinsBody({ demo, now: demoNow }: { demo?: readonly CoinRow[] | undefined; now?: number }) {
   const [tab, setTab] = useState<Tab>('trending')
+  // only coins with a website or socials: remembered on this device
+  const [socials, setSocials] = useState(false)
+  useEffect(() => {
+    try {
+      setSocials(localStorage.getItem(SOCIALS_KEY) === '1')
+    } catch {
+      // storage off: the filter starts off
+    }
+  }, [])
+  const toggleSocials = () => {
+    const on = !socials
+    setSocials(on)
+    try {
+      localStorage.setItem(SOCIALS_KEY, on ? '1' : '0')
+    } catch {
+      // storage off: it lasts for this page only
+    }
+  }
   const [rows, setRows] = useState<CoinRow[] | null>(demo ? [...demo] : null)
   const [failed, setFailed] = useState(false)
   const [loadedAt, setLoadedAt] = useState(() => Date.now())
@@ -132,7 +190,7 @@ export function CoinsBody({ demo, now: demoNow }: { demo?: readonly CoinRow[] | 
     const load = async () => {
       if (document.visibilityState !== 'visible') return
       try {
-        const l = await api.launches(TAB_SOURCE[tab], 50)
+        const l = await api.launches(TAB_SOURCE[tab], 50, undefined, socials)
         const round = await roundOf(l)
         if (!alive) return
         setRows(l.launches.map((x) => liveCoinRow(x, round)))
@@ -151,7 +209,7 @@ export function CoinsBody({ demo, now: demoNow }: { demo?: readonly CoinRow[] | 
       clearInterval(t)
       document.removeEventListener('visibilitychange', load)
     }
-  }, [demo, tab])
+  }, [demo, tab, socials])
 
   // the Window countdown moves every second between two reads
   const anyWindow = (rows ?? []).some((r) => r.status === 'window' && r.t.windowSecondsLeft > 0)
@@ -173,12 +231,20 @@ export function CoinsBody({ demo, now: demoNow }: { demo?: readonly CoinRow[] | 
     <div className="cp">
       <NextToBond demo={demo} />
       {!demo && <Upcoming />}
-      <div className="ptabs scroll" role="group" aria-label="Sort coins">
-        {PANEL_TABS.map((t) => (
-          <button key={t} type="button" className={t === tab ? 'on' : ''} aria-pressed={t === tab} onClick={() => setTab(t)}>
-            {TABS[t]}
+      <div className="cp-tabs">
+        <div className="ptabs scroll" role="group" aria-label="Sort coins">
+          {PANEL_TABS.map((t) => (
+            <button key={t} type="button" className={t === tab ? 'on' : ''} aria-pressed={t === tab} onClick={() => setTab(t)}>
+              {TABS[t]}
+            </button>
+          ))}
+        </div>
+        {!demo && (
+          <button type="button" className={`cp-filter${socials ? ' on' : ''}`} aria-pressed={socials} onClick={toggleSocials} title="Only coins with a website or socials">
+            <Icon name="globe" />
+            Socials
           </button>
-        ))}
+        )}
       </div>
       {demo && <p className="demo-note">Demo coins, simulated on the real curve.</p>}
       {rows === null && (
@@ -187,7 +253,7 @@ export function CoinsBody({ demo, now: demoNow }: { demo?: readonly CoinRow[] | 
         </p>
       )}
       {rows !== null && shown.length === 0 && (
-        <p className="empty">{tab === 'window' ? 'No coin is in its Window right now.' : tab === 'graduated' ? 'No coin has graduated yet.' : 'No coins yet. Be the first to launch one.'}</p>
+        <p className="empty">{socials ? 'No coin in this tab has a website or socials yet.' : tab === 'window' ? 'No coin is in its Window right now.' : tab === 'graduated' ? 'No coin has graduated yet.' : 'No coins yet. Be the first to launch one.'}</p>
       )}
       {shown.length > 0 && (
         <div className="cp-list">

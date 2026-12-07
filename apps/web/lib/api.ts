@@ -54,6 +54,8 @@ export interface LaunchSummary {
   /** A complete curve that never graduated: when sells reopen (unix seconds). */
   exitOpensAt?: number | null
   stats?: Record<'5m' | '1h' | '6h' | '24h', { changeBps: number; volume: Micro; traders: number; txns: number }>
+  /** The creator's website and socials, on the lists (API from 7 Dec); null when none are set. */
+  links?: TokenLinks | null
 }
 
 /** A token's links, set by its creator (GET/PUT /v1/tokens/:assetId/links): cleaned by the API, null when not set. */
@@ -435,7 +437,9 @@ const cached = (revalidate?: number) => (revalidate !== undefined ? { next: { re
 
 export const api = {
   status: () => call<Status>('/v1/status', fresh),
-  launches: (sort: string, limit = 60, spark?: string) => call<{ launches: LaunchSummary[]; indexedRound?: string | null }>(`/v1/launches?sort=${encodeURIComponent(sort)}&limit=${limit}${spark ? `&spark=${encodeURIComponent(spark)}` : ''}`, fresh),
+  /** `socials`: only tokens whose creator set a website or a social. */
+  launches: (sort: string, limit = 60, spark?: string, socials = false) =>
+    call<{ launches: LaunchSummary[]; indexedRound?: string | null }>(`/v1/launches?sort=${encodeURIComponent(sort)}&limit=${limit}${spark ? `&spark=${encodeURIComponent(spark)}` : ''}${socials ? '&socials=1' : ''}`, fresh),
   /** The launch behind an ASA (asset ids are unique across factories). */
   launchOfAsset: (asset: string, revalidate?: number) => call<LaunchRef>(`/v1/assets/${asset}`, cached(revalidate)),
   launch: (r: LaunchRef, revalidate?: number) => call<LaunchDetail>(launchPath(r), cached(revalidate)),

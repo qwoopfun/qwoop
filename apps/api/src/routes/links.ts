@@ -39,6 +39,21 @@ export async function readTokenLinks(db: QwoopDb, assetId: bigint): Promise<Toke
   return r ? { website: r.website, x: r.x, telegram: r.telegram, discord: r.discord } : { ...NO_LINKS }
 }
 
+/** Many tokens' links in one read (the coins lists, 7 Dec), keyed by asset id; tokens with none are left out. */
+export async function listTokenLinks(db: QwoopDb, assetIds: readonly bigint[]): Promise<Map<string, TokenLinks>> {
+  const out = new Map<string, TokenLinks>()
+  if (assetIds.length === 0) return out
+  const rows = await db
+    .selectFrom('token_links as t')
+    .leftJoin('accounts as a', 'a.address', 't.updated_by')
+    .select(['t.asset_id', 't.website', 't.x', 't.telegram', 't.discord'])
+    .where('t.asset_id', 'in', [...assetIds])
+    .where('a.banned_at', 'is', null)
+    .execute()
+  for (const r of rows) if (r.website || r.x || r.telegram || r.discord) out.set(r.asset_id.toString(), { website: r.website, x: r.x, telegram: r.telegram, discord: r.discord })
+  return out
+}
+
 /**
  * Who may set a token's links: for a Qwoop launch its creator (the wallet that launched it), for any
  * other token the ASA's creator as the market indexer read it. Undefined when the API knows no such
