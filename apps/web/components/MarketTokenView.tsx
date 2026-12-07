@@ -16,6 +16,7 @@ import { Chart } from './Chart'
 import { Missing } from './CoinsView'
 import { Name } from './Name'
 import { Flags, TokenAvatar } from './MarketView'
+import { PeraBadge } from './PeraBadge'
 import { NotOfficial } from './NotOfficial'
 import { TokenLinks } from './TokenLinks'
 import { PresetRow, TradeHead } from './SwapSettings'
@@ -136,6 +137,7 @@ export function MarketTokenView({ asset }: { asset: string }) {
           <div className="coin-meta">
             <span className="fine num">Asset {t.assetId}</span>
             <Flags t={t} />
+            <PeraBadge asset={t.assetId} />
             {!t.verified && <NotOfficial ticker={label} name={t.name ?? ''} asset={t.assetId} />}
             <a className="linkish" href={explorer(NETWORK, 'asset', t.assetId)} target="_blank" rel="noopener noreferrer">
               Explorer

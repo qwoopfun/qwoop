@@ -885,6 +885,8 @@ a.cp-row:hover { background: var(--s2); }
 .mk-flag.ok { color: var(--up); background: rgba(61, 255, 176, .1); }
 .mk-flag.caution { color: var(--warn); background: rgba(255, 197, 61, .12); }
 .mk-flag.warn { color: var(--dn); background: rgba(255, 77, 122, .12); }
+.pera-flag { display: inline-flex; align-items: center; gap: 4px; text-decoration: none; cursor: pointer; }
+span.pera-flag { cursor: help; }
 .mk-search { display: flex; align-items: center; height: 36px; border: 1px solid var(--line2); border-radius: 99px; background: var(--s1); padding: 0 12px; }
 .mk-search:focus-within { border-color: var(--brand); }
 .mk-search input { width: 210px; background: none; border: 0; color: var(--tx); font: inherit; font-size: 14px; font-weight: 700; }
