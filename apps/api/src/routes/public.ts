@@ -19,7 +19,10 @@ const F = C.DEFAULT_FEES
 const TINYMAN_FEE_BPS = 30n
 
 export const address = z.string().regex(/^[A-Z2-7]{58}$/, 'an Algorand address').refine((v) => algosdk.isValidAddress(v), 'an Algorand address (bad checksum)')
-const uint = z.coerce.bigint().min(0n)
+// ids and rounds fit a Postgres bigint: a bigger number is a bad request, not a server error
+const uint = z.coerce.bigint().min(0n).max(9_223_372_036_854_775_807n)
+// unix seconds up to the year 2100: past that a Date is invalid and the query would fail
+const UNIX_MAX = 4_102_444_800
 const idParam = z.object({ launchId: uint })
 const factoryQuery = z.object({ factory: factoryField })
 /** /v1/status is built at most this often per process. */
@@ -233,7 +236,7 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
   app.get('/launches/:launchId/candles', async (req, reply) => {
     const k = launchRef(req)
     const spans = ['1m', '5m', '15m', '1h', '4h', '1d'] as const satisfies readonly CandleSpan[]
-    const q = z.object({ span: z.enum(spans).default('5m'), from: z.coerce.number().int().min(0).optional(), to: z.coerce.number().int().min(0).optional(), limit: z.coerce.number().int().min(1).max(1_500).default(500) }).parse(req.query)
+    const q = z.object({ span: z.enum(spans).default('5m'), from: z.coerce.number().int().min(0).max(UNIX_MAX).optional(), to: z.coerce.number().int().min(0).max(UNIX_MAX).optional(), limit: z.coerce.number().int().min(1).max(1_500).default(500) }).parse(req.query)
     let query = db.selectFrom('candles').select(['start_at', 'open', 'high', 'low', 'close', 'volume_micro', 'buys', 'sells']).where('factory_app_id', '=', k.factory).where('launch_id', '=', k.launchId).where('span', '=', q.span)
     if (q.from !== undefined) query = query.where('start_at', '>=', new Date(q.from * 1000))
     if (q.to !== undefined) query = query.where('start_at', '<', new Date(q.to * 1000))
@@ -410,9 +413,12 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
     }
   })
 
-  app.get('/platform', async (_req, reply) => {
+  // six whole-table sums: built at most once per 30 s for everyone, so a loop on this route stays one query set
+  let platform: { at: number; parts: Promise<PlatformParts> } | undefined
+  const platformTtl = app.deps.config.readCacheMs ?? 30_000
+  const platformParts = async () => {
     const one = async <T>(q: Promise<T | undefined>) => (await q) as T
-    const [launches, volume, fees, harvest, pokes, sweeps] = await Promise.all([
+    return Promise.all([
       one(db.selectFrom('launches').select([sql<number>`count(*)::int`.as('all'), sql<number>`(count(*) filter (where status = 'graduated'))::int`.as('graduated')]).executeTakeFirst()),
       one(db.selectFrom('trades').select([sql<bigint>`coalesce(sum(algo_micro), 0)::bigint`.as('v'), sql<number>`count(*)::int`.as('n')]).executeTakeFirst()),
       one(db.selectFrom('trades').select([sql<bigint>`coalesce(sum(fee_platform), 0)::bigint`.as('platform'), sql<bigint>`coalesce(sum(fee_creator), 0)::bigint`.as('creators')]).executeTakeFirst()),
@@ -420,6 +426,17 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
       one(db.selectFrom('pokes').select([sql<number>`count(*)::int`.as('n'), sql<bigint>`coalesce(sum(spent), 0)::bigint`.as('spent'), sql<bigint>`coalesce(sum(burned), 0)::bigint`.as('burned'), sql<bigint>`coalesce(sum(treasury_cut), 0)::bigint`.as('treasury')]).executeTakeFirst()),
       one(db.selectFrom('platform_sweeps').select(sql<bigint>`coalesce(sum(amount), 0)::bigint`.as('v')).executeTakeFirst()),
     ])
+  }
+  type PlatformParts = Awaited<ReturnType<typeof platformParts>>
+  app.get('/platform', async (_req, reply) => {
+    if (platform === undefined || Date.now() - platform.at >= platformTtl) {
+      const parts = platformParts()
+      platform = { at: Date.now(), parts }
+      parts.catch(() => {
+        if (platform?.parts === parts) platform = undefined
+      })
+    }
+    const [launches, volume, fees, harvest, pokes, sweeps] = await platform.parts
     cache(reply, 30)
     return {
       launches: launches.all,

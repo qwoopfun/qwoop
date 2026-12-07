@@ -86,12 +86,50 @@ export async function smallCopy(key: string, thumb: Buffer, size: SmallSize): Pr
 }
 
 /** The 256 x 256 WebP copy (first frame of an animation), or an error when the bytes do not decode as an image. */
-export async function makeThumb(bytes: Uint8Array): Promise<Buffer> {
-  return sharp(bytes, { limitInputPixels: MAX_FRAME_PIXELS, animated: false })
-    .rotate()
-    .resize(THUMB, THUMB, { fit: 'cover' })
-    .webp({ quality: 82 })
-    .toBuffer()
+export function makeThumb(bytes: Uint8Array): Promise<Buffer> {
+  return oneDecode(() =>
+    sharp(bytes, { limitInputPixels: MAX_FRAME_PIXELS, animated: false })
+      .rotate()
+      .resize(THUMB, THUMB, { fit: 'cover' })
+      .webp({ quality: 82 })
+      .toBuffer(),
+  )
+}
+
+/**
+ * Runs a decode of untrusted image bytes in the one decode slot: thumbnails, banners and cleans
+ * never decode in parallel, so many large uploads at once cannot add up in memory (the API also
+ * builds the trades). Never call it from inside another decode: it would wait for itself.
+ */
+export function oneDecode<T>(decode: () => Promise<T>): Promise<T> {
+  const run = cleanSlot.then(decode)
+  cleanSlot = run.then(
+    () => undefined,
+    () => undefined,
+  )
+  return run
+}
+
+/**
+ * A GET on an IPFS gateway that follows a redirect only inside that gateway (its own host, or a
+ * <cid>.ipfs.<host> / <cid>.ipns.<host> subdomain, on the same scheme), at most 3 hops. A directory's
+ * _redirects file can send a gateway anywhere; the API must not follow it to another host (an
+ * internal address, for one). A redirect it does not follow comes back as the 3xx, which is not ok.
+ */
+export async function fetchGateway(fetchFn: typeof fetch, url: string, signal: AbortSignal): Promise<Response> {
+  const start = new URL(url)
+  let u = start
+  for (let hop = 0; ; hop++) {
+    const r = await fetchFn(u.toString(), { signal, redirect: 'manual' })
+    const loc = r.status >= 300 && r.status < 400 ? r.headers.get('location') : null
+    if (loc === null || hop === 3) return r
+    const next = new URL(loc, u)
+    const h = next.hostname
+    const inside = h === start.hostname || h.endsWith(`.ipfs.${start.hostname}`) || h.endsWith(`.ipns.${start.hostname}`)
+    if (next.protocol !== start.protocol || !inside || next.username !== '' || next.password !== '') return r
+    await r.body?.cancel()
+    u = next
+  }
 }
 
 /**
@@ -99,14 +137,9 @@ export async function makeThumb(bytes: Uint8Array): Promise<Buffer> {
  * ICC by default): a JPEG is turned upright first, since its orientation tag goes with the EXIF;
  * an animated GIF or WebP keeps all its frames.
  */
-export async function cleanImage(bytes: Uint8Array, kind: ImageKind): Promise<Buffer> {
+export function cleanImage(bytes: Uint8Array, kind: ImageKind): Promise<Buffer> {
   // one decode at a time: parallel uploads of large animations must not add up in memory (the API also builds the trades)
-  const run = cleanSlot.then(() => cleanOne(bytes, kind))
-  cleanSlot = run.then(
-    () => undefined,
-    () => undefined,
-  )
-  return run
+  return oneDecode(() => cleanOne(bytes, kind))
 }
 let cleanSlot: Promise<void> = Promise.resolve()
 
@@ -198,7 +231,7 @@ export class ImageService {
   private async fromGateway(cid: string): Promise<Buffer> {
     for (const gw of this.gateways) {
       try {
-        const r = await this.fetchFn(`${gw}/ipfs/${cid}`, { signal: AbortSignal.timeout(8_000), redirect: 'follow' })
+        const r = await fetchGateway(this.fetchFn, `${gw}/ipfs/${cid}`, AbortSignal.timeout(8_000))
         if (!r.ok) continue
         const len = Number(r.headers.get('content-length') ?? '0')
         if (len > MAX_GATEWAY_BYTES) break

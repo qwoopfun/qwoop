@@ -1,5 +1,6 @@
 import algosdk from 'algosdk'
 import { NETWORK } from './api'
+import { decodeExact } from './exactTxn'
 import { GENESIS } from './nodes'
 
 const toB64 = (u: Uint8Array) => btoa(String.fromCharCode(...u))
@@ -11,12 +12,9 @@ const toB64 = (u: Uint8Array) => btoa(String.fromCharCode(...u))
  * alone, on this site's network, with the nonce note.
  */
 export function checkSignIn(blob: Uint8Array, me: string, nonce: string, network: string = NETWORK): void {
-  let t: algosdk.Transaction
-  try {
-    t = algosdk.decodeUnsignedTransaction(blob)
-  } catch {
-    throw new Error('The sign-in request is not a transaction the site can read. Nothing was signed.')
-  }
+  // exact bytes: a wallet must not read the sign-in another way than this check did
+  const t = decodeExact(blob)
+  if (t === null) throw new Error('The sign-in request is not a transaction the site can read. Nothing was signed.')
   const p = t.payment
   const ok =
     t.type === algosdk.TransactionType.pay &&

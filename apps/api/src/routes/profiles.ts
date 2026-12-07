@@ -3,7 +3,7 @@ import type { QwoopDb } from '@qwoop/db'
 import type { FastifyPluginAsync } from 'fastify'
 import sharp from 'sharp'
 import { z } from 'zod'
-import { MAX_FRAME_PIXELS, MAX_UPLOAD_BYTES, isCid, sniffImage } from '../images.js'
+import { MAX_FRAME_PIXELS, MAX_UPLOAD_BYTES, isCid, oneDecode, sniffImage } from '../images.js'
 import { sessionAddress } from '../session.js'
 import { address, cache } from './public.js'
 
@@ -12,6 +12,8 @@ export const X_HANDLE = /^[A-Za-z0-9_]{1,15}$/
 export const TG_USER = /^[A-Za-z0-9_]{5,32}$/
 const BANNER_W = 1500
 const BANNER_H = 500
+// a banner source up to 12 MP: plenty for 1500 x 500, and a decode bomb stays small
+const BANNER_MAX_PIXELS = 12_000_000
 
 /** An https website of up to 100 characters, without credentials; null when it is not one. */
 export function cleanWebsite(raw: string): string | null {
@@ -34,7 +36,7 @@ export const handleOf = (raw: string) =>
     .replace(/^https?:\/\//i, '')
     .replace(/^(www\.)?(x\.com|twitter\.com|t\.me|telegram\.me)\//i, '')
     .replace(/^@/, '')
-    .replace(/[/?#].*$/, '')
+    .split(/[/?#]/, 1)[0]!
 
 /** Letters, digits and underscores: no dots (a name must not pass for an NFD), no spaces or lookalikes. */
 const NAME = /^[A-Za-z0-9_]{3,20}$/
@@ -191,11 +193,15 @@ export function profilesRoutes(funded: (address: string) => Promise<boolean> = a
       let banner: Buffer
       try {
         // a fresh encoding (no EXIF, GPS or other metadata), the first frame of an animation
-        banner = await sharp(req.body, { limitInputPixels: MAX_FRAME_PIXELS, animated: false })
-          .rotate()
-          .resize(BANNER_W, BANNER_H, { fit: 'cover' })
-          .webp({ quality: 80 })
-          .toBuffer()
+        // in the one decode slot, and at most 12 MP: a banner is 1500 x 500, a bigger source only costs memory
+        const body = req.body
+        banner = await oneDecode(() =>
+          sharp(body, { limitInputPixels: Math.min(MAX_FRAME_PIXELS, BANNER_MAX_PIXELS), animated: false })
+            .rotate()
+            .resize(BANNER_W, BANNER_H, { fit: 'cover' })
+            .webp({ quality: 80 })
+            .toBuffer(),
+        )
       } catch {
         return reply.code(400).send({ error: 'not_an_image', message: 'The file does not open as an image.' })
       }

@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import type { PactPool } from '@qwoop/market'
 import algosdk from 'algosdk'
 import { describe, expect, it } from 'vitest'
-import { pactSwapsIn, pactTradeOf } from '../src/pact.js'
+import { pactSwapsIn, pactTradeOf, scanVault } from '../src/pact.js'
 
 // a real sell of 20 USDC on Pact pool 3662410374, round 67600005 (mainnet, read on 7 Dec 2026)
 const root = algosdk.parseJSON(readFileSync(join(import.meta.dirname, 'fixtures', 'pact-swap.json'), 'utf8'), { intDecoding: algosdk.IntDecoding.BIGINT })
@@ -29,5 +29,48 @@ describe('pactTradeOf', () => {
   })
   it('refuses a swap of another token than the pool says', () => {
     expect(pactTradeOf(pactSwapsIn(root)[0]!, { ...POOL, asset: 1n }, at)).toBeNull()
+  })
+})
+
+describe('scanVault', () => {
+  /** A fake indexer: `perRound` vault transactions in each round, served in pages of 1000. */
+  function fake(perRound: number) {
+    const calls: Array<[bigint, bigint]> = []
+    const indexer = {
+      searchForTransactions: () => ({
+        applicationID: () => ({
+          minRound: (from: bigint) => ({
+            maxRound: (to: bigint) => ({
+              limit: () => {
+                calls.push([from, to])
+                let page = 0
+                const q = {
+                  nextToken: (t: string) => ((page = Number(t)), q),
+                  doRaw: async () => {
+                    const total = Number(to - from + 1n) * perRound
+                    const n = Math.max(0, Math.min(1000, total - page * 1000))
+                    const body = { transactions: Array.from({ length: n }, () => ({ sender: 'X', 'tx-type': 'appl' })), ...(n === 1000 ? { 'next-token': String(page + 1) } : {}) }
+                    return new TextEncoder().encode(JSON.stringify(body))
+                  },
+                }
+                return q
+              },
+            }),
+          }),
+        }),
+      }),
+    }
+    return { indexer, calls }
+  }
+
+  it('reads every page of a range that fits', async () => {
+    const { indexer } = fake(10)
+    expect((await scanVault(indexer, 1n, 1n, 300n, 50))?.length).toBe(3000)
+  })
+
+  it('gives null instead of throwing when a range is busier than the page cap', async () => {
+    const { indexer } = fake(1000)
+    expect(await scanVault(indexer, 1n, 1n, 300n, 50)).toBeNull()
+    expect((await scanVault(indexer, 1n, 7n, 7n, 50))?.length).toBe(1000)
   })
 })

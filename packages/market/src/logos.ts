@@ -83,7 +83,9 @@ export function isArc3(url: string, name: string): boolean {
  */
 export function logoLocation(raw: string | null | undefined): string | null {
   if (!raw) return null
-  const u = raw.trim().replace(/#.*$/, '')
+  const t = raw.trim()
+  const hash = t.indexOf('#')
+  const u = hash < 0 ? t : t.slice(0, hash)
   const ipfs = /^ipfs:\/\/(?:ipfs\/)?([A-Za-z0-9]+)(\/[A-Za-z0-9._\-/%]*)?$/.exec(u) ?? /^https:\/\/[^/\s]+\/ipfs\/([A-Za-z0-9]+)(\/[A-Za-z0-9._\-/%]*)?$/.exec(u)
   if (ipfs) return isCid(ipfs[1]!) ? `ipfs://${ipfs[1]}${ipfs[2] && ipfs[2] !== '/' ? ipfs[2] : ''}` : null
   try {

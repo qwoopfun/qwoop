@@ -175,7 +175,18 @@ export function poolFromLocalState(kv: readonly { key: string; value: { uint?: n
 }
 
 export async function readPool(network: string, tinyman: bigint, pool: string, assetId: bigint): Promise<ChainPool> {
-  const r = (await get(network, `/v2/accounts/${pool}/applications/${tinyman}`)) as { 'app-local-state'?: { 'key-value'?: { key: string; value: { uint?: number } }[] } }
+  const p = await readPoolOrNull(network, tinyman, pool, assetId)
+  if (p === null) throw new ChainUnreadable('pool state missing')
+  return p
+}
+
+/**
+ * The same, or null when the pool account never opted in to Tinyman (algod answers 404): the token
+ * has no Tinyman v2 pool. Any other failure is ChainUnreadable, never null.
+ */
+export async function readPoolOrNull(network: string, tinyman: bigint, pool: string, assetId: bigint): Promise<ChainPool | null> {
+  const r = (await get(network, `/v2/accounts/${pool}/applications/${tinyman}`, { missingIsNull: true })) as { 'app-local-state'?: { 'key-value'?: { key: string; value: { uint?: number } }[] } } | null
+  if (r === null) return null
   const kv = r['app-local-state']?.['key-value']
   if (!kv) throw new ChainUnreadable('pool state missing')
   return poolFromLocalState(kv, assetId)

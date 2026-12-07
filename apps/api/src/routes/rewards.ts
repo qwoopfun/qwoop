@@ -22,7 +22,10 @@ export const rewardsRoutes =
     app.get('/rewards/weeks/:week', async (req, reply) => {
       const { week } = z.object({ week: z.string().regex(/^\d{4}-\d{2}-\d{2}(T00:00:00(\.000)?Z)?$/, 'a Monday, YYYY-MM-DD') }).parse(req.params)
       if (!rewards) return reply.code(404).send({ error: 'rewards_disabled' })
-      const list = await rewards.list(new Date(week.length === 10 ? `${week}T00:00:00Z` : week))
+      const at = new Date(week.length === 10 ? `${week}T00:00:00Z` : week)
+      // 2026-13-45 matches the pattern but is no date: a bad request, not a server error
+      if (Number.isNaN(at.getTime()) || at.toISOString().slice(0, 10) !== week.slice(0, 10)) return reply.code(400).send({ error: 'bad_request', message: 'a Monday, YYYY-MM-DD' })
+      const list = await rewards.list(at)
       if (list === null) return reply.code(404).send({ error: 'week_not_found' })
       // a posted list never changes: its hash is on chain
       reply.header('cache-control', 'public, max-age=3600').type('application/json; charset=utf-8')

@@ -1,6 +1,7 @@
 import { isPactSwap, poolProgram } from '@qwoop/market'
 import algosdk from 'algosdk'
 import { KNOWN_APPS, type KnownApps } from './apps'
+import { decodeExact } from './exactTxn'
 import { GroupRefused } from './refused'
 
 // re-exported: the tests and older imports read them from here
@@ -164,7 +165,11 @@ export function tinymanPool(tinyman: bigint, assetId: bigint): string {
  * `assetId`: the token the user chose to trade; a group with a Tinyman call is refused without it.
  */
 export function checkGroup(blobs: Uint8Array[], signIndexes: number[], me: string, apps: KnownApps = KNOWN_APPS, requireIds = false, assetId?: bigint, opts: GuardOpts = {}): void {
-  const txns = blobs.map((b) => algosdk.decodeUnsignedTransaction(b))
+  const txns = blobs.map((b) => {
+    const t = decodeExact(b)
+    if (t === null) throw new GroupRefused('A transaction in this group is not written the standard way, so your wallet could read it differently than this check did. Nothing was sent.')
+    return t
+  })
   checkWhole(txns, signIndexes, me, opts.genesisHash)
   // a Tinyman call trades only the chosen token, on its own pool (the pool is computed, never taken from the group)
   if (apps.tinyman !== null) {
@@ -268,6 +273,8 @@ export function checkGroup(blobs: Uint8Array[], signIndexes: number[], me: strin
         const c = t.applicationCall!
         if (c.onComplete !== algosdk.OnApplicationComplete.NoOpOC) throw new GroupRefused('An app call in this group does more than a plain call. Nothing was sent.')
         if (checkApps && !knownApps.includes(c.appIndex)) throw new GroupRefused('An app call in this group is not to a Qwoop or Tinyman contract. Nothing was sent.')
+        // the access list (al) names apps, assets and accounts the rules above never look at; the API never writes one
+        if (c.access.length > 0) throw new GroupRefused('An app call in this group carries an access list, which Qwoop never uses. Nothing was sent.')
         break
       }
       default:
@@ -421,6 +428,8 @@ function checkIntent(txns: algosdk.Transaction[], signIndexes: number[], me: str
     }
     case 'launch': {
       if (!isFactory(c.appIndex) || !eq(a[0], SELECTOR.launch)) throw ALGOD_REFUSE('This is not the launch you asked for.')
+      // new launches go on the newest factory (the list is oldest first): an older one may be the version a fix replaced
+      if (c.appIndex !== apps.factories.at(-1)) throw ALGOD_REFUSE('This launch goes to an older Qwoop factory, not the current one.')
       if (argU64(a[5]) !== intent.creatorBuy) throw ALGOD_REFUSE('This launch has a different first buy than you typed.')
       // byte for byte the ABI strings the API encodes: the ASA keeps them for good
       if (!eq(a[1], ABI_STRING.encode(intent.name))) throw ALGOD_REFUSE('This launch has a different name than you typed.')

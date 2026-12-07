@@ -35,6 +35,14 @@ export interface SponsorLimits {
   maxFeeBpsOfTrade: number
   /** A cashback claim is sponsored only from this payout up (default 0.25 ALGO). */
   minClaimMicro: bigint
+  /**
+   * Groups that earn the platform nothing (claims, locks and their extensions, a launch): sponsored at
+   * most this many times per address per UTC day (default 3). Without it, an extension of a lock by
+   * one second, or a claim of a few vested units, is a free sponsored group, 30 times a day per address.
+   */
+  nonTradePerAddressDaily: number
+  /** The share of the day's budget those groups can spend together, microAlgo (default 2 ALGO). */
+  nonTradeDailyBudgetMicro: bigint
 }
 
 export const DEFAULT_LIMITS: SponsorLimits = {
@@ -45,6 +53,8 @@ export const DEFAULT_LIMITS: SponsorLimits = {
   minTradeMicro: 1_000_000n,
   maxFeeBpsOfTrade: 15,
   minClaimMicro: 250_000n,
+  nonTradePerAddressDaily: 3,
+  nonTradeDailyBudgetMicro: 2_000_000n,
 }
 
 export type SponsorDecision = { sponsored: true } | { sponsored: false; reason: string }
@@ -68,6 +78,9 @@ function today(): string {
 
 /** The ledger key of an IP: its salted hash, never the IP itself. */
 const ipKey = (ipHash: Buffer) => `IP:${ipHash.toString('hex').padEnd(64, '0').slice(0, 64)}`
+/** The ledger rows of the groups that are not trades: all of them together, and one address's. */
+const NT_ALL = 'NT:ALL'
+const ntKey = (address: string) => `NT:${address}`
 
 /**
  * Pays the network fee of eligible groups: the user's
@@ -126,13 +139,19 @@ export class Sponsor {
     if (o.tradeMicro !== null && o.feeMicro * 10_000n > o.tradeMicro * BigInt(this.limits.maxFeeBpsOfTrade)) return { sponsored: false, reason: 'fee_above_trade_share' }
     const day = today()
     const ip = ipKey(o.ipHash)
-    const rows = await this.db.selectFrom('sponsor_ledger').select(['address', 'txns', 'fee_micro']).where('day', '=', sql<Date>`${day}::date`).where('address', 'in', [o.address, ALL, ip]).execute()
+    const nonTrade = o.tradeMicro === null
+    const keys = nonTrade ? [o.address, ALL, ip, NT_ALL, ntKey(o.address)] : [o.address, ALL, ip]
+    const rows = await this.db.selectFrom('sponsor_ledger').select(['address', 'txns', 'fee_micro']).where('day', '=', sql<Date>`${day}::date`).where('address', 'in', keys).execute()
     const mine = rows.find((r) => r.address === o.address)
     const all = rows.find((r) => r.address === ALL)
     const fromIp = rows.find((r) => r.address === ip)
     if ((all?.fee_micro ?? 0n) + o.feeMicro > this.limits.dailyBudgetMicro) return { sponsored: false, reason: 'daily_budget_spent' }
     if ((mine?.txns ?? 0) >= this.limits.perAddressDaily) return { sponsored: false, reason: 'address_daily_limit' }
     if ((fromIp?.txns ?? 0) >= this.limits.perIpDaily) return { sponsored: false, reason: 'ip_daily_limit' }
+    if (nonTrade) {
+      if ((rows.find((r) => r.address === NT_ALL)?.fee_micro ?? 0n) + o.feeMicro > this.limits.nonTradeDailyBudgetMicro) return { sponsored: false, reason: 'daily_budget_spent' }
+      if ((rows.find((r) => r.address === ntKey(o.address))?.txns ?? 0) >= this.limits.nonTradePerAddressDaily) return { sponsored: false, reason: 'address_daily_limit' }
+    }
     return { sponsored: true }
   }
 
@@ -141,7 +160,7 @@ export class Sponsor {
    * both pass the last slot. Returns the day it was taken on (for release), or null when a cap was
    * reached since the quote.
    */
-  async reserve(address: string, ipHash: Buffer, feeMicro: bigint): Promise<string | null> {
+  async reserve(address: string, ipHash: Buffer, feeMicro: bigint, nonTrade = false): Promise<string | null> {
     const day = today()
     const ip = ipKey(ipHash)
     return this.db.transaction().execute(async (trx) => {
@@ -163,6 +182,20 @@ export class Sponsor {
         where sponsor_ledger.txns < ${this.limits.perIpDaily}
         returning txns`.execute(trx)
       if (fromIp.rows.length === 0) throw new CapReached()
+      if (nonTrade) {
+        const nt = await sql<{ fee_micro: bigint }>`
+          insert into qwoop.sponsor_ledger (address, day, txns, fee_micro) values (${NT_ALL}, ${day}, 1, ${feeMicro})
+          on conflict (address, day) do update set txns = sponsor_ledger.txns + 1, fee_micro = sponsor_ledger.fee_micro + ${feeMicro}
+          where sponsor_ledger.fee_micro + ${feeMicro} <= ${this.limits.nonTradeDailyBudgetMicro}
+          returning fee_micro`.execute(trx)
+        if (nt.rows.length === 0 || feeMicro > this.limits.nonTradeDailyBudgetMicro) throw new CapReached()
+        const ntMine = await sql<{ txns: number }>`
+          insert into qwoop.sponsor_ledger (address, day, txns, fee_micro) values (${ntKey(address)}, ${day}, 1, ${feeMicro})
+          on conflict (address, day) do update set txns = sponsor_ledger.txns + 1, fee_micro = sponsor_ledger.fee_micro + ${feeMicro}
+          where sponsor_ledger.txns < ${this.limits.nonTradePerAddressDaily}
+          returning txns`.execute(trx)
+        if (ntMine.rows.length === 0) throw new CapReached()
+      }
       return day
     }).catch((e: unknown) => {
       if (e instanceof CapReached) return null
@@ -171,12 +204,12 @@ export class Sponsor {
   }
 
   /** Gives a reserved slot back, on the day it was taken, when the group certainly did not land (it cost nothing). */
-  async release(address: string, ipHash: Buffer, feeMicro: bigint, day: string): Promise<void> {
+  async release(address: string, ipHash: Buffer, feeMicro: bigint, day: string, nonTrade = false): Promise<void> {
     await this.db
       .updateTable('sponsor_ledger')
       .set((eb) => ({ txns: sql`greatest(0, ${eb.ref('txns')} - 1)`, fee_micro: sql`greatest(0, ${eb.ref('fee_micro')} - ${feeMicro})` }))
       .where('day', '=', sql<Date>`${day}::date`)
-      .where('address', 'in', [address, ALL, ipKey(ipHash)])
+      .where('address', 'in', nonTrade ? [address, ALL, ipKey(ipHash), NT_ALL, ntKey(address)] : [address, ALL, ipKey(ipHash)])
       .execute()
   }
 

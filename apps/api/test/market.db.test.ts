@@ -220,7 +220,15 @@ describe('/v1/creator-trades', () => {
     const RUG = 504n
     await db.insertInto('market_assets').values({ asset_id: RUG, name: 'Rug Cat', unit_name: 'RUG', decimals: 0, total: '1000', creator: A('R'), manager: null, clawback: null, freeze: null }).execute()
     // the creator's sell on another token's pool, and someone else's buy (not listed)
-    await recordMarketTrade(db, trade({ asset_id: RUG, pool: A('G'), trader: A('R'), side: 'sell', algo_micro: 30_000_000n, tokens: 250n, price_after: '0.1', block_time: ago(0.5), round: 5_000n }))
+    await recordMarketTrade(db, trade({ asset_id: RUG, pool: A('G'), trader: A('R'), side: 'sell', algo_micro: 30_000_000n, tokens: 250n, price_after: '0.1', block_time: ago(0.5), round: 5_000n, reserve_algo: 500_000_000n, reserve_asset: 5_000n }))
+    // not listed: a token whose pool holds under 100 ALGO (anyone can make one for a few ALGO), and one moderation hides
+    const THIN = 505n
+    const HID = 506n
+    for (const [id, unit] of [[THIN, 'THIN'], [HID, 'HID']] as const)
+      await db.insertInto('market_assets').values({ asset_id: id, name: unit, unit_name: unit, decimals: 0, total: '1000', creator: A('R'), manager: null, clawback: null, freeze: null }).execute()
+    await recordMarketTrade(db, trade({ asset_id: THIN, pool: A('H'), trader: A('R'), side: 'buy', algo_micro: 1_000_000n, tokens: 5n, price_after: '0.2', block_time: ago(0.45), round: 5_000n, reserve_algo: 5_000_000n, reserve_asset: 25n }))
+    await recordMarketTrade(db, trade({ asset_id: HID, pool: A('J'), trader: A('R'), side: 'buy', algo_micro: 1_000_000n, tokens: 5n, price_after: '0.2', block_time: ago(0.45), round: 5_000n, reserve_algo: 900_000_000n, reserve_asset: 4_500n }))
+    await db.insertInto('moderation').values({ target: 'launch', target_id: HID.toString(), action: 'hide', label: null, reason: 'test', moderator: A('M') }).execute()
     await recordMarketTrade(db, trade({ asset_id: RUG, pool: A('G'), trader: BOB, side: 'buy', algo_micro: 1_000_000n, tokens: 5n, price_after: '0.1', block_time: ago(0.4), round: 5_001n }))
     // KOI is a Qwoop launch: its creator's Tinyman trade comes from our own trades, not twice
     await recordMarketTrade(db, trade({ asset_id: KOI, pool: A('P'), trader: A('Q'), side: 'sell', algo_micro: 1_000_000n, tokens: 10n, price_after: '0.0002', block_time: ago(0.3), round: 5_002n }))

@@ -46,6 +46,12 @@ export function MarketTokenView({ asset }: { asset: string }) {
       try {
         const [d, tr] = await Promise.all([api.marketToken(asset), api.marketTrades(asset, 50)])
         if (!alive) return
+        // the page trades the token in its address, never another one the API answers with (the trade
+        // buttons use t.assetId, which can then only be the route's asset; the guard checks that token)
+        if (String(d.token.assetId) !== asset) {
+          setFailed(true)
+          return
+        }
         // a Qwoop launch has its own page, with the Window, the curve and the holders
         if (d.token.qwoop) return router.replace(`/t/${asset}`)
         setT(d.token)

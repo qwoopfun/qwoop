@@ -21,6 +21,8 @@ export interface PactIndexerOptions {
   startRound: bigint
   /** Rounds per pass (default 300). */
   maxRounds?: number
+  /** Indexer pages of 1000 per range read (default 50); a busier range is split, so spam cannot stall the sync. */
+  maxPages?: number
   name?: string
   tipLagRounds?: number
   rescanRounds?: number
@@ -139,6 +141,8 @@ export class PactIndexer {
   private readonly ids: PactIds
   /** Pool app -> the pool as checked (null: not one the Terminal trades on). A pool's checks never change. */
   private readonly pools = new Map<bigint, PactPool | null>()
+  /** Rounds per pass right now: halved when a range is too busy to read in the page cap, doubled back after each pass that fits. */
+  private window: bigint | undefined
 
   constructor(private readonly o: PactIndexerOptions) {
     this.name = o.name ?? 'market-pact'
@@ -168,21 +172,9 @@ export class PactIndexer {
     return pool
   }
 
-  /** Every root that touched the vault in [from, to], all pages. */
-  private async roots(from: bigint, to: bigint): Promise<Node[]> {
-    const out: Node[] = []
-    let next: string | undefined
-    for (let page = 0; page < 200; page++) {
-      let q = this.o.indexer.searchForTransactions().applicationID(this.ids.vault).minRound(from).maxRound(to).limit(1000)
-      if (next !== undefined) q = q.nextToken(next)
-      const raw = await q.doRaw()
-      const body = algosdk.parseJSON(new TextDecoder().decode(raw), { intDecoding: algosdk.IntDecoding.BIGINT }) as { transactions?: Node[]; 'next-token'?: string }
-      const txns = body.transactions ?? []
-      out.push(...txns)
-      if (txns.length < 1000 || body['next-token'] === undefined) return out
-      next = body['next-token']
-    }
-    throw new Error(`pact: more than 200 pages in rounds ${from}..${to}`)
+  /** Every root that touched the vault in [from, to], all pages; null when the range holds more than the page cap. */
+  private roots(from: bigint, to: bigint): Promise<Node[] | null> {
+    return scanVault(this.o.indexer, this.ids.vault, from, to, this.o.maxPages ?? 50)
   }
 
   async syncOnce(): Promise<{ from: bigint; to: bigint; trades: number }> {
@@ -192,11 +184,24 @@ export class PactIndexer {
     if (tip <= watermark) return { from: watermark, to: watermark, trades: 0 }
     const floor = this.o.startRound - 1n
     const rescan = BigInt(Math.max(0, this.o.rescanRounds ?? 8))
-    const from = watermark - rescan > floor ? watermark - rescan + 1n : floor + 1n
     const max = BigInt(this.o.maxRounds ?? 300)
-    const to = tip - from + 1n > max ? from + max - 1n : tip
+    let win = this.window ?? max
+    let from = watermark - rescan > floor ? watermark - rescan + 1n : floor + 1n
+    let to = tip - from + 1n > win ? from + win - 1n : tip
+    let roots = await this.roots(from, to)
+    while (roots === null) {
+      // too many transactions for one read: drop the rescan, then halve the range down to one round
+      // (one round always fits: a block holds far fewer than maxPages * 1000 transactions)
+      const fresh = watermark + 1n > floor + 1n ? watermark + 1n : floor + 1n
+      if (from < fresh) from = fresh
+      else if (to > from) win = (to - from + 1n) / 2n
+      else throw new Error(`pact: round ${from} holds more than the page cap`)
+      to = tip - from + 1n > win ? from + win - 1n : tip
+      roots = await this.roots(from, to)
+    }
+    this.window = win * 2n < max ? win * 2n : undefined
     const trades: MarketTrade[] = []
-    for (const root of await this.roots(from, to)) {
+    for (const root of roots) {
       const at = {
         round: root['confirmed-round'] ?? 0n,
         offset: Number(root['intra-round-offset'] ?? 0n),
@@ -225,4 +230,31 @@ export class PactIndexer {
     })
     return { from, to, trades: added }
   }
+}
+
+interface VaultSearch {
+  searchForTransactions(): {
+    applicationID(id: bigint | number): { minRound(r: bigint): { maxRound(r: bigint): { limit(n: number): VaultQuery } } }
+  }
+}
+interface VaultQuery {
+  nextToken(t: string): VaultQuery
+  doRaw(): Promise<Uint8Array>
+}
+
+/** Every root that touched `vault` in [from, to], or null when it takes more than `maxPages` pages of 1000. */
+export async function scanVault(indexer: VaultSearch, vault: bigint, from: bigint, to: bigint, maxPages: number): Promise<Node[] | null> {
+  const out: Node[] = []
+  let next: string | undefined
+  for (let page = 0; page < maxPages; page++) {
+    let q = indexer.searchForTransactions().applicationID(vault).minRound(from).maxRound(to).limit(1000)
+    if (next !== undefined) q = q.nextToken(next)
+    const raw = await q.doRaw()
+    const body = algosdk.parseJSON(new TextDecoder().decode(raw), { intDecoding: algosdk.IntDecoding.BIGINT }) as { transactions?: Node[]; 'next-token'?: string }
+    const txns = body.transactions ?? []
+    out.push(...txns)
+    if (txns.length < 1000 || body['next-token'] === undefined) return out
+    next = body['next-token']
+  }
+  return null
 }

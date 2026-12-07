@@ -158,6 +158,8 @@ interface Quote {
   /** The launch the group trades or claims on (for the live channel), or null. */
   launch: LaunchRef | null
   feeMicro: bigint
+  /** Sponsored as a group that is not a trade (a claim, a lock, a launch): counted under the sponsor's own cap for those. */
+  nonTrade: boolean
   /** The quote counted 2 more min fees per user transaction for a Falcon-1024 signature (pqsig). */
   falcon: boolean
   expiresAt: number
@@ -488,20 +490,29 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
     }
   }
 
-  /** The Tinyman v2 pool of an ASA/ALGO pair, or a refusal when there is none (or it is empty). */
-  async function tinymanPool(asset: bigint): Promise<string> {
+  /**
+   * The token's canonical Tinyman v2 ASA/ALGO pool and its reserves now, or null when there is none.
+   * A node that cannot be read is an error, not "no pool": the trade must not fall back to Pact on a
+   * failed read.
+   */
+  async function tinymanNow(asset: bigint): Promise<{ pool: string; algo: bigint; token: bigint } | null> {
     const pool = algorand.account.logicsig(poolProgram(config.tinymanAppId, asset)).addr.toString()
-    let reserves = 0n
+    let ls
     try {
-      const ls = await algod.accountApplicationInformation(pool, config.tinymanAppId).do()
-      for (const kv of ls.appLocalState?.keyValue ?? []) {
-        if (Buffer.from(kv.key).toString() === 'asset_2_reserves') reserves = BigInt(kv.value.uint)
-      }
-    } catch {
-      throw new Refused('This token has no Tinyman v2 pool with ALGO.')
+      ls = await algod.accountApplicationInformation(pool, config.tinymanAppId).do()
+    } catch (e) {
+      const status = (e as { status?: number; response?: { status?: number } }).status ?? (e as { response?: { status?: number } }).response?.status
+      if (status === 404 || /404|not opted|does not exist|not found/i.test((e as Error).message)) return null
+      throw e
     }
-    if (reserves === 0n) throw new Refused('This token has no liquidity on Tinyman yet.')
-    return pool
+    let algo = 0n
+    let token = 0n
+    for (const kv of ls.appLocalState?.keyValue ?? []) {
+      const k = Buffer.from(kv.key).toString()
+      if (k === 'asset_1_reserves') token = BigInt(kv.value.uint)
+      if (k === 'asset_2_reserves') algo = BigInt(kv.value.uint)
+    }
+    return algo > 0n && token > 0n ? { pool, algo, token } : null
   }
 
   /** A Pact pool app as it is on chain now (its checks and fresh reserves), or null when it is not one the Terminal trades on. */
@@ -519,34 +530,43 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
   }
 
   /**
-   * The token's Pact pool, for a token with no Tinyman pool: the deepest of the Pact pools the
-   * Terminal has seen trade (market_pools), each checked again on chain before it is used.
+   * The token's Pact pools the Terminal has seen trade (market_pools, up to 3), each read again on
+   * chain: the order in the table is only where to look, the reserves used are the ones read now.
    */
-  async function pactPoolFor(asset: bigint): Promise<PactPool | null> {
-    if (pact === null) return null
+  async function pactPoolsFor(asset: bigint): Promise<PactPool[]> {
+    if (pact === null) return []
     const r = await sql<{ app_id: bigint }>`
       select app_id from qwoop.market_pools where asset_id = ${asset} and amm = 'pact'
       order by coalesce(reserve_algo, 0) desc limit 3`.execute(db)
+    const out: PactPool[] = []
     for (const { app_id } of r.rows) {
       const p = await pactPoolNow(BigInt(app_id))
-      if (p !== null && p.asset === asset && p.reserveAlgo > 0n && p.reserveAsset > 0n) {
-        pactApps.add(p.app)
-        return p
-      }
+      if (p !== null && p.asset === asset && p.reserveAlgo > 0n && p.reserveAsset > 0n) out.push(p)
     }
-    return null
+    return out
   }
 
-  /** The venue of a Terminal trade: the token's Tinyman pool, or else its Pact pool. */
-  async function marketVenue(asset: bigint): Promise<{ pool: string; pact?: PactPool }> {
-    try {
-      return { pool: await tinymanPool(asset) }
-    } catch (e) {
-      if (!(e instanceof Refused)) throw e
-      const p = await pactPoolFor(asset)
-      if (p === null) throw pact === null ? e : new Refused('This token has no pool with ALGO on Tinyman v2 or Pact.')
-      return { pool: pact!.vaultAddress, pact: p }
-    }
+  /**
+   * The venue of a Terminal trade: of the token's canonical Tinyman v2 pool and its Pact pools, the
+   * one that gives the most for this trade, from reserves read on chain now. Anyone can open a pool,
+   * so a pool's existence says nothing: one with under MIN_POOL_ALGO_MICRO, or where this trade alone
+   * moves the price more than MAX_PRICE_IMPACT_BPS, is refused (the browser's guard checks the same).
+   */
+  async function marketVenue(asset: bigint, side: 'buy' | 'sell', amountIn: bigint): Promise<{ pool: string; pact?: PactPool }> {
+    const buy = side === 'buy'
+    type Candidate = { pool: string; pact?: PactPool; algo: bigint; token: bigint; out: bigint }
+    const all: Candidate[] = []
+    const t = await tinymanNow(asset)
+    if (t !== null) all.push({ pool: t.pool, algo: t.algo, token: t.token, out: tinymanSwapOut(t, buy, amountIn) })
+    for (const p of await pactPoolsFor(asset)) all.push({ pool: pact!.vaultAddress, pact: p, algo: p.reserveAlgo, token: p.reserveAsset, out: pactSwapOut(p, buy, amountIn) })
+    if (all.length === 0) throw new Refused(pact === null ? 'This token has no Tinyman v2 pool with ALGO.' : 'This token has no pool with ALGO on Tinyman v2 or Pact.')
+    const deep = all.filter((c) => c.algo >= MIN_POOL_ALGO_MICRO)
+    if (deep.length === 0) throw new Refused(`This token's pools hold under ${MIN_POOL_ALGO_MICRO / 1_000_000n} ALGO: too thin to trade safely here.`)
+    const best = deep.reduce((a, c) => (c.out > a.out ? c : a))
+    if (best.out === 0n || priceImpactBps(best, buy, amountIn) > MAX_PRICE_IMPACT_BPS)
+      throw new Refused(`This trade alone would move the price more than ${Number(MAX_PRICE_IMPACT_BPS) / 100}%: try a smaller amount.`)
+    if (best.pact) pactApps.add(best.pact.app)
+    return best.pact ? { pool: best.pool, pact: best.pact } : { pool: best.pool }
   }
 
   /**
@@ -751,12 +771,12 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       case 'marketBuy': {
         // any token with a Tinyman v2 ASA/ALGO pool, launched on Qwoop or anywhere else
         const b = base.extend({ assetId: z.coerce.bigint().min(1n).max(2n ** 63n - 1n), algoIn: amount, slippageBps: slippage, minOut: z.coerce.bigint().min(1n).max(2n ** 64n - 1n).optional() }).parse(body)
-        const v = await marketVenue(b.assetId)
+        const v = await marketVenue(b.assetId, 'buy', b.algoIn)
         return { compose: await poolSwap(b.sender, b.assetId, 'buy', b.algoIn, utf8('qwoop/terminal'), v.pool, refOf(body), v.pact), trade: () => b.algoIn, slippage: true, output: v.pact ? abiUint64 : swapOutput, launch: null }
       }
       case 'marketSell': {
         const b = base.extend({ assetId: z.coerce.bigint().min(1n).max(2n ** 63n - 1n), tokensIn: z.coerce.bigint().min(1n).max(2n ** 64n - 1n), slippageBps: slippage, minOut: z.coerce.bigint().min(1n).max(2n ** 64n - 1n).optional() }).parse(body)
-        const v = await marketVenue(b.assetId)
+        const v = await marketVenue(b.assetId, 'sell', b.tokensIn)
         return { compose: await poolSwap(b.sender, b.assetId, 'sell', b.tokensIn, utf8('qwoop/terminal'), v.pool, refOf(body), v.pact), trade: (out) => out, slippage: true, poolSell: true, output: v.pact ? abiUint64 : swapOutput, launch: null }
       }
       case 'launch': {
@@ -839,12 +859,12 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
     let reservedDay: string | null = null
     if (q.carrierIdx !== null) {
       if (!sponsor) return fail(reply, 503, 'sponsor_unavailable')
-      reservedDay = await sponsor.reserve(q.address, q.ipHash, q.feeMicro)
+      reservedDay = await sponsor.reserve(q.address, q.ipHash, q.feeMicro, q.nonTrade)
       if (reservedDay === null) return fail(reply, 409, 'sponsor_limit', 'The free fee limit was reached since this quote. Build it again: you will pay the ~0.003 ALGO fee yourself.')
       try {
         blobs[q.carrierIdx] = sponsor.sign(q.txns[q.carrierIdx]!)
       } catch (e) {
-        await sponsor.release(q.address, q.ipHash, q.feeMicro, reservedDay)
+        await sponsor.release(q.address, q.ipHash, q.feeMicro, reservedDay, q.nonTrade)
         throw e
       }
     }
@@ -856,7 +876,7 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       // only a clear refusal from the node frees the slot: after a timeout the group may have landed
       const status = (e as { response?: { status?: number } }).response?.status
       const refused = status !== undefined && status >= 400 && status < 500
-      if (reservedDay !== null && sponsor && refused) await sponsor.release(q.address, q.ipHash, q.feeMicro, reservedDay)
+      if (reservedDay !== null && sponsor && refused) await sponsor.release(q.address, q.ipHash, q.feeMicro, reservedDay, q.nonTrade)
       if (!refused) {
         await markRequest(q, 'sent', txid)
         return reply.code(202).send({ txid, state: 'sent' })
@@ -952,10 +972,10 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
     let sponsored = false
     let reason: string | undefined = !sponsor ? 'sponsor_not_configured' : config.pause?.sponsor ? 'sponsor_paused' : usable ? undefined : 'sponsor_low_balance'
     let feeMicro = feeFor(userCount)
+    // a pool sell is judged on the ALGO it is sure to bring (its minimum out), not on the simulated output
+    const tradeMicro = p.trade(p.poolSell === true ? minOut : out)
     if (usable) {
       const withCarrier = feeFor(userCount + 1)
-      // a pool sell is judged on the ALGO it is sure to bring (its minimum out), not on the simulated output
-      const tradeMicro = p.trade(p.poolSell === true ? minOut : out)
       const d = await sponsor.decide({ address: sender, ipHash, method, tradeMicro, feeMicro: withCarrier, ...(p.claim !== undefined ? { claimMicro: p.claim } : {}) })
       if (d.sponsored) {
         sponsored = true
@@ -1000,6 +1020,7 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       mainIdx: built.mainIdx,
       launch: p.launch,
       feeMicro,
+      nonTrade: tradeMicro === null,
       falcon,
       refPending: built.refPending ?? null,
       links: p.links ?? null,
@@ -1027,4 +1048,25 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       terminalFeeMicro: built.terminalFee ?? null,
     }
   })
+}
+
+/** The least ALGO a Terminal pool must hold to be traded on (the browser's guard has the same floor). */
+export const MIN_POOL_ALGO_MICRO = 50_000_000n
+/** The most one Terminal trade may move its pool's price, in basis points (the guard has the same cap): a backstop against a near-empty pool; the venue choice (best output from on-chain reserves) is the main defence. */
+export const MAX_PRICE_IMPACT_BPS = 5_000n
+
+/** Tinyman v2's output for a fixed input: 0.3% of the input (rounded up) stays in the pool. */
+export function tinymanSwapOut(r: { algo: bigint; token: bigint }, buy: boolean, amountIn: bigint): bigint {
+  const [rin, rout] = buy ? [r.algo, r.token] : [r.token, r.algo]
+  const net = amountIn - (amountIn * 30n + 9_999n) / 10_000n
+  return net > 0n ? (net * rout) / (rin + net) : 0n
+}
+
+/** How far below the spot price (before the trade, fees left out) a trade's output is, in basis points. */
+export function priceImpactBps(r: { algo: bigint; token: bigint; out: bigint }, buy: boolean, amountIn: bigint): bigint {
+  const [rin, rout] = buy ? [r.algo, r.token] : [r.token, r.algo]
+  const ideal = amountIn * rout
+  if (ideal === 0n) return 10_000n
+  const got = r.out * rin
+  return got >= ideal ? 0n : ((ideal - got) * 10_000n) / ideal
 }

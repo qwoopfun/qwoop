@@ -957,6 +957,7 @@ describe('(7) graduation griefing', () => {
 
 describe('(8) the buyback: wrapped pokes, set-token', () => {
   let qwoop: { launchId: bigint; asset: bigint }
+  let launchedAt: bigint
   let caller: Signer
   let stranger: Signer
   let proxy: bigint
@@ -980,9 +981,14 @@ describe('(8) the buyback: wrapped pokes, set-token', () => {
     stranger = await funded(algo(10).microAlgo)
     proxy = (await algorand.send.appCreate({ sender: stranger, approvalProgram: PROXY, clearStateProgram: '#pragma version 10\nint 1', note: note() })).appId
     await algorand.send.payment({ sender: dispenser, receiver: algosdk.getApplicationAddress(proxy), amount: algo(1), note: note() })
+    // the budget and the wait between pokes come before the launch: the Window is 10 rounds, and
+    // waitPoke ticks rounds (up to 300 after the buyback's creation), which would close it first
+    await algorand.send.payment({ sender: dispenser, receiver: d.buyback.appAddress, amount: algo(50), note: note() })
+    await waitPoke()
     // $QWOOP, launched by the team (the deployer) with the first buy at the cap, as planned for 10:00
     qwoop = await launch(deployer, CAP, { name: 'Qwoop', unit: 'QWOOP', url: 'https://qwoop.fun/t/qwoop.json' })
-  }, 120_000)
+    launchedAt = await round()
+  }, 300_000)
 
   it('set-token: only the creator, only once', async () => {
     await refused('setToken from a non-creator', setToken(d.buyback, stranger, qwoop.launchId), /creator only/)
@@ -993,9 +999,9 @@ describe('(8) the buyback: wrapped pokes, set-token', () => {
   })
 
   it('poke: not in the Window, not from an app, not next to another app, not without fees, not too soon', async () => {
-    await algorand.send.payment({ sender: dispenser, receiver: d.buyback.appAddress, amount: algo(50), note: note() })
-    await waitPoke()
     const before = await books()
+    // the attempt must land inside the Window, or the test proves nothing (and would read as an attack that worked)
+    expect((await round()) - launchedAt, 'rounds since the $QWOOP launch: the Window (10 rounds) closed before the attempt').toBeLessThan(8n)
     await refused('poke during the $QWOOP Window', poke(d.buyback, caller), /window open/)
     await closeWindow(qwoop.launchId)
     await refused(

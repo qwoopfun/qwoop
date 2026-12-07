@@ -55,26 +55,30 @@ export function ProfileBio({ bio }: { bio: string | null | undefined }) {
 export function ProfileLinks({ profile }: { profile: ProfileData | null }) {
   if (!profile || (!profile.x && !profile.telegram && !profile.website)) return null
   const rel = 'nofollow noopener noreferrer ugc'
+  // the API stores them cleaned; checked again here like TokenLinks, so only an https link or a plain handle becomes a href
+  const website = profile.website?.startsWith('https://') ? profile.website : null
+  const x = profile.x && /^[A-Za-z0-9_]{1,15}$/.test(profile.x) ? profile.x : null
+  const telegram = profile.telegram && /^[A-Za-z0-9_]{5,32}$/.test(profile.telegram) ? profile.telegram : null
   let host = ''
   try {
-    host = profile.website ? new URL(profile.website).host.replace(/^www\./, '') : ''
+    host = website ? new URL(website).host.replace(/^www\./, '') : ''
   } catch {
     host = ''
   }
   return (
     <p className="pf-links">
-      {profile.x && (
-        <a href={`https://x.com/${profile.x}`} target="_blank" rel={rel}>
-          <span aria-hidden>𝕏</span> @{profile.x}
+      {x && (
+        <a href={`https://x.com/${x}`} target="_blank" rel={rel}>
+          <span aria-hidden>𝕏</span> @{x}
         </a>
       )}
-      {profile.telegram && (
-        <a href={`https://t.me/${profile.telegram}`} target="_blank" rel={rel}>
-          <span aria-hidden>✈</span> @{profile.telegram}
+      {telegram && (
+        <a href={`https://t.me/${telegram}`} target="_blank" rel={rel}>
+          <span aria-hidden>✈</span> @{telegram}
         </a>
       )}
-      {profile.website && host && (
-        <a href={profile.website} target="_blank" rel={rel}>
+      {website && host && (
+        <a href={website} target="_blank" rel={rel}>
           <span aria-hidden>🔗</span> {host}
         </a>
       )}

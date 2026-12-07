@@ -6,7 +6,7 @@ import * as C from '@qwoop/curve'
 import { type PactPool, pactSwapOut, thesisNote } from '@qwoop/market'
 import algosdk from 'algosdk'
 import { NETWORK } from './api'
-import { ChainUnreadable, GENESIS, readAssetLabels, readCurve, readPactPool, readPool, tradeState } from './chain'
+import { type ChainPool, ChainUnreadable, GENESIS, readAssetLabels, readCurve, readPactPool, readPool, readPoolOrNull, tradeState } from './chain'
 import { GroupRefused, type Intent, KNOWN_APPS, checkGroup, minOutFloor, tinymanPool } from './guard'
 import { isLockerMethod } from './locker'
 import { checkLockerGroup, lockerIntent } from './lockerGuard'
@@ -14,6 +14,64 @@ import { tinymanOut } from './market'
 import { qwoopAssetKnown, qwoopDepositRefused } from './reserved'
 
 const b64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
+
+/**
+ * The least ALGO a Terminal pool must hold, read on chain, for the browser to sign a trade on it
+ * (50 ALGO; apps/api/src/routes/tx.ts uses the same constant). Anyone can make a pool: a near-empty
+ * one, priced as its maker likes, would take the ALGO of a trade sent through it.
+ */
+export const MIN_POOL_ALGO_MICRO = 50_000_000n
+/**
+ * The most a Terminal trade may move its pool's price, in bps (50%; the same constant in the API):
+ * impact = 1 - out / (amount in x the pool's price before the trade, fees left out of that price).
+ * A bigger trade is refused here. Only a backstop against near-empty pools: a large but honest trade
+ * on a small pool (100 ALGO into 300, ~25%) still goes; the floor above and the venue rule below
+ * are the main defences.
+ */
+export const MAX_PRICE_IMPACT_BPS = 5_000n
+/** The chosen venue must pay at least this share of the best venue's output (99.5%), both read on chain. */
+const VENUE_KEEP_BPS = 9_950n
+
+/** What a Terminal trade gets on one pool, read on chain: the output, its price impact and the pool's ALGO. */
+export interface VenueQuote {
+  out: bigint
+  impactBps: bigint
+  reserveAlgo: bigint
+}
+
+/** impact = 1 - out / (amountIn x rOut / rIn), in bps (10000 when nothing comes out). */
+export function impactBps(amountIn: bigint, reserveIn: bigint, reserveOut: bigint, out: bigint): bigint {
+  if (amountIn <= 0n || reserveIn <= 0n || reserveOut <= 0n || out <= 0n) return 10_000n
+  const ideal = amountIn * reserveOut
+  const got = out * reserveIn
+  return got >= ideal ? 0n : ((ideal - got) * 10_000n) / ideal
+}
+
+/** A trade of `amountIn` (what reaches the pool: ALGO on a buy, tokens on a sell) on a Tinyman v2 pool. */
+export function tinymanQuote(p: ChainPool, buy: boolean, amountIn: bigint): VenueQuote {
+  const [rIn, rOut] = buy ? [p.reserveAlgo, p.reserveAsset] : [p.reserveAsset, p.reserveAlgo]
+  const out = tinymanOut(amountIn, rIn, rOut, p.feeBps)
+  return { out, impactBps: impactBps(amountIn, rIn, rOut, out), reserveAlgo: p.reserveAlgo }
+}
+
+/** The same on a Pact pool. */
+export function pactQuote(p: PactPool, buy: boolean, amountIn: bigint): VenueQuote {
+  const [rIn, rOut] = buy ? [p.reserveAlgo, p.reserveAsset] : [p.reserveAsset, p.reserveAlgo]
+  const out = pactSwapOut(p, buy, amountIn)
+  return { out, impactBps: impactBps(amountIn, rIn, rOut, out), reserveAlgo: p.reserveAlgo }
+}
+
+/**
+ * Why a Terminal trade must not go through the venue the API chose, or null. `chosen`: the pool the
+ * group calls; `other`: the token's other venue (its Tinyman v2 pool when the group calls Pact),
+ * null when there is none. All from the chain, none from the API.
+ */
+export function venueProblem(chosen: VenueQuote, other: VenueQuote | null): string | null {
+  if (chosen.reserveAlgo < MIN_POOL_ALGO_MICRO) return `This pool holds less than ${Number(MIN_POOL_ALGO_MICRO) / 1e6} ALGO, too little to trade on safely. Nothing was sent.`
+  if (chosen.impactBps > MAX_PRICE_IMPACT_BPS) return `This trade would move the pool's price by more than ${Number(MAX_PRICE_IMPACT_BPS) / 100}%. Nothing was sent; try a smaller amount.`
+  if (other !== null && chosen.out * 10_000n < other.out * VENUE_KEEP_BPS) return "This trade goes through a pool that pays less than the token's other pool. Nothing was sent; refresh and try again."
+  return null
+}
 
 /**
  * Refuses (GroupRefused) a group the user should not sign: a locker group against what the locker
@@ -64,10 +122,24 @@ export async function intentFor(method: string, body: Record<string, unknown>, a
   const slip = typeof body.slippageBps === 'number' ? body.slippageBps : 100
   const chain = NETWORK !== 'localnet'
   const launch = () => ({ factory: big(body.factoryAppId, 'factory'), launchId: big(body.launchId, 'launch') })
-  const pool = async (side: 'buy' | 'sell', amountIn: bigint): Promise<Intent> => {
+  const pool = async (side: 'buy' | 'sell', amountIn: bigint, terminal = false): Promise<Intent> => {
     if (assetId === undefined || KNOWN_APPS.tinyman === null) throw new GroupRefused('The site does not know which token this trade is for. Nothing was sent.')
     let floor = 1n
-    if (chain && pact !== null) {
+    if (chain && terminal) {
+      // a Terminal trade (any token, any pool someone made): the venue must be deep enough, not move the price
+      // too far, and pay as much as the token's other venue; the floor comes from the pool checked here.
+      // A buy pays the Terminal fee (at most 1%) out of the ALGO given; a sell's swap minimum is the gross ALGO out
+      const toPool = side === 'buy' ? amountIn - amountIn / 100n : amountIn
+      const tm = await readPoolOrNull(NETWORK, KNOWN_APPS.tinyman, tinymanPool(KNOWN_APPS.tinyman, assetId), assetId).catch((e) => {
+        throw e instanceof ChainUnreadable ? unreadable() : e
+      })
+      const tmQuote = tm !== null ? tinymanQuote(tm, side === 'buy', toPool) : null
+      const chosen = pact !== null ? pactQuote(pact, side === 'buy', toPool) : tmQuote
+      if (chosen === null) throw new GroupRefused('This token has no Tinyman pool to trade on. Nothing was sent.')
+      const problem = venueProblem(chosen, pact !== null ? tmQuote : null)
+      if (problem !== null) throw new GroupRefused(problem)
+      floor = minOutFloor(chosen.out, slip)
+    } else if (chain && pact !== null) {
       // a Pact pool, read fresh from the chain by pactPoolInGroup; same fee rules as below
       const est = side === 'buy' ? pactSwapOut(pact, true, amountIn - amountIn / 100n) : pactSwapOut(pact, false, amountIn)
       floor = minOutFloor(est, slip)
@@ -192,9 +264,9 @@ export async function intentFor(method: string, body: Record<string, unknown>, a
     case 'claimRewards':
       return { kind: 'claimRewards' }
     case 'marketBuy':
-      return pool('buy', big(body.algoIn, 'amount'))
+      return pool('buy', big(body.algoIn, 'amount'), true)
     case 'marketSell':
-      return pool('sell', big(body.tokensIn, 'amount'))
+      return pool('sell', big(body.tokensIn, 'amount'), true)
     default:
       throw new GroupRefused(`The site does not know what "${method}" should do, so it will not sign it. Nothing was sent.`)
   }

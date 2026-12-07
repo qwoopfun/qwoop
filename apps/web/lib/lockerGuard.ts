@@ -1,4 +1,5 @@
 import algosdk from 'algosdk'
+import { decodeExact } from './exactTxn'
 import { GroupRefused, checkWhole } from './guard'
 import { LOCKER_APP } from './locker'
 
@@ -68,7 +69,11 @@ export function lockerIntent(method: string, body: Record<string, unknown>): Loc
 export function checkLockerGroup(blobs: Uint8Array[], signIndexes: number[], me: string, intent: LockerIntent, opts: LockerGuardOpts = {}): void {
   const locker = opts.locker === undefined ? LOCKER_APP : opts.locker
   if (locker === null) throw refuse('This site was built without the locker id, so it cannot check what you sign.')
-  const txns = blobs.map((b) => algosdk.decodeUnsignedTransaction(b))
+  const txns = blobs.map((b) => {
+    const t = decodeExact(b)
+    if (t === null) throw refuse('A transaction in this group is not written the standard way, so your wallet could read it differently than this check did.')
+    return t
+  })
   checkWhole(txns, signIndexes, me, opts.genesisHash)
   const lockerAddr = algosdk.getApplicationAddress(locker).toString()
 
@@ -100,6 +105,7 @@ export function checkLockerGroup(blobs: Uint8Array[], signIndexes: number[], me:
         const c = t.applicationCall!
         if (c.onComplete !== algosdk.OnApplicationComplete.NoOpOC) throw refuse('An app call in this group does more than a plain call.')
         if (c.appIndex !== locker) throw refuse('An app call in this group is not to the Qwoop locker.')
+        if (c.access.length > 0) throw refuse('An app call in this group carries an access list, which Qwoop never uses.')
         break
       }
       default:

@@ -120,7 +120,8 @@ export function OgPrice({ v, unit, size }: { v: number; unit: string; size: numb
 
 /** A token's logo from the API as a PNG data URL, or null (no logo, API down, slow). */
 export async function logoData(path: string | null | undefined): Promise<string | null> {
-  if (!path || API === '') return null
+  // only the API's own routes: a path like "@evil.example/x" would send this server's fetch to another host
+  if (!path || API === '' || !/^\/v1\/[A-Za-z0-9._~/%-]*$/.test(path) || path.includes('..')) return null
   try {
     const r = await fetch(`${API}${path}?format=png`, { signal: AbortSignal.timeout(3_000), next: { revalidate: 86_400 } })
     if (!r.ok || r.headers.get('content-type') !== 'image/png') return null
