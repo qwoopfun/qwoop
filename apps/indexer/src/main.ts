@@ -9,6 +9,7 @@ import { Leader } from './leader.js'
 import { LogoFinder } from './logos.js'
 import { MARKET_MAX_ROUNDS, MarketIndexer, pruneMarket, roundsAgo } from './market.js'
 import { alertSinkFromEnv } from './alert.js'
+import { PactIndexer } from './pact.js'
 import { PoolWatch } from './poolwatch.js'
 import type { FactoryVersion } from './factories.js'
 import { factoryVersions, readStartupFacts, startupProblems } from './startup.js'
@@ -124,8 +125,11 @@ const apps = {
 // before anything else: the right network, every factory on code this build knows, Tinyman there.
 // The versions found decide which ARC-56 the keeper and the cashback job call each factory through
 let versions: Map<bigint, FactoryVersion>
+/** Whether the node is on mainnet (Pact V2 is read there only). */
+let onMainnet = false
 {
   const facts = await readStartupFacts(algod, { expectedGenesisHash: process.env.QWOOP_GENESIS_HASH, factoryAppIds: apps.factories, tinymanAppId: apps.tinyman })
+  onMainnet = Buffer.from(facts.nodeGenesisHash).toString('base64') === 'wGHE2Pwdvd7S12BL5FaOP20EGYesN73ktiC1qzkkit8='
   const problems = startupProblems(facts)
   versions = factoryVersions(facts)
   // the locker, when set, must be the real one: any app can log what looks like a Locked event
@@ -149,6 +153,7 @@ const qi = new QwoopIndexer({
 })
 // the Terminal: every Tinyman v2 pool, its own watermark and start round
 let market: MarketIndexer | undefined
+let pact: PactIndexer | undefined
 let logos: LogoFinder | undefined
 let watch: PoolWatch | undefined
 let logoListAt = 0
@@ -169,6 +174,15 @@ if ((process.env.QWOOP_MARKET ?? 'on') !== 'off') {
   const perPass = Number(process.env.QWOOP_WATCH_PER_PASS ?? '8')
   if (perPass > 0) watch = new PoolWatch({ db, algod, tinyman: apps.tinyman, perPass })
   console.info(`market on: every Tinyman v2 pool of app ${apps.tinyman} (watermark ${await market.watermark()})`)
+  // Pact V2 pools (7 Dec), mainnet only; QWOOP_PACT=off turns them off. A fresh start reads
+  // QWOOP_PACT_DAYS back (default 2): only tokens without a Tinyman pool chart from these trades
+  if (onMainnet && (process.env.QWOOP_PACT ?? 'on') !== 'off') {
+    const pactStart = process.env.QWOOP_PACT_START_ROUND
+      ? BigInt(process.env.QWOOP_PACT_START_ROUND)
+      : roundsAgo(BigInt((await indexer.makeHealthCheck().do()).round), Number(process.env.QWOOP_PACT_DAYS ?? '2'))
+    pact = new PactIndexer({ db, algod, indexer, startRound: pactStart, maxRounds: marketMaxRounds, tipLagRounds: Number(env('QWOOP_TIP_LAG', '2')), rescanRounds: Number(env('QWOOP_RESCAN_ROUNDS', '8')) })
+    console.info(`market on: Pact V2 pools (watermark ${await pact.watermark()})`)
+  }
 }
 const holders = new HolderSync({ db, algod, indexer, factoryAppIds: apps.factories, buybackAppId: apps.buyback, lock: holdersLane.run, ...(apps.locker !== undefined ? { lockerAppId: apps.locker } : {}) })
 console.info(`factories ${apps.factories.map((f) => `${f} (v${versions.get(f)})`).join(', ')} (new launches: ${apps.factories.at(-1)})`)
@@ -236,6 +250,14 @@ if (m !== undefined) {
         await m.enrich()
       } catch (e) {
         console.error('market sync failed:', (e as Error).message)
+      }
+      if (pact !== undefined) {
+        try {
+          const t = await pact.syncOnce()
+          if (t.trades > 0) console.info(`pact rounds ${t.from}..${t.to}: ${t.trades} trades`)
+        } catch (e) {
+          console.error('pact sync failed:', (e as Error).message)
+        }
       }
       if (w !== undefined && Date.now() - watchAt >= watchEveryMs) {
         watchAt = Date.now()

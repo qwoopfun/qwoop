@@ -32,6 +32,7 @@ const ORIGIN = 'http://localhost:3000'
 const FIRST_BUY_IP = '192.0.2.10'
 /** The launch race test asks from its own IP too. */
 const RACE_IP = '192.0.2.11'
+const LINKS_IP = '192.0.2.13'
 
 const algorand = AlgorandClient.defaultLocalNet()
 const algod = algorand.client.algod
@@ -278,6 +279,18 @@ describe('the API on LocalNet', () => {
     expect(ra.status).toBe(200)
     expect((ra.body.events as Json[])[0]).toMatchObject({ name: 'Launched', launchId: (n + 1n).toString(), asset: ra.body.result, creator: a.addr.toString() })
     expect((await d.factory.send.getCurve({ args: { launchId: n + 1n } })).return?.asset).toBe(BigInt(ra.body.result as string))
+  })
+
+  it("saves the launch form's website and socials on the new token when the launch confirms, and refuses a bad link before anything is built", async () => {
+    const maker = await wallet(algo(30).microAlgo)
+    const base = { name: 'Linked', unitName: 'LINK', url: 'ipfs://bafylinks', metadataHash: Buffer.alloc(32).toString('base64'), creatorBuy: '0' }
+    const bad = await post('/v1/tx/launch', { sender: maker.addr.toString(), ...base, links: { telegram: 'abc' } }, {}, LINKS_IP)
+    expect(bad.status).toBe(422)
+    expect(bad.body.message).toMatch(/Telegram link is a public username/)
+    const r = await run('launch', { ...base, links: { website: 'https://linked.example', x: '@linked_x', telegram: 't.me/linked_group', discord: '' } }, maker, LINKS_IP)
+    const asset = BigInt(r.result as string)
+    const row = await db.selectFrom('token_links').selectAll().where('asset_id', '=', asset).executeTakeFirstOrThrow()
+    expect(row).toMatchObject({ website: 'https://linked.example', x: 'linked_x', telegram: 'linked_group', discord: null, updated_by: maker.addr.toString() })
   })
 
   it('refuses a first buy below the minimum or above the cap with the contract message, and the old field name', async () => {

@@ -301,6 +301,10 @@ export interface MarketToken {
   poolAlert?: { at: number; dropBps: number } | null
   /** The creator's links, on the single-token read only (API from 6 Dec). */
   links?: TokenLinks | null
+  /** The venue the Terminal trades it on (API from 7 Dec): its Tinyman v2 pool, or a Pact V2 pool when it has none. */
+  amm?: 'tinyman' | 'pact'
+  /** That Pact pool's app id. */
+  pactPool?: string | null
 }
 
 /** The biggest holders of a Terminal token (GET /v1/market/tokens/:id/holders). */

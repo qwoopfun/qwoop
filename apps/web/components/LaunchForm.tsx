@@ -45,6 +45,11 @@ export function LaunchForm() {
   const [image, setImage] = useState('')
   const [about, setAbout] = useState('')
   const [firstBuy, setFirstBuy] = useState('')
+  // the website and socials: saved on the token by the API when the launch confirms (routes/tx.ts)
+  const [website, setWebsite] = useState('')
+  const [xHandle, setXHandle] = useState('')
+  const [telegram, setTelegram] = useState('')
+  const [discord, setDiscord] = useState('')
   const session = useSession()
   const [uploads, setUploads] = useState<ImageUploads | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
@@ -113,6 +118,9 @@ export function LaunchForm() {
   // launching is permissionless, so a well-known name is allowed; the site marks the token instead
   const clash = reservedMatch(ticker, name)
 
+  const linkFields = { website: website.trim(), x: xHandle.trim(), telegram: telegram.trim(), discord: discord.trim() }
+  const links = Object.values(linkFields).some((v) => v !== '') ? Object.fromEntries(Object.entries(linkFields).filter(([, v]) => v !== '')) : null
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!ok || busy || sent) return
@@ -124,6 +132,7 @@ export function LaunchForm() {
       creatorBuy: buyMicro.toString(),
       falcon,
       ...(about.trim() ? { thesis: about.trim() } : {}),
+      ...(links ? { links } : {}),
     }))
     if (r?.result) router.push(`/t/${r.result}`)
   }
@@ -188,6 +197,26 @@ export function LaunchForm() {
         <span>Why this token (optional)</span>
         <textarea value={about} maxLength={280} rows={3} onChange={(e) => setAbout(e.target.value)} placeholder="One or two lines. It goes on chain with the launch and shows as the token's About." />
       </label>
+      <fieldset className="launch-links">
+        <legend>Website and socials (optional)</legend>
+        <label>
+          <span>Website</span>
+          <input value={website} onChange={(e) => setWebsite(e.target.value)} maxLength={120} placeholder="https://…" autoComplete="off" spellCheck={false} inputMode="url" />
+        </label>
+        <label>
+          <span>X</span>
+          <input value={xHandle} onChange={(e) => setXHandle(e.target.value)} maxLength={60} placeholder="@handle" autoComplete="off" spellCheck={false} />
+        </label>
+        <label>
+          <span>Telegram</span>
+          <input value={telegram} onChange={(e) => setTelegram(e.target.value)} maxLength={60} placeholder="@group or t.me/group" autoComplete="off" spellCheck={false} />
+        </label>
+        <label>
+          <span>Discord</span>
+          <input value={discord} onChange={(e) => setDiscord(e.target.value)} maxLength={120} placeholder="discord.gg/invite" autoComplete="off" spellCheck={false} inputMode="url" />
+        </label>
+        <span className="fine">Shown in the token&apos;s header from the moment it launches. Not on chain: you can change them later from the token page with your wallet.</span>
+      </fieldset>
       <label>
         <span>Your first buy (optional)</span>
         <input inputMode="decimal" value={firstBuy} onChange={(e) => setFirstBuy(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="0" />

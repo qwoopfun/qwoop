@@ -11,7 +11,7 @@ import { TERMINAL_FEE_BPS, estimateBuy, estimateSell, explorer, fromBase, priceI
 import { maxBuyText, useAlgoBalance } from '@/lib/useAlgoBalance'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
 import { useSwapSettings } from '@/lib/useSwapSettings'
-import { WalletDot } from './bits'
+import { WalletDot, walletHistoryUrl } from './bits'
 import { Chart } from './Chart'
 import { Missing } from './CoinsView'
 import { Name } from './Name'
@@ -91,7 +91,7 @@ export function MarketTokenView({ asset }: { asset: string }) {
     return (
       <main className="wrap">
         <h1>No pool for this token</h1>
-        <p className="lead">The Terminal lists every token with a Tinyman v2 pool against ALGO that traded since it started reading the chain. Asset {asset} has none yet.</p>
+        <p className="lead">The Terminal lists every token with a Tinyman v2 or Pact pool against ALGO that traded since it started reading the chain. Asset {asset} has none yet.</p>
         <Link className="btn btn-brand" href="/market">
           Back to the market
         </Link>
@@ -111,7 +111,8 @@ export function MarketTokenView({ asset }: { asset: string }) {
   const label = tokenLabel(t)
   const price = t.price !== null ? Number(t.price) : 0
   const warnings = tokenWarnings(t.flags)
-  const buyHeld = t.poolAlert ? 'Buys paused: pool alert' : alarm ? 'Buys paused: Tinyman alarm' : null
+  // the Tinyman alarm reads Tinyman pools only: it does not hold a token that trades on Pact
+  const buyHeld = t.poolAlert ? 'Buys paused: pool alert' : alarm && t.amm !== 'pact' ? 'Buys paused: Tinyman alarm' : null
   return (
     <main className="tpage mk-token">
       <header className="tbar">
@@ -201,7 +202,7 @@ export function MarketTokenView({ asset }: { asset: string }) {
               Anyone can create a token and a pool on Algorand. These facts come from the asset&apos;s parameters on chain{t.creator ? (
                 <>
                   ; it was created by{' '}
-                  <a className="linkish" href={explorer(NETWORK, 'account', t.creator)} target="_blank" rel="noopener noreferrer">
+                  <a className="linkish" href={walletHistoryUrl(t.creator)} target="_blank" rel="noopener noreferrer" title="The creator's wallet history">
                     {shortAddress(t.creator)}
                   </a>
                 </>
@@ -449,7 +450,16 @@ function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: str
   const fee = tx.quote?.terminalFeeMicro
   return (
     <section className="panel buy" aria-label={`Buy and sell ${label}`}>
-      <p className="buy-lead">Trades on its Tinyman v2 pool. Tinyman takes 0.3%, Qwoop 0.5%; the network fee is on us for most trades.</p>
+      {t.amm === 'pact' ? (
+        <>
+          <p className="buy-lead">Trades on its Pact pool: this token has no Tinyman pool. Pact takes its pool&apos;s fee, Qwoop 0.5%; the network fee is on us for most trades.</p>
+          <p className="fine">
+            Pact can upgrade its contracts from its admin account. Your browser checks the pool on chain before you sign, but it cannot rule out a change Pact makes. <Link href="/risks">Risks</Link>
+          </p>
+        </>
+      ) : (
+        <p className="buy-lead">Trades on its Tinyman v2 pool. Tinyman takes 0.3%, Qwoop 0.5%; the network fee is on us for most trades.</p>
+      )}
       <TradeHead side={side} onSide={switchSide} settings={settings} onSave={save} />
       <div className="pay">
         <span className="pay-top">

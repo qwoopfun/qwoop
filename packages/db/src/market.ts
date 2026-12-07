@@ -3,12 +3,14 @@ import type { QwoopDb } from './db.js'
 import type { Signer } from './schema.js'
 import { CANDLE_SPANS } from './trades.js'
 
-/** One swap on a Tinyman v2 ASA/ALGO pool, any token (the Terminal for every Algorand token). */
+/** One swap on a Tinyman v2 or Pact V2 ASA/ALGO pool, any token (the Terminal for every Algorand token). */
 export interface MarketTrade {
   txid: string
   event_index: number
   pool: string
   app_id: bigint
+  /** The venue; absent means Tinyman. */
+  amm?: 'tinyman' | 'pact'
   asset_id: bigint
   round: bigint
   intra_round_offset: number
@@ -31,9 +33,12 @@ export interface MarketTrade {
  * running totals. Everything after the insert reads its RETURNING, which is empty for a trade seen
  * before, so a round applied twice changes nothing. A candle opens at the pool's last price (the
  * chart stays continuous), and the pool's price, reserves and close only move forward in
- * (round, offset, event) order, whatever order the rows arrive in. Returns whether it was new.
+ * (round, offset, event) order, whatever order the rows arrive in. A Pact trade feeds the candles
+ * only while the token has no Tinyman pool, so a chart never mixes two venues. Returns whether it was new.
  */
 export async function recordMarketTrade(db: QwoopDb, t: MarketTrade): Promise<boolean> {
+  const amm = t.amm ?? 'tinyman'
+  const charted = amm === 'tinyman' ? sql`true` : sql`not exists (select 1 from qwoop.market_pools x where x.asset_id = ${t.asset_id} and x.amm = 'tinyman')`
   const spans = sql.join(CANDLE_SPANS.map(([s, secs]) => sql`(${s}::text, ${secs}::int)`))
   const newer = sql`(excluded.last_round, excluded.last_offset, excluded.last_event) > (p.last_round, p.last_offset, p.last_event)`
   const newerC = sql`(excluded.last_round, excluded.last_offset, excluded.last_event) > (c.last_round, c.last_offset, c.last_event)`
@@ -54,6 +59,7 @@ export async function recordMarketTrade(db: QwoopDb, t: MarketTrade): Promise<bo
         b.price, greatest(b.price, t.price_after), least(b.price, t.price_after), t.price_after,
         t.algo_micro, (t.side = 'buy')::int, (t.side = 'sell')::int, t.round, t.intra_round_offset, t.event_index
       from t cross join s cross join before b
+      where ${charted}
       on conflict (asset_id, span, start_at) do update set
         high = greatest(c.high, excluded.high),
         low = least(c.low, excluded.low),
@@ -66,9 +72,9 @@ export async function recordMarketTrade(db: QwoopDb, t: MarketTrade): Promise<bo
         sells = c.sells + excluded.sells
       returning 1
     ), p as (
-      insert into qwoop.market_pools as p (pool, asset_id, app_id, reserve_asset, reserve_algo, price, trades, volume_micro,
+      insert into qwoop.market_pools as p (pool, asset_id, app_id, amm, reserve_asset, reserve_algo, price, trades, volume_micro,
         first_round, first_trade_at, last_round, last_offset, last_event, last_trade_at)
-      select ${t.pool}, t.asset_id, ${t.app_id}, ${t.reserve_asset?.toString() ?? null}::numeric, ${t.reserve_algo},
+      select ${t.pool}, t.asset_id, ${t.app_id}, ${amm}, ${t.reserve_asset?.toString() ?? null}::numeric, ${t.reserve_algo},
         t.price_after, 1, t.algo_micro, t.round, t.block_time, t.round, t.intra_round_offset, t.event_index, t.block_time
       from t
       on conflict (pool) do update set

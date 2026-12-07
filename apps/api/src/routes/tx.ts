@@ -3,7 +3,9 @@ import { type AlgorandClient, microAlgo, populateAppCallResources } from '@algor
 import type { AppClient } from '@algorandfoundation/algokit-utils/types/app-client'
 import rewardsSpec from '@qwoop/contracts/artifacts/qwoop_rewards/QwoopRewards.arc56.json' with { type: 'json' }
 import { currentFactory } from '@qwoop/db'
-import { decodeFactoryLogs, parseThesis, poolProgram, thesisNote, type ThesisKind, windowClaimHold } from '@qwoop/market'
+import { PACT_MAINNET, PACT_SWAP_SELECTOR, type PactPool, decodeFactoryLogs, pactPoolOf, pactSwapOut, parseThesis, poolProgram, thesisNote, type ThesisKind, windowClaimHold } from '@qwoop/market'
+import { sql } from 'kysely'
+import { MAINNET_GENESIS_HASH } from '../startup.js'
 import algosdk from 'algosdk'
 import type { FastifyPluginAsync, FastifyReply } from 'fastify'
 import { z } from 'zod'
@@ -15,6 +17,7 @@ import { poolAlert, tinymanAlarm } from '../poolwatch.js'
 import { chainFor, isRefCode, payableLevels, recordConfirmed, refNote, refPayments, shareOf } from '../referrals.js'
 import { MIN_SPENDABLE_MICRO, SIM_FEE } from '../sponsor.js'
 import { treasuryOf } from '../stats.js'
+import { type TokenLinks, cleanLinks, linksBody, writeTokenLinks } from './links.js'
 import { address } from './public.js'
 
 /** The methods a client can ask a group for. */
@@ -160,6 +163,8 @@ interface Quote {
   expiresAt: number
   /** The link's referrer, bound to the trader once this group is confirmed (src/referrals.ts). */
   refPending: string | null
+  /** A launch's website and socials from the launch form, saved on the new token once it is confirmed. */
+  links: Partial<TokenLinks> | null
 }
 
 /** A simulation the contract refused: the assertion's message when the ARC-56 source map has it. */
@@ -261,6 +266,8 @@ interface Plan {
   /** Reads the expected output from the simulation of the main transaction. */
   output: (r: algosdk.modelsv2.PendingTransactionResponse) => bigint | null
   launch: LaunchRef | null
+  /** A launch's links, cleaned (routes/links.ts). */
+  links?: Partial<TokenLinks> | null
 }
 
 /**
@@ -331,6 +338,11 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
   const rewardsApp: AppClient | null = config.rewardsAppId !== undefined ? algorand.client.getAppClientById({ appSpec: JSON.stringify(rewardsSpec), appId: config.rewardsAppId }) : null
   /** The only apps a kept group may call. */
   const servedApps = new Set<bigint>([...factories, config.tinymanAppId, ...(config.rewardsAppId !== undefined ? [config.rewardsAppId] : []), ...(config.lockerAppId !== undefined ? [config.lockerAppId] : [])])
+  // Pact V2 (7 Dec): a token with no Tinyman pool trades on its Pact pool; mainnet only unless set
+  const pact = config.pact !== undefined ? config.pact : config.genesisHash === MAINNET_GENESIS_HASH ? PACT_MAINNET : null
+  /** Pact pool apps checked on chain (pactPoolOf): a kept group may call these too. */
+  const pactApps = new Set<bigint>()
+  const served = (appId: bigint) => servedApps.has(appId) || pactApps.has(appId)
   const boxMbr = new Map<string, bigint>()
   const limited = concurrencyLimit(Math.max(1, config.simulateConcurrency ?? 8))
 
@@ -492,17 +504,66 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
     return pool
   }
 
+  /** A Pact pool app as it is on chain now (its checks and fresh reserves), or null when it is not one the Terminal trades on. */
+  async function pactPoolNow(app: bigint): Promise<PactPool | null> {
+    if (pact === null) return null
+    try {
+      const p = (await algod.getApplicationByID(app).do()).params
+      if (p === undefined) return null
+      const state = (p.globalState ?? []).map((kv) => ({ key: Buffer.from(kv.key).toString(), ...(kv.value.type === 2 ? { uint: BigInt(kv.value.uint) } : {}) }))
+      const r = pactPoolOf(app, p.creator.toString(), state, pact)
+      return 'pool' in r ? r.pool : null
+    } catch {
+      return null
+    }
+  }
+
+  /**
+   * The token's Pact pool, for a token with no Tinyman pool: the deepest of the Pact pools the
+   * Terminal has seen trade (market_pools), each checked again on chain before it is used.
+   */
+  async function pactPoolFor(asset: bigint): Promise<PactPool | null> {
+    if (pact === null) return null
+    const r = await sql<{ app_id: bigint }>`
+      select app_id from qwoop.market_pools where asset_id = ${asset} and amm = 'pact'
+      order by coalesce(reserve_algo, 0) desc limit 3`.execute(db)
+    for (const { app_id } of r.rows) {
+      const p = await pactPoolNow(BigInt(app_id))
+      if (p !== null && p.asset === asset && p.reserveAlgo > 0n && p.reserveAsset > 0n) {
+        pactApps.add(p.app)
+        return p
+      }
+    }
+    return null
+  }
+
+  /** The venue of a Terminal trade: the token's Tinyman pool, or else its Pact pool. */
+  async function marketVenue(asset: bigint): Promise<{ pool: string; pact?: PactPool }> {
+    try {
+      return { pool: await tinymanPool(asset) }
+    } catch (e) {
+      if (!(e instanceof Refused)) throw e
+      const p = await pactPoolFor(asset)
+      if (p === null) throw pact === null ? e : new Refused('This token has no pool with ALGO on Tinyman v2 or Pact.')
+      return { pool: pact!.vaultAddress, pact: p }
+    }
+  }
+
   /**
    * A swap on the token's Tinyman v2 pool: [opt-in,] payment or transfer to the pool, the swap
    * (fixed input, minimum output), then the Terminal fee, then the sponsor's carrier. A buy pays the
    * fee out of the ALGO given (the pool gets the rest); a sell pays it on the minimum ALGO out, from
    * the ALGO the swap has just paid, so it never takes more than its share of what arrives. Out of
    * that fee, the trader's referrers get their shares right after it (src/referrals.ts).
+   *
+   * With `pactPool`, the same group on Pact V2: the deposit goes to Pact's vault (`pool` is then the
+   * vault's address) and the call to the pool app, swap(txn,uint64)uint64 with the minimum out. The
+   * reserve watch reads Tinyman pools only, so it does not stop a Pact buy.
    */
-  async function poolSwap(sender: string, asset: bigint, side: 'buy' | 'sell', amountIn: bigint, n: Uint8Array | undefined, pool?: string, refCode?: string): Promise<Compose> {
+  async function poolSwap(sender: string, asset: bigint, side: 'buy' | 'sell', amountIn: bigint, n: Uint8Array | undefined, pool?: string, refCode?: string, pactPool?: PactPool): Promise<Compose> {
     pool ??= algorand.account.logicsig(poolProgram(config.tinymanAppId, asset)).addr.toString()
     // the reserve watch: no buy into a pool that lost value, nor into any pool during a Tinyman-wide alarm
-    if (side === 'buy') {
+    if (side === 'buy' && pactPool === undefined) {
       if (await tinymanAlarm(db)) throw new Refused('Buys into Tinyman pools are paused: the reserve watch saw several pools lose value in the last hour. Selling still works.')
       const alert = await poolAlert(db, pool)
       if (alert !== null) throw new Refused(`Buys into this pool are paused: the value behind each of its pool shares fell ${(alert.dropBps / 100).toFixed(1)}% on ${new Date(alert.at * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC without a matching withdrawal. Selling still works.`)
@@ -512,7 +573,8 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
     if (side === 'buy' && amountIn - buyFee <= 0n) throw new Refused('This amount buys nothing after fees.')
     // the referral levels are fixed before building: both passes must hold the same transactions
     const chain = terminalFeeBps > 0n ? await chainFor(db, sender, refCode) : { levels: [], pending: null }
-    const feeEstimate = side === 'buy' || chain.levels.length === 0 ? buyFee : ((await sellOutEstimate(pool, amountIn)) * terminalFeeBps) / 10_000n
+    const sellOut = async () => (pactPool !== undefined ? pactSwapOut(pactPool, false, amountIn) : await sellOutEstimate(pool, amountIn))
+    const feeEstimate = side === 'buy' || chain.levels.length === 0 ? buyFee : ((await sellOut()) * terminalFeeBps) / 10_000n
     const refs = chain.levels.length > 0 ? await payableLevels(chain, feeEstimate, balanceOf) : []
     const refPending = refs.some((x) => x.level === 1) ? chain.pending : null
     return async ({ minOut, out, mainFee, carrier }) => {
@@ -520,15 +582,31 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       if (needsOptIn) g.addAssetOptIn({ sender, assetId: asset, ...fee(0n) })
       if (side === 'buy') g.addPayment({ sender, receiver: pool, amount: microAlgo(amountIn - buyFee), ...fee(0n) })
       else g.addAssetTransfer({ sender, receiver: pool, assetId: asset, amount: amountIn, ...fee(0n) })
-      g.addAppCall({
-        sender,
-        appId: config.tinymanAppId,
-        args: [utf8('swap'), utf8('fixed-input'), algosdk.bigIntToBytes(minOut > 0n ? minOut : 1n, 8)],
-        accountReferences: [pool],
-        assetReferences: [asset, 0n],
-        note: n ?? utf8('qwoop/swap'),
-        ...fee(mainFee),
-      })
+      if (pactPool !== undefined && pact !== null) {
+        // the vault's boxes of the pair, by asset id (ALGO's is 0)
+        g.addAppCall({
+          sender,
+          appId: pactPool.app,
+          args: [PACT_SWAP_SELECTOR, algosdk.bigIntToBytes(minOut > 0n ? minOut : 1n, 8)],
+          appReferences: [pact.vault],
+          assetReferences: [asset],
+          boxReferences: [
+            { appId: pact.vault, name: algosdk.bigIntToBytes(0n, 8) },
+            { appId: pact.vault, name: algosdk.bigIntToBytes(asset, 8) },
+          ],
+          note: n ?? utf8('qwoop/swap'),
+          ...fee(mainFee),
+        })
+      } else
+        g.addAppCall({
+          sender,
+          appId: config.tinymanAppId,
+          args: [utf8('swap'), utf8('fixed-input'), algosdk.bigIntToBytes(minOut > 0n ? minOut : 1n, 8)],
+          accountReferences: [pool],
+          assetReferences: [asset, 0n],
+          note: n ?? utf8('qwoop/swap'),
+          ...fee(mainFee),
+        })
       // always there when the fee is on, so both passes have the same transactions (a sell's fee is
       // 0 in the first pass, before the minimum output is known); a sell's fee is on its minimum
       // ALGO out, never on less than the output at the widest slippage allowed
@@ -673,13 +751,13 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       case 'marketBuy': {
         // any token with a Tinyman v2 ASA/ALGO pool, launched on Qwoop or anywhere else
         const b = base.extend({ assetId: z.coerce.bigint().min(1n).max(2n ** 63n - 1n), algoIn: amount, slippageBps: slippage, minOut: z.coerce.bigint().min(1n).max(2n ** 64n - 1n).optional() }).parse(body)
-        const pool = await tinymanPool(b.assetId)
-        return { compose: await poolSwap(b.sender, b.assetId, 'buy', b.algoIn, utf8('qwoop/terminal'), pool, refOf(body)), trade: () => b.algoIn, slippage: true, output: swapOutput, launch: null }
+        const v = await marketVenue(b.assetId)
+        return { compose: await poolSwap(b.sender, b.assetId, 'buy', b.algoIn, utf8('qwoop/terminal'), v.pool, refOf(body), v.pact), trade: () => b.algoIn, slippage: true, output: v.pact ? abiUint64 : swapOutput, launch: null }
       }
       case 'marketSell': {
         const b = base.extend({ assetId: z.coerce.bigint().min(1n).max(2n ** 63n - 1n), tokensIn: z.coerce.bigint().min(1n).max(2n ** 64n - 1n), slippageBps: slippage, minOut: z.coerce.bigint().min(1n).max(2n ** 64n - 1n).optional() }).parse(body)
-        const pool = await tinymanPool(b.assetId)
-        return { compose: await poolSwap(b.sender, b.assetId, 'sell', b.tokensIn, utf8('qwoop/terminal'), pool, refOf(body)), trade: (out) => out, slippage: true, poolSell: true, output: swapOutput, launch: null }
+        const v = await marketVenue(b.assetId)
+        return { compose: await poolSwap(b.sender, b.assetId, 'sell', b.tokensIn, utf8('qwoop/terminal'), v.pool, refOf(body), v.pact), trade: (out) => out, slippage: true, poolSell: true, output: v.pact ? abiUint64 : swapOutput, launch: null }
       }
       case 'launch': {
         // a page from before the rename would otherwise launch without the first buy it shows
@@ -695,11 +773,17 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
             // wallet cap (2% of the supply) and refuses the rest ('buy below minimum', 'creator buy cap')
             creatorBuy: z.coerce.bigint().min(0n).max(10n ** 13n).default(0n),
             thesis: thesisField,
+            // the website and socials, saved on the token when the launch confirms (no extra signature:
+            // the confirmed launch, signed by the creator, is the proof)
+            links: linksBody.optional(),
           })
           .parse(body)
         // the ASA fields are limited in bytes, and a hidden character can make a name show as another
         const problem = launchFieldProblem(b)
         if (problem !== null) throw new Refused(problem)
+        const cleaned = b.links !== undefined ? cleanLinks(b.links) : null
+        if (cleaned !== null && 'error' in cleaned) throw new Refused(cleaned.message)
+        const links = cleaned !== null && Object.values(cleaned.set).some((v) => v !== null) ? cleaned.set : null
         // New launches go to the current factory. A first buy runs the curve quote inside the launch,
         // whose op-up call is paid from the group's fee credit: it shows up as an inner transaction
         // in the first simulation, so the fee below (one min fee per transaction) already counts it.
@@ -715,6 +799,7 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
           slippage: false,
           output: abiUint64,
           launch: null,
+          links,
         }
       }
     }
@@ -794,6 +879,13 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
     await markRequest(q, 'confirmed', txid)
     await recordConfirmed(db, { txid, round: BigInt(confirmed.confirmedRound ?? 0n), pending: q.refPending, payments: refPayments(q.txns) }, (e) => app.log.warn({ err: e }, 'referral record failed'))
     const events = decodeFactoryLogs(confirmed.logs ?? [])
+    if (q.links !== null) {
+      // the launch form's links, on the token this confirmed launch created, as set by its creator
+      const launched = events.find((e) => e.name === 'Launched')
+      if (launched?.name === 'Launched' && launched.creator === q.address) {
+        await writeTokenLinks(db, launched.asset, q.links, q.address).catch((e: unknown) => app.log.warn({ err: e }, 'launch links not saved'))
+      }
+    }
     const result = SWAP_METHODS.has(q.method) ? (abiUint64(confirmed) ?? swapOutput(confirmed)) : abiUint64(confirmed)
     if (q.launch !== null) app.hub.fast(q.launch, { txid, round: confirmed.confirmedRound, method: q.method, sender: q.address, events })
     return { txid, state: 'confirmed', round: confirmed.confirmedRound, result, sponsored: q.carrierIdx !== null, events }
@@ -890,7 +982,7 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
     }
     // the API composed this group; still, nothing is kept (or paid for) that calls an app it does not serve
     for (const t of txns) {
-      if (t.applicationCall !== undefined && !servedApps.has(t.applicationCall.appIndex)) throw new Error(`built a group calling app ${t.applicationCall.appIndex}`)
+      if (t.applicationCall !== undefined && !served(t.applicationCall.appIndex)) throw new Error(`built a group calling app ${t.applicationCall.appIndex}`)
       if (appCallRefs(t) > MAX_APP_REFS) throw new Error(`built an app call with ${appCallRefs(t)} references`)
     }
     const carrierIdx = sponsored ? txns.length - 1 : null
@@ -910,6 +1002,7 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       feeMicro,
       falcon,
       refPending: built.refPending ?? null,
+      links: p.links ?? null,
       // the wallet must sign while the group can still land: never past its last valid round
       expiresAt: Date.now() + Math.min(QUOTE_TTL_MS, Math.max(0, Number(txns.reduce((m, t) => (t.lastValid < m ? t.lastValid : m), txns[0]!.lastValid) - BigInt(params.firstValid))) * MIN_ROUND_MS),
     }

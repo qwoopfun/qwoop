@@ -15,7 +15,15 @@ export interface KnownApps {
   buyback?: bigint | null
   /** The treasury QwoopBuyback pays, which the Terminal fee may be paid to instead. */
   treasury?: string | null
+  /**
+   * Pact V2's vault (7 Dec), on mainnet builds only: a Terminal trade of a token with no Tinyman
+   * pool deposits there and calls a Pact pool app, which lib/txGuard.ts checks on chain first.
+   */
+  pact?: { vault: bigint; vaultAddress: string } | null
 }
+
+/** Pact V2's vault on mainnet (packages/market pact.ts PACT_MAINNET, written out: this file loads no package). */
+export const PACT_VAULT_MAINNET = { vault: 3656084807n, vaultAddress: '7FSDP27MVWXOUT55I2GNQIEF6OFDFWFJBD3GIZQ4VJHZHXCLFOG2X3PZGM' } as const
 
 /** An Algorand address (58 base32 characters); its checksum is checked by algosdk in lib/guard.ts. */
 const addr = (v: string | undefined): string | null => {
@@ -49,4 +57,5 @@ export const KNOWN_APPS: KnownApps = {
   tinyman: id(process.env.NEXT_PUBLIC_QWOOP_TINYMAN_APP_ID),
   buyback: id(process.env.NEXT_PUBLIC_QWOOP_BUYBACK_APP_ID),
   treasury: addr(process.env.NEXT_PUBLIC_QWOOP_TREASURY_ADDRESS),
+  pact: process.env.NEXT_PUBLIC_QWOOP_NETWORK === 'mainnet' ? PACT_VAULT_MAINNET : null,
 }

@@ -1,0 +1,12 @@
+/* /docs/api: the public API's routes, on top of docs.css. */
+.api-inline { font-size: 14px; color: var(--sky); background: var(--s2); padding: 2px 7px; border-radius: 7px; word-break: break-all; }
+.api-code { margin-top: 14px; padding: 16px 18px; background: var(--s1); border: 1px solid var(--line2); border-radius: 16px; font-size: 13.5px; line-height: 1.6; color: var(--tx); overflow-x: auto; white-space: pre; }
+.api-routes { display: grid; gap: 10px; margin-top: 18px; }
+.api-route { padding: 16px 18px; background: var(--s1); border: 1px solid var(--line2); border-radius: 18px; }
+.api-path { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.api-path code { font-size: 15px; font-weight: 800; color: var(--tx); word-break: break-all; }
+.api-get { font-size: 12px; font-weight: 1000; letter-spacing: .06em; color: #001324; background: var(--up); border-radius: 8px; padding: 3px 8px; }
+.api-what { margin-top: 8px; line-height: 1.55; color: var(--mut); }
+.api-meta { margin-top: 8px; font-size: 14px; line-height: 1.55; color: var(--mut); }
+.api-meta b { color: var(--tx); font-weight: 900; margin-right: 4px; }
+.api-meta code { font-size: 13px; color: var(--sky); word-break: break-word; }

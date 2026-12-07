@@ -65,6 +65,10 @@ button:disabled { cursor: not-allowed; }
 .timg text { font-family: var(--font-nunito), sans-serif; font-weight: 1000; font-size: 74px; fill: currentColor; }
 .wdot { width: 16px; height: 16px; border-radius: 5px; display: inline-block; flex: none; background-size: cover; background-position: center; }
 .creator { display: inline-flex; align-items: center; gap: 6px; }
+.creator-link { color: inherit; text-decoration: none; border-radius: 8px; }
+.creator-link:hover { color: var(--sky); }
+.creator-link:hover .creator-ext { color: var(--up); }
+.creator-ext { font-size: .85em; color: var(--mut); }
 .ticker { color: var(--mut); font-weight: 700; }
 
 /* trending carousel */
@@ -372,6 +376,10 @@ a.lrow:hover { background: var(--s1); }
 .launch-form label { display: flex; flex-direction: column; gap: 6px; }
 .launch-form label > span:first-child { font-weight: 800; }
 .launch-form .quote { padding: 0; }
+.launch-links { border: 1px solid var(--line2); border-radius: 14px; padding: 14px; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; min-width: 0; }
+.launch-links legend { font-weight: 800; padding: 0 6px; }
+.launch-links .fine { grid-column: 1 / -1; }
+@media (max-width: 560px) { .launch-links { grid-template-columns: 1fr; } }
 .launch-form .btn.wide { margin-top: 0; }
 .theses { margin-top: 32px; }
 .theses ul { list-style: none; padding: 0; margin: 8px 0 10px; }

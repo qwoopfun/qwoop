@@ -1,4 +1,4 @@
-import { poolProgram } from '@qwoop/market'
+import { isPactSwap, poolProgram } from '@qwoop/market'
 import algosdk from 'algosdk'
 import { KNOWN_APPS, type KnownApps } from './apps'
 import { GroupRefused } from './refused'
@@ -27,7 +27,10 @@ export { GroupRefused } from './refused'
  *   - be a payment, an asset transfer or an app call (no key registration, no asset config/freeze);
  *   - when it trades on Tinyman, trade the token the user picked: every Tinyman call names only that
  *     token's own (token, ALGO) pool, computed here from the Tinyman app id, and every token the user
- *     sends is that token. Without it a compromised API could route the ALGO into a pool of its own.
+ *     sends is that token. Without it a compromised API could route the ALGO into a pool of its own;
+ *   - when it trades on Pact V2 (a token with no Tinyman pool, mainnet only), call only the one pool
+ *     app lib/txGuard.ts checked on chain to be Pact's own pool of (ALGO, that token) (GuardOpts.pactPool),
+ *     name no other token and no other app than Pact's vault, and deposit only to that vault.
  * The contract ids are baked into the build (NEXT_PUBLIC_QWOOP_*_APP_ID(S)), so the API cannot change them.
  *
  * And the group as a whole must (GuardOpts):
@@ -101,6 +104,11 @@ export type Intent =
 
 export interface GuardOpts {
   intent?: Intent
+  /**
+   * The Pact V2 pool app of the chosen token, as lib/txGuard.ts checked it on chain (creator, factory,
+   * vault, pair, weights, fee). Without it no Pact call passes: it is an app the guard does not know.
+   */
+  pactPool?: bigint
   /** base64 genesis hash every transaction must carry; undefined on LocalNet. */
   genesisHash?: string
 }
@@ -172,7 +180,19 @@ export function checkGroup(blobs: Uint8Array[], signIndexes: number[], me: strin
       }
     }
   }
-  const knownApps = [...apps.factories, apps.rewards, apps.tinyman].filter((a): a is bigint => a !== null)
+  // a Pact call goes only to the pool txGuard checked, names only the token and Pact's vault
+  const pact = apps.pact ?? null
+  const pactPool = pact !== null ? opts.pactPool : undefined
+  if (pactPool !== undefined) {
+    if (assetId === undefined) throw new GroupRefused('This trade goes through Pact, but the site does not know which token it is for. Nothing was sent.')
+    for (const t of txns) {
+      const c = t.applicationCall
+      if (t.type !== algosdk.TransactionType.appl || c?.appIndex !== pactPool) continue
+      if (c.foreignAssets.some((a) => a !== assetId)) throw new GroupRefused('This trade names a different token than the one you picked. Nothing was sent.')
+      if (c.foreignApps.some((a) => a !== pact!.vault)) throw new GroupRefused("This Pact trade names an app that is not Pact's vault. Nothing was sent.")
+    }
+  }
+  const knownApps = [...apps.factories, apps.rewards, apps.tinyman, ...(pactPool !== undefined ? [pactPool] : [])].filter((a): a is bigint => a !== null)
   if (requireIds && (apps.factories.length === 0 || apps.tinyman === null || apps.buyback == null)) throw new GroupRefused('This site was built without the contract ids, so it cannot check what you sign. Nothing was sent.')
   const checkApps = knownApps.length > 0
 
@@ -181,8 +201,14 @@ export function checkGroup(blobs: Uint8Array[], signIndexes: number[], me: strin
   for (const a of knownApps) allowed.add(algosdk.getApplicationAddress(a).toString())
   const pools = new Set<string>()
   let swapMinOut: bigint | null = null
+  // a Pact swap's deposit goes to the vault, which pays the output
+  if (pactPool !== undefined) {
+    allowed.add(pact!.vaultAddress)
+    pools.add(pact!.vaultAddress)
+  }
   for (const t of txns) {
     const call = t.applicationCall
+    if (t.type === algosdk.TransactionType.appl && call && pactPool !== undefined && call.appIndex === pactPool && isPactSwap(call.appArgs)) swapMinOut = argU64(call.appArgs[1])
     if (t.type === algosdk.TransactionType.appl && call && apps.tinyman !== null && call.appIndex === apps.tinyman) {
       for (const acct of call.accounts) {
         allowed.add(acct.toString())
@@ -252,7 +278,7 @@ export function checkGroup(blobs: Uint8Array[], signIndexes: number[], me: strin
   for (const [level, amount] of refPaid) {
     if (amount * 10_000n > feePaid * REF_LEVEL_BPS[level - 1]!) throw new GroupRefused('A referral payment in this group is above its share of the Qwoop fee. Nothing was sent.')
   }
-  if (opts.intent) checkIntent(txns, signIndexes, me, apps, opts.intent, assetId)
+  if (opts.intent) checkIntent(txns, signIndexes, me, apps, opts.intent, assetId, pactPool)
 }
 
 /** Group id, network, unsigned transactions and the total fee: rules for any group, whatever it does. */
@@ -291,11 +317,12 @@ export function checkWhole(txns: algosdk.Transaction[], signIndexes: number[], m
 }
 
 /** The group does what the user asked: the right method, launch, amount and minimum output. */
-function checkIntent(txns: algosdk.Transaction[], signIndexes: number[], me: string, apps: KnownApps, intent: Intent, assetId: bigint | undefined): void {
+function checkIntent(txns: algosdk.Transaction[], signIndexes: number[], me: string, apps: KnownApps, intent: Intent, assetId: bigint | undefined, pactPool?: bigint): void {
   const mine = signIndexes.map((i) => ({ i, t: txns[i]! }))
   const isFactory = (a: bigint) => apps.factories.includes(a)
   const calls = mine.filter(({ t }) => t.type === algosdk.TransactionType.appl)
   const tinymanCalls = txns.filter((t) => t.type === algosdk.TransactionType.appl && apps.tinyman !== null && t.applicationCall!.appIndex === apps.tinyman)
+  const pactCalls = txns.filter((t) => t.type === algosdk.TransactionType.appl && pactPool !== undefined && t.applicationCall!.appIndex === pactPool)
   const ownCalls = calls.filter(({ t }) => isFactory(t.applicationCall!.appIndex) || (apps.rewards !== null && t.applicationCall!.appIndex === apps.rewards))
   const feeTo = feeReceivers(apps)
   // ALGO that leaves the account, and token transfers other than an opt-in
@@ -305,10 +332,17 @@ function checkIntent(txns: algosdk.Transaction[], signIndexes: number[], me: str
 
   const pool = intent.kind === 'poolBuy' || intent.kind === 'poolSell'
   if (pool) {
-    if (tinymanCalls.length !== 1 || calls.length !== 1 || ownCalls.length !== 0) throw new GroupRefused('This trade should be exactly one Tinyman swap. Nothing was sent.')
-    const a = tinymanCalls[0]!.applicationCall!.appArgs
-    const minOut = argU64(a[2])
-    if (a.length < 3 || new TextDecoder().decode(a[0]) !== 'swap' || new TextDecoder().decode(a[1]) !== 'fixed-input' || minOut === null) throw new GroupRefused('The Tinyman call in this group is not a plain swap. Nothing was sent.')
+    if (tinymanCalls.length + pactCalls.length !== 1 || calls.length !== 1 || ownCalls.length !== 0) throw new GroupRefused('This trade should be exactly one swap, on Tinyman or Pact. Nothing was sent.')
+    let minOut: bigint | null
+    if (tinymanCalls.length === 1) {
+      const a = tinymanCalls[0]!.applicationCall!.appArgs
+      minOut = argU64(a[2])
+      if (a.length < 3 || new TextDecoder().decode(a[0]) !== 'swap' || new TextDecoder().decode(a[1]) !== 'fixed-input' || minOut === null) throw new GroupRefused('The Tinyman call in this group is not a plain swap. Nothing was sent.')
+    } else {
+      const a = pactCalls[0]!.applicationCall!.appArgs
+      minOut = argU64(a[1])
+      if (!isPactSwap(a) || a.length !== 2 || minOut === null) throw new GroupRefused('The Pact call in this group is not a plain swap. Nothing was sent.')
+    }
     if (minOut < intent.minOutFloor) throw new GroupRefused('The minimum you would get back is far below the price on chain right now. Nothing was sent; check the quote and try again.')
     if (intent.kind === 'poolBuy') {
       if (algoOut !== intent.algoIn) throw new GroupRefused(`This trade would take ${Number(algoOut) / 1e6} ALGO, not the ${Number(intent.algoIn) / 1e6} you typed. Nothing was sent.`)
@@ -320,7 +354,7 @@ function checkIntent(txns: algosdk.Transaction[], signIndexes: number[], me: str
     return
   }
 
-  if (tinymanCalls.length !== 0) throw new GroupRefused('This action should not touch a Tinyman pool. Nothing was sent.')
+  if (tinymanCalls.length !== 0 || pactCalls.length !== 0) throw new GroupRefused('This action should not touch a pool. Nothing was sent.')
   if (ownCalls.length !== 1 || calls.length !== 1) throw new GroupRefused('This group should hold exactly one call to a Qwoop contract. Nothing was sent.')
   const call = ownCalls[0]!
   const c = call.t.applicationCall!

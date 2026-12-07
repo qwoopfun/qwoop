@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import type { SignalView, TokenView } from '@/lib/view'
+import { NETWORK } from '@/lib/api'
 import { fmtBps } from '@/lib/format'
 import { PauseBanner } from './PauseBanner'
 import { RailNav } from './RailNav'
@@ -10,7 +11,27 @@ export { WalletDot }
 
 export { TokenImage } from './TokenImage'
 
-export function Creator({ address }: { address: string }) {
+/** An account's whole history on chain: allo.info on mainnet, Lora elsewhere. */
+export function walletHistoryUrl(address: string): string {
+  return NETWORK === 'mainnet' ? `https://allo.info/account/${encodeURIComponent(address)}` : `https://lora.algokit.io/${NETWORK}/account/${encodeURIComponent(address)}`
+}
+
+/**
+ * The creator's dot and name. With `history`, a link to the wallet's whole history on chain, to see
+ * what else it launched and sold before (not inside another link: lists keep it plain).
+ */
+export function Creator({ address, history = false }: { address: string; history?: boolean }) {
+  if (history) {
+    return (
+      <a className="creator creator-link" href={walletHistoryUrl(address)} target="_blank" rel="noopener noreferrer" title={`${address}: wallet history on ${NETWORK === 'mainnet' ? 'allo.info' : 'Lora'}`}>
+        <WalletDot address={address} />
+        <Name address={address} />
+        <span className="creator-ext" aria-hidden="true">
+          ↗
+        </span>
+      </a>
+    )
+  }
   return (
     <span className="creator" title={address}>
       <WalletDot address={address} />

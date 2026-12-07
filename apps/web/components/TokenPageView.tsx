@@ -116,7 +116,7 @@ export function TokenPageView({ t, now, demo, panel, theses, graduating, calls, 
         <div>
           <dt>Creator</dt>
           <dd>
-            <Creator address={t.creator} />
+            <Creator address={t.creator} history />
           </dd>
         </div>
         <div>
@@ -148,7 +148,7 @@ export function TokenPageView({ t, now, demo, panel, theses, graduating, calls, 
           </h1>
           <div className="lmeta">
             <span>by</span>
-            <Creator address={t.creator} />
+            <Creator address={t.creator} history />
             <span>{fmtAge(now - t.launchTime)} ago</span>
             <span>ALGO pair</span>
             <span className="tnum">ASA {t.asset}</span>

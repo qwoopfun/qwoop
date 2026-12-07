@@ -3,10 +3,10 @@
  * this module with the first trade, so algosdk and the guards stay off pages that only show tokens).
  */
 import * as C from '@qwoop/curve'
-import { thesisNote } from '@qwoop/market'
+import { type PactPool, pactSwapOut, thesisNote } from '@qwoop/market'
 import algosdk from 'algosdk'
 import { NETWORK } from './api'
-import { ChainUnreadable, GENESIS, readAssetLabels, readCurve, readPool, tradeState } from './chain'
+import { ChainUnreadable, GENESIS, readAssetLabels, readCurve, readPactPool, readPool, tradeState } from './chain'
 import { GroupRefused, type Intent, KNOWN_APPS, checkGroup, minOutFloor, tinymanPool } from './guard'
 import { isLockerMethod } from './locker'
 import { checkLockerGroup, lockerIntent } from './lockerGuard'
@@ -23,8 +23,28 @@ const b64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
 export async function checkBuilt(method: string, req: Record<string, unknown>, group: Uint8Array[], signIndexes: number[], me: string, assetId: bigint | undefined): Promise<void> {
   const gh = GENESIS[NETWORK]
   const genesis = gh ? { genesisHash: gh } : {}
-  if (isLockerMethod(method)) checkLockerGroup(group, signIndexes, me, lockerIntent(method, req), genesis)
-  else checkGroup(group, signIndexes, me, undefined, NETWORK !== 'localnet', assetId, { intent: await intentFor(method, req, assetId, group), ...genesis })
+  if (isLockerMethod(method)) return checkLockerGroup(group, signIndexes, me, lockerIntent(method, req), genesis)
+  const pact = await pactPoolInGroup(method, group, assetId)
+  checkGroup(group, signIndexes, me, undefined, NETWORK !== 'localnet', assetId, { intent: await intentFor(method, req, assetId, group, pact), ...genesis, ...(pact !== null ? { pactPool: pact.app } : {}) })
+}
+
+/**
+ * The Pact pool a Terminal trade calls, checked on chain to be Pact's own pool of the chosen token,
+ * or null when the group calls none. Only a marketBuy/marketSell on a mainnet build may call one: the
+ * app is the one app call that is no Qwoop or Tinyman contract (the guard refuses any other).
+ */
+async function pactPoolInGroup(method: string, group: Uint8Array[], assetId: bigint | undefined): Promise<PactPool | null> {
+  if ((method !== 'marketBuy' && method !== 'marketSell') || KNOWN_APPS.pact == null || assetId === undefined) return null
+  const known = new Set([...KNOWN_APPS.factories, KNOWN_APPS.rewards, KNOWN_APPS.tinyman].filter((a): a is bigint => a !== null))
+  const others = new Set<bigint>()
+  for (const b of group) {
+    const t = algosdk.decodeUnsignedTransaction(b)
+    if (t.type === algosdk.TransactionType.appl && t.applicationCall !== undefined && !known.has(t.applicationCall.appIndex)) others.add(t.applicationCall.appIndex)
+  }
+  if (others.size !== 1) return null
+  return readPactPool(NETWORK, [...others][0]!, assetId).catch((e) => {
+    throw e instanceof ChainUnreadable ? unreadable() : e
+  })
 }
 
 const big = (v: unknown, what: string): bigint => {
@@ -40,14 +60,18 @@ const unreadable = () => new GroupRefused('The price could not be read from the 
  * curve trade reads the launch's curve box (which also proves the launch is the token on screen).
  * On LocalNet there is no public node: the floor is 1 there.
  */
-export async function intentFor(method: string, body: Record<string, unknown>, assetId: bigint | undefined, group: Uint8Array[]): Promise<Intent> {
+export async function intentFor(method: string, body: Record<string, unknown>, assetId: bigint | undefined, group: Uint8Array[], pact: PactPool | null = null): Promise<Intent> {
   const slip = typeof body.slippageBps === 'number' ? body.slippageBps : 100
   const chain = NETWORK !== 'localnet'
   const launch = () => ({ factory: big(body.factoryAppId, 'factory'), launchId: big(body.launchId, 'launch') })
   const pool = async (side: 'buy' | 'sell', amountIn: bigint): Promise<Intent> => {
     if (assetId === undefined || KNOWN_APPS.tinyman === null) throw new GroupRefused('The site does not know which token this trade is for. Nothing was sent.')
     let floor = 1n
-    if (chain) {
+    if (chain && pact !== null) {
+      // a Pact pool, read fresh from the chain by pactPoolInGroup; same fee rules as below
+      const est = side === 'buy' ? pactSwapOut(pact, true, amountIn - amountIn / 100n) : pactSwapOut(pact, false, amountIn)
+      floor = minOutFloor(est, slip)
+    } else if (chain) {
       const p = await readPool(NETWORK, KNOWN_APPS.tinyman, tinymanPool(KNOWN_APPS.tinyman, assetId), assetId).catch((e) => {
         throw e instanceof ChainUnreadable ? unreadable() : e
       })

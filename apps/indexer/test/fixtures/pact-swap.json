@@ -1,0 +1,77 @@
+{
+ "sender": "H6VLZLVMYP2LEZ2EFDOHF3QKD3NFMXF54ZJWNGSMLFTAI2G6OF3AGPDUJA",
+ "tx-type": "appl",
+ "id": "DUYO2QQEV5JXBCOXEYXC2RZ4IBGUII375UOKN2AIMRWFEI5VOPWQ",
+ "confirmed-round": 67600005,
+ "intra-round-offset": 25,
+ "round-time": 1796476257,
+ "signature": {
+  "sig": "x"
+ },
+ "application-transaction": {
+  "application-id": 3662410374,
+  "application-args": [
+   "A1lCsA==",
+   "AAAAAAwEk0Y="
+  ]
+ },
+ "logs": [
+  "rapxyT+qvK6sw/SyZ0Qo3HLuCh7aVly95lNmmkxZZgRo3nF2AAAAAAHhq3AAAAAAATEtAAAAAAAAAAAAAAAAAAwGV10=",
+  "FR98dQAAAAAMBldd"
+ ],
+ "global-state-delta": [
+  {
+   "key": "cmVzZXJ2ZV9h",
+   "value": {
+    "action": 2,
+    "uint": 599938016903
+   }
+  },
+  {
+   "key": "cmVzZXJ2ZV9i",
+   "value": {
+    "action": 2,
+    "uint": 59281585920
+   }
+  }
+ ],
+ "inner-txns": [
+  {
+   "sender": "ULYZAQ5BQ47ZOJZXV3FBLSP2RI34YLPPJPA7EAPTNNOKLUFNI5OCA7KFWU",
+   "tx-type": "appl",
+   "confirmed-round": 67600005,
+   "intra-round-offset": 25,
+   "round-time": 1796476257,
+   "application-transaction": {
+    "application-id": 3656084807,
+    "application-args": [
+     "57e7Jg==",
+     "AAAAAAHhq3A=",
+     "AAAAAAEw5rA=",
+     "AAAAAAAAAAA=",
+     "AAAAAAwGV10=",
+     "AAAAAAAARlA=",
+     "AAAAAAAAAAA=",
+     "P6q8rqzD9LJnRCjccu4KHtpWXL3mU2aaTFlmBGjecXY="
+    ]
+   },
+   "logs": [
+    "CEweZAAAAADaS/KGAAAAAAHhq3AAAAAAATDmsAAAAAAAAAAAAAAAAAwGV10/qryurMP0smdEKNxy7goe2lZcveZTZppMWWYEaN5xdg=="
+   ],
+   "inner-txns": [
+    {
+     "sender": "7FSDP27MVWXOUT55I2GNQIEF6OFDFWFJBD3GIZQ4VJHZHXCLFOG2X3PZGM",
+     "tx-type": "pay",
+     "confirmed-round": 67600005,
+     "intra-round-offset": 25,
+     "round-time": 1796476257,
+     "payment-transaction": {
+      "amount": 201742173,
+      "close-amount": 0,
+      "receiver": "H6VLZLVMYP2LEZ2EFDOHF3QKD3NFMXF54ZJWNGSMLFTAI2G6OF3AGPDUJA"
+     }
+    }
+   ]
+  }
+ ]
+}

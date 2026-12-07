@@ -53,13 +53,52 @@ export async function linksEditor(db: QwoopDb, assetId: bigint): Promise<string 
 }
 
 const assetParam = z.object({ assetId: z.coerce.bigint().min(1n) })
-const body = z.object({
-  // left out: the stored value stays; null or "" clears it
+/** The links a form sends: left out, the stored value stays; null or "" clears it. */
+export const linksBody = z.object({
   website: z.string().max(200).nullable().optional(),
   x: z.string().max(60).nullable().optional(),
   telegram: z.string().max(60).nullable().optional(),
   discord: z.string().max(200).nullable().optional(),
 })
+const body = linksBody
+
+/** The links as stored, cleaned (an https website, handles, a discord.gg invite), or why one is refused. */
+export function cleanLinks(d: z.infer<typeof linksBody>): { set: Partial<TokenLinks> } | { error: string; message: string } {
+  const set: Partial<TokenLinks> = {}
+  if (d.website !== undefined) {
+    const raw = d.website?.trim() ?? ''
+    const w = raw === '' ? null : cleanWebsite(raw)
+    if (raw !== '' && w === null) return { error: 'bad_website', message: 'A website is an https link of up to 100 characters.' }
+    set.website = w
+  }
+  if (d.x !== undefined) {
+    const h = d.x ? handleOf(d.x) : ''
+    if (h !== '' && !X_HANDLE.test(h)) return { error: 'bad_x', message: 'An X handle is up to 15 letters, digits or underscores.' }
+    set.x = h || null
+  }
+  if (d.telegram !== undefined) {
+    const h = d.telegram ? handleOf(d.telegram) : ''
+    if (h !== '' && !TG_USER.test(h)) return { error: 'bad_telegram', message: 'A Telegram link is a public username: 5 to 32 letters, digits or underscores.' }
+    set.telegram = h || null
+  }
+  if (d.discord !== undefined) {
+    const raw = d.discord?.trim() ?? ''
+    const c = raw === '' ? null : cleanDiscord(raw)
+    if (raw !== '' && c === null) return { error: 'bad_discord', message: 'A Discord link is an invite: https://discord.gg/<code>.' }
+    set.discord = c
+  }
+  return { set }
+}
+
+/** Stores a token's links (only the ones in `set`), as set by `who`. */
+export async function writeTokenLinks(db: QwoopDb, assetId: bigint, set: Partial<TokenLinks>, who: string): Promise<void> {
+  const now = new Date()
+  await db
+    .insertInto('token_links')
+    .values({ asset_id: assetId, ...set, updated_by: who, updated_at: now })
+    .onConflict((oc) => oc.column('asset_id').doUpdateSet({ ...set, updated_by: who, updated_at: now }))
+    .execute()
+}
 
 /**
  * GET /v1/tokens/:assetId/links   a token's website, X, Telegram and Discord (null when not set), and
@@ -89,36 +128,9 @@ export const linksRoutes: FastifyPluginAsync = async (app) => {
     if (editor === undefined) return reply.code(404).send({ error: 'token_not_found' })
     if (editor !== who) return reply.code(403).send({ error: 'not_creator', message: "Only the token's creator wallet can change its links." })
 
-    const set: Partial<TokenLinks> = {}
-    const d = parsed.data
-    if (d.website !== undefined) {
-      const raw = d.website?.trim() ?? ''
-      const w = raw === '' ? null : cleanWebsite(raw)
-      if (raw !== '' && w === null) return reply.code(400).send({ error: 'bad_website', message: 'A website is an https link of up to 100 characters.' })
-      set.website = w
-    }
-    if (d.x !== undefined) {
-      const h = d.x ? handleOf(d.x) : ''
-      if (h !== '' && !X_HANDLE.test(h)) return reply.code(400).send({ error: 'bad_x', message: 'An X handle is up to 15 letters, digits or underscores.' })
-      set.x = h || null
-    }
-    if (d.telegram !== undefined) {
-      const h = d.telegram ? handleOf(d.telegram) : ''
-      if (h !== '' && !TG_USER.test(h)) return reply.code(400).send({ error: 'bad_telegram', message: 'A Telegram link is a public username: 5 to 32 letters, digits or underscores.' })
-      set.telegram = h || null
-    }
-    if (d.discord !== undefined) {
-      const raw = d.discord?.trim() ?? ''
-      const c = raw === '' ? null : cleanDiscord(raw)
-      if (raw !== '' && c === null) return reply.code(400).send({ error: 'bad_discord', message: 'A Discord link is an invite: https://discord.gg/<code>.' })
-      set.discord = c
-    }
-    const now = new Date()
-    await db
-      .insertInto('token_links')
-      .values({ asset_id: assetId, ...set, updated_by: who, updated_at: now })
-      .onConflict((oc) => oc.column('asset_id').doUpdateSet({ ...set, updated_by: who, updated_at: now }))
-      .execute()
+    const c = cleanLinks(parsed.data)
+    if ('error' in c) return reply.code(400).send(c)
+    await writeTokenLinks(db, assetId, c.set, who)
     return { assetId, editor, links: await readTokenLinks(db, assetId) }
   })
 }

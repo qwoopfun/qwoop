@@ -58,6 +58,7 @@ const TOC = [
   ['locks', 'Token locks'],
   ['profiles', 'Profiles'],
   ['telegram', 'Telegram bot'],
+  ['api', 'Public API'],
   ['contracts', 'Contracts'],
   ['safety', 'Safety'],
   ['faq', 'FAQ'],
@@ -323,6 +324,14 @@ export default function DocsPage() {
                 </div>
               ))}
             </dl>
+          </section>
+
+          <section id="api" className="dc-sec">
+            <h2>Public API</h2>
+            <p>
+              Every launch, trade, candle, holder and quote, and every token on the Terminal, as JSON at <b>api.qwoop.fun/v1</b>. Free, read only, no key: for bots, dashboards and apps. Every route is on the{' '}
+              <Link href="/docs/api">API page</Link>.
+            </p>
           </section>
 
           <section id="contracts" className="dc-sec">

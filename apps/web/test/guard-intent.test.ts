@@ -111,7 +111,7 @@ describe('the group does what the button asked', () => {
     expect(run([payTo(pool, 9_950_000n), swap(1_100n), payTo(buybackAddr, 50_000n)], [0, 1, 2], i)).toBeNull()
     expect(run([payTo(pool, 999_950_000n), swap(1_100n), payTo(buybackAddr, 50_000n)], [0, 1, 2], i)).toMatch(/not the 10 you typed/)
     expect(run([payTo(pool, 9_950_000n), swap(0n), payTo(buybackAddr, 50_000n)], [0, 1, 2], i)).toMatch(/far below/)
-    expect(run([payTo(pool, 4_950_000n), swap(1_100n), swap(1_100n), payTo(pool, 4_950_000n), payTo(buybackAddr, 50_000n)], [0, 1, 2, 3, 4], i)).toMatch(/exactly one Tinyman swap/)
+    expect(run([payTo(pool, 4_950_000n), swap(1_100n), swap(1_100n), payTo(pool, 4_950_000n), payTo(buybackAddr, 50_000n)], [0, 1, 2, 3, 4], i)).toMatch(/exactly one swap/)
     // with a referral share the ALGO typed is still the whole of it: pool + fee + share
     const ref1 = algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender: me, receiver: thief, amount: 10_000n, note: new TextEncoder().encode('qwoop/ref/1'), suggestedParams: params() })
     expect(run([payTo(pool, 9_950_000n), swap(1_100n), payTo(buybackAddr, 40_000n), ref1], [0, 1, 2, 3], i)).toBeNull()
@@ -130,6 +130,54 @@ describe('the group does what the button asked', () => {
     const ref = (level: number, amount: bigint) => algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender: me, receiver: thief, amount, note: new TextEncoder().encode(`qwoop/ref/${level}`), suggestedParams: params() })
     expect(run([tokens(1_000n), swap(4_100_000n), payTo(buybackAddr, 16_400n), ref(1, 4_100n)], [0, 1, 2, 3], i)).toBeNull()
     expect(run([tokens(1_000n), swap(4_100_000n), payTo(buybackAddr, 20_500n), payTo(thief, 1n)], [0, 1, 2, 3], i)).not.toBeNull()
+  })
+
+  describe('a Pact trade (a token with no Tinyman pool)', () => {
+    const PACT_POOL = 3001n
+    const VAULT = 1005n
+    const vaultAddr = algosdk.getApplicationAddress(VAULT).toString()
+    const withPact: KnownApps = { ...apps, pact: { vault: VAULT, vaultAddress: vaultAddr } }
+    const box = (id: bigint) => ({ appIndex: VAULT, name: u64(id) })
+    const pactSwap = (minOut: bigint, o: { app?: bigint; assets?: bigint[]; apps?: bigint[]; args?: Uint8Array[] } = {}) =>
+      algosdk.makeApplicationCallTxnFromObject({
+        sender: me, appIndex: o.app ?? PACT_POOL, onComplete: algosdk.OnApplicationComplete.NoOpOC,
+        appArgs: o.args ?? [new Uint8Array([0x03, 0x59, 0x42, 0xb0]), u64(minOut)],
+        foreignAssets: o.assets ?? [ASSET], foreignApps: o.apps ?? [VAULT], boxes: [box(0n), box(ASSET)], suggestedParams: params(),
+      })
+    const runPact = (txns: algosdk.Transaction[], sign: number[], intent: Intent, pactPool: bigint | null = PACT_POOL) => {
+      try {
+        checkGroup(group(txns), sign, me, withPact, true, ASSET, { genesisHash: GH_B64, intent, ...(pactPool !== null ? { pactPool } : {}) })
+        return null
+      } catch (e) {
+        expect(e).toBeInstanceOf(GroupRefused)
+        return (e as Error).message
+      }
+    }
+    const buy: Intent = { kind: 'poolBuy', algoIn: 10_000_000n, minOutFloor: 1_000n }
+    const sell: Intent = { kind: 'poolSell', tokensIn: 1_000n, minOutFloor: 4_000_000n }
+    const tokens = (to: string, amount = 1_000n) => algosdk.makeAssetTransferTxnWithSuggestedParamsFromObject({ sender: me, receiver: to, assetIndex: ASSET, amount, suggestedParams: params() })
+
+    it('lets the API shape through: deposit to the vault, the pool call, the Qwoop fee', () => {
+      expect(runPact([payTo(vaultAddr, 9_950_000n), pactSwap(1_100n), payTo(buybackAddr, 50_000n), carrier()], [0, 1, 2], buy)).toBeNull()
+      expect(runPact([tokens(vaultAddr), pactSwap(4_100_000n), payTo(buybackAddr, 20_500n)], [0, 1, 2], sell)).toBeNull()
+    })
+    it('refuses a pool the browser did not check', () => {
+      expect(runPact([payTo(vaultAddr, 9_950_000n), pactSwap(1_100n), payTo(buybackAddr, 50_000n)], [0, 1, 2], buy, null)).toMatch(/not a Qwoop or Tinyman contract/)
+      expect(runPact([payTo(vaultAddr, 9_950_000n), pactSwap(1_100n, { app: 3002n }), payTo(buybackAddr, 50_000n)], [0, 1, 2], buy)).not.toBeNull()
+    })
+    it('refuses a deposit anywhere but the vault, another token, another app', () => {
+      expect(runPact([payTo(thief, 9_950_000n), pactSwap(1_100n), payTo(buybackAddr, 50_000n)], [0, 1, 2], buy)).toMatch(/not a Qwoop or Tinyman contract/)
+      expect(runPact([tokens(thief), pactSwap(4_100_000n), payTo(buybackAddr, 20_500n)], [0, 1, 2], sell)).toMatch(/not a Qwoop or Tinyman contract/)
+      expect(runPact([payTo(vaultAddr, 9_950_000n), pactSwap(1_100n, { assets: [ASSET, 99n] }), payTo(buybackAddr, 50_000n)], [0, 1, 2], buy)).toMatch(/different token/)
+      expect(runPact([payTo(vaultAddr, 9_950_000n), pactSwap(1_100n, { apps: [VAULT, 1001n] }), payTo(buybackAddr, 50_000n)], [0, 1, 2], buy)).toMatch(/vault/)
+    })
+    it('holds the minimum, the amount and the 1% fee cap', () => {
+      expect(runPact([payTo(vaultAddr, 9_950_000n), pactSwap(0n), payTo(buybackAddr, 50_000n)], [0, 1, 2], buy)).toMatch(/far below/)
+      expect(runPact([payTo(vaultAddr, 19_950_000n), pactSwap(1_100n), payTo(buybackAddr, 50_000n)], [0, 1, 2], buy)).toMatch(/not the 10 you typed/)
+      expect(runPact([payTo(vaultAddr, 9_899_000n), pactSwap(1_100n), payTo(buybackAddr, 101_000n)], [0, 1, 2], buy)).toMatch(/above 1%/)
+      expect(runPact([payTo(vaultAddr, 9_950_000n), pactSwap(1_100n, { args: [new Uint8Array([1, 2, 3, 4]), u64(1_100n)] }), payTo(buybackAddr, 50_000n)], [0, 1, 2], buy)).not.toBeNull()
+      expect(runPact([payTo(vaultAddr, 4_950_000n), pactSwap(1_100n), swap(1_100n), payTo(pool, 5_000_000n)], [0, 1, 2, 3], buy)).toMatch(/exactly one swap/)
+    })
   })
 
   it('claims go only to the account itself and pay nothing', () => {

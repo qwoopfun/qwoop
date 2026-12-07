@@ -1,6 +1,8 @@
 import * as C from '@qwoop/curve'
+import { PACT_MAINNET, type PactPool, pactPoolOf } from '@qwoop/market'
 import algosdk from 'algosdk'
 import { ALGOD } from './nodes'
+import { GroupRefused } from './refused'
 
 // re-exported: the guards and the tests read them from here
 export { ALGOD, GENESIS } from './nodes'
@@ -177,4 +179,19 @@ export async function readPool(network: string, tinyman: bigint, pool: string, a
   const kv = r['app-local-state']?.['key-value']
   if (!kv) throw new ChainUnreadable('pool state missing')
   return poolFromLocalState(kv, assetId)
+}
+
+/**
+ * A Pact V2 pool app as it is on chain now, checked to be Pact's own pool of (ALGO, `assetId`)
+ * (packages/market pactPoolOf: creator, factory, vault, pair, 50/50, fee), or ChainUnreadable.
+ */
+export async function readPactPool(network: string, app: bigint, assetId: bigint): Promise<PactPool> {
+  const r = (await get(network, `/v2/applications/${app}`)) as { params?: { creator?: string; 'global-state'?: { key: string; value: { type: number; uint?: number } }[] } }
+  const p = r.params
+  if (p?.creator === undefined) throw new ChainUnreadable('pact pool missing')
+  const state = (p['global-state'] ?? []).map((e) => ({ key: new TextDecoder().decode(b64(e.key)), ...(e.value.type === 2 ? { uint: BigInt(e.value.uint ?? 0) } : {}) }))
+  const c = pactPoolOf(app, p.creator, state, PACT_MAINNET)
+  if ('reason' in c) throw new GroupRefused(`This trade goes through an app that is not a Pact pool Qwoop trades on (${c.reason}). Nothing was sent.`)
+  if (c.pool.asset !== assetId) throw new GroupRefused('This trade goes through the Pact pool of another token than the one you picked. Nothing was sent.')
+  return c.pool
 }

@@ -106,6 +106,24 @@ describe('the app behind Cloudflare', () => {
     }
   }
 
+  it('lets any site read (GET, no cookies) but only our own site write or send cookies', async () => {
+    const app = await buildApp({ db: createDb(pool), algorand: AlgorandClient.defaultLocalNet(), config })
+    app.get('/test/cors', async () => ({ ok: true }))
+    try {
+      const elsewhere = await app.inject({ method: 'GET', url: '/test/cors', headers: { origin: 'https://someone.example' } })
+      expect(elsewhere.headers['access-control-allow-origin']).toBe('*')
+      expect(elsewhere.headers['access-control-allow-credentials']).toBeUndefined()
+      const ours = await app.inject({ method: 'GET', url: '/test/cors', headers: { origin: 'http://localhost' } })
+      expect(ours.headers['access-control-allow-origin']).toBe('http://localhost')
+      expect(ours.headers['access-control-allow-credentials']).toBe('true')
+      // a write from elsewhere fails its preflight
+      const pre = await app.inject({ method: 'OPTIONS', url: '/test/cors', headers: { origin: 'https://someone.example', 'access-control-request-method': 'POST' } })
+      expect(pre.headers['access-control-allow-origin']).toBeUndefined()
+    } finally {
+      await app.close()
+    }
+  })
+
   it('logs requests without the IP, the query or the headers', async () => {
     expect(requestLogFields({ method: 'GET', url: '/v1/launches?q=secret', id: 'req-1' })).toEqual({ method: 'GET', url: '/v1/launches', reqId: 'req-1' })
     const lines: string[] = []

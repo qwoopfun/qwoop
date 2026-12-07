@@ -45,6 +45,8 @@ const wholePrice = (raw: RawBuilder<unknown>) => sql<string | null>`trim_scale($
 interface MarketRow {
   asset_id: bigint
   pool: string
+  amm: 'tinyman' | 'pact'
+  app_id: bigint
   name: string | null
   unit_name: string | null
   decimals: number | null
@@ -99,6 +101,9 @@ function view(r: MarketRow) {
   return {
     assetId: r.asset_id,
     pool: r.pool,
+    // the venue the Terminal trades it on: Tinyman v2, or a Pact V2 pool (its app id) when it has no Tinyman pool
+    amm: r.amm,
+    pactPool: r.amm === 'pact' ? r.app_id : null,
     name: r.name,
     unitName: r.unit_name,
     decimals: r.decimals,
@@ -294,6 +299,9 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
     })
 
   /** One query for the list and the detail: pool, asset, the last 24 hours, the Qwoop launch. */
+  // one row per token: its Tinyman pool, or else its deepest Pact pool (the venue the Terminal trades on)
+  const PRIMARY_POOL = sql`not exists (select 1 from qwoop.market_pools x where x.asset_id = p.asset_id and x.pool <> p.pool
+    and ((x.amm = 'tinyman')::int, coalesce(x.reserve_algo, 0), x.pool) > ((p.amm = 'tinyman')::int, coalesce(p.reserve_algo, 0), p.pool))`
   const rows = async (where: RawBuilder<unknown>, order: RawBuilder<unknown>, limit: number, offset: number): Promise<MarketRow[]> => {
     const tr = await traders24h()
     const r = await sql<MarketRow>`
@@ -308,7 +316,7 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
       ), traders as (
         select unnest(${tr.ids}::bigint[]) as asset_id, unnest(${tr.ns}::int[]) as n
       )
-      select p.asset_id, p.pool, a.name, a.unit_name, a.decimals, a.total::text as total, a.url, a.creator, a.reserve, a.manager, a."freeze", a.clawback,
+      select p.asset_id, p.pool, p.amm, p.app_id, a.name, a.unit_name, a.decimals, a.total::text as total, a.url, a.creator, a.reserve, a.manager, a."freeze", a.clawback,
         a.default_frozen, p.reserve_asset::text as reserve_asset, p.reserve_algo,
         ${wholePrice(sql`p.price`)} as price, ${wholePrice(sql`o.open`)} as price_24h_ago,
         trim_scale(d.volume / 1000000)::text as volume_24h, d.trades as trades_24h, t.n as traders_24h,
@@ -325,7 +333,7 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
       left join qwoop.market_logos g on g.asset_id = p.asset_id
       left join qwoop.market_pool_watch w on w.pool = p.pool
       left join lateral (${HIDDEN_SQL}) hidden on true
-      where coalesce(a.deleted, false) = false and ${where}
+      where coalesce(a.deleted, false) = false and ${PRIMARY_POOL} and ${where}
       order by ${order}
       limit ${limit} offset ${offset}`.execute(db)
     return r.rows
@@ -374,7 +382,7 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
 
   app.get('/market/tokens/:assetId', async (req, reply) => {
     const { assetId } = z.object({ assetId: uint }).parse(req.params)
-    // the deepest pool when an asset has more than one (one per Tinyman app)
+    // one pool per token (PRIMARY_POOL): Tinyman first, else the deepest Pact pool
     // the links are read on every request, outside the memo: a creator who just saved them sees them at once
     const [body, links] = await Promise.all([
       memo(`token:${assetId}`, shared(3_000), async () => {

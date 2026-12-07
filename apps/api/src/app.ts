@@ -9,6 +9,7 @@ import helmet from '@fastify/helmet'
 import rateLimit from '@fastify/rate-limit'
 import websocket from '@fastify/websocket'
 import { type QwoopDb, currentFactory } from '@qwoop/db'
+import type { PactIds } from '@qwoop/market'
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify'
 import { ZodError } from 'zod'
 import { clientIp, ipGroup } from './ip.js'
@@ -45,6 +46,11 @@ export interface ApiConfig {
   domain: string
   /** Genesis hash of the network, base64: a sign-in or a transaction for another network is refused. */
   genesisHash: string
+  /**
+   * Pact V2's ids, for Terminal trades of a token with no Tinyman pool (7 Dec). Left out: Pact on
+   * mainnet only (from the genesis hash); null turns Pact off.
+   */
+  pact?: PactIds | null
   /**
    * Every QwoopFactory served, oldest first. The last one is the current factory: new launches go
    * there, and a request that names a launch without its factory means one of the current factory.
@@ -192,11 +198,14 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   app.addHook('onSend', async (_req, reply) => {
     reply.header('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=()')
   })
+  // our site: every method, with its cookies. Any other site (the public API, /docs/api): GET only,
+  // never with cookies, so a page elsewhere can read public data but cannot act as a signed-in user
   await app.register(cors, {
-    origin: (origin, cb) => cb(null, origin === undefined || deps.config.origins.includes(origin)),
-    credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'DELETE'],
-    maxAge: 600,
+    delegator: (req, cb) => {
+      const origin = req.headers.origin
+      const ours = origin === undefined || deps.config.origins.includes(origin)
+      cb(null, ours ? { origin: true, credentials: true, methods: ['GET', 'POST', 'PUT', 'DELETE'], maxAge: 600 } : { origin: req.method === 'GET' ? '*' : false, credentials: false, methods: ['GET'], maxAge: 600 })
+    },
   })
   await app.register(cookie)
   // limits count an IPv6 client by its /64

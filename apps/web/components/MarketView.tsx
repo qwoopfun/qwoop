@@ -233,7 +233,7 @@ export function MarketView() {
       <header className="page-head">
         <div>
           <h1>Market</h1>
-          <p className="lead">Every token with a Tinyman v2 pool on Algorand, whoever launched it. Live from the chain.</p>
+          <p className="lead">Every token with a Tinyman v2 or Pact pool on Algorand, whoever launched it. Live from the chain.</p>
         </div>
         <Link className="btn" href="/coins">
           Qwoop launches

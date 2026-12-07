@@ -565,6 +565,8 @@ export interface MarketPoolsTable {
   pool: string
   asset_id: bigint
   app_id: bigint
+  /** The venue (0021): a Tinyman v2 pool, or a Pact V2 pool (pool = the pool app's address). */
+  amm: Defaulted<'tinyman' | 'pact'>
   reserve_asset: string | null
   reserve_algo: bigint | null
   price: string | null
