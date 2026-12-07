@@ -48,7 +48,8 @@ describe('GET /v1/accounts/:address/summary', () => {
     try {
       const before = asked.length
       const good = algosdk.generateAccount().addr.toString()
-      const badSum = good.slice(0, 57) + (good[57] === 'A' ? 'B' : 'A')
+      // a character in the middle: the last one carries 2 padding bits, so A -> B there can decode to the same key
+      const badSum = good.slice(0, 10) + (good[10] === 'A' ? 'B' : 'A') + good.slice(11)
       for (const bad of ['abc', good.toLowerCase(), badSum, `${good}A`]) {
         expect((await a.inject({ method: 'GET', url: `/v1/accounts/${bad}/summary` })).statusCode).toBe(400)
       }

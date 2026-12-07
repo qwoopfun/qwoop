@@ -120,7 +120,8 @@ beforeAll(async () => {
   qi = new QwoopIndexer({ db, algod, indexer: algorand.client.indexer, apps: { factories: [], buyback: 1n, locker: lockerAppId }, startRound, maxIndexerRoundsToSync: 1_000 })
 
   const sponsorAcct = await wallet(algo(10).microAlgo)
-  const sponsor = new Sponsor(db, algorand, { addr: sponsorAcct.addr, sign: (t) => t.signTxn(sponsorAcct.sk) })
+  // one owner locks, extends and withdraws here: more non-trade groups than the 3 a day in production
+  const sponsor = new Sponsor(db, algorand, { addr: sponsorAcct.addr, sign: (t) => t.signTxn(sponsorAcct.sk) }, { nonTradePerAddressDaily: 20 })
   const genesisHash = Buffer.from((await algod.getTransactionParams().do()).genesisHash ?? new Uint8Array()).toString('base64')
   app = await buildApp({
     db,
