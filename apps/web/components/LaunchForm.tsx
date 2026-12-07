@@ -12,6 +12,7 @@ import { useSession } from '@/lib/useSession'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
 import { useWalletPreload } from '@/lib/wallet'
 import { ConnectButton, openWallet, useIsFalcon } from './Wallet'
+import { TickerTaken } from './TickerTwins'
 import { VestingNote } from './VestingNote'
 
 // the creator's first buy is capped like a Window wallet: at most 2% of the supply, bought on the fresh curve
@@ -198,6 +199,7 @@ export function LaunchForm() {
         <input value={ticker} maxLength={8} onChange={(e) => setTicker(e.target.value.replace(/[^A-Za-z0-9$]/g, '').toUpperCase())} placeholder="FROG" required />
         <span className="fine">Up to 8 letters or digits.</span>
       </label>
+      {tickerOk && !clash && <TickerTaken ticker={ticker} />}
       {clash && (
         <p className="fine warn-note" role="status">
           Your {clash.reason.startsWith('ticker') ? 'ticker' : 'name'} looks like {clash.ticker}, a well-known Algorand token. You can still launch it, because anyone can launch any name on Qwoop, but every page will mark it

@@ -1147,3 +1147,4 @@ a.ntb:hover { border-color: var(--up); }
 .upc-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }
 .upc-name small { color: var(--mut); font-weight: 700; margin-left: 6px; }
 .upc-left { flex: none; font-weight: 900; font-variant-numeric: tabular-nums; color: var(--up); }
+.ticker-twins { margin: 0 0 12px; }

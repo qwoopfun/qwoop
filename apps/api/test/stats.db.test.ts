@@ -46,7 +46,7 @@ async function seed(): Promise<void> {
     { ...trade, factory_app_id: F1, launch_id: 1n, txid: 'T1', event_index: 0, round: 120n, trader: BOB, side: 'buy', algo_micro: 20_000_000n, fee_creator: 200_000n, fee_platform: 100_000n, phase: 'curve', block_time: T('04T10:00:00') },
     { ...trade, factory_app_id: F1, launch_id: 1n, txid: 'T2', event_index: 0, round: 130n, trader: BOB, side: 'sell', algo_micro: 9_000_000n, fee_creator: 90_000n, fee_platform: 45_000n, phase: 'curve', block_time: T('04T18:00:00') },
     { ...trade, factory_app_id: F1, launch_id: 1n, txid: 'T3', event_index: 0, round: 140n, trader: CARL, side: 'buy', algo_micro: 3_000_000n, phase: 'pool', via: 'extern', signer: 'pqsig', block_time: T('07T08:00:00') },
-    { ...trade, factory_app_id: F2, launch_id: 1n, txid: 'T4', event_index: 0, round: 210n, trader: BOB, side: 'buy', algo_micro: 1_000_000n, fee_creator: 10_000n, fee_platform: 5_000n, phase: 'curve', block_time: T('08T23:59:59') },
+    { ...trade, factory_app_id: F2, launch_id: 1n, txid: 'T4', event_index: 0, round: 210n, trader: BOB, side: 'buy', algo_micro: 1_000_000n, fee_creator: 10_000n, fee_platform: 5_000n, phase: 'curve', real_algo_after: 24_000_000_000n, block_time: T('08T23:59:59') },
     // the week before
     { ...trade, factory_app_id: F1, launch_id: 2n, txid: 'T0', event_index: 0, round: 60n, trader: FAY, side: 'buy', algo_micro: 5_000_000n, fee_creator: 50_000n, fee_platform: 25_000n, phase: 'curve', block_time: new Date('2026-10-29T10:00:00Z') },
     // the week after: in no range
@@ -106,6 +106,11 @@ describe('/v1/stats', () => {
       launches: 2,
       graduations: 1,
       graduatedOfLaunchedBps: 5_000,
+      // FROG graduated (100%); KOI's curve held 24,000 of 40,000 ALGO after its buy (60%)
+      bonded: 1,
+      bondedOfLaunchedBps: 5_000,
+      peakProgressAvgBps: 8_000,
+      reachedHalf: 2,
       trades: 5,
       traders: 3, // Bob, Carl, and Alice by her deposit
       falconTraders: 2, // Carl (a pool buy) and Alice (her deposit) signed with Falcon-1024 accounts
@@ -125,7 +130,7 @@ describe('/v1/stats', () => {
       windowDeposits: '12000000',
       windowDepositors: 2,
     })
-    expect(totals.compare).toMatchObject({ launches: 1, graduations: 0, graduatedOfLaunchedBps: 0, trades: 1, traders: 1, volume: '5000000', feesToCreators: '50000', sweptToBuyback: '7', cashbackPosted: '250000', cashbackClaims: 0 })
+    expect(totals.compare).toMatchObject({ launches: 1, graduations: 0, graduatedOfLaunchedBps: 0, bonded: 0, bondedOfLaunchedBps: 0, peakProgressAvgBps: 0, reachedHalf: 0, trades: 1, traders: 1, volume: '5000000', feesToCreators: '50000', sweptToBuyback: '7', cashbackPosted: '250000', cashbackClaims: 0 })
   })
 
   it('gives the series by day, old to new, with the comparison aligned by index', async () => {

@@ -279,7 +279,7 @@ export async function listLaunches(db: QwoopDb, o: { sort: Sort; limit: number; 
     where.push(sql`(l.name ilike ${like} or l.unit_name ilike ${like} or l.asset_id::text = ${o.q})`)
   }
   if (o.creator !== undefined) where.push(sql`l.creator = ${o.creator}`)
-  const order = {
+  const sortOrder = {
     new: sql`l.launch_round desc, l.factory_app_id desc, l.launch_id desc`,
     trending: sql`volume_1h desc, volume_24h desc, l.launch_round desc, l.factory_app_id desc, l.launch_id desc`,
     // a token in its Window has no traded price yet: it sorts by the launch price like the others
@@ -289,6 +289,10 @@ export async function listLaunches(db: QwoopDb, o: { sort: Sort; limit: number; 
     graduated: sql`l.graduated_round desc nulls last, l.launch_round desc, l.factory_app_id desc, l.launch_id desc`,
     last_trade: sql`c.last_trade_at desc nulls last, l.launch_round desc, l.factory_app_id desc, l.launch_id desc`,
   }[o.sort]
+  // a search for a ticker several tokens share (A5, 7 Dec): the exact matches first, the one furthest
+  // along its curve first among them, then the sort's own order
+  const q = o.q !== undefined && o.q !== '' ? o.q.toUpperCase() : null
+  const order = q !== null ? sql`(upper(l.unit_name) = ${q}) desc, (case when upper(l.unit_name) = ${q} then c.real_algo end) desc nulls last, ${sortOrder}` : sortOrder
   const filter = where.length > 0 ? sql`where ${sql.join(where, sql` and `)}` : sql``
   const spark = o.spark ?? '24h'
   // the page is picked first, from launches and curves alone (trending adds its two volumes), and

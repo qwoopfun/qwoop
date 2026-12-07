@@ -9,6 +9,7 @@ import type { CallItem } from '@/lib/social'
 import type { TokenView } from '@/lib/view'
 import { LaunchedShare } from './LaunchedShare'
 import { LiveCalls } from './LiveCalls'
+import { TickerTwins } from './TickerTwins'
 import { LocksPanel } from './LocksPanel'
 import { TokenPageView } from './TokenPageView'
 import { TradePanel } from './TradePanel'
@@ -178,6 +179,7 @@ export function LiveToken({ asset, initialRef = null }: { asset: string; initial
       panel={
         <>
           <LaunchedShare asset={asset} ticker={t.ticker} creator={t.creator} windowOpen={t.stage === 'window' && t.windowSecondsLeft > 0} />
+          <TickerTwins asset={asset} ticker={t.ticker} />
           <TradePanel
             launchId={data.extras.launchId}
             factoryAppId={data.extras.factoryAppId}

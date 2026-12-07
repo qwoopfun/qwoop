@@ -80,6 +80,21 @@ export function StatsWidgets({ data, onTrades }: { readonly data: StatsResponse;
         change={vs(c.graduations, p?.graduations)}
         link={{ href: '/coins?sort=graduated', text: 'Graduated coins' }}
       />
+      {c.bondedOfLaunchedBps !== undefined && (
+        <Widget
+          label="Bond rate"
+          value={c.bondedOfLaunchedBps !== null ? fmtBps(c.bondedOfLaunchedBps) : null}
+          none={`No launches${yet} ${where}, so no bond rate`}
+          sub={
+            c.bondedOfLaunchedBps !== null
+              ? `${fmtInt(c.bonded ?? 0)} of ${fmtInt(c.launches)} launches filled their curve so far. On average they got to ${fmtBps(c.peakProgressAvgBps ?? 0)} of it at their highest; ${fmtInt(c.reachedHalf ?? 0)} reached half.`
+              : undefined
+          }
+          // a rate's change in percent of itself reads wrong (2% to 4% is not "+100%"): the comparison says it in points
+          change={p && p.bondedOfLaunchedBps != null && c.bondedOfLaunchedBps !== null && label ? { text: `${fmtBps(p.bondedOfLaunchedBps)} in ${label}`, tone: 'mut' } : null}
+          link={{ href: '/coins?sort=graduating', text: 'Coins closest to bonding' }}
+        />
+      )}
       <Widget
         label="Window deposits"
         value={algo(c.windowDeposits)}

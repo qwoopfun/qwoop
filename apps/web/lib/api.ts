@@ -349,6 +349,19 @@ export interface MarketCandle {
   sells: number
 }
 
+/** A launch with a given ticker (GET /v1/tickers/:ticker, from 7 Dec): tickers are not unique. */
+export interface TickerLaunch {
+  factoryAppId: string
+  launchId: string
+  assetId: string
+  name: string
+  ticker: string
+  creator: string
+  status: LaunchSummary['status']
+  progressBps: number
+  launchedAt: number
+}
+
 export interface TxResult {
   txid: string
   state: 'confirmed' | 'sent'
@@ -449,6 +462,8 @@ export const api = {
   marketTrades: (asset: string, limit = 50) => call<{ trades: MarketTrade[] }>(`/v1/market/tokens/${encodeURIComponent(asset)}/trades?limit=${limit}`, fresh),
   marketHolders: (asset: string) => call<MarketHolders>(`/v1/market/tokens/${encodeURIComponent(asset)}/holders`, fresh),
   marketCandles: (asset: string, span: string, limit = 500) => call<{ candles: MarketCandle[] }>(`/v1/market/tokens/${encodeURIComponent(asset)}/candles?span=${encodeURIComponent(span)}&limit=${limit}`, fresh),
+  /** Every launch with this ticker, oldest first. */
+  ticker: (ticker: string, signal?: AbortSignal) => call<{ ticker: string; launches: TickerLaunch[] }>(`/v1/tickers/${encodeURIComponent(ticker)}`, signal ? { ...fresh, signal } : fresh),
   build: (method: string, body: Record<string, unknown>) => call<TxQuote>(`/v1/tx/${method}`, { method: 'POST', body: JSON.stringify(body), credentials: 'include' }),
   submit: (quoteId: string, signed: string[]) => call<TxResult>('/v1/tx/submit', { method: 'POST', body: JSON.stringify({ quoteId, signed }), credentials: 'include' }),
 }

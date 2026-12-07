@@ -142,6 +142,32 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
     return { indexedRound: round, launches: launches.map((l) => ({ ...l, safety: safety.get(launchKey(l.factoryAppId, l.launchId)) ?? null })) }
   })
 
+  // A5 (7 Dec): tickers are not unique (anyone can launch any name), so the launch form warns when one is
+  // taken and a token page says when another token had its ticker first. Oldest first.
+  app.get('/tickers/:ticker', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const { ticker } = z.object({ ticker: z.string().regex(/^[A-Za-z0-9$]{1,8}$/) }).parse(req.params)
+    const r = await sql<{ factory_app_id: bigint; launch_id: bigint; asset_id: bigint; name: string; unit_name: string; creator: string; status: string; launched_at: Date; real_algo: bigint | null }>`
+      select l.factory_app_id, l.launch_id, l.asset_id, l.name, l.unit_name, l.creator, l.status, l.launched_at, c.real_algo
+      from qwoop.launches l left join qwoop.curves c on c.factory_app_id = l.factory_app_id and c.launch_id = l.launch_id
+      where upper(l.unit_name) = ${ticker.toUpperCase()}
+      order by l.launched_at asc, l.factory_app_id asc, l.launch_id asc limit 20`.execute(db)
+    cache(reply, 10)
+    return {
+      ticker: ticker.toUpperCase(),
+      launches: r.rows.map((x) => ({
+        factoryAppId: x.factory_app_id.toString(),
+        launchId: x.launch_id.toString(),
+        assetId: x.asset_id.toString(),
+        name: x.name,
+        ticker: x.unit_name,
+        creator: x.creator,
+        status: x.status,
+        progressBps: x.status === 'completed' || x.status === 'graduated' ? 10_000 : Number(C.progressBps(P, { realAlgo: x.real_algo ?? 0n, tokenReserve: P.supply })),
+        launchedAt: x.launched_at.getTime(),
+      })),
+    }
+  })
+
   app.get('/assets/:assetId', async (req, reply) => {
     const { assetId } = z.object({ assetId: uint }).parse(req.params)
     const k = await launchOfAsset(db, assetId)

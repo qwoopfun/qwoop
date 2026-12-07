@@ -21,6 +21,13 @@ export interface Totals {
   launches: number
   graduations: number
   graduatedOfLaunchedBps: number | null
+  /** The bond rate (absent from an API before 7 Dec): of the period's launches, how many filled their curve. */
+  bonded?: number
+  bondedOfLaunchedBps?: number | null
+  /** Their highest curve progress ever, averaged (basis points). */
+  peakProgressAvgBps?: number | null
+  /** How many of them reached half of their curve. */
+  reachedHalf?: number
   trades: number
   traders: number
   /** Wallets that signed with a native Falcon-1024 account (absent from an older API). */

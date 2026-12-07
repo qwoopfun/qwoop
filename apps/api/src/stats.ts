@@ -1,3 +1,4 @@
+import * as C from '@qwoop/curve'
 import type { QwoopDb } from '@qwoop/db'
 import algosdk from 'algosdk'
 import { type RawBuilder, sql } from 'kysely'
@@ -14,6 +15,19 @@ export interface Totals {
   graduations: number
   /** Of the launches made in the period, how many have graduated by now, in basis points; null with no launches. */
   graduatedOfLaunchedBps: number | null
+  /**
+   * The bond rate (7 Dec): of the launches made in the period, how many have filled their curve by now
+   * (moved to Tinyman, or full and about to), in basis points; null with no launches.
+   */
+  bonded: number
+  bondedOfLaunchedBps: number | null
+  /**
+   * How far those launches got: each one's highest curve progress ever (the most ALGO its curve held,
+   * of the 40,000 target; 100% once full), averaged, in basis points; null with no launches.
+   */
+  peakProgressAvgBps: number | null
+  /** Of those launches, how many reached half of their curve at some point. */
+  reachedHalf: number
   /**
    * Rows of qwoop.trades: buys and sells on the curve and the pool (the creator's first buy at
    * launch is a curve buy), plus one per settled Window.
@@ -50,7 +64,7 @@ export interface Series {
 }
 
 const ZERO: Totals = {
-  launches: 0, graduations: 0, graduatedOfLaunchedBps: null, trades: 0, traders: 0, falconTraders: 0, volume: 0n, volumeWindow: 0n, volumeCurve: 0n, volumePool: 0n,
+  launches: 0, graduations: 0, graduatedOfLaunchedBps: null, bonded: 0, bondedOfLaunchedBps: null, peakProgressAvgBps: null, reachedHalf: 0, trades: 0, traders: 0, falconTraders: 0, volume: 0n, volumeWindow: 0n, volumeCurve: 0n, volumePool: 0n,
   feesToCreators: 0n, feesToPlatform: 0n, sweptToBuyback: 0n, buybackPokes: 0, buybackSpent: 0n, qwoopBurned: 0n, cashbackPaid: 0n, cashbackClaims: 0, cashbackPosted: 0n,
   windowDeposits: 0n, windowDepositors: 0,
 }
@@ -86,9 +100,25 @@ export async function totals(db: QwoopDb, ranges: readonly Range[]): Promise<Tot
         ${per((f) => sql`(count(distinct who) filter (where ${f} and signer = 'pqsig'))::int`, 'pq', t)}
       from (select trader as who, block_time, signer from qwoop.trades where trader is not null and (${any(t)})
             union all select depositor, block_time, signer from qwoop.window_deposits where ${any(t)}) w`),
+    // each launch's peak: the most its curve held (now or after any trade), or 100% once full
     one(sql<Row>`select ${per(count, 'n', sql`launched_at`)},
-        ${per((f) => sql`(count(*) filter (where ${f} and status = 'graduated'))::int`, 'g', sql`launched_at`)}
-      from qwoop.launches where ${any(sql`launched_at`)}`),
+        ${per((f) => sql`(count(*) filter (where ${f} and status = 'graduated'))::int`, 'g', sql`launched_at`)},
+        ${per((f) => sql`(count(*) filter (where ${f} and status in ('completed', 'graduated')))::int`, 'bd', sql`launched_at`)},
+        ${per((f) => sql`coalesce(sum(peak) filter (where ${f}), 0)::text`, 'pk', sql`launched_at`)},
+        ${per((f) => sql`(count(*) filter (where ${f} and peak >= 5000))::int`, 'h', sql`launched_at`)}
+      from (
+        select l.launched_at, l.status,
+          case when l.status in ('completed', 'graduated') then 10000
+               else least(10000, greatest(coalesce(c.real_algo, 0), coalesce(m.mx, 0)) * 10000 / ${Number(C.DEFAULT_PARAMS.targetAlgo)}::bigint)
+          end as peak
+        from qwoop.launches l
+        left join qwoop.curves c on c.factory_app_id = l.factory_app_id and c.launch_id = l.launch_id
+        left join lateral (
+          select max(real_algo_after) as mx from qwoop.trades t
+          where t.factory_app_id = l.factory_app_id and t.launch_id = l.launch_id and t.phase = 'curve'
+        ) m on true
+        where ${any(sql`l.launched_at`)}
+      ) x`),
     one(sql<Row>`select ${per(count, 'n', t)} from qwoop.graduations where ${any(t)}`),
     one(sql<Row>`select ${per(sum('creator'), 'c', t)}, ${per(sum('platform'), 'p', t)} from qwoop.harvests where ${any(t)}`),
     one(sql<Row>`select ${per(sum('amount'), 'v', t)} from qwoop.platform_sweeps where ${any(t)}`),
@@ -113,6 +143,10 @@ export async function totals(db: QwoopDb, ranges: readonly Range[]): Promise<Tot
     o.falconTraders = n(traders, `pq_${i}`)
     o.launches = n(launches, `n_${i}`)
     o.graduatedOfLaunchedBps = o.launches > 0 ? Math.round((n(launches, `g_${i}`) * 10_000) / o.launches) : null
+    o.bonded = n(launches, `bd_${i}`)
+    o.bondedOfLaunchedBps = o.launches > 0 ? Math.round((o.bonded * 10_000) / o.launches) : null
+    o.peakProgressAvgBps = o.launches > 0 ? Math.round(n(launches, `pk_${i}`) / o.launches) : null
+    o.reachedHalf = n(launches, `h_${i}`)
     o.graduations = n(grads, `n_${i}`)
     o.sweptToBuyback = b(sweeps, `v_${i}`)
     o.buybackPokes = n(pokes, `n_${i}`)
