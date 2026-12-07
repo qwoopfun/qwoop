@@ -95,7 +95,7 @@ export const wholeTokens = (b: bigint | string | null, decimals: number | null):
 /** Tinyman v2's fee on the input of a swap, in bps (its pools' total_fee_share). */
 export const TINYMAN_FEE_BPS = 30n
 /** The Terminal fee Qwoop adds on every swap it builds (apps/api DEFAULT_TERMINAL_FEE_BPS). */
-export const TERMINAL_FEE_BPS = 50n
+export const TERMINAL_FEE_BPS = 100n
 
 /**
  * About what a fixed-input swap on a Tinyman v2 pool pays out: the pool's fee comes off the input,

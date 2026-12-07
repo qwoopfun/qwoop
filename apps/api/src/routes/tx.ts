@@ -14,7 +14,8 @@ import { type LaunchRef, factoryField, resolveFactory } from '../launch.js'
 import { LOCKER_METHODS, isLockerMethod, lockerPlanner, lockerSpec } from '../locker.js'
 import { hashIp } from '../session.js'
 import { poolAlert, tinymanAlarm } from '../poolwatch.js'
-import { chainFor, isRefCode, payableLevels, recordConfirmed, refNote, refPayments, shareOf } from '../referrals.js'
+import { authorShareOf, boundCall, callNote, callPayments, recordCallPayouts, splitTerminalFee } from '../callRewards.js'
+import { chainFor, isRefCode, payableLevels, recordConfirmed, REF_MIN_MICRO, refNote, refPayments } from '../referrals.js'
 import { MIN_SPENDABLE_MICRO, SIM_FEE } from '../sponsor.js'
 import { treasuryOf } from '../stats.js'
 import { type TokenLinks, cleanLinks, linksBody, writeTokenLinks } from './links.js'
@@ -25,13 +26,20 @@ export const TX_METHODS = ['launch', 'deposit', 'buy', 'sell', 'claimWindow', 'c
 export type TxMethod = (typeof TX_METHODS)[number]
 
 /**
- * The Terminal fee on every Tinyman swap Qwoop builds (decided 3 Dec): 0.5%, on top of Tinyman's
- * own 0.3%. It is a plain payment in the group, shown before signing, less the referrers' shares.
- * It goes to QwoopBuyback, whose next poke splits it like the platform fees, or, with
- * terminalFeeTo 'treasury', to the treasury that QwoopBuyback itself pays (6 Dec).
- * Not in any contract: it can change with the volume.
+ * The Terminal fee on every Tinyman or Pact swap Qwoop builds: 1% (7 Dec; 0.5% from 3 Dec), on top
+ * of the pool's own fee, the same on a buy and a sell, for everyone. Plain payments in the group,
+ * shown before signing: the referrers' shares (src/referrals.ts), the share of the author of the
+ * call the trader liked (src/callRewards.ts), TREASURY_BPS to the treasury QwoopBuyback pays, and
+ * the rest to QwoopBuyback, whose next poke splits it like the platform fees. With terminalFeeTo
+ * 'treasury' that rest goes to the treasury as well (6 Dec). Not in any contract: it can change.
  */
-export const DEFAULT_TERMINAL_FEE_BPS = 50
+export const DEFAULT_TERMINAL_FEE_BPS = 100
+/**
+ * The $QWOOP holders' discount (7 Dec): a wallet with at least 100,000 $QWOOP in it pays 0.8% instead
+ * of 1%, split the same way. The site only says "discounted fees".
+ */
+export const HOLDER_MIN_TOKENS = 100_000n * 1_000_000n
+export const HOLDER_FEE_BPS = 80n
 const SWAP_METHODS: ReadonlySet<TxMethod> = new Set(['buy', 'sell', 'marketBuy', 'marketSell'])
 
 /** A built group waits at most this long for the wallet's signature, and never past its validity. */
@@ -112,6 +120,13 @@ export function checkSignature(stxn: algosdk.SignedTransaction, q: { falcon: boo
  * The ALGO a pool sell's Terminal fee is taken on: its minimum ALGO out, and never less than the
  * output at the widest slippage allowed, so a client cannot shrink the fee with a tiny minOut.
  */
+/** The token a swap group trades: the first asset it transfers or opts into, else the first non-ALGO asset a call names. */
+export function tradedAsset(txns: readonly algosdk.Transaction[]): bigint | null {
+  for (const t of txns) if (t.assetTransfer !== undefined && t.assetTransfer.assetIndex > 0n) return t.assetTransfer.assetIndex
+  for (const t of txns) for (const a of t.applicationCall?.foreignAssets ?? []) if (a > 0n) return a
+  return null
+}
+
 export function sellFeeBase(minOut: bigint, out: bigint | null): bigint {
   const floor = out !== null && out > 0n ? (out * (10_000n - SLIPPAGE_CAP_BPS)) / 10_000n : 0n
   return minOut > floor ? minOut : floor
@@ -253,7 +268,7 @@ function swapOutput(r: algosdk.modelsv2.PendingTransactionResponse): bigint | nu
 }
 
 /** One part of a group: built again for each pass, with the fee and the minimum output of that pass. */
-type Compose = (o: { minOut: bigint; out?: bigint | null; mainFee: bigint; carrier: { sender: string; fee: bigint } | null }) => Promise<{ txns: algosdk.Transaction[]; mainIdx: number; terminalFee?: bigint; refPending?: string | null }>
+type Compose = (o: { minOut: bigint; out?: bigint | null; mainFee: bigint; carrier: { sender: string; fee: bigint } | null }) => Promise<{ txns: algosdk.Transaction[]; mainIdx: number; terminalFee?: bigint; refPending?: string | null; feeDiscount?: boolean; callAuthor?: string; callAuthorFee?: bigint }>
 
 interface Plan {
   compose: Compose
@@ -443,18 +458,58 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
   }
 
   const terminalFeeBps = BigInt(config.terminalFeeBps ?? DEFAULT_TERMINAL_FEE_BPS)
+  const baseFeeBps = terminalFeeBps
   if (terminalFeeBps < 0n || terminalFeeBps > 100n) throw new Error('terminalFeeBps must be between 0 and 100 (1%)')
   const buybackAddr = algosdk.getApplicationAddress(config.buybackAppId).toString()
   // the treasury is read from QwoopBuyback's own state (immutable), never from configuration; until
   // it is read, or if it cannot be, the fee goes to QwoopBuyback as before
   let treasury: Promise<string | null> | null = null
-  async function terminalFeeTo(): Promise<string> {
-    if (config.terminalFeeTo !== 'treasury') return buybackAddr
+  function treasuryAddr(): Promise<string | null> {
     treasury ??= algod.getApplicationByID(config.buybackAppId).do().then(treasuryOf).catch(() => {
       treasury = null
       return null
     })
-    return (await treasury) ?? buybackAddr
+    return treasury
+  }
+  /** The Terminal fee for this trader: the holders' rate when their wallet holds enough $QWOOP; a failed read is the full fee. */
+  async function feeBpsFor(trader: string): Promise<bigint> {
+    if (config.qwoopAssetId === undefined || terminalFeeBps <= HOLDER_FEE_BPS) return terminalFeeBps
+    try {
+      const held = BigInt((await algod.accountAssetInformation(trader, config.qwoopAssetId).do()).assetHolding?.amount ?? 0n)
+      return held >= HOLDER_MIN_TOKENS ? HOLDER_FEE_BPS : terminalFeeBps
+    } catch {
+      return terminalFeeBps
+    }
+  }
+  async function terminalFeeTo(): Promise<string> {
+    if (config.terminalFeeTo !== 'treasury') return buybackAddr
+    return (await treasuryAddr()) ?? buybackAddr
+  }
+
+  /** Whether an account holds some of a token now (a call's author must, to be paid); a failed read is "no". */
+  async function holds(addr: string, asset: bigint): Promise<boolean> {
+    try {
+      return BigInt((await algod.accountAssetInformation(addr, asset).do()).assetHolding?.amount ?? 0n) > 0n
+    } catch {
+      return false
+    }
+  }
+
+  /**
+   * The call whose author is paid on this swap: the one the trader's like binds (src/callRewards.ts),
+   * when the share of the fee estimate is worth a payment, the author's account can take it and the
+   * author holds the token now. Never stops a trade: any failure pays no author.
+   */
+  async function payableCall(trader: string, asset: bigint, feeEstimate: bigint): Promise<{ postId: string; author: string } | null> {
+    try {
+      if (authorShareOf(feeEstimate) < REF_MIN_MICRO) return null
+      const call = await boundCall(db, trader, asset)
+      if (call === null) return null
+      if ((await balanceOf(call.author)) < 100_000n) return null
+      return (await holds(call.author, asset)) ? call : null
+    } catch {
+      return null
+    }
   }
 
   /** An account's ALGO, kept a minute (a referrer's balance decides whether its share is paid). */
@@ -589,14 +644,20 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       if (alert !== null) throw new Refused(`Buys into this pool are paused: the value behind each of its pool shares fell ${(alert.dropBps / 100).toFixed(1)}% on ${new Date(alert.at * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC without a matching withdrawal. Selling still works.`)
     }
     const needsOptIn = side === 'buy' && !(await optedIn(sender, asset))
+    // fixed before building, like everything the fee pays: both passes hold the same transactions
+    const terminalFeeBps = await feeBpsFor(sender)
+    const feeDiscount = terminalFeeBps < baseFeeBps
     const buyFee = side === 'buy' ? (amountIn * terminalFeeBps) / 10_000n : 0n
     if (side === 'buy' && amountIn - buyFee <= 0n) throw new Refused('This amount buys nothing after fees.')
     // the referral levels are fixed before building: both passes must hold the same transactions
     const chain = terminalFeeBps > 0n ? await chainFor(db, sender, refCode) : { levels: [], pending: null }
     const sellOut = async () => (pactPool !== undefined ? pactSwapOut(pactPool, false, amountIn) : await sellOutEstimate(pool, amountIn))
-    const feeEstimate = side === 'buy' || chain.levels.length === 0 ? buyFee : ((await sellOut()) * terminalFeeBps) / 10_000n
+    const feeEstimate = side === 'buy' || terminalFeeBps === 0n ? buyFee : ((await sellOut()) * terminalFeeBps) / 10_000n
     const refs = chain.levels.length > 0 ? await payableLevels(chain, feeEstimate, balanceOf) : []
     const refPending = refs.some((x) => x.level === 1) ? chain.pending : null
+    // who else the fee pays is fixed before building too: the liked call's author, the treasury
+    const call = terminalFeeBps > 0n ? await payableCall(sender, asset, feeEstimate) : null
+    const treasuryTo = terminalFeeBps > 0n ? await treasuryAddr() : null
     return async ({ minOut, out, mainFee, carrier }) => {
       const g = composer()
       if (needsOptIn) g.addAssetOptIn({ sender, assetId: asset, ...fee(0n) })
@@ -631,13 +692,20 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       // 0 in the first pass, before the minimum output is known); a sell's fee is on its minimum
       // ALGO out, never on less than the output at the widest slippage allowed
       const terminalFee = side === 'buy' ? buyFee : (sellFeeBase(minOut, out ?? null) * terminalFeeBps) / 10_000n
-      const shares = refs.map((x) => ({ ...x, amount: shareOf(terminalFee, x.level) }))
-      const feeRest = terminalFee - shares.reduce((t, x) => t + x.amount, 0n)
-      if (terminalFeeBps > 0n) g.addPayment({ sender, receiver: await terminalFeeTo(), amount: microAlgo(feeRest), note: utf8('qwoop/terminal-fee'), ...fee(0n) })
+      const split = splitTerminalFee(terminalFee, { refLevels: refs.map((x) => x.level), author: call !== null, treasury: treasuryTo !== null })
+      const shares = refs.map((x, i) => ({ ...x, amount: split.refs[i]! }))
+      const authorAmt = split.author
+      const treasuryAmt = split.treasury
+      const feeRest = split.buyback
+      if (terminalFeeBps > 0n) {
+        g.addPayment({ sender, receiver: await terminalFeeTo(), amount: microAlgo(feeRest), note: utf8('qwoop/terminal-fee'), ...fee(0n) })
+        if (treasuryTo !== null) g.addPayment({ sender, receiver: treasuryTo, amount: microAlgo(treasuryAmt), note: utf8('qwoop/terminal-fee'), ...fee(0n) })
+      }
       for (const x of shares) g.addPayment({ sender, receiver: x.address, amount: microAlgo(x.amount), note: utf8(refNote(x.level)), ...fee(0n) })
+      if (call !== null) g.addPayment({ sender, receiver: call.author, amount: microAlgo(authorAmt), note: utf8(callNote(call.postId)), ...fee(0n) })
       if (carrier) g.addPayment({ sender: carrier.sender, receiver: carrier.sender, amount: microAlgo(0), ...fee(carrier.fee) })
       const { transactions } = await g.buildTransactions()
-      return { txns: transactions, mainIdx: needsOptIn ? 2 : 1, terminalFee, refPending }
+      return { txns: transactions, mainIdx: needsOptIn ? 2 : 1, terminalFee, refPending, ...(feeDiscount ? { feeDiscount } : {}), ...(call !== null ? { callAuthor: call.author, callAuthorFee: authorAmt } : {}) }
     }
   }
 
@@ -898,6 +966,7 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
     }
     await markRequest(q, 'confirmed', txid)
     await recordConfirmed(db, { txid, round: BigInt(confirmed.confirmedRound ?? 0n), pending: q.refPending, payments: refPayments(q.txns) }, (e) => app.log.warn({ err: e }, 'referral record failed'))
+    await recordCallPayouts(db, { txid, round: BigInt(confirmed.confirmedRound ?? 0n), asset: tradedAsset(q.txns), payments: callPayments(q.txns) }, (e) => app.log.warn({ err: e }, 'call payout record failed'))
     const events = decodeFactoryLogs(confirmed.logs ?? [])
     if (q.links !== null) {
       // the launch form's links, on the token this confirmed launch created, as set by its creator
@@ -1046,6 +1115,10 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       minOut: p.slippage ? minOut : null,
       // the Terminal fee in this group (microAlgo), shown before signing; null: none
       terminalFeeMicro: built.terminalFee ?? null,
+      // a $QWOOP holder's lower fee (the site shows "discounted fees")
+      ...(built.feeDiscount === true ? { feeDiscount: true } : {}),
+      // the part of it paid to the author of the call this trader liked, shown before signing
+      ...(built.callAuthor !== undefined ? { callAuthor: built.callAuthor, callAuthorMicro: built.callAuthorFee ?? 0n } : {}),
     }
   })
 }

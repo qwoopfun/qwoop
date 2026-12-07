@@ -181,6 +181,7 @@ export function MarketView() {
   }
 
   const fee = tx.quote?.terminalFeeMicro
+  const feeNote = tx.quote?.feeDiscount === true ? 'discounted fees' : '1%'
   const toast =
     target && phase !== 'idle' ? (
       <div className={`qb-toast ${phase === 'error' ? 'is-err' : phase === 'done' ? 'is-ok' : ''}`} role="status" aria-live="polite">
@@ -204,7 +205,7 @@ export function MarketView() {
                 Quick buy: {target.amount} ALGO of {target.ticker}.
               </b>{' '}
               {PHASE_LABEL[phase]}
-              {phase === 'signing' && fee != null && ` Qwoop fee ${fmtPrice(Number(fee) / 1e6)} ALGO (0.5%), Tinyman's 0.3% inside the price.`}
+              {phase === 'signing' && fee != null && ` Qwoop fee ${fmtPrice(Number(fee) / 1e6)} ALGO (${feeNote}), Tinyman's 0.3% inside the price.`}
             </>
           )}
         </p>
@@ -279,7 +280,7 @@ export function MarketView() {
               ))}
             </select>
           </label>
-          <label className={`qb-field ${micro === null ? 'bad' : ''}`} htmlFor={amountId} title="The ALGO each Buy button spends (2% max slippage, 0.5% Qwoop fee)">
+          <label className={`qb-field ${micro === null ? 'bad' : ''}`} htmlFor={amountId} title="The ALGO each Buy button spends (2% max slippage, 1% Qwoop fee)">
             <span className="qb-label">
               <Bolt /> Quick buy
             </span>
@@ -387,7 +388,7 @@ export function MarketView() {
                         className="qbuy"
                         aria-label={fake !== null ? `Open ${label}: not the official ${fake}` : `Quick buy ${amount} ALGO of ${label}`}
                         aria-disabled={fake === null && (blocked !== null || busy) ? true : undefined}
-                        title={fake !== null ? `Not the official ${fake}: open its page and check the asset ID before you buy` : (blocked ?? (busy ? 'Another quick buy is on its way' : `Quick buy ${amount} ALGO of ${label} (2% max slippage, 0.5% Qwoop fee)`))}
+                        title={fake !== null ? `Not the official ${fake}: open its page and check the asset ID before you buy` : (blocked ?? (busy ? 'Another quick buy is on its way' : `Quick buy ${amount} ALGO of ${label} (2% max slippage, 1% Qwoop fee)`))}
                         onClick={() => {
                           if (fake !== null) router.push(`/m/${t.assetId}`)
                           else if (blocked === null && !busy) onBuy(t)
@@ -405,7 +406,7 @@ export function MarketView() {
         </div>
       )}
       <p className="fine mk-foot">
-        Facts from the chain, not advice: anyone can create a token and a pool. Flags show who can still take, freeze or change a token. Trades here pay Tinyman&apos;s 0.3% and a 0.5% Qwoop fee; the network fee is on us for most trades. <Link href="/risks">Risks</Link>
+        Facts from the chain, not advice: anyone can create a token and a pool. Flags show who can still take, freeze or change a token. Trades here pay Tinyman&apos;s 0.3% and a 1% Qwoop fee; the network fee is on us for most trades. <Link href="/risks">Risks</Link>
       </p>
       {toast}
     </main>

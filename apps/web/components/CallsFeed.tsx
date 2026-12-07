@@ -308,7 +308,7 @@ export function CallCard({ call: c, hue, now, actions, demo, compact = false }: 
           aria-pressed={c.liked === true}
           aria-label={`${c.liked ? 'Unlike' : 'Like'} ${name}'s call, ${c.likes} ${c.likes === 1 ? 'like' : 'likes'}`}
           disabled={actions.onLike === null}
-          title={off}
+          title={off ?? LIKE_HINT}
           onClick={() => actions.onLike?.(c)}
         >
           <svg viewBox="0 0 24 24" width="16" aria-hidden>
@@ -316,6 +316,11 @@ export function CallCard({ call: c, hue, now, actions, demo, compact = false }: 
           </svg>
           <span className="tnum">{c.likes}</span>
         </button>
+        {!compact && (
+          <Link href="/docs#call-rewards" className="fine call-earns" title={LIKE_HINT}>
+            author earns from likes
+          </Link>
+        )}
         {!compact && (
           <Link href={`/t/${c.launch.assetId}`} className="call-trade">
             Trade ${c.launch.ticker} <span aria-hidden>→</span>
@@ -325,6 +330,9 @@ export function CallCard({ call: c, hue, now, actions, demo, compact = false }: 
     </article>
   )
 }
+
+/** What a like does (call rewards, apps/api/src/callRewards.ts), said where the like is given. */
+const LIKE_HINT = "Your first like on a call binds you to its author for this token for 30 days: 15% of the Qwoop fee on your Terminal trades of it goes to them, while they hold it. You pay the same fee either way."
 
 const THESIS_KIND = { launch: 'launched', window: 'in the Window', buy: 'bought', exit: 'sold' } as const
 

@@ -422,6 +422,17 @@ export interface ReferralPayoutsTable {
   created_at: Timestamp
 }
 
+export interface CallPayoutsTable {
+  txid: string
+  post_id: string
+  author: string
+  trader: string
+  asset_id: bigint
+  amount: bigint
+  round: bigint
+  created_at: Timestamp
+}
+
 export interface ReportsTable {
   id: string
   target: 'thesis' | 'post' | 'launch'
@@ -717,6 +728,7 @@ export interface Database {
   referral_codes: ReferralCodesTable
   referrals: ReferralsTable
   referral_payouts: ReferralPayoutsTable
+  call_payouts: CallPayoutsTable
   profiles: ProfilesTable
   locks: LocksTable
   token_links: TokenLinksTable
@@ -772,6 +784,7 @@ export const TABLE_WRITERS: Record<keyof Database, 'indexer' | 'api' | 'both'> =
   referral_codes: 'api',
   referrals: 'api',
   referral_payouts: 'api',
+  call_payouts: 'api',
   profiles: 'api',
   locks: 'indexer',
   token_links: 'api',

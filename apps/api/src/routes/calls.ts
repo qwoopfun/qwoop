@@ -33,7 +33,7 @@ export function cleanBody(raw: string): string {
 }
 
 /** Hidden when the latest hide/unhide in the public moderation log is a hide (the theses' rule), for the post or its writer. */
-const notHidden = sql<boolean>`not exists (
+export const notHidden = sql<boolean>`not exists (
     select 1 from qwoop.moderation m where m.action = 'hide'
       and ((m.target = 'post' and m.target_id = p.id::text) or (m.target = 'account' and m.target_id = p.author))
       and m.created_at = (select max(m2.created_at) from qwoop.moderation m2

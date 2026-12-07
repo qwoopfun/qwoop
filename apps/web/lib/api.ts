@@ -261,8 +261,14 @@ export interface TxQuote {
   userFeeMicro: Micro
   expectedOut: Micro | null
   minOut: Micro | null
-  /** The Terminal fee (0.5%) in this group, microALGO; null when there is none (absent on an older API). */
+  /** The Terminal fee (1%) in this group, microALGO; null when there is none (absent on an older API). */
   terminalFeeMicro?: Micro | null
+  /** The author of the call this trader liked, paid part of the Terminal fee in this group (absent: none). */
+  callAuthor?: string
+  /** That author's part of the Terminal fee, microALGO. */
+  callAuthorMicro?: Micro
+  /** True when this trader pays the lower Terminal fee ($QWOOP holders); the site says "discounted fees" only. */
+  feeDiscount?: boolean
 }
 
 /**

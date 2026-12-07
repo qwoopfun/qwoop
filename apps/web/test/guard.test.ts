@@ -126,6 +126,30 @@ describe('the group check before the wallet signs', () => {
     expect(refused([enc(toPool(99_500_000n)), enc(swap(1n)), enc(feePay(500_000n)), enc(fake)], [0, 1, 2, 3])).toMatch(/not a Qwoop or Tinyman contract/)
   })
 
+  it("lets the call author's share through next to a swap: once, within 15% of the fee, never alone", () => {
+    const fee = algosdk.getApplicationAddress(1004n).toString()
+    const swap = (minOut: bigint) => algosdk.makeApplicationCallTxnFromObject({ sender: me, appIndex: 1003n, onComplete: algosdk.OnApplicationComplete.NoOpOC, accounts: [pool], appArgs: [new TextEncoder().encode('swap'), new TextEncoder().encode('fixed-input'), algosdk.bigIntToBytes(minOut, 8)], suggestedParams: params })
+    const feePay = (amount: bigint) => algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender: me, receiver: fee, amount, suggestedParams: params })
+    const toPool = (amount: bigint) => algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender: me, receiver: pool, amount, suggestedParams: params })
+    const postId = '3f2a8c1e-5b7d-4e9f-a1c2-6d8e0f1a2b3c'
+    const author = algosdk.generateAccount().addr.toString()
+    const callPay = (amount: bigint, note = `qwoop/call/${postId}`) => algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender: me, receiver: author, amount, note: new TextEncoder().encode(note), suggestedParams: params })
+    // a 99 ALGO buy: fee 1 ALGO (1% of 100), 15% of it (0.15 ALGO) to the author, the rest to QwoopBuyback
+    const buy = (extra: algosdk.Transaction[], toBuyback = 850_000n) => [enc(toPool(99_000_000n)), enc(swap(1n)), enc(feePay(toBuyback)), ...extra.map(enc)]
+    expect(refused(buy([callPay(150_000n)]), [0, 1, 2, 3])).toBeNull()
+    // above 15% of the whole fee
+    expect(refused(buy([callPay(160_000n)], 840_000n), [0, 1, 2, 3])).toMatch(/call author's payment .* above its share/)
+    // twice
+    expect(refused(buy([callPay(70_000n), callPay(70_000n)], 860_000n), [0, 1, 2, 3, 4])).toMatch(/call author twice/)
+    // fee plus author still within 1% of the trade
+    expect(refused(buy([callPay(150_000n)], 1_000_000n), [0, 1, 2, 3])).toMatch(/above 1% of the trade/)
+    // without a swap, a "call payment" is a payment to a stranger
+    expect(refused([enc(callPay(1_000n)), enc(call(1001n))], [0, 1])).toMatch(/not a Qwoop or Tinyman contract/)
+    // notes that only look like one
+    expect(refused(buy([callPay(150_000n, 'qwoop/call/not-a-uuid')]), [0, 1, 2, 3])).toMatch(/not a Qwoop or Tinyman contract/)
+    expect(refused(buy([callPay(150_000n, `qwoop/call/${postId}x`)]), [0, 1, 2, 3])).toMatch(/not a Qwoop or Tinyman contract/)
+  })
+
   it("trades only the chosen token, on that token's own pool", () => {
     const optIn = (asset: bigint) => algosdk.makeAssetTransferTxnWithSuggestedParamsFromObject({ sender: me, receiver: me, assetIndex: asset, amount: 0n, suggestedParams: params })
     const swapOn = (p: string, assets: bigint[] = [ASSET, 0n]) => algosdk.makeApplicationCallTxnFromObject({ sender: me, appIndex: 1003n, onComplete: algosdk.OnApplicationComplete.NoOpOC, accounts: [p], foreignAssets: assets, suggestedParams: params })

@@ -118,6 +118,9 @@ describe('the group does what the button asked', () => {
     // the 1% cap is 1% of everything the buy takes: a 1% fee (the API's maximum) goes through, more does not
     expect(run([payTo(pool, 9_900_000n), swap(1_100n), payTo(buybackAddr, 100_000n)], [0, 1, 2], i)).toBeNull()
     expect(run([payTo(pool, 9_899_000n), swap(1_100n), payTo(buybackAddr, 101_000n)], [0, 1, 2], i)).toMatch(/above 1%/)
+    // with the call author's share too: pool + fee + share is still the ALGO typed
+    const callPay = algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender: me, receiver: thief, amount: 15_000n, note: new TextEncoder().encode('qwoop/call/3f2a8c1e-5b7d-4e9f-a1c2-6d8e0f1a2b3c'), suggestedParams: params() })
+    expect(run([payTo(pool, 9_900_000n), swap(1_100n), payTo(buybackAddr, 85_000n), callPay], [0, 1, 2, 3], i)).toBeNull()
   })
 
   it('a pool sell: exactly the tokens typed, only the Qwoop fee paid', () => {
@@ -130,6 +133,10 @@ describe('the group does what the button asked', () => {
     const ref = (level: number, amount: bigint) => algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender: me, receiver: thief, amount, note: new TextEncoder().encode(`qwoop/ref/${level}`), suggestedParams: params() })
     expect(run([tokens(1_000n), swap(4_100_000n), payTo(buybackAddr, 16_400n), ref(1, 4_100n)], [0, 1, 2, 3], i)).toBeNull()
     expect(run([tokens(1_000n), swap(4_100_000n), payTo(buybackAddr, 20_500n), payTo(thief, 1n)], [0, 1, 2, 3], i)).not.toBeNull()
+    // and the call author's share, out of the same fee
+    const callPay = (amount: bigint) => algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender: me, receiver: thief, amount, note: new TextEncoder().encode('qwoop/call/3f2a8c1e-5b7d-4e9f-a1c2-6d8e0f1a2b3c'), suggestedParams: params() })
+    expect(run([tokens(1_000n), swap(4_100_000n), payTo(buybackAddr, 34_850n), callPay(6_150n)], [0, 1, 2, 3], i)).toBeNull()
+    expect(run([tokens(1_000n), swap(4_100_000n), payTo(buybackAddr, 30_000n), callPay(11_000n)], [0, 1, 2, 3], i)).toMatch(/above its share/)
   })
 
   describe('a Pact trade (a token with no Tinyman pool)', () => {

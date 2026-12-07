@@ -141,7 +141,7 @@ export function Referral() {
       )}
 
       <p className="fine cb-rules">
-        Share your link. On every swap a trader you brought in makes through the Qwoop Terminal, you get 20% of the 0.5% Qwoop fee, straight to your wallet, in the same transaction. When they bring in others, you get 3% of those traders&apos; fee, and 2% one level further. The trader pays the same 0.5% Qwoop fee with or without a link; each share is one more small payment in their group, and its network fee is covered by Qwoop on most trades. A trader stays with the first link they traded through, for good; a link opened in a browser is kept there for 30 days. Shares worth under about 0.002 ALGO, or due to a wallet holding under 0.1 ALGO, stay in the Qwoop fee instead.
+        Share your link. On every swap a trader you brought in makes through the Qwoop Terminal, you get 20% of the 1% Qwoop fee, straight to your wallet, in the same transaction. When they bring in others, you get 3% of those traders&apos; fee, and 2% one level further. The trader pays the same 1% Qwoop fee with or without a link; each share is one more small payment in their group, and its network fee is covered by Qwoop on most trades. A trader stays with the first link they traded through, for good; a link opened in a browser is kept there for 30 days. Shares worth under about 0.002 ALGO, or due to a wallet holding under 0.1 ALGO, stay in the Qwoop fee instead.
       </p>
     </section>
   )

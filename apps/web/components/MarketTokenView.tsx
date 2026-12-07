@@ -454,17 +454,20 @@ function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: str
     setSide(s)
   }
   const fee = tx.quote?.terminalFeeMicro
+  const callAuthor = tx.quote?.callAuthor
+  const callAuthorFee = tx.quote?.callAuthorMicro
+  const feeDiscount = tx.quote?.feeDiscount === true
   return (
     <section className="panel buy" aria-label={`Buy and sell ${label}`}>
       {t.amm === 'pact' ? (
         <>
-          <p className="buy-lead">Trades on its Pact pool: this token has no Tinyman pool. Pact takes its pool&apos;s fee, Qwoop 0.5%; the network fee is on us for most trades.</p>
+          <p className="buy-lead">Trades on its Pact pool: this token has no Tinyman pool. Pact takes its pool&apos;s fee, Qwoop 1%; the network fee is on us for most trades.</p>
           <p className="fine">
             Pact can upgrade its contracts from its admin account. Your browser checks the pool on chain before you sign, but it cannot rule out a change Pact makes. <Link href="/risks">Risks</Link>
           </p>
         </>
       ) : (
-        <p className="buy-lead">Trades on its Tinyman v2 pool. Tinyman takes 0.3%, Qwoop 0.5%; the network fee is on us for most trades.</p>
+        <p className="buy-lead">Trades on its Tinyman v2 pool. Tinyman takes 0.3%, Qwoop 1%; the network fee is on us for most trades.</p>
       )}
       <TradeHead side={side} onSide={switchSide} settings={settings} onSave={save} />
       <div className="pay">
@@ -501,8 +504,16 @@ function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: str
         <b className="tnum">{est === null ? '0' : side === 'buy' ? `${fmtCompact(wholeTokens(est.out, decimals))} ${label}` : `${fmtAlgo(Number(est.out) / 1e6)} ALGO`}</b>
       </div>
       <dl className="quote">
-        <dt>Qwoop fee ({Number(TERMINAL_FEE_BPS) / 100}%)</dt>
+        <dt>{feeDiscount ? <>Qwoop fee <span className="fee-disc">Discounted fees</span></> : `Qwoop fee (${Number(TERMINAL_FEE_BPS) / 100}%)`}</dt>
         <dd>{fee != null ? `${fmtAlgo(Number(fee) / 1e6)} ALGO` : est ? `about ${fmtAlgo(Number(est.fee) / 1e6)} ALGO` : '0 ALGO'}</dd>
+        {callAuthor !== undefined && callAuthorFee != null && (
+          <>
+            <dt title="15% of the Qwoop fee goes to the author of the call you liked on this token (call rewards, in /docs)">Of it, to the call you liked</dt>
+            <dd>
+              {fmtAlgo(Number(callAuthorFee) / 1e6)} ALGO to {shortAddress(callAuthor)}
+            </dd>
+          </>
+        )}
         <dt>Price impact</dt>
         <dd className={impact >= 500 ? 'dn' : ''}>{(impact / 100).toFixed(2)}%</dd>
         <dt>Max slippage</dt>

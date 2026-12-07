@@ -6,7 +6,7 @@ import { factoryKind } from './factories.js'
 import { parsePause } from './pause.js'
 import { housekeeping } from './housekeeping.js'
 import { Sponsor, sponsorAccountFromSecret } from './sponsor.js'
-import { startupChecks, withRetry } from './startup.js'
+import { MAINNET_GENESIS_HASH, startupChecks, withRetry } from './startup.js'
 import { lockerStartupCheck } from './locker.js'
 
 /**
@@ -113,6 +113,8 @@ const app = await buildApp({
     tinymanAppId,
     ...(process.env.QWOOP_TERMINAL_FEE_BPS ? { terminalFeeBps: Number(process.env.QWOOP_TERMINAL_FEE_BPS) } : {}),
     ...(process.env.QWOOP_TERMINAL_FEE_TO === 'treasury' ? { terminalFeeTo: 'treasury' as const } : {}),
+    // $QWOOP (ASA 3802719869 on mainnet): its holders trade the Terminal at a lower fee
+    ...(process.env.QWOOP_ASSET_ID ? { qwoopAssetId: BigInt(process.env.QWOOP_ASSET_ID) } : genesisHash === MAINNET_GENESIS_HASH ? { qwoopAssetId: 3_802_719_869n } : {}),
     ...(process.env.QWOOP_REWARDS_APP_ID ? { rewardsAppId: BigInt(process.env.QWOOP_REWARDS_APP_ID) } : {}),
     ...(lockerAppId !== undefined ? { lockerAppId } : {}),
     secureCookies: true,

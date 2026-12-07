@@ -25,6 +25,9 @@ export { GroupRefused } from './refused'
  *     most its share of the Terminal fee (20%, 3%, 2%), which they count towards; so a referral never
  *     costs more than the fee already allowed, and a compromised API could at most send those shares
  *     elsewhere, never more;
+ *   - pay the author of a liked call (note qwoop/call/<post id>) only next to a Tinyman swap, once,
+ *     at most 15% of the Terminal fee, which it counts towards too: the like lives in Qwoop's
+ *     database, so this is a cap, not a proof (same as the referral levels 2 and 3);
  *   - be a payment, an asset transfer or an app call (no key registration, no asset config/freeze);
  *   - when it trades on Tinyman, trade the token the user picked: every Tinyman call names only that
  *     token's own (token, ALGO) pool, computed here from the Tinyman app id, and every token the user
@@ -54,10 +57,19 @@ export function feeReceivers(apps: KnownApps): Set<string> {
   return to
 }
 
-/** The most a Terminal fee may be, in bps of the swap (the API charges 50). */
+/** The most a Terminal fee may be, in bps of the swap (the API charges 100, 1%, since 7 Dec). */
 export const MAX_TERMINAL_FEE_BPS = 100n
 /** Each referral level's most, in bps of the whole Terminal fee (apps/api/src/referrals.ts). */
 export const REF_LEVEL_BPS: readonly bigint[] = [2_000n, 300n, 200n]
+
+/** The most the author of a liked call may get, in bps of the whole Terminal fee (apps/api/src/callRewards.ts). */
+export const CALL_AUTHOR_BPS = 1_500n
+
+/** Whether a payment's note is a call author's share (qwoop/call/<post id>). */
+export function isCallNote(note: Uint8Array | undefined): boolean {
+  if (note === undefined || note.length !== 47) return false
+  return /^qwoop\/call\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(new TextDecoder().decode(note))
+}
 
 /** The referral level a payment's note names (qwoop/ref/1..3), or null. */
 export function refLevelOf(note: Uint8Array | undefined): number | null {
@@ -235,6 +247,7 @@ export function checkGroup(blobs: Uint8Array[], signIndexes: number[], me: strin
   }
   let feePaid = 0n
   const refPaid = new Map<number, bigint>()
+  let callPaid: bigint | null = null
 
   for (const i of signIndexes) {
     const t = txns[i]
@@ -254,6 +267,13 @@ export function checkGroup(blobs: Uint8Array[], signIndexes: number[], me: strin
         if (level !== null && feeTo.size > 0 && swapMinOut !== null) {
           if (refPaid.has(level)) throw new GroupRefused('This group pays the same referral level twice. Nothing was sent.')
           refPaid.set(level, p.amount)
+          feePaid += p.amount
+          if (feePaid > feeCap) throw new GroupRefused('The Qwoop fee in this group is above 1% of the trade. Nothing was sent.')
+          break
+        }
+        if (isCallNote(t.note) && feeTo.size > 0 && swapMinOut !== null) {
+          if (callPaid !== null) throw new GroupRefused('This group pays a call author twice. Nothing was sent.')
+          callPaid = p.amount
           feePaid += p.amount
           if (feePaid > feeCap) throw new GroupRefused('The Qwoop fee in this group is above 1% of the trade. Nothing was sent.')
           break
@@ -285,6 +305,7 @@ export function checkGroup(blobs: Uint8Array[], signIndexes: number[], me: strin
   for (const [level, amount] of refPaid) {
     if (amount * 10_000n > feePaid * REF_LEVEL_BPS[level - 1]!) throw new GroupRefused('A referral payment in this group is above its share of the Qwoop fee. Nothing was sent.')
   }
+  if (callPaid !== null && callPaid * 10_000n > feePaid * CALL_AUTHOR_BPS) throw new GroupRefused("The call author's payment in this group is above its share of the Qwoop fee. Nothing was sent.")
   if (opts.intent) checkIntent(txns, signIndexes, me, apps, opts.intent, assetId, pactPool)
 }
 
@@ -356,7 +377,7 @@ function checkIntent(txns: algosdk.Transaction[], signIndexes: number[], me: str
       if (sends.length !== 0) throw new GroupRefused('A buy does not send tokens. Nothing was sent.')
     } else {
       if (sends.length !== 1 || sends[0]!.t.assetTransfer!.amount !== intent.tokensIn || (assetId !== undefined && sends[0]!.t.assetTransfer!.assetIndex !== assetId)) throw new GroupRefused('This trade would send a different amount of tokens than you typed. Nothing was sent.')
-      if (paid.some(({ t }) => !feeTo.has(t.payment!.receiver.toString()) && refLevelOf(t.note) === null)) throw new GroupRefused('A sell pays only the Qwoop fee. Nothing was sent.')
+      if (paid.some(({ t }) => !feeTo.has(t.payment!.receiver.toString()) && refLevelOf(t.note) === null && !isCallNote(t.note))) throw new GroupRefused('A sell pays only the Qwoop fee. Nothing was sent.')
     }
     return
   }

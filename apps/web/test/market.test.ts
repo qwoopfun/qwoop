@@ -50,23 +50,23 @@ describe('the trade box estimate', () => {
   it('takes the Qwoop fee out of a buy before the pool, and out of what a sell pays', () => {
     const t = { reserveAlgo: '1000000000', reserveAsset: '1000000000000' }
     const b = estimateBuy(10_000_000n, t)
-    expect(b.fee).toBe(50_000n)
-    expect(b.out).toBe(tinymanOut(9_950_000n, 1_000_000_000n, 1_000_000_000_000n))
+    expect(b.fee).toBe(100_000n)
+    expect(b.out).toBe(tinymanOut(9_900_000n, 1_000_000_000n, 1_000_000_000_000n))
     const s = estimateSell(10_000_000_000n, t)
     const gross = tinymanOut(10_000_000_000n, 1_000_000_000_000n, 1_000_000_000n)
-    expect(s.fee).toBe((gross * 50n) / 10_000n)
+    expect(s.fee).toBe((gross * 100n) / 10_000n)
     expect(s.out).toBe(gross - s.fee)
     expect(priceImpactBps(10_000_000n, 1_000_000_000n)).toBe(99)
   })
 
-  it("a graduated launch's pool trade on its page: the 0.5% fee off the ALGO given, or off the ALGO paid out", () => {
-    // a buy of 10 ALGO: 0.05 ALGO fee, the pool swaps 9.95, the same as the Terminal's own estimate
+  it("a graduated launch's pool trade on its page: the 1% fee off the ALGO given, or off the ALGO paid out", () => {
+    // a buy of 10 ALGO: 0.1 ALGO fee, the pool swaps 9.9, the same as the Terminal's own estimate
     const b = poolBuyInput(10_000_000n)
-    expect(b).toEqual({ fee: 50_000n, swapIn: 9_950_000n })
+    expect(b).toEqual({ fee: 100_000n, swapIn: 9_900_000n })
     const t = { reserveAlgo: '1000000000', reserveAsset: '1000000000000' }
     expect(tinymanOut(b.swapIn, 1_000_000_000n, 1_000_000_000_000n)).toBe(estimateBuy(10_000_000n, t).out)
-    // a sell the pool pays 4 ALGO for: 0.02 ALGO fee, 3.98 received (the API's estimate is the gross)
-    expect(poolSellNet(4_000_000n)).toEqual({ fee: 20_000n, out: 3_980_000n })
+    // a sell the pool pays 4 ALGO for: 0.04 ALGO fee, 3.96 received (the API's estimate is the gross)
+    expect(poolSellNet(4_000_000n)).toEqual({ fee: 40_000n, out: 3_960_000n })
     const gross = tinymanOut(10_000_000_000n, 1_000_000_000_000n, 1_000_000_000n)
     expect(poolSellNet(gross)).toEqual(estimateSell(10_000_000_000n, t))
     expect(poolBuyInput(0n)).toEqual({ fee: 0n, swapIn: 0n })

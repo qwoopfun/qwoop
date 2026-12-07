@@ -5,7 +5,7 @@ import type { QwoopDb } from '@qwoop/db'
  * Terminal referrals, three levels (migrations/0015_referrals.up.sql). On every swap that carries the
  * Terminal fee, the trader's referrer gets 20% of that fee, the referrer's referrer 3%, the level
  * above 2%. Each share is a plain payment in the trader's own group, right after the fee to
- * QwoopBuyback, which gets the rest: the trader pays the same 0.5% with or without a referrer.
+ * QwoopBuyback, which gets the rest: the trader pays the same 1% with or without a referrer.
  *
  * A share is left out (it stays with QwoopBuyback) when it is under REF_MIN_MICRO, so a level
  * never costs the trader more in network fees than it pays, or when the referrer's account holds

@@ -55,6 +55,7 @@ const TOC = [
   ['burn', 'Buyback and burn'],
   ['rebate', 'Fee rebate'],
   ['referrals', 'Referrals'],
+  ['call-rewards', 'Call rewards'],
   ['locks', 'Token locks'],
   ['profiles', 'Profiles'],
   ['telegram', 'Telegram bot'],
@@ -164,8 +165,8 @@ export default function DocsPage() {
                 <span>Tinyman&apos;s pool fee</span>
               </div>
               <div>
-                <b>0.5%</b>
-                <span>Qwoop&apos;s Terminal fee</span>
+                <b>1%</b>
+                <span>Qwoop&apos;s Terminal fee, buy or sell</span>
               </div>
               <div>
                 <b>{FEE}</b>
@@ -274,7 +275,7 @@ export default function DocsPage() {
           <section id="referrals" className="dc-sec">
             <h2>Referrals</h2>
             <p>
-              Get your link on the <Link href="/referral">Referrals</Link> page. On every Terminal swap a trader you brought in makes, you get a part of the 0.5% Qwoop fee, paid to your wallet in the same transaction:
+              Get your link on the <Link href="/referral">Referrals</Link> page. On every Terminal swap a trader you brought in makes, you get a part of the 1% Qwoop fee, paid to your wallet in the same transaction:
             </p>
             <div className="dc-facts">
               {REF_LEVELS.map((l) => (
@@ -285,6 +286,31 @@ export default function DocsPage() {
               ))}
             </div>
             <p>The trader pays the same fee with or without a link. A trader stays with the first link they traded through. The page also has banners (16:9 and 1:1) to post with your link.</p>
+          </section>
+
+          <section id="call-rewards" className="dc-sec">
+            <h2>Call rewards</h2>
+            <p>
+              Write a call on a token you hold. When someone likes it, every buy and sell they make of that token in the Terminal over the next 30 days pays you 15% of their Qwoop fee (0.15% of the trade), straight to your wallet, inside their own transaction.
+            </p>
+            <div className="dc-facts">
+              <div>
+                <b>15%</b>
+                <span>of the Qwoop fee, to the call&apos;s author</span>
+              </div>
+              <div>
+                <b>30 days</b>
+                <span>from the like</span>
+              </div>
+              <div>
+                <b>first like</b>
+                <span>wins, when a trader liked several calls on one token</span>
+              </div>
+            </div>
+            <p>
+              The trader pays the same fee either way. You are paid only while you hold the token, never for likes on your own calls, and no more once the like is taken back. Shares under about 0.002 ALGO, or due to a wallet holding under 0.1 ALGO,
+              stay in the Qwoop fee. Each payment carries the call&apos;s id in its note, so anyone can check it on chain.
+            </p>
           </section>
 
           <section id="locks" className="dc-sec">

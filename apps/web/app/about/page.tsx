@@ -100,7 +100,7 @@ export default function AboutPage() {
               <li>Top holders, with the token&apos;s reserve kept apart</li>
               <li>A flag when a token&apos;s settings allow a clawback or a freeze</li>
             </ul>
-            <p className="fine">A swap pays Tinyman&apos;s 0.3% and a 0.5% Qwoop fee. Both are shown before you sign.</p>
+            <p className="fine">A swap pays Tinyman&apos;s 0.3% and a 1% Qwoop fee, on a buy and on a sell. Both are shown before you sign.</p>
           </article>
           <article className="ab-card">
             <h3>The launchpad</h3>

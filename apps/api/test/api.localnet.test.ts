@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { AlgorandClient, Config, algo, microAlgo } from '@algorandfoundation/algokit-utils'
 import { nullLogger } from '@algorandfoundation/algokit-utils/types/logging'
 import * as C from '@qwoop/curve'
@@ -12,6 +13,7 @@ import { type Deployment, type Signer, deployQwoop, deployTinymanLocal, graduate
 import { QwoopIndexer } from '../../indexer/src/indexer.js'
 import { buildApp } from '../src/app.js'
 import { housekeeping } from '../src/housekeeping.js'
+import { splitTerminalFee } from '../src/callRewards.js'
 import { chainFor } from '../src/referrals.js'
 import { curveBoxName } from '../src/routes/tx.js'
 import { Sponsor } from '../src/sponsor.js'
@@ -45,6 +47,9 @@ let qi: QwoopIndexer
 let app: FastifyInstance
 let sponsor: Sponsor
 let sponsorAcct: algosdk.Account
+let treasuryAddr: string
+/** The API's config, kept so a test can turn the $QWOOP holders' discount on (tx.ts reads it per trade). */
+let apiConfig: Parameters<typeof buildApp>[0]['config']
 
 type Json = Record<string, unknown>
 let tick = 0
@@ -110,18 +115,15 @@ beforeAll(async () => {
   tinyman = (await deployTinymanLocal(algorand, deployer)).appId
   const treasury = algorand.account.random()
   await algorand.send.payment({ sender: dispenser, receiver: treasury, amount: algo(1) })
+  treasuryAddr = treasury.toString()
   d = await deployQwoop(algorand, { deployer, treasury: treasury.toString(), treasuryBps: 2_000n, tinyman, nfdRegistry: 0n })
   qi = new QwoopIndexer({ db, algod, indexer: algorand.client.indexer, apps: { factories: [d.factory.appId], buyback: d.buyback.appId, tinyman }, startRound, maxIndexerRoundsToSync: 1_000 })
 
   sponsorAcct = await wallet(algo(10).microAlgo)
   sponsor = new Sponsor(db, algorand, { addr: sponsorAcct.addr, sign: (t) => t.signTxn(sponsorAcct.sk) })
   const genesisHash = Buffer.from((await algod.getTransactionParams().do()).genesisHash ?? new Uint8Array()).toString('base64')
-  app = await buildApp({
-    db,
-    algorand,
-    sponsor,
-    config: { origins: [ORIGIN], domain: 'qwoop.test', genesisHash, factoryAppIds: [d.factory.appId], buybackAppId: d.buyback.appId, tinymanAppId: tinyman, secureCookies: false, ipSalt: 'test-salt' },
-  })
+  apiConfig = { origins: [ORIGIN], domain: 'qwoop.test', genesisHash, factoryAppIds: [d.factory.appId], buybackAppId: d.buyback.appId, tinymanAppId: tinyman, secureCookies: false, ipSalt: 'test-salt' }
+  app = await buildApp({ db, algorand, sponsor, config: apiConfig })
 }, 300_000)
 
 afterAll(async () => {
@@ -461,13 +463,23 @@ describe('the API on LocalNet', () => {
     const inWallet = (await algod.accountAssetInformation(buyer.addr, asset).do()).assetHolding?.amount ?? 0n
     expect(inWallet).toBe(BigInt(claim.result as string))
 
-    // a pool buy by a new wallet: opt-in + payment + swap, the output from the simulated swap
+    // a pool buy by a new wallet: opt-in + payment + swap, the output from the simulated swap. The
+    // buyer (who holds the token) wrote a call on it, and the new wallet liked it: call rewards
     const fresh = await wallet(algo(50).microAlgo)
+    await db.insertInto('accounts').values([{ address: buyer.addr.toString() }, { address: fresh.addr.toString() }]).onConflict((c) => c.doNothing()).execute()
+    const callId = randomUUID()
+    await db.insertInto('posts').values({ id: callId, factory_app_id: d.factory.appId, launch_id: launchId, author: buyer.addr.toString(), parent_id: null, body: 'Graduated, LP locked.' }).execute()
+    await db.insertInto('reactions').values({ post_id: callId, address: fresh.addr.toString(), kind: 'like' }).execute()
+    const before = { author: await balance(buyer), treasury: (await algod.accountInformation(treasuryAddr).do()).amount }
     const pb = await run('buy', { launchId: launchId.toString(), algoIn: algo(5).microAlgo.toString(), thesis: 'Bought on the pool.' }, fresh)
     expect(pb.state).toBe('confirmed')
-    // opt-in, payment to the pool, swap, the Terminal fee (0.5% of the 5 ALGO) to QwoopBuyback
-    expect((pb.quote as Json).signIndexes).toEqual([0, 1, 2, 3])
-    expect((pb.quote as Json).terminalFeeMicro).toBe('25000')
+    // opt-in, payment to the pool, swap, the Terminal fee (1% of the 5 ALGO): QwoopBuyback, the treasury, the call's author
+    expect((pb.quote as Json).signIndexes).toEqual([0, 1, 2, 3, 4, 5])
+    expect((pb.quote as Json).terminalFeeMicro).toBe('50000')
+    expect([(pb.quote as Json).callAuthor, (pb.quote as Json).callAuthorMicro]).toEqual([buyer.addr.toString(), '7500'])
+    expect((await balance(buyer)) - before.author).toBe(7_500n)
+    expect((await algod.accountInformation(treasuryAddr).do()).amount - before.treasury).toBe(17_500n)
+    expect(await db.selectFrom('call_payouts').select(['post_id', 'author', 'trader', 'amount']).execute()).toEqual([{ post_id: callId, author: buyer.addr.toString(), trader: fresh.addr.toString(), amount: 7_500n }])
     const got = (await algod.accountAssetInformation(fresh.addr, asset).do()).assetHolding?.amount ?? 0n
     expect(got).toBe(BigInt((pb.quote as Json).expectedOut as string))
     // and a pool sell back
@@ -505,9 +517,9 @@ describe('the API on LocalNet', () => {
     const b = await run('marketBuy', { assetId: outside.toString(), algoIn: algo(10).microAlgo.toString() }, trader)
     expect(b.state).toBe('confirmed')
     const q = b.quote as Json
-    expect(q.terminalFeeMicro).toBe('50000')
-    // the wallet signs the opt-in, the payment, the swap and the fee; the sponsor pays the network fee
-    expect(q.signIndexes).toEqual([0, 1, 2, 3])
+    expect(q.terminalFeeMicro).toBe('100000')
+    // the wallet signs the opt-in, the payment, the swap and the fee (QwoopBuyback, the treasury); the sponsor pays the network fee
+    expect(q.signIndexes).toEqual([0, 1, 2, 3, 4])
     expect(q.sponsored).toBe(true)
     const got = (await algod.accountAssetInformation(trader.addr, outside).do()).assetHolding?.amount ?? 0n
     expect(got).toBe(BigInt(q.expectedOut as string))
@@ -519,13 +531,22 @@ describe('the API on LocalNet', () => {
     const s = await run('marketSell', { assetId: outside.toString(), tokensIn: (got / 2n).toString() }, trader)
     expect(s.state).toBe('confirmed')
     const sq = s.quote as Json
-    // a sell pays 0.5% of its minimum ALGO out, from the ALGO the swap has just paid
-    expect(BigInt(sq.terminalFeeMicro as string)).toBe((BigInt(sq.minOut as string) * 50n) / 10_000n)
+    // a sell pays 1% of its minimum ALGO out, from the ALGO the swap has just paid
+    expect(BigInt(sq.terminalFeeMicro as string)).toBe((BigInt(sq.minOut as string) * 100n) / 10_000n)
     expect(sq.sponsored).toBe(true)
     // a minOut of 1 would make that fee 0: refused, it is more than 50% under the expected output
     const low = await post('/v1/tx/marketSell', { sender: trader.addr.toString(), assetId: outside.toString(), tokensIn: (got / 8n).toString(), minOut: '1' })
     expect([low.status, low.body.error]).toEqual([422, 'min_out_too_low'])
-    expect((await algod.accountInformation(buybackAddr).do()).amount - feeBefore).toBe(50_000n + BigInt(sq.terminalFeeMicro as string))
+    // no referrer, no call: half of each fee to QwoopBuyback, half to the treasury
+    const toBuyback = (f: bigint) => splitTerminalFee(f, { refLevels: [], author: false, treasury: true }).buyback
+    expect((await algod.accountInformation(buybackAddr).do()).amount - feeBefore).toBe(toBuyback(100_000n) + toBuyback(BigInt(sq.terminalFeeMicro as string)))
+    // a wallet holding 100,000 $QWOOP or more pays 0.8% (here the outside token stands in for $QWOOP)
+    apiConfig.qwoopAssetId = outside
+    const held1 = await quote('marketBuy', { sender: trader.addr.toString(), assetId: outside.toString(), algoIn: algo(1).microAlgo.toString() })
+    expect([held1.terminalFeeMicro, held1.feeDiscount]).toEqual(['8000', true])
+    const none = await quote('marketBuy', { sender: (await wallet(algo(5).microAlgo)).addr.toString(), assetId: outside.toString(), algoIn: algo(1).microAlgo.toString() })
+    expect([none.terminalFeeMicro, none.feeDiscount]).toEqual(['10000', undefined])
+    delete apiConfig.qwoopAssetId
 
     // a token with no pool: refused before any simulation, with a plain message
     const lonely = (await algorand.send.assetCreate({ sender: maker.addr, total: 1_000n, assetName: 'No Pool', unitName: 'NOPE' })).assetId
@@ -560,26 +581,26 @@ describe('the API on LocalNet', () => {
     const newbie = await wallet(algo(120).microAlgo)
     const rb = await run('marketBuy', { assetId: outside.toString(), algoIn: algo(100).microAlgo.toString(), ref: code }, newbie)
     expect(rb.state).toBe('confirmed')
-    // the fee is still 0.5% (0.5 ALGO): 20% to direct, 3% to mid, 2% to grand, the rest to QwoopBuyback
-    expect((rb.quote as Json).terminalFeeMicro).toBe('500000')
-    expect((await balance(direct)) - before.direct).toBe(100_000n)
-    expect((await balance(mid)) - before.mid).toBe(15_000n)
-    expect((await balance(grand)) - before.grand).toBe(10_000n)
-    expect((await algod.accountInformation(buybackAddr).do()).amount - before.buyback).toBe(375_000n)
+    // the fee is 1% (1 ALGO): 20% to direct, 3% to mid, 2% to grand, 50% to the treasury (no call), the rest to QwoopBuyback
+    expect((rb.quote as Json).terminalFeeMicro).toBe('1000000')
+    expect((await balance(direct)) - before.direct).toBe(200_000n)
+    expect((await balance(mid)) - before.mid).toBe(30_000n)
+    expect((await balance(grand)) - before.grand).toBe(20_000n)
+    expect((await algod.accountInformation(buybackAddr).do()).amount - before.buyback).toBe(250_000n)
     // the newbie is now direct's for good: another link changes nothing
     const again = await quote('marketBuy', { sender: newbie.addr.toString(), assetId: outside.toString(), algoIn: algo(10).microAlgo.toString(), ref: (await get(`/v1/referrals/${grand.addr}`)).body.code })
     const l1 = (again.txns as string[]).map((t) => algosdk.decodeUnsignedTransaction(Buffer.from(t, 'base64'))).find((t) => new TextDecoder().decode(t.note) === 'qwoop/ref/1')
     expect(l1?.payment?.receiver.toString()).toBe(direct.addr.toString())
     const stats = (await get(`/v1/referrals/${grand.addr}`)).body
     expect((stats.levels as Json[]).map((l) => l.traders)).toEqual([1, 1, 1])
-    expect((stats.levels as Json[])[2]!.earnedMicro).toBe('10000')
-    expect((await get(`/v1/referrals/${direct.addr}`)).body.earnedMicro).toBe('100000')
+    expect((stats.levels as Json[])[2]!.earnedMicro).toBe('20000')
+    expect((await get(`/v1/referrals/${direct.addr}`)).body.earnedMicro).toBe('200000')
     // a referrer with an empty account gets nothing (a small payment would fail the trade), and binds nothing
     const empty = algosdk.generateAccount()
     const emptyCode = (await get(`/v1/referrals/${empty.addr}`)).body.code as string
     const other = await wallet(algo(30).microAlgo)
     const ob = await run('marketBuy', { assetId: outside.toString(), algoIn: algo(10).microAlgo.toString(), ref: emptyCode }, other)
-    expect((ob.quote as Json).signIndexes).toEqual([0, 1, 2, 3])
+    expect((ob.quote as Json).signIndexes).toEqual([0, 1, 2, 3, 4])
     expect(await db.selectFrom('referrals').select('referrer').where('trader', '=', other.addr.toString()).executeTakeFirst()).toBeUndefined()
     // a link that closes a loop binds nothing, however deep: grand is above newbie, four levels up
     const newbieCode = (await get(`/v1/referrals/${newbie.addr}`)).body.code as string

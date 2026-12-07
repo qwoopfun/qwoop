@@ -67,14 +67,14 @@ export default function RisksPage() {
         <li>
           <b>Tokens from anywhere.</b> The Market lists every token with a Tinyman v2 pool, whoever created it. Anyone can create a token and a pool. The flags show what the token&apos;s settings allow (a clawback can
           take tokens out of any wallet, a freeze can stop them moving), and &quot;Verified&quot; means the token is in Tinyman&apos;s verified list. Neither is a judgement of the token. Trades there pay Tinyman&apos;s 0.3%
-          and a 0.5% Qwoop fee.
+          and a 1% Qwoop fee.
         </li>
         <li>
           <b>Pact.</b> A token with no Tinyman pool can trade on its Pact V2 pool instead (an ALGO pair weighted 50/50, with a pool fee of at most 1%). Pact is a separate set of contracts that Qwoop does not
           control, and unlike Tinyman v2 it can be changed: its factory, its vault and its pools can be upgraded by Pact&apos;s admin account, which, as we read the chain on 7 December 2026, signs with a single
           key, and we found no delay before an upgrade takes effect. Before your
           wallet opens, the site reads the pool from the chain and checks that Pact&apos;s factory made it for this token and that the ALGO goes only to Pact&apos;s vault; it cannot rule out a change Pact makes
-          later. Our reserve watch reads Tinyman pools only, so it does not pause buys on Pact. Trades there pay the pool&apos;s fee and a 0.5% Qwoop fee.
+          later. Our reserve watch reads Tinyman pools only, so it does not pause buys on Pact. Trades there pay the pool&apos;s fee and a 1% Qwoop fee.
         </li>
         <li>
           <b>Balances before graduation.</b> On the curve your tokens are a balance inside the Qwoop contract, not yet in your wallet. You move them to your wallet after the token graduates.
