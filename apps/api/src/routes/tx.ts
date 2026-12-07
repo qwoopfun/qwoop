@@ -698,8 +698,12 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       const treasuryAmt = split.treasury
       const feeRest = split.buyback
       if (terminalFeeBps > 0n) {
-        g.addPayment({ sender, receiver: await terminalFeeTo(), amount: microAlgo(feeRest), note: utf8('qwoop/terminal-fee'), ...fee(0n) })
-        if (treasuryTo !== null) g.addPayment({ sender, receiver: treasuryTo, amount: microAlgo(treasuryAmt), note: utf8('qwoop/terminal-fee'), ...fee(0n) })
+        // with QWOOP_TERMINAL_FEE_TO=treasury the rest goes to the treasury too: one payment, not two
+        // (two equal payments with the same note are the same transaction, which the chain refuses)
+        const restTo = await terminalFeeTo()
+        const merged = treasuryTo !== null && restTo === treasuryTo
+        g.addPayment({ sender, receiver: restTo, amount: microAlgo(merged ? feeRest + treasuryAmt : feeRest), note: utf8('qwoop/terminal-fee'), ...fee(0n) })
+        if (treasuryTo !== null && !merged) g.addPayment({ sender, receiver: treasuryTo, amount: microAlgo(treasuryAmt), note: utf8('qwoop/terminal-fee'), ...fee(0n) })
       }
       for (const x of shares) g.addPayment({ sender, receiver: x.address, amount: microAlgo(x.amount), note: utf8(refNote(x.level)), ...fee(0n) })
       if (call !== null) g.addPayment({ sender, receiver: call.author, amount: microAlgo(authorAmt), note: utf8(callNote(call.postId)), ...fee(0n) })

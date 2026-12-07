@@ -542,11 +542,21 @@ describe('the API on LocalNet', () => {
     expect((await algod.accountInformation(buybackAddr).do()).amount - feeBefore).toBe(toBuyback(100_000n) + toBuyback(BigInt(sq.terminalFeeMicro as string)))
     // a wallet holding 100,000 $QWOOP or more pays 0.8% (here the outside token stands in for $QWOOP)
     apiConfig.qwoopAssetId = outside
-    const held1 = await quote('marketBuy', { sender: trader.addr.toString(), assetId: outside.toString(), algoIn: algo(1).microAlgo.toString() })
+    const held1 = await quote('marketBuy', { sender: trader.addr.toString(), assetId: outside.toString(), algoIn: algo(1).microAlgo.toString() }, '10.9.0.1')
     expect([held1.terminalFeeMicro, held1.feeDiscount]).toEqual(['8000', true])
-    const none = await quote('marketBuy', { sender: (await wallet(algo(5).microAlgo)).addr.toString(), assetId: outside.toString(), algoIn: algo(1).microAlgo.toString() })
+    const none = await quote('marketBuy', { sender: (await wallet(algo(5).microAlgo)).addr.toString(), assetId: outside.toString(), algoIn: algo(1).microAlgo.toString() }, '10.9.0.2')
     expect([none.terminalFeeMicro, none.feeDiscount]).toEqual(['10000', undefined])
     delete apiConfig.qwoopAssetId
+    // production sends the rest to the treasury too (QWOOP_TERMINAL_FEE_TO=treasury): with no referrer
+    // and no call the two halves would be equal payments, the same transaction; one payment instead
+    apiConfig.terminalFeeTo = 'treasury'
+    const fresh2 = await wallet(algo(5).microAlgo)
+    const toTreasury = await quote('marketBuy', { sender: fresh2.addr.toString(), assetId: outside.toString(), algoIn: algo(1).microAlgo.toString() }, '10.9.0.3')
+    const pays = (toTreasury.txns as string[]).map((t) => algosdk.decodeUnsignedTransaction(Buffer.from(t, 'base64'))).filter((t) => t.payment !== undefined && new TextDecoder().decode(t.note) === 'qwoop/terminal-fee')
+    expect(pays.map((t) => [t.payment!.receiver.toString(), t.payment!.amount])).toEqual([[treasuryAddr, 10_000n]])
+    const sold = await run('marketSell', { assetId: outside.toString(), tokensIn: (got / 16n).toString() }, trader, '10.9.0.4')
+    expect(sold.state).toBe('confirmed')
+    delete apiConfig.terminalFeeTo
 
     // a token with no pool: refused before any simulation, with a plain message
     const lonely = (await algorand.send.assetCreate({ sender: maker.addr, total: 1_000n, assetName: 'No Pool', unitName: 'NOPE' })).assetId
