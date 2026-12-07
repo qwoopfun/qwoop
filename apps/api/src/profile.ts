@@ -131,3 +131,81 @@ export async function accountSummary(db: QwoopDb, address: string): Promise<Acco
     basis: PNL_BASIS,
   }
 }
+
+/** One row of a wallet's history: a curve or pool trade, or a Window deposit. */
+export interface AccountTrade {
+  txid: string
+  round: bigint
+  time: number
+  side: 'buy' | 'sell' | 'window'
+  phase: 'window' | 'curve' | 'pool'
+  /** ALGO in (a buy, a deposit) or out (a sell), microAlgo. */
+  algo: bigint
+  /** Tokens bought or sold, base units; 0 for a deposit (its tokens come at the settlement). */
+  tokens: bigint
+  /** The price after the trade, ALGO per whole token; null for a deposit. */
+  price: string | null
+  launch: { factoryAppId: string; launchId: string; assetId: string; name: string; ticker: string; imageCid: string | null }
+}
+
+/** A page cursor: the last row's (round, offset in the round, event index), as "round.offset.event". */
+const CURSOR = /^(\d{1,20})\.(\d{1,6})\.(\d{1,6})$/
+export const isTradeCursor = (v: string) => CURSOR.test(v)
+
+/**
+ * One address's trades and Window deposits, newest first (GET /v1/accounts/:address/trades): the same
+ * rows the profile counts as "Trades". Both reads go by the address on its index (trades_trader,
+ * window_deposits_depositor), so a page costs two small lookups plus the launch labels.
+ */
+export async function accountTrades(db: QwoopDb, address: string, limit: number, before?: string): Promise<{ trades: AccountTrade[]; next: string | null }> {
+  const m = before ? CURSOR.exec(before) : null
+  const after = m ? sql`and (x.round, x.off, x.ev) < (${m[1]}::bigint, ${Number(m[2])}::int, ${Number(m[3])}::int)` : sql``
+  const r = await sql<{
+    txid: string
+    round: bigint
+    off: number
+    ev: number
+    block_time: Date
+    side: 'buy' | 'sell' | 'window'
+    phase: 'window' | 'curve' | 'pool'
+    algo: bigint
+    tokens: string
+    price: string | null
+    factory_app_id: string
+    launch_id: string
+    asset_id: string
+    name: string
+    unit_name: string
+    image_cid: string | null
+  }>`
+    with x as (
+      select txid, round, intra_round_offset as off, event_index as ev, block_time, side::text as side, phase::text as phase,
+        algo_micro as algo, tokens, price_after::text as price, factory_app_id, launch_id
+      from qwoop.trades where trader = ${address} and phase <> 'window'
+      union all
+      select txid, round, 0, event_index, block_time, 'window', 'window', amount, 0, null, factory_app_id, launch_id
+      from qwoop.window_deposits where depositor = ${address}
+    )
+    select x.txid, x.round, x.off, x.ev, x.block_time, x.side, x.phase, x.algo, x.tokens::text as tokens, x.price,
+      x.factory_app_id::text as factory_app_id, x.launch_id::text as launch_id, l.asset_id::text as asset_id, l.name, l.unit_name, l.image_cid
+    from x join qwoop.launches l on l.factory_app_id = x.factory_app_id and l.launch_id = x.launch_id
+    where true ${after}
+    order by x.round desc, x.off desc, x.ev desc
+    limit ${limit + 1}`.execute(db)
+  const rows = r.rows.slice(0, limit)
+  const last = rows.at(-1)
+  return {
+    trades: rows.map((t) => ({
+      txid: t.txid,
+      round: BigInt(t.round),
+      time: Math.floor(t.block_time.getTime() / 1000),
+      side: t.side,
+      phase: t.phase,
+      algo: BigInt(t.algo),
+      tokens: BigInt(t.tokens),
+      price: t.price,
+      launch: { factoryAppId: t.factory_app_id, launchId: t.launch_id, assetId: t.asset_id, name: t.name, ticker: t.unit_name, imageCid: t.image_cid },
+    })),
+    next: r.rows.length > limit && last ? `${last.round}.${last.off}.${last.ev}` : null,
+  }
+}

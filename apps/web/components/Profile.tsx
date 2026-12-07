@@ -17,6 +17,7 @@ import { CallCard, type FeedActions } from './CallsFeed'
 import { CoinListRow } from './CoinsPanel'
 import { PERIODS, signedAlgo } from './LeaderboardPanel'
 import { AccountLocks } from './AccountLocks'
+import { AccountTrades } from './AccountTrades'
 import { PositionsTable } from './MyTokens'
 import { Name } from './Name'
 import { EMPTY_PROFILE, ProfileBio, ProfileEditor, ProfileLinks, bannerSrc, useProfile } from './ProfileEditor'
@@ -240,7 +241,7 @@ function Stats({ summary, period, onPeriod }: { summary: Load<AccountSummary>; p
   )
 }
 
-type Tab = 'positions' | 'calls' | 'coins'
+type Tab = 'positions' | 'trades' | 'calls' | 'coins'
 
 interface ViewProps {
   readonly address: string
@@ -257,6 +258,8 @@ interface ViewProps {
   readonly follow: FollowState
   readonly onMoreCalls?: (() => void) | undefined
   readonly loadingMore?: boolean
+  /** The wallet's trade history (live profiles only: the demo has none). */
+  readonly trades?: React.ReactNode
   /** The wallet's token locks (QwoopLocker), under its positions. */
   readonly locks?: React.ReactNode
 }
@@ -280,6 +283,7 @@ export function ProfileView(p: ViewProps) {
   const pos = p.positions === null || p.positions === 'failed' ? null : p.positions
   const tabs: { id: Tab; label: string; n: number | null }[] = [
     { id: 'positions', label: 'Positions', n: pos ? pos.positions.length + pos.windowDeposits.length : null },
+    ...(p.trades ? [{ id: 'trades' as const, label: 'Trades', n: s?.trades ?? null }] : []),
     { id: 'calls', label: 'Calls', n: s?.calls ?? (Array.isArray(p.calls) ? p.calls.length : null) },
     { id: 'coins', label: 'Coins launched', n: s?.launches ?? (Array.isArray(p.coins) ? p.coins.length : null) },
   ]
@@ -309,6 +313,7 @@ export function ProfileView(p: ViewProps) {
             {p.locks}
           </>
         )}
+        {tab === 'trades' && p.trades}
         {tab === 'calls' && (
           <>
             <Status v={p.calls} loading="Loading calls…" />
@@ -542,6 +547,7 @@ export function LiveProfile({ address }: { address: string }) {
       follow={{ following, busy, onToggle: () => void setFollow(address, following !== true) }}
       onMoreCalls={next ? () => void loadMore() : undefined}
       loadingMore={more}
+      trades={<AccountTrades address={address} />}
       locks={LOCKER_ON ? <AccountLocks address={address} me={me} /> : null}
     />
   )

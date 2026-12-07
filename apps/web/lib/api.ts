@@ -89,6 +89,19 @@ export interface PlatformInfo {
   apps: { factory: string; factories: string[]; factoryVersions?: Record<string, string | null> }
 }
 
+/** One row of a wallet's history on its profile: a curve or pool trade, or a Window deposit. */
+export interface AccountTrade {
+  txid: string
+  round: string
+  time: number
+  side: 'buy' | 'sell' | 'window'
+  phase: 'window' | 'curve' | 'pool'
+  algo: Micro
+  tokens: Micro
+  price: string | null
+  launch: { factoryAppId: string; launchId: string; assetId: string; name: string; ticker: string; imageCid: string | null }
+}
+
 export interface TradeRow {
   txid: string
   round: string
@@ -372,6 +385,7 @@ export const api = {
   positions: (address: string) => call<Positions>(`/v1/accounts/${address}/positions`, fresh),
   platform: () => call<PlatformInfo>('/v1/platform', fresh),
   profile: (address: string) => call<AccountSummary>(`/v1/accounts/${address}/summary`),
+  accountTrades: (address: string, before?: string) => call<{ trades: AccountTrade[]; next: string | null }>(`/v1/accounts/${address}/trades?limit=30${before ? `&before=${encodeURIComponent(before)}` : ''}`, fresh),
   creator: (address: string) => call<CreatorView>(`/v1/creators/${address}`),
   rewards: (address: string) => call<RewardsView>(`/v1/rewards/${address}`),
   referrals: (address: string) => call<ReferralView>(`/v1/referrals/${address}`),
