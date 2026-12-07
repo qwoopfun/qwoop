@@ -244,7 +244,7 @@ export function TokenPageView({ t, now, demo, panel, theses, graduating, calls, 
         </aside>
 
         <div className="tbottom">
-          <TokenTabs ticker={t.ticker} now={now} trades={t.recentTrades} holders={t.topHolders} holderCount={t.holders} tradeCount={t.trades} notes={notes} onNote={onCard} about={about} />
+          <TokenTabs ticker={t.ticker} now={now} trades={t.recentTrades} holders={t.topHolders} holderCount={t.holders} price={t.price} tradeCount={t.trades} notes={notes} onNote={onCard} about={about} />
           <div className="tcalls">{calls ?? (theses && theses.length > 0 ? <ThesisFeed theses={theses} now={now} ticker={t.ticker} /> : <p className="empty">No calls on this coin yet.</p>)}</div>
         </div>
       </div>

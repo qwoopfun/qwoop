@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
-import { accountSummary, accountTrades, isTradeCursor } from '../profile.js'
+import { accountSummary, accountTrades, buyOfTx, isTradeCursor } from '../profile.js'
+import { ensureCode } from '../referrals.js'
 import { address, cache } from './public.js'
 
 /**
@@ -31,5 +32,23 @@ export const profileRoutes: FastifyPluginAsync = async (app) => {
     const page = await accountTrades(db, who, q.limit, q.before)
     cache(reply, 10)
     return page
+  })
+
+  /**
+   * GET /v1/trades/:txid: one confirmed buy, as indexed, with its token and the buyer's referral code:
+   * the share-your-buy card (qwoop.fun/b/<txid>) is drawn from it, so a card can only show a buy that
+   * happened. A buy never changes once indexed: the CDN keeps it for a day; a txid not indexed (yet)
+   * answers 404 for a few seconds only, as the indexer is a few seconds behind the chain.
+   */
+  app.get('/trades/:txid', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const { txid } = z.object({ txid: z.string().regex(/^[A-Z2-7]{52}$/) }).parse(req.params)
+    const buy = await buyOfTx(db, txid)
+    if (buy === null) {
+      reply.header('cache-control', 'public, max-age=2, s-maxage=3')
+      return reply.code(404).send({ error: 'trade_not_found' })
+    }
+    const refCode = await ensureCode(db, buy.trader)
+    cache(reply, 86_400)
+    return { ...buy, refCode }
   })
 }

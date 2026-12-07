@@ -18,6 +18,8 @@ import type { Stage } from '@/lib/view'
 import { Label, NotOfficial } from './NotOfficial'
 import { PresetRow, TradeHead } from './SwapSettings'
 import { ConnectButton, useIsFalcon } from './Wallet'
+import { ShareBuy } from './ShareBuy'
+import { YourPosition } from './YourPosition'
 
 interface Props {
   readonly launchId: string
@@ -79,6 +81,8 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
   const [side, setSide] = useState<'buy' | 'sell'>('buy')
   const [amount, setAmount] = useState('50')
   const [thesis, setThesis] = useState('')
+  // the last confirmed buy, for its share card; the next trade replaces it
+  const [shareTx, setShareTx] = useState<string | null>(null)
   const [pos, setPos] = useState<Positions | null>(null)
   // the wallet's spendable ALGO, shown on the paying side (a buy or a Window deposit)
   const { spendable, reload: reloadAlgo } = useAlgoBalance(rev)
@@ -260,7 +264,12 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
     const note = thesis.trim() ? { thesis: thesis.trim() } : {}
     const common = { launchId, factoryAppId, falcon, ...note }
     if (stage === 'window') return done(await tx.run('deposit', { ...common, amount: m.toString() }, asset))
-    if (side === 'buy') return done(await tx.run('buy', { ...common, algoIn: m.toString(), slippageBps }, asset))
+    setShareTx(null)
+    if (side === 'buy') {
+      const r = await tx.run('buy', { ...common, algoIn: m.toString(), slippageBps }, asset)
+      if (r) setShareTx(r.txid)
+      return done(r)
+    }
     return done(await tx.run('sell', { ...common, tokensIn: m.toString(), slippageBps }, asset))
   }
 
@@ -458,6 +467,8 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
           </a>
         </p>
       )}
+      {activeAddress && shareTx && <ShareBuy txid={shareTx} ticker={ticker} />}
+      {activeAddress && mine && <YourPosition p={mine} ticker={ticker} />}
       {risks}
 
       {activeAddress && vesting !== null && stage !== 'window' && vest !== null && vest.share > 0n && (

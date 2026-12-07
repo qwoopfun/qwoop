@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { factoryKind } from '../factories.js'
 import { type LaunchRef, factoryField, launchKey, resolveFactory } from '../launch.js'
 import { lockedLaunchPositions, withLocker } from '../locks-db.js'
+import { positionKey, positionsFor } from '../social.js'
 import { readTokenLinks } from './links.js'
 import { tinymanAlarm } from '../poolwatch.js'
 import { INTERVALS, SORTS, exitOpensAt, getLaunch, launchOfAsset, listLaunches, listSafety } from '../views.js'
@@ -394,9 +395,17 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
       // unclaimed tokens move to the wallet with claimTokens once the launch has graduated
       claimable: h.status === 'graduated' ? h.balance + h.locked : 0n,
     }))
+    const all = withLocker(positions, inLocker, (l) => ({ factoryAppId: l.factory_app_id, launchId: l.launch_id, assetId: l.asset_id, name: l.name, ticker: l.unit_name, status: l.status, inApp: 0n, wallet: 0n, locked: 0n, price: l.price, claimable: 0n }))
+    // what each position cost and made, from the indexed trades and Window claims (social.ts). Tokens in
+    // QwoopLocker are not in the holders table, so a position with any there gets no figure instead of a wrong one
+    const books = await positionsFor(db, all.map((p) => ({ address: who, factory: p.factoryAppId, launchId: p.launchId })))
     return {
       address: who,
-      positions: withLocker(positions, inLocker, (l) => ({ factoryAppId: l.factory_app_id, launchId: l.launch_id, assetId: l.asset_id, name: l.name, ticker: l.unit_name, status: l.status, inApp: 0n, wallet: 0n, locked: 0n, price: l.price, claimable: 0n })),
+      positions: all.map((p) => {
+        const b = books.get(positionKey(who, p.factoryAppId, p.launchId))
+        const pnl = b && p.lockerLocked === 0n ? { spent: b.spent, received: b.received, bought: b.bought, value: b.value, profit: b.profit, profitBps: b.profitBps, note: b.note } : null
+        return { ...p, pnl }
+      }),
       windowDeposits: pending.map((p) => ({ factoryAppId: p.factory_app_id, launchId: p.launch_id, assetId: p.asset_id, name: p.name, status: p.status, deposited: p.deposited, claimable: p.status !== 'window' })),
     }
   })

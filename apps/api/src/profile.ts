@@ -209,3 +209,56 @@ export async function accountTrades(db: QwoopDb, address: string, limit: number,
     next: r.rows.length > limit && last ? `${last.round}.${last.off}.${last.ev}` : null,
   }
 }
+
+/** A confirmed buy on a Qwoop launch (curve or pool), as the share-your-buy card shows it. */
+export interface BuyOfTx {
+  txid: string
+  trader: string
+  factoryAppId: bigint
+  launchId: bigint
+  assetId: bigint
+  name: string
+  ticker: string
+  imageCid: string | null
+  /** microAlgo paid (the Terminal fee already taken off on a pool buy). */
+  algo: bigint
+  /** Tokens got, base units (6 decimals). */
+  tokens: bigint
+  phase: 'curve' | 'pool'
+  round: bigint
+  time: string
+}
+
+/**
+ * The buy a transaction made, from the indexed trades: the largest buy event in it (one swap makes
+ * one). Window deposits are not buys yet, and sells are not shown off as buys: both read as none.
+ */
+export async function buyOfTx(db: QwoopDb, txid: string): Promise<BuyOfTx | null> {
+  const r = await db
+    .selectFrom('trades as t')
+    .innerJoin('launches as l', (j) => j.onRef('l.factory_app_id', '=', 't.factory_app_id').onRef('l.launch_id', '=', 't.launch_id'))
+    .select(['t.txid', 't.trader', 't.factory_app_id', 't.launch_id', 'l.asset_id', 'l.name', 'l.unit_name', 'l.image_cid', 't.algo_micro', 't.tokens', 't.phase', 't.round', 't.block_time'])
+    .where('t.txid', '=', txid)
+    .where('t.side', '=', 'buy')
+    .where('t.phase', '<>', 'window')
+    .where('t.trader', 'is not', null)
+    .orderBy('t.algo_micro', 'desc')
+    .limit(1)
+    .executeTakeFirst()
+  if (r === undefined || r.trader === null) return null
+  return {
+    txid: r.txid,
+    trader: r.trader,
+    factoryAppId: r.factory_app_id,
+    launchId: r.launch_id,
+    assetId: r.asset_id,
+    name: r.name,
+    ticker: r.unit_name,
+    imageCid: r.image_cid,
+    algo: BigInt(r.algo_micro),
+    tokens: BigInt(r.tokens),
+    phase: r.phase as 'curve' | 'pool',
+    round: BigInt(r.round),
+    time: new Date(r.block_time).toISOString(),
+  }
+}

@@ -146,9 +146,47 @@ export interface Thesis {
   time: number
 }
 
+/**
+ * What a position cost and made, from the indexed trades and Window claims (apps/api/src/social.ts):
+ * spent / bought is the average buy price; profit = value + received - spent, realised and unrealised
+ * together, valued at the last indexed price (an estimate). null on an API from before 7 Dec, and for
+ * a position with tokens in QwoopLocker.
+ */
+export interface PositionPnl {
+  spent: Micro
+  received: Micro
+  /** Tokens got through trades and Window shares (base units). */
+  bought: Micro
+  value: Micro
+  profit: Micro | null
+  profitBps: number | null
+  /** Set when part of the position arrived by transfer (no known cost). */
+  note: string | null
+}
+
+/** One confirmed buy, as indexed, with the buyer's referral code (GET /v1/trades/:txid): the share card. */
+export interface BuyOfTx {
+  txid: string
+  trader: string
+  factoryAppId: string
+  launchId: string
+  assetId: string
+  name: string
+  ticker: string
+  imageCid: string | null
+  /** microALGO paid. */
+  algo: Micro
+  /** Tokens got, base units. */
+  tokens: Micro
+  phase: 'curve' | 'pool'
+  round: string
+  time: string
+  refCode: string
+}
+
 export interface Positions {
   address: string
-  positions: { factoryAppId: string; launchId: string; assetId: string; name: string; ticker: string; status: string; inApp: Micro; wallet: Micro; locked: Micro; price: string; claimable: Micro; lockerLocked?: Micro }[]
+  positions: { factoryAppId: string; launchId: string; assetId: string; name: string; ticker: string; status: string; inApp: Micro; wallet: Micro; locked: Micro; price: string; claimable: Micro; lockerLocked?: Micro; pnl?: PositionPnl | null }[]
   windowDeposits: { factoryAppId: string; launchId: string; assetId: string; name: string; status: string; deposited: Micro; claimable: boolean }[]
 }
 
@@ -385,6 +423,7 @@ export const api = {
   positions: (address: string) => call<Positions>(`/v1/accounts/${address}/positions`, fresh),
   platform: () => call<PlatformInfo>('/v1/platform', fresh),
   profile: (address: string) => call<AccountSummary>(`/v1/accounts/${address}/summary`),
+  buyOfTx: (txid: string, revalidate?: number) => call<BuyOfTx>(`/v1/trades/${encodeURIComponent(txid)}`, cached(revalidate)),
   accountTrades: (address: string, before?: string) => call<{ trades: AccountTrade[]; next: string | null }>(`/v1/accounts/${address}/trades?limit=30${before ? `&before=${encodeURIComponent(before)}` : ''}`, fresh),
   creator: (address: string) => call<CreatorView>(`/v1/creators/${address}`),
   rewards: (address: string) => call<RewardsView>(`/v1/rewards/${address}`),

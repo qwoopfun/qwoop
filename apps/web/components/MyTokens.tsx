@@ -4,9 +4,10 @@ import { useWallet, useWalletPreload } from '@/lib/wallet'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { type Positions, api, micro } from '@/lib/api'
-import { fmtAlgo, fmtTokens } from '@/lib/format'
+import { fmtAlgo, fmtPct, fmtTokens } from '@/lib/format'
 import { LOCKER_ON } from '@/lib/locker'
 import { AccountLocks } from './AccountLocks'
+import { UnitSwitch, Worth } from './Usd'
 import { ConnectButton } from './Wallet'
 
 /** The connected wallet's positions: in the app (on the curve), in the wallet, locked, and Window deposits. */
@@ -61,7 +62,12 @@ export function PositionsTable({ pos }: { pos: Positions }) {
         <span className="r">On the curve</span>
         <span className="r">In wallet</span>
         <span className="r">Locked</span>
-        <span className="r">Value (ALGO)</span>
+        <span className="r">
+          Value <UnitSwitch />
+        </span>
+        <span className="r" title="Estimated: valued at the last indexed price, realised and unrealised together">
+          PnL
+        </span>
       </div>
       {pos.windowDeposits.map((d) => (
         <div key={`w${d.assetId}`} className="drow">
@@ -70,10 +76,12 @@ export function PositionsTable({ pos }: { pos: Positions }) {
           <span className="r">–</span>
           <span className="r">–</span>
           <span className="r tnum">{fmtAlgo(micro(d.deposited))} deposited</span>
+          <span className="r">–</span>
         </div>
       ))}
       {pos.positions.map((p) => {
         const total = micro(p.inApp) + micro(p.wallet) + micro(p.locked)
+        const profit = p.pnl && p.pnl.profit !== null ? micro(p.pnl.profit) : null
         return (
           <Link key={p.assetId} href={`/t/${p.assetId}`} className="drow">
             <span>
@@ -84,7 +92,19 @@ export function PositionsTable({ pos }: { pos: Positions }) {
             <span className="r tnum" title={micro(p.lockerLocked) > 0 ? `${fmtTokens(micro(p.lockerLocked))} in time-locks (QwoopLocker)` : undefined}>
               {fmtTokens(micro(p.locked))}
             </span>
-            <span className="r tnum">{fmtAlgo(total * Number(p.price))}</span>
+            <span className="r tnum">
+              <Worth algo={total * Number(p.price)} />
+            </span>
+            <span className={`r tnum ${profit === null ? 'mut' : profit > 0 ? 'up' : profit < 0 ? 'dn' : ''}`} title={p.pnl?.note ?? undefined}>
+              {profit === null ? (
+                '–'
+              ) : (
+                <>
+                  <Worth algo={profit} signed />
+                  {p.pnl?.profitBps != null && <span className="fine"> {fmtPct(p.pnl.profitBps / 100)}</span>}
+                </>
+              )}
+            </span>
           </Link>
         )
       })}

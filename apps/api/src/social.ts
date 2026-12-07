@@ -47,6 +47,8 @@ export interface Position {
   tokens: bigint
   value: bigint
   costBasis: bigint
+  /** Tokens got through trades and Window shares (base units): spent / bought is the average buy price. */
+  bought: bigint
   spent: bigint
   received: bigint
   profit: bigint | null
@@ -94,7 +96,7 @@ export function toPosition(r: PositionRow): Position {
   if (r.pending > 0n) {
     if (r.s_deposits === null || r.s_tokens === null || r.s_refund === null || r.s_deposits === 0n) {
       // the Window is open: nobody has a price yet
-      return { tokens: 0n, value: 0n, costBasis: r.pending, spent: r.pending, received: 0n, profit: null, profitBps: null, estimate, reason: 'window_open', note: null, pendingDeposit: r.pending }
+      return { tokens: 0n, value: 0n, costBasis: r.pending, bought: 0n, spent: r.pending, received: 0n, profit: null, profitBps: null, estimate, reason: 'window_open', note: null, pendingDeposit: r.pending }
     }
     // settled but not claimed: the share the claim will pay, by the contract's own rule
     const share = C.windowShare({ tokensOut: r.s_tokens, refund: r.s_refund } as C.BuyQuote, r.s_deposits, r.pending > r.s_deposits ? r.s_deposits : r.pending)
@@ -107,12 +109,12 @@ export function toPosition(r: PositionRow): Position {
   const counted = held < traded ? held : traded
   if (held > traded) note = 'Part of this position arrived by transfer: its cost is unknown, so it is left out of the value and the profit.'
   if (spent === 0n) {
-    return { tokens: held, value: 0n, costBasis: 0n, spent: 0n, received, profit: null, profitBps: null, estimate, reason: held > 0n ? 'no_indexed_buys' : 'no_position', note, pendingDeposit: 0n }
+    return { tokens: held, value: 0n, costBasis: 0n, bought, spent: 0n, received, profit: null, profitBps: null, estimate, reason: held > 0n ? 'no_indexed_buys' : 'no_position', note, pendingDeposit: 0n }
   }
   const value = valueMicro(counted, r.price)
   const costBasis = bought > 0n ? (spent * counted) / bought : 0n
   const profit = value + received - spent
-  return { tokens: held, value, costBasis, spent, received, profit, profitBps: Number((profit * 10_000n) / spent), estimate, reason: null, note, pendingDeposit: 0n }
+  return { tokens: held, value, costBasis, bought, spent, received, profit, profitBps: Number((profit * 10_000n) / spent), estimate, reason: null, note, pendingDeposit: 0n }
 }
 
 /** Positions for a set of (wallet, launch) pairs, in one query; keyed by positionKey. */

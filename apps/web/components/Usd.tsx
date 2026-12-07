@@ -1,7 +1,8 @@
 'use client'
 
-import { fmtCompact, fmtUsdCompact } from '@/lib/format'
+import { fmtAlgo, fmtCompact, fmtUsd, fmtUsdCompact } from '@/lib/format'
 import { useAlgoUsd } from '@/lib/usd'
+import { useValueUnit } from '@/lib/valueUnit'
 
 /**
  * An ALGO amount shown in dollars ($94.2K), with the ALGO figure on hover; in ALGO when the dollar
@@ -16,4 +17,32 @@ export function UsdCompact({ algo, unit = true }: { algo: number; unit?: boolean
 /** The unit a column of UsdCompact values is in: "$" once the price is known, else "ALGO". */
 export function UsdUnit() {
   return <>{useAlgoUsd() === null ? 'ALGO' : '$'}</>
+}
+
+/**
+ * A holding's worth in the unit the user picked (lib/valueUnit.ts): ALGO, or dollars once the price is
+ * known, with the other figure on hover. `signed` adds a + to gains (profit figures).
+ */
+export function Worth({ algo, signed = false, compact = false }: { algo: number; signed?: boolean; compact?: boolean }) {
+  const usd = useAlgoUsd()
+  const [unit] = useValueUnit()
+  const sign = signed && algo > 0 ? '+' : algo < 0 ? '-' : ''
+  const a = Math.abs(algo)
+  const algoText = `${sign}${compact && a >= 10_000 ? fmtCompact(a) : fmtAlgo(a)} ALGO`
+  if (usd === null) return <>{algoText}</>
+  const usdText = `${sign}${compact && a * usd >= 10_000 ? fmtUsdCompact(a * usd) : fmtUsd(a * usd)}`
+  return unit === 'usd' ? <span title={algoText}>{usdText}</span> : <span title={usdText}>{algoText}</span>
+}
+
+/** The ALGO / $ switch for Worth figures: one choice for the whole site, kept in the browser. */
+export function UnitSwitch() {
+  const usd = useAlgoUsd()
+  const [unit, toggle] = useValueUnit()
+  if (usd === null) return null
+  return (
+    <button type="button" className="unit-switch" onClick={toggle} aria-label={`Show values in ${unit === 'usd' ? 'ALGO' : 'dollars'}`} title="Switch between ALGO and dollars">
+      <span className={unit === 'algo' ? 'on' : ''}>ALGO</span>
+      <span className={unit === 'usd' ? 'on' : ''}>$</span>
+    </button>
+  )
 }

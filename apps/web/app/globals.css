@@ -204,7 +204,7 @@ a.lrow:hover { background: var(--s1); }
 .drow { display: grid; align-items: center; gap: 12px; padding: 10px 8px; border-bottom: 1px solid var(--line); }
 .dhead { color: var(--mut); font-size: 13px; }
 .trades .drow { grid-template-columns: 90px minmax(0, 1.6fr) 1fr 1fr 1.1fr 50px; }
-.holders .drow { grid-template-columns: 36px minmax(0, 1.7fr) minmax(0, .7fr) 70px minmax(0, 2fr); }
+.holders .drow { grid-template-columns: 36px minmax(0, 1.6fr) minmax(0, .7fr) 64px minmax(0, .9fr) minmax(0, 1.8fr); }
 .who { display: flex; align-items: center; gap: 10px; min-width: 0; white-space: nowrap; }
 .who .wdot, .who-link .wdot { width: 26px; height: 26px; border-radius: 9px; box-shadow: 0 0 0 1px var(--line2); }
 .who-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -342,6 +342,25 @@ a.lrow:hover { background: var(--s1); }
 .thesis-in { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
 .thesis-in textarea, .launch-form input, .launch-form textarea { background: var(--s2); border: 1px solid var(--line2); border-radius: 12px; color: var(--tx); font: inherit; font-size: 15px; padding: 10px 12px; resize: vertical; }
 .thesis-in textarea:focus, .launch-form input:focus, .launch-form textarea:focus { outline: none; border-color: var(--brand-h); }
+.share-buy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; padding: 12px; border-radius: 14px; background: var(--s1); border: 1px solid var(--line); }
+.share-buy .share-x { background: var(--brand); color: #fff; text-decoration: none; }
+.share-buy .share-x:hover { background: var(--brand-h); }
+.share-buy .share-why { flex-basis: 100%; }
+.shared-buy { max-width: 760px; margin: 0 auto; padding: 28px 20px 64px; display: grid; gap: 16px; }
+.shared-buy h1 { font-size: 26px; }
+.shared-card { width: 100%; height: auto; border-radius: 18px; border: 1px solid var(--line); }
+.shared-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.shared-actions .btn { text-decoration: none; }
+.mypos { margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--line); }
+.mypos-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.mypos-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin: 10px 0 0; }
+.mypos-grid dt { color: var(--mut); font-size: 12px; }
+.mypos-grid dd { margin: 2px 0 0; font-weight: 800; font-size: 15px; }
+.mypos-pct { font-size: 13px; }
+.unit-switch { display: inline-flex; padding: 2px; border-radius: 99px; background: var(--s2); border: 1px solid var(--line); font-size: 11px; font-weight: 800; }
+.unit-switch span { padding: 2px 8px; border-radius: 99px; color: var(--mut); }
+.unit-switch span.on { background: var(--s3); color: var(--tx); }
+.dhead .unit-switch { margin-left: 6px; vertical-align: middle; }
 .claims { margin-top: 16px; padding-top: 6px; border-top: 1px solid var(--line); }
 .claims .btn.wide { margin-top: 10px; padding: 12px; font-size: 15px; background: var(--s2); }
 .claims .btn.wide:hover:not(:disabled) { background: var(--s3); }
@@ -358,12 +377,12 @@ a.lrow:hover { background: var(--s1); }
 .theses ul { list-style: none; padding: 0; margin: 8px 0 10px; }
 .theses li { padding: 12px 0; border-bottom: 1px solid var(--line); }
 .thesis-body { font-size: 15px; line-height: 1.5; margin-bottom: 6px; overflow-wrap: anywhere; }
-.mine .drow { grid-template-columns: minmax(0, 1.6fr) 1fr 1fr 1fr 1.2fr; }
+.mine .drow { grid-template-columns: minmax(0, 1.5fr) 1fr 1fr 1fr 1.1fr 1.2fr; }
 .mine a.drow:hover { background: var(--s1); }
 @media (max-width: 760px) {
   .wallet-pop { left: auto; right: 0; bottom: auto; top: calc(100% + 10px); }
-  /* on the curve and the value stay; wallet and locked are on the token page */
-  .mine .drow { grid-template-columns: minmax(0, 1fr) 90px 90px; }
+  /* on the curve, the value and the PnL stay; wallet and locked are on the token page */
+  .mine .drow { grid-template-columns: minmax(0, 1fr) 80px 80px 90px; }
   .mine .drow > :nth-child(3), .mine .drow > :nth-child(4) { display: none; }
 }
 /* fingers: small controls get a 40 px target on touch screens */
@@ -980,10 +999,12 @@ a.cp-row:hover { background: var(--s2); }
   .tbar-stats .big dd { font-size: 22px; }
   .tchart { padding: 10px 8px 4px; border-radius: 14px; }
   .tchart .window-live { min-height: 0; padding: 24px; }
-  .holders .drow { grid-template-columns: 30px minmax(0, 1fr) minmax(0, .9fr) 60px; }
+  /* on a phone the value stands in for the token count */
+  .holders .drow { grid-template-columns: 30px minmax(0, 1fr) 60px minmax(0, .9fr); }
+  .holders .drow > :nth-child(3) { display: none; }
   .holders .who-text { flex-direction: column; align-items: flex-start; gap: 2px; }
   .holders .who .tag { font-size: 10px; padding: 0 6px; }
-  .holders .dhead > :nth-child(5), .holders .hnote-none { display: none; }
+  .holders .dhead > :nth-child(6), .holders .hnote-none { display: none; }
   .holders .hnote { grid-column: 2 / -1; margin: 0 -8px -2px; }
   .tfacts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tbottom .ttabs-bar { flex-wrap: wrap; }

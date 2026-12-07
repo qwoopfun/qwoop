@@ -6,6 +6,7 @@ import { fmtAge, fmtAlgo, fmtBps, fmtPrice, fmtTokens } from '@/lib/format'
 import type { TokenView } from '@/lib/view'
 import { WalletDot } from './bits'
 import { Name } from './Name'
+import { UnitSwitch, Worth } from './Usd'
 
 /** A holder's latest call or on-chain thesis, shown in the holders table. */
 export interface HolderNote {
@@ -23,6 +24,8 @@ interface Props {
   readonly trades: TokenView['recentTrades']
   readonly holders: TokenView['topHolders']
   readonly holderCount: number
+  /** The last price (ALGO per token): each holder's tokens are valued at it. */
+  readonly price: number
   readonly tradeCount: number
   /** Each holder's latest note, by address. */
   readonly notes?: ReadonlyMap<string, HolderNote>
@@ -39,7 +42,7 @@ const LABEL: Record<Tab, string> = { holders: 'Holders', trades: 'Trades', about
 /** A holder's share: small ones keep two decimals, and a holder under one basis point is not shown as 0%. */
 const shareText = (bps: number, tokens: number) => (tokens > 0 && bps === 0 ? '<0.01%' : bps < 10 ? `${(bps / 100).toFixed(2)}%` : fmtBps(bps))
 
-export function TokenTabs({ ticker, now, trades, holders, holderCount, tradeCount, notes, onNote, about }: Props) {
+export function TokenTabs({ ticker, now, trades, holders, holderCount, price, tradeCount, notes, onNote, about }: Props) {
   const [tab, setTab] = useState<Tab>('holders')
   const [withNote, setWithNote] = useState(false)
   const shown = withNote && notes ? holders.filter((h) => notes.has(h.address)) : holders
@@ -103,6 +106,9 @@ export function TokenTabs({ ticker, now, trades, holders, holderCount, tradeCoun
                 <span>Holder</span>
                 <span className="r">{ticker}</span>
                 <span className="r">Share</span>
+                <span className="r">
+                  Value <UnitSwitch />
+                </span>
                 <span>Thesis</span>
               </div>
             )}
@@ -124,6 +130,9 @@ export function TokenTabs({ ticker, now, trades, holders, holderCount, tradeCoun
                   </span>
                   <span className="r tnum">{fmtTokens(h.tokens)}</span>
                   <span className="r tnum">{shareText(h.bps, h.tokens)}</span>
+                  <span className="r tnum">
+                    <Worth algo={h.tokens * price} compact />
+                  </span>
                   {note ? (
                     <button type="button" className="hnote" onClick={() => onNote?.(note.id)} title="Show it in the calls">
                       {note.likes !== null && (

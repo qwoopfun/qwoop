@@ -7,6 +7,7 @@ import { buildApp } from '../src/app.js'
 import { cleanBody } from '../src/routes/calls.js'
 import { createSession } from '../src/session.js'
 import { valueMicro } from '../src/social.js'
+import { buyOfTx } from '../src/profile.js'
 
 /** The one factory these launches live on (also the configured one). */
 const FACTORY = 1n
@@ -127,6 +128,22 @@ describe('calls', () => {
     // held 600k tokens: worth 12 ALGO; spent 20, got 9 back: +1 ALGO, +5%
     expect(call.position).toMatchObject({ tokens: '600000000000', value: '12000000', spent: '20000000', received: '9000000', costBasis: '12000000', profit: '1000000', profitBps: 500, estimate: true, reason: null })
     expect(valueMicro(600_000_000_000n, PRICE)).toBe(12_000_000n)
+  })
+
+  it('gives each position on the profile its cost and profit: the average buy price is spent / bought', async () => {
+    const r = await req('GET', `/v1/accounts/${BOB}/positions`)
+    const frog = (r.body.positions as Json[]).find((p) => p.launchId === '1')!
+    expect(frog.pnl).toMatchObject({ spent: '20000000', received: '9000000', value: '12000000', profit: '1000000', profitBps: 500 })
+    expect(BigInt((frog.pnl as Json).bought as string)).toBeGreaterThan(0n)
+  })
+
+  it('finds the buy a transaction made, for the share card, and never a sell or the Window settlement', async () => {
+    const b = await buyOfTx(db, 'T1')
+    expect(b).toMatchObject({ trader: BOB, ticker: 'FROG', name: 'Slow Neon Frog', algo: 20_000_000n, tokens: 1_000_000_000_000n, phase: 'curve', assetId: 1_001n })
+    expect(await buyOfTx(db, 'T2')).toBeNull()
+    expect(await buyOfTx(db, 'T0')).toBeNull()
+    expect((await req('GET', `/v1/trades/${'Q'.repeat(52)}`)).status).toBe(404)
+    expect((await req('GET', '/v1/trades/not-a-txid')).status).toBe(400)
   })
 
   it('counts a Window share as a buy (deposit less refund), and lets a Window depositor post', async () => {
