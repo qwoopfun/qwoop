@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
-import { accountSummary, accountTrades, buyOfTx, isTradeCursor } from '../profile.js'
+import { FOLLOW_CURSOR, accountFollows, accountSummary, accountTrades, buyOfTx, isTradeCursor } from '../profile.js'
 import { ensureCode } from '../referrals.js'
 import { address, cache } from './public.js'
 
@@ -32,6 +32,25 @@ export const profileRoutes: FastifyPluginAsync = async (app) => {
     const page = await accountTrades(db, who, q.limit, q.before)
     cache(reply, 10)
     return page
+  })
+
+  /**
+   * GET /v1/accounts/:address/follows?kind=followers|following&limit=&before=: who follows the wallet,
+   * or whom it follows, latest first (the profile's Followers and Following lists). Wallets the
+   * moderation banned are left out. `next` is the cursor of the next page. The CDN keeps a page 15 s.
+   */
+  app.get('/accounts/:address/follows', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const { address: who } = z.object({ address }).parse(req.params)
+    const q = z
+      .object({
+        kind: z.enum(['followers', 'following']).default('followers'),
+        limit: z.coerce.number().int().min(1).max(100).default(50),
+        before: z.string().regex(FOLLOW_CURSOR, 'a cursor from next').optional(),
+      })
+      .parse(req.query)
+    const page = await accountFollows(db, who, q.kind, q.limit, q.before)
+    cache(reply, 15)
+    return { kind: q.kind, ...page }
   })
 
   /**

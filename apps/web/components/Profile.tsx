@@ -3,7 +3,7 @@
 import { useWallet } from '@/lib/wallet'
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
-import { type AccountSummary, type Positions, api, micro } from '@/lib/api'
+import { type AccountSummary, type FollowKind, type Positions, api, micro } from '@/lib/api'
 import { type CoinRow, liveCoinRow } from '@/lib/coins'
 import type { DemoProfile } from '@/lib/demoProfile'
 import { fmtAlgo, shortAddress } from '@/lib/format'
@@ -18,6 +18,7 @@ import { CoinListRow } from './CoinsPanel'
 import { PERIODS, signedAlgo } from './LeaderboardPanel'
 import { AccountLocks } from './AccountLocks'
 import { AccountTrades } from './AccountTrades'
+import { FollowList, type FollowListProps } from './FollowList'
 import { PositionsTable } from './MyTokens'
 import { Name } from './Name'
 import { EMPTY_PROFILE, ProfileBio, ProfileEditor, ProfileLinks, bannerSrc, useProfile } from './ProfileEditor'
@@ -174,7 +175,29 @@ function Header({ address, me, follow, demo }: { address: string; me: boolean; f
   )
 }
 
-function Stats({ summary, period, onPeriod }: { summary: Load<AccountSummary>; period: Period; onPeriod: (p: Period) => void }) {
+/** A count on the stats row; a button that opens its list when there is one. */
+function StatCount({ label, n, onOpen }: { label: string; n: number | undefined; onOpen?: (() => void) | undefined }) {
+  if (!onOpen)
+    return (
+      <div>
+        <dt>{label}</dt>
+        <dd className="tnum">{count(n)}</dd>
+      </div>
+    )
+  return (
+    <div className="pf-stat-btn">
+      <dt>
+        {/* the whole card is the button (its ::after covers it); dt and dd stay the list's own */}
+        <button type="button" onClick={onOpen} aria-haspopup="dialog">
+          {label}
+        </button>
+      </dt>
+      <dd className="tnum">{count(n)}</dd>
+    </div>
+  )
+}
+
+function Stats({ summary, period, onPeriod, onFollows }: { summary: Load<AccountSummary>; period: Period; onPeriod: (p: Period) => void; onFollows?: ((k: FollowKind) => void) | undefined }) {
   const s = summary === 'failed' || summary === null ? undefined : summary
   const p = s?.pnl[period] ?? null
   const v = p ? micro(p.profit) : 0
@@ -199,10 +222,8 @@ function Stats({ summary, period, onPeriod }: { summary: Load<AccountSummary>; p
           <dt>Calls</dt>
           <dd className="tnum">{count(s?.calls)}</dd>
         </div>
-        <div>
-          <dt>Followers</dt>
-          <dd className="tnum">{count(s?.followers)}</dd>
-        </div>
+        <StatCount label="Followers" n={s?.followers} onOpen={onFollows && (() => onFollows('followers'))} />
+        <StatCount label="Following" n={s?.following} onOpen={onFollows && (() => onFollows('following'))} />
         <div>
           <dt>First seen</dt>
           <dd className="tnum">{s === undefined ? '…' : s.firstSeen === null ? 'not yet' : day(s.firstSeen)}</dd>
@@ -262,6 +283,8 @@ interface ViewProps {
   readonly trades?: React.ReactNode
   /** The wallet's token locks (QwoopLocker), under its positions. */
   readonly locks?: React.ReactNode
+  /** The Followers and Following lists (live profiles only). */
+  readonly followList?: Pick<FollowListProps, 'me' | 'mine' | 'onFollow'>
 }
 
 function Status<T>({ v, loading }: { v: Load<T>; loading: string }) {
@@ -279,6 +302,7 @@ function Status<T>({ v, loading }: { v: Load<T>; loading: string }) {
 export function ProfileView(p: ViewProps) {
   const [tab, setTab] = useState<Tab>('positions')
   const [period, setPeriod] = useState<Period>('all')
+  const [follows, setFollows] = useState<FollowKind | null>(null)
   const s = p.summary === null || p.summary === 'failed' ? null : p.summary
   const pos = p.positions === null || p.positions === 'failed' ? null : p.positions
   const tabs: { id: Tab; label: string; n: number | null }[] = [
@@ -291,7 +315,8 @@ export function ProfileView(p: ViewProps) {
     <main className="wrap pf">
       <Header address={p.address} me={p.me} follow={p.follow} demo={p.demo} />
       {p.demo && <p className="demo-note">Demo profile, computed from the simulated trades. Nothing here is on chain yet.</p>}
-      <Stats summary={p.summary} period={period} onPeriod={setPeriod} />
+      <Stats summary={p.summary} period={period} onPeriod={setPeriod} onFollows={p.followList ? setFollows : undefined} />
+      {p.followList && <FollowList address={p.address} kind={follows} onKind={setFollows} onClose={() => setFollows(null)} {...p.followList} />}
       <div className="pf-tabs" role="tablist" aria-label="Profile">
         {tabs.map((t) => (
           <button key={t.id} type="button" role="tab" id={`pf-tab-${t.id}`} aria-controls="pf-panel" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
@@ -394,6 +419,7 @@ export function LiveProfile({ address }: { address: string }) {
   const [coins, setCoins] = useState<Load<CoinRow[]>>(null)
   const [creator, setCreator] = useState<{ earned: number; graduated: number; launches: number } | null>(null)
   const [following, setFollowing] = useState<boolean | null>(null)
+  const [mine, setMine] = useState<ReadonlySet<string> | null>(null)
   const [busy, setBusy] = useState(false)
   const [now] = useState(() => Math.floor(Date.now() / 1000))
 
@@ -439,12 +465,17 @@ export function LiveProfile({ address }: { address: string }) {
   useEffect(() => {
     if (!signedIn) {
       setFollowing(null)
+      setMine(null)
       return
     }
     let alive = true
     social
       .following()
-      .then((r) => alive && setFollowing(r.following.includes(address)))
+      .then((r) => {
+        if (!alive) return
+        setFollowing(r.following.includes(address))
+        setMine(new Set(r.following))
+      })
       .catch(() => alive && setFollowing(null))
     return () => {
       alive = false
@@ -465,6 +496,15 @@ export function LiveProfile({ address }: { address: string }) {
       if (!(await needSession())) return
       const apply = (v: boolean) => {
         setCalls((list) => (Array.isArray(list) ? list.map((c) => (c.author === who ? { ...c, following: v } : c)) : list))
+        setMine((m) => {
+          if (!m) return m
+          const n = new Set(m)
+          if (v) n.add(who)
+          else n.delete(who)
+          return n
+        })
+        // on one's own profile, the Following count moves with it
+        if (signedIn === address && who !== address) setSummary((s) => (s && s !== 'failed' ? { ...s, following: Math.max(0, s.following + (v ? 1 : -1)) } : s))
         if (who === address) {
           setFollowing(v)
           setSummary((s) => (s && s !== 'failed' ? { ...s, followers: Math.max(0, s.followers + (v ? 1 : -1)) } : s))
@@ -480,7 +520,7 @@ export function LiveProfile({ address }: { address: string }) {
         setBusy(false)
       }
     },
-    [needSession, address],
+    [needSession, address, signedIn],
   )
 
   const update = (fn: (c: CallItem) => CallItem) => setCalls((list) => (Array.isArray(list) ? list.map(fn) : list))
@@ -549,6 +589,7 @@ export function LiveProfile({ address }: { address: string }) {
       loadingMore={more}
       trades={<AccountTrades address={address} />}
       locks={LOCKER_ON ? <AccountLocks address={address} me={me} /> : null}
+      followList={{ me: signedIn ?? null, mine, onFollow: (who, on) => void setFollow(who, on) }}
     />
   )
 }

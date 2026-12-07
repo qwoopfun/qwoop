@@ -196,6 +196,8 @@ export interface Positions {
  * A wallet's public profile numbers (GET /v1/accounts/:address/summary, apps/api/src/profile.ts).
  * pnl: the leaderboard's estimate per period; null when the address made no trade in that period.
  */
+export type FollowKind = 'followers' | 'following'
+
 export interface AccountSummary {
   address: string
   trades: number
@@ -450,6 +452,9 @@ export const api = {
   positions: (address: string) => call<Positions>(`/v1/accounts/${address}/positions`, fresh),
   platform: () => call<PlatformInfo>('/v1/platform', fresh),
   profile: (address: string) => call<AccountSummary>(`/v1/accounts/${address}/summary`),
+  /** Who follows the wallet, or whom it follows, latest first; `next` pages on. */
+  follows: (address: string, kind: FollowKind, before?: string) =>
+    call<{ kind: FollowKind; accounts: { address: string; at: number }[]; next: string | null }>(`/v1/accounts/${address}/follows?kind=${kind}&limit=50${before ? `&before=${encodeURIComponent(before)}` : ''}`, fresh),
   buyOfTx: (txid: string, revalidate?: number) => call<BuyOfTx>(`/v1/trades/${encodeURIComponent(txid)}`, cached(revalidate)),
   accountTrades: (address: string, before?: string) => call<{ trades: AccountTrade[]; next: string | null }>(`/v1/accounts/${address}/trades?limit=30${before ? `&before=${encodeURIComponent(before)}` : ''}`, fresh),
   creator: (address: string) => call<CreatorView>(`/v1/creators/${address}`),

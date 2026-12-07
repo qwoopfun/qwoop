@@ -211,6 +211,39 @@ export async function accountTrades(db: QwoopDb, address: string, limit: number,
 }
 
 /** A confirmed buy on a Qwoop launch (curve or pool), as the share-your-buy card shows it. */
+/** A follows page cursor: the last row's follow time in unix microseconds and its address, as "micros.ADDRESS". */
+export const FOLLOW_CURSOR = /^(\d{1,17})\.([A-Z2-7]{58})$/
+
+export interface FollowRow {
+  address: string
+  /** When the follow was made, unix seconds. */
+  at: number
+}
+
+/**
+ * Who follows an address (kind 'followers'), or whom it follows ('following'), latest first. Each
+ * read goes by the address on the follows key or its followee index; banned wallets are left out.
+ */
+export async function accountFollows(db: QwoopDb, address: string, kind: 'followers' | 'following', limit: number, before?: string): Promise<{ accounts: FollowRow[]; next: string | null }> {
+  const m = before ? FOLLOW_CURSOR.exec(before) : null
+  const mine = kind === 'followers' ? sql`f.followee` : sql`f.follower`
+  const other = kind === 'followers' ? sql`f.follower` : sql`f.followee`
+  const r = await sql<{ address: string; us: string }>`
+    select ${other} as address, floor(extract(epoch from f.created_at) * 1000000)::bigint::text as us
+    from qwoop.follows f
+    left join qwoop.accounts a on a.address = ${other}
+    where ${mine} = ${address} and a.banned_at is null
+      ${m ? sql`and (floor(extract(epoch from f.created_at) * 1000000)::bigint, ${other}) < (${m[1]}::bigint, ${m[2]})` : sql``}
+    order by f.created_at desc, ${other} desc
+    limit ${limit + 1}`.execute(db)
+  const rows = r.rows.slice(0, limit)
+  const last = rows.at(-1)
+  return {
+    accounts: rows.map((x) => ({ address: x.address, at: Math.floor(Number(x.us) / 1_000_000) })),
+    next: r.rows.length > limit && last ? `${last.us}.${last.address}` : null,
+  }
+}
+
 export interface BuyOfTx {
   txid: string
   trader: string

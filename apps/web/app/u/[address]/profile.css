@@ -88,3 +88,32 @@
   .pf-head.with-banner .pf-actions { padding-top: 0; }
   .pf-edit-links { grid-template-columns: 1fr; }
 }
+
+/* Followers and Following open their lists (FollowList.tsx): the card is the button */
+/* the date needs more room than a count */
+.pf-stats { grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.4fr); }
+.pf-stat-btn { position: relative; cursor: pointer; }
+.pf-stat-btn:hover { background: var(--s2); }
+.pf-stat-btn button { font: inherit; color: inherit; padding: 0; background: none; border: 0; cursor: pointer; }
+.pf-stat-btn button::after { content: ''; position: absolute; inset: 0; border-radius: 16px; }
+.pf-stat-btn button:focus-visible::after { outline: 2px solid var(--brand); outline-offset: 2px; }
+.pf-dialog { margin: auto; padding: 0; border: 0; background: none; color: var(--tx); width: min(460px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); }
+.pf-dialog::backdrop { background: rgba(0, 6, 14, .78); }
+.pf-dialog-card { background: var(--s1); border: 1px solid var(--line2); border-radius: 20px; padding: 16px 18px 18px; max-height: calc(100dvh - 24px); overflow-y: auto; display: grid; gap: 12px; }
+.pf-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pf-dialog-head h2 { font-size: 18px; font-weight: 900; }
+.pf-dialog-head .pf-icon { margin: -6px -8px -6px 0; }
+.pf-dialog .seg2 { justify-self: start; }
+.pf-follows { list-style: none; padding: 0; display: grid; }
+.pf-follows li { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-top: 1px solid var(--line); }
+.pf-follow-row { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; border-radius: 10px; padding: 2px; }
+.pf-follow-row:hover b { text-decoration: underline; }
+.pf-follow-row .wdot { width: 36px; height: 36px; border-radius: 12px; flex: none; }
+.pf-follow-name { min-width: 0; display: grid; }
+.pf-follow-name b { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-follows .call-follow { flex: none; }
+@media (max-width: 760px) {
+  .pf-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* six cards fill three rows: first seen no longer takes a row on its own */
+  .pf-stats > div:last-child { grid-column: auto; }
+}
