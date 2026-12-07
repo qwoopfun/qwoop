@@ -184,7 +184,8 @@ export interface LeaderRow {
   volume: bigint
   trades: number
   /** Up to three launches: the largest positions held now (traders), the best earners (creators). */
-  top: { factoryAppId: bigint; launchId: bigint; assetId: bigint; ticker: string; name: string }[]
+  /** Up to three tokens, with the token's image (IPFS CID) for its logo; null when it has none. */
+  top: { factoryAppId: bigint; launchId: bigint; assetId: bigint; ticker: string; name: string; imageCid: string | null }[]
 }
 
 /**
@@ -266,10 +267,10 @@ export async function leaderboard(db: QwoopDb, kind: 'traders' | 'creators', per
     const ls = keys.map((k) => k.split(':')[1]!)
     const found = await db
       .selectFrom('launches')
-      .select(['factory_app_id', 'launch_id', 'asset_id', 'unit_name', 'name'])
+      .select(['factory_app_id', 'launch_id', 'asset_id', 'unit_name', 'name', 'image_cid'])
       .where(sql<boolean>`(factory_app_id, launch_id) in (select * from unnest(${fs}::bigint[], ${ls}::bigint[]))`)
       .execute()
-    for (const l of found) info.set(launchKey(l.factory_app_id, l.launch_id), { factoryAppId: l.factory_app_id, launchId: l.launch_id, assetId: l.asset_id, ticker: l.unit_name, name: l.name })
+    for (const l of found) info.set(launchKey(l.factory_app_id, l.launch_id), { factoryAppId: l.factory_app_id, launchId: l.launch_id, assetId: l.asset_id, ticker: l.unit_name, name: l.name, imageCid: l.image_cid })
   }
   return rows.map((r, i) => ({
     rank: i + 1,

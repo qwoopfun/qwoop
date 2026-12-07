@@ -118,7 +118,7 @@ export function LeaderboardBody({ period, onPeriod, demo, hues }: Props) {
                   <span className="lead-coins">
                     {r.top.map((c) => (
                       <Link key={c.assetId} href={`/t/${c.assetId}`} title={`${c.name} (${c.ticker})`} aria-label={`${c.name} (${c.ticker})`}>
-                        <TokenImage t={{ hue: hues?.[c.assetId] ?? hueOf(c.assetId), ticker: c.ticker, name: c.name, ...(hues?.[c.assetId] ? { image: demoImage(c.ticker) } : {}) }} size={18} />
+                        <TokenImage t={{ hue: hues?.[c.assetId] ?? hueOf(c.assetId), ticker: c.ticker, name: c.name, imageCid: c.imageCid ?? null, ...(hues?.[c.assetId] ? { image: demoImage(c.ticker) } : {}) }} size={18} />
                       </Link>
                     ))}
                     <span className="fine">{kind === 'traders' ? `${r.trades} ${r.trades === 1 ? 'trade' : 'trades'}` : `${r.trades} ${r.trades === 1 ? 'coin' : 'coins'}`}</span>

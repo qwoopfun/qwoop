@@ -10,7 +10,7 @@ import { REF_LEVELS, forgetRef, refLink } from '@/lib/referral'
 const SHARE_TEXT =
   'I trade on @qwoopfun, the launchpad and terminal on Algorand. Every launch opens with a Window where everyone gets the same price, and the network fee is on them on most trades.'
 
-/** Banners anyone can post with their link (docs/design/social/ref-kit.mjs renders them into public/kit). */
+/** Banners anyone can post with their link (docs/design/social/referral/ref-kit.mjs renders them into public/kit). */
 const KIT = [
   { slug: 'launch', alt: 'Launch and trade, made fun' },
   { slug: 'window', alt: 'The Window: every launch starts with one price for all' },

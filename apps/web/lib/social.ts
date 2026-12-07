@@ -50,7 +50,7 @@ export interface LeaderRow {
   profit: Micro
   volume: Micro
   trades: number
-  top: { factoryAppId: string; launchId: string; assetId: string; ticker: string; name: string }[]
+  top: { factoryAppId: string; launchId: string; assetId: string; ticker: string; name: string; imageCid?: string | null }[]
 }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
