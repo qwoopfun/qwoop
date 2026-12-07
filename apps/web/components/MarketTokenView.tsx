@@ -16,7 +16,9 @@ import { Chart } from './Chart'
 import { Missing } from './CoinsView'
 import { Name } from './Name'
 import { Flags, TokenAvatar } from './MarketView'
+import { CopyAsa } from './CopyAsa'
 import { PeraBadge } from './PeraBadge'
+import { PriceIn, UnitName, UnitSwitch, Worth } from './Usd'
 import { NotOfficial } from './NotOfficial'
 import { TokenLinks } from './TokenLinks'
 import { PresetRow, TradeHead } from './SwapSettings'
@@ -135,7 +137,7 @@ export function MarketTokenView({ asset }: { asset: string }) {
             {t.name?.trim() || label} <span className="ticker">{label}</span>
           </h1>
           <div className="coin-meta">
-            <span className="fine num">Asset {t.assetId}</span>
+            <CopyAsa asset={t.assetId} prefix="Asset" />
             <Flags t={t} />
             <PeraBadge asset={t.assetId} />
             {!t.verified && <NotOfficial ticker={label} name={t.name ?? ''} asset={t.assetId} />}
@@ -247,7 +249,7 @@ function MarketTabs({ t, label, trades, now }: { t: MarketToken; label: string; 
         </div>
       </div>
       <div role="tabpanel" id="mk-panel" aria-labelledby={`mk-tab-${tab}`}>
-        {tab === 'holders' ? <HoldersSection asset={t.assetId} label={label} /> : <TradesSection t={t} label={label} trades={trades} now={now} />}
+        {tab === 'holders' ? <HoldersSection asset={t.assetId} label={label} price={t.price !== null ? Number(t.price) : null} /> : <TradesSection t={t} label={label} trades={trades} now={now} />}
       </div>
     </section>
   )
@@ -262,19 +264,22 @@ function TradesSection({ t, label, trades, now }: { t: MarketToken; label: strin
       ) : (
         <div className="ctable-wrap" tabIndex={0} role="region" aria-label="Latest trades">
           <table className="ctable plain">
-            <caption className="sr-only">Latest trades, newest first. Price in ALGO per token.</caption>
+            <caption className="sr-only">Latest trades, newest first. Price per token.</caption>
             <thead>
               <tr>
                 <th scope="col">Age</th>
                 <th scope="col">Side</th>
                 <th scope="col" className="r">
-                  ALGO
+                  Value <UnitSwitch />
                 </th>
                 <th scope="col" className="r">
                   {label}
                 </th>
                 <th scope="col" className="r">
-                  Price <span className="unit">(ALGO)</span>
+                  Price{' '}
+                  <span className="unit">
+                    (<UnitName />)
+                  </span>
                 </th>
                 <th scope="col">Trader</th>
               </tr>
@@ -295,9 +300,13 @@ function TradesSection({ t, label, trades, now }: { t: MarketToken; label: strin
                       </span>
                     )}
                   </td>
-                  <td className="r num">{fmtAlgo(Number(x.algo) / 1e6)}</td>
+                  <td className="r num">
+                    <Worth algo={Number(x.algo) / 1e6} />
+                  </td>
                   <td className="r num">{fmtCompact(wholeTokens(x.tokens, t.decimals))}</td>
-                  <td className="r num">{fmtPrice(Number(x.price))}</td>
+                  <td className="r num">
+                    <PriceIn algo={Number(x.price)} />
+                  </td>
                   <td>
                     <Link prefetch={false} className="linkish who-link" href={`/u/${x.trader}`} title={x.trader}>
                       <WalletDot address={x.trader} />
@@ -318,7 +327,7 @@ function TradesSection({ t, label, trades, now }: { t: MarketToken; label: strin
 const HOLDER_LABEL = { pool: 'Tinyman pool', creator: 'Creator', reserve: 'Reserve' } as const
 
 /** The biggest wallets, read from the chain on demand (the API keeps them 10 minutes). */
-function HoldersSection({ asset, label }: { asset: string; label: string }) {
+function HoldersSection({ asset, label, price }: { asset: string; label: string; price: number | null }) {
   const [h, setH] = useState<MarketHolders | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   useEffect(() => {
@@ -358,6 +367,11 @@ function HoldersSection({ asset, label }: { asset: string; label: string }) {
                   <th scope="col" className="r">
                     Share <span className="unit">(%)</span>
                   </th>
+                  {price !== null && h.decimals !== null && (
+                    <th scope="col" className="r">
+                      Value <UnitSwitch />
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -379,6 +393,11 @@ function HoldersSection({ asset, label }: { asset: string; label: string }) {
                     </td>
                     <td className="r num">{h.decimals !== null ? fmtCompact(wholeTokens(x.amount, h.decimals)) : x.amount}</td>
                     <td className="r num">{x.bps === null ? <span className="mut" title="The reserve holds the supply not issued yet">not circulating</span> : pct(x.bps)}</td>
+                    {price !== null && h.decimals !== null && (
+                      <td className="r num">
+                        {x.bps === null ? <span className="mut">–</span> : <Worth algo={wholeTokens(x.amount, h.decimals) * price} compact />}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

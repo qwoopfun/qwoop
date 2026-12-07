@@ -1,6 +1,6 @@
 'use client'
 
-import { fmtAlgo, fmtCompact, fmtUsd, fmtUsdCompact } from '@/lib/format'
+import { fmtAlgo, fmtCompact, fmtPrice, fmtUsd, fmtUsdCompact } from '@/lib/format'
 import { useAlgoUsd } from '@/lib/usd'
 import { useValueUnit } from '@/lib/valueUnit'
 
@@ -32,6 +32,21 @@ export function Worth({ algo, signed = false, compact = false }: { algo: number;
   if (usd === null) return <>{algoText}</>
   const usdText = `${sign}${compact && a * usd >= 10_000 ? fmtUsdCompact(a * usd) : fmtUsd(a * usd)}`
   return unit === 'usd' ? <span title={algoText}>{usdText}</span> : <span title={usdText}>{algoText}</span>
+}
+
+/** A price in ALGO per token, in the unit the user picked (dollars once known), the other on hover. */
+export function PriceIn({ algo }: { algo: number }) {
+  const usd = useAlgoUsd()
+  const [unit] = useValueUnit()
+  if (usd === null || unit === 'algo') return <span title={usd === null ? undefined : fmtUsd(algo * usd)}>{fmtPrice(algo)}</span>
+  return <span title={`${fmtPrice(algo)} ALGO`}>{fmtUsd(algo * usd)}</span>
+}
+
+/** The unit name for a column of PriceIn or Worth figures: "$" or "ALGO". */
+export function UnitName() {
+  const usd = useAlgoUsd()
+  const [unit] = useValueUnit()
+  return <>{usd !== null && unit === 'usd' ? '$' : 'ALGO'}</>
 }
 
 /** The ALGO / $ switch for Worth figures: one choice for the whole site, kept in the browser. */

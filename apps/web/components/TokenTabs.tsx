@@ -2,11 +2,11 @@
 
 import Link from 'next/link'
 import { useState } from 'react'
-import { fmtAge, fmtAlgo, fmtBps, fmtPrice, fmtTokens } from '@/lib/format'
+import { fmtAge, fmtBps, fmtTokens } from '@/lib/format'
 import type { TokenView } from '@/lib/view'
 import { WalletDot } from './bits'
 import { Name } from './Name'
-import { UnitSwitch, Worth } from './Usd'
+import { PriceIn, UnitName, UnitSwitch, Worth } from './Usd'
 
 /** A holder's latest call or on-chain thesis, shown in the holders table. */
 export interface HolderNote {
@@ -72,9 +72,13 @@ export function TokenTabs({ ticker, now, trades, holders, holderCount, price, tr
               <div className="drow dhead">
                 <span>Side</span>
                 <span>Trader</span>
-                <span className="r">ALGO</span>
+                <span className="r">
+                  Value <UnitSwitch />
+                </span>
                 <span className="r">{ticker}</span>
-                <span className="r">Price (ALGO)</span>
+                <span className="r">
+                  Price (<UnitName />)
+                </span>
                 <span className="r">Age</span>
               </div>
             )}
@@ -89,9 +93,13 @@ export function TokenTabs({ ticker, now, trades, holders, holderCount, price, tr
                     <Name address={r.trader} />
                   </Link>
                 </span>
-                <span className="r tnum">{fmtAlgo(r.algo)}</span>
+                <span className="r tnum">
+                  <Worth algo={r.algo} />
+                </span>
                 <span className="r tnum">{fmtTokens(r.tokens)}</span>
-                <span className="r tnum">{fmtPrice(r.price)}</span>
+                <span className="r tnum">
+                  <PriceIn algo={r.price} />
+                </span>
                 <span className="r tnum mut">{fmtAge(now - r.time)}</span>
               </div>
             ))}

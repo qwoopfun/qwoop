@@ -253,6 +253,42 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
     if (ready) toNow()
   }, [ready, iv, unit])
 
+  // the zoom and scroll buttons under the plot (as on TradingView): zoom keeps the middle in place,
+  // a step moves a fifth of the width, reset goes back to the first view (bar width, newest candle,
+  // price axis on automatic), also with Alt+R
+  const zoom = (f: number) => {
+    const ts = chart.current?.timeScale()
+    const r = ts?.getVisibleLogicalRange()
+    if (!ts || !r) return
+    const mid = (r.from + r.to) / 2
+    const half = ((r.to - r.from) / 2) * f
+    ts.setVisibleLogicalRange({ from: mid - half, to: mid + half })
+  }
+  const step = (dir: -1 | 1) => {
+    const ts = chart.current?.timeScale()
+    const r = ts?.getVisibleLogicalRange()
+    if (!ts || !r) return
+    ts.scrollToPosition(ts.scrollPosition() + dir * Math.max(1, Math.round((r.to - r.from) / 5)), true)
+  }
+  const resetView = () => {
+    chart.current?.timeScale().applyOptions({ barSpacing: 9 })
+    toNow()
+  }
+  const resetRef = useRef(resetView)
+  resetRef.current = resetView
+  useEffect(() => {
+    if (!ready) return
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.code !== 'KeyR') return
+      const t = e.target as HTMLElement | null
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return
+      e.preventDefault()
+      resetRef.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [ready])
+
   useEffect(() => {
     if (!ready) return
     candleS.current?.applyOptions({ visible: mode === 'candles' })
@@ -367,6 +403,38 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
       </div>
       <div className="chart-plot">
         <div ref={plot} className="chart-canvas" style={{ height: H }} role="img" aria-label={`Price chart, ${inUsd ? 'US dollars' : 'ALGO'} per token, ${iv} candles`} />
+        {ready && (
+          <div className="chart-nav" role="group" aria-label="Chart view">
+            <button type="button" onClick={() => zoom(1.25)} aria-label="Zoom out" title="Zoom out">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                <path d="M6 12h12" />
+              </svg>
+            </button>
+            <button type="button" onClick={() => zoom(0.8)} aria-label="Zoom in" title="Zoom in">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                <path d="M6 12h12M12 6v12" />
+              </svg>
+            </button>
+            <span className="chart-nav-gap" aria-hidden="true" />
+            <button type="button" onClick={() => step(-1)} aria-label="Scroll back in time" title="Scroll left">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="m14.5 6-6 6 6 6" />
+              </svg>
+            </button>
+            <button type="button" onClick={() => step(1)} aria-label="Scroll forward in time" title="Scroll right">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="m9.5 6 6 6-6 6" />
+              </svg>
+            </button>
+            <span className="chart-nav-gap" aria-hidden="true" />
+            <button type="button" onClick={resetView} aria-label="Reset chart view" title="Reset chart view (Alt+R)" aria-keyshortcuts="Alt+R">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M5.5 13a6.5 6.5 0 1 0 2-5.2" />
+                <path d="M5 4v4.5h4.5" />
+              </svg>
+            </button>
+          </div>
+        )}
         {marks.length > 0 && (
           <div className="chart-marks">
             {marks.map(({ s, list, x, top }) => {

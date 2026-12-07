@@ -13,6 +13,7 @@ import type { TokenView } from '@/lib/view'
 import { vestingWords } from '@/lib/vesting'
 import { callBadge, callDomId, thesisDomId } from './CallsFeed'
 import { ThesisFeed } from './ThesisFeed'
+import { CopyAsa } from './CopyAsa'
 import { PeraBadge } from './PeraBadge'
 import { TokenLinks } from './TokenLinks'
 import { UsdCompact } from './Usd'
@@ -152,7 +153,7 @@ export function TokenPageView({ t, now, demo, panel, theses, graduating, calls, 
             <Creator address={t.creator} history />
             <span>{fmtAge(now - t.launchTime)} ago</span>
             <span>ALGO pair</span>
-            <span className="tnum">ASA {t.asset}</span>
+            {demo ? <span className="tnum">ASA {t.asset}</span> : <CopyAsa asset={t.asset} />}
             {!demo && <PeraBadge asset={t.asset} />}
             {/* the creator's website, X, Telegram and Discord; the creator's wallet edits them here */}
             <TokenLinks key={t.asset} asset={t.asset} links={t.links} editor={t.creator} />

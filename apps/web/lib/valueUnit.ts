@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react'
 /**
  * The unit holdings are valued in (your position, the holders' column, the positions table): ALGO
  * or dollars, picked by the user and kept in localStorage, shared by every place that shows one.
- * Prices themselves stay in ALGO; the chart has its own switch.
+ * The trades tables price each trade in it too (community feedback, 7 Dec); the chart has its own switch.
  */
 export type ValueUnit = 'algo' | 'usd'
 

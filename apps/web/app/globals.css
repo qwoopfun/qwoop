@@ -455,6 +455,11 @@ a.lrow:hover { background: var(--s1); }
 .coin-copy { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; color: var(--mut); position: relative; }
 .coin-copy::after { content: ""; position: absolute; inset: -6px; }
 .coin-copy:hover { color: var(--tx); background: var(--s2); }
+.asa-copy { display: inline-flex; align-items: center; gap: 5px; font: inherit; color: inherit; background: none; border: 0; padding: 2px 6px; margin: -2px -6px; border-radius: 6px; cursor: pointer; position: relative; }
+.asa-copy:hover { color: var(--tx); background: var(--s2); }
+.asa-copy.on { color: var(--up); }
+.asa-copy-tip:empty { display: none; }
+.asa-copy-tip { font-size: 11px; font-weight: 800; }
 .miss { color: var(--mut); font-size: 12px; font-weight: 700; border-bottom: 1px dotted var(--line2); cursor: help; }
 .cspark { display: block; }
 .cspark .line { fill: none; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
@@ -969,6 +974,12 @@ span.pera-flag { cursor: help; }
 
 /* calls on the chart */
 .chart-plot { position: relative; }
+.chart-nav { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: 6px; opacity: 0; transition: opacity .15s ease; }
+.chart-plot:hover .chart-nav, .chart-nav:focus-within { opacity: 1; }
+.chart-nav button { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; color: var(--tx); background: rgba(29, 58, 87, .85); border: 1px solid var(--line2); cursor: pointer; }
+.chart-nav button:hover { background: var(--line2); }
+.chart-nav-gap { width: 6px; }
+@media (hover: none) { .chart-nav { opacity: .85; bottom: 30px; } .chart-nav button { width: 30px; height: 30px; } }
 .chart-marks { position: absolute; inset: 0; pointer-events: none; }
 .cmark { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; z-index: 1; }
 .cmark:hover, .cmark:focus-within { z-index: 3; }
