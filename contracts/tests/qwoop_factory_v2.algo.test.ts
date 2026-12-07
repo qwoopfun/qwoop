@@ -731,6 +731,12 @@ describe('properties (random deposits, sells and claim times)', () => {
             h.optIn(w)
             if (n(h.f.depositOf(h.lid, w)) === 0n && n(h.f.balanceOf(h.lid, w)) === 0n) continue
             const bal = n(h.f.balanceOf(h.lid, w))
+            // a wallet that already sold all it had unlocked, with nothing more vested since: the claim is refused
+            const v = h.vesting(w)
+            if (bal === 0n && v.share > 0n && C.windowVested(shares[i], T0, now) === out[i]) {
+              rejects(() => h.claimTokens(w, w), /nothing to claim/)
+              continue
+            }
             const got = h.claimTokens(w, w)
             out[i] += got - bal
             check()
@@ -746,7 +752,11 @@ describe('properties (random deposits, sells and claim times)', () => {
           expect(h.curve().windowReleased).toBe(shares.reduce((s, x) => s + x, 0n))
         },
       ),
-      { numRuns: 150 },
+      {
+        numRuns: 150,
+        // found by CI on 7 Dec (seed -1505958470): one deposit sells all of its unlocked 25%, then graduation at once
+        examples: [[[100_000n], [{ kind: 'sell', who: 0, part: 100 }], true]],
+      },
     )
   }, 600_000)
 })

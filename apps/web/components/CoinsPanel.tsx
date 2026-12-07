@@ -232,7 +232,8 @@ export function CoinsBody({ demo, now: demoNow }: { demo?: readonly CoinRow[] | 
       <NextToBond demo={demo} />
       {!demo && <Upcoming />}
       <div className="cp-tabs">
-        <div className="ptabs scroll" role="group" aria-label="Sort coins">
+        {/* the tabs wrap instead of scrolling, so the Socials button never covers one */}
+        <div className="ptabs cp-ptabs" role="group" aria-label="Sort coins">
           {PANEL_TABS.map((t) => (
             <button key={t} type="button" className={t === tab ? 'on' : ''} aria-pressed={t === tab} onClick={() => setTab(t)}>
               {TABS[t]}

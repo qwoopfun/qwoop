@@ -1162,3 +1162,5 @@ a.ntb:hover { border-color: var(--up); }
 .cp-name:has(.cp-socials) { display: flex; align-items: center; }
 .cp-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .cp-socials { flex: none; }
+.cp-tabs { align-items: flex-start; }
+.cp-tabs .cp-ptabs { flex-wrap: wrap; row-gap: 4px; }
