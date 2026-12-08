@@ -16,6 +16,10 @@ export const POSTS: Meme[] = [
   { slug: 'referral', alt: 'Referrals: 20%, 3% and 2% of the Qwoop fee' },
   { slug: 'launch-explained', alt: 'Launch a token in one transaction' },
   { slug: 'safety', alt: 'Stay safe: never share your recovery words' },
+  { slug: 'competition-steps', alt: 'Win 1,000 ALGO: the utility competition in three steps' },
+  { slug: 'first-buy', alt: 'Your first buy on qwoop.fun' },
+  { slug: 'calls-explained', alt: 'How calls work' },
+  { slug: 'graduation-explained', alt: 'How a token graduates to Tinyman' },
 ]
 
 export const AI_MEMES: Meme[] = [
@@ -35,6 +39,16 @@ export const AI_MEMES: Meme[] = [
   { slug: 'launch', alt: 'Launch day on qwoop.fun' },
   { slug: 'frens', alt: 'To everyone building on Algorand' },
   { slug: 'gn', alt: 'gn. The chain never sleeps' },
+  { slug: 'trophy', alt: '1,000 ALGO for the best utility' },
+  { slug: 'santa', alt: 'Christmas on Algorand' },
+  { slug: 'detective', alt: 'Check the asset ID: $QWOOP is 3802719869' },
+  { slug: 'dm', alt: 'The team never DMs you first' },
+  { slug: 'gym', alt: 'Building every day' },
+  { slug: 'reading', alt: 'All the code is public' },
+  { slug: 'quantum', alt: 'Post-quantum keys on Algorand' },
+  { slug: 'painter', alt: 'Make your own memes' },
+  { slug: 'plane', alt: 'Come say gm in the chat' },
+  { slug: 'calls', alt: 'Post a call: your thesis next to your real position' },
 ]
 
 export const MEMES: Meme[] = [
