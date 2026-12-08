@@ -6,6 +6,37 @@
 
 export type Meme = { slug: string; alt: string }
 
+/** Qwoopy in 2D scenes (docs/design/memes/ai-memes.mjs): public/memes/qwoopy-ai-<slug>.png. Explainers first. */
+export const POSTS: Meme[] = [
+  { slug: 'how-to-buy', alt: 'How to buy $QWOOP in three steps' },
+  { slug: 'pera-setup', alt: 'Pera Wallet in 2 minutes' },
+  { slug: 'verified', alt: 'The real $QWOOP: blue check, asset ID 3802719869' },
+  { slug: 'window-explained', alt: 'How the Window works' },
+  { slug: 'burn-explained', alt: 'Where the fees go: buyback and burn' },
+  { slug: 'referral', alt: 'Referrals: 20%, 3% and 2% of the Qwoop fee' },
+  { slug: 'launch-explained', alt: 'Launch a token in one transaction' },
+  { slug: 'safety', alt: 'Stay safe: never share your recovery words' },
+]
+
+export const AI_MEMES: Meme[] = [
+  { slug: 'surf', alt: 'Qwoopy surfing: Algorand, final in about 3 seconds' },
+  { slug: 'gm', alt: 'gm, Algorand' },
+  { slug: 'pear', alt: 'Qwoopy hugging a pear: verified on Pera' },
+  { slug: 'chill', alt: 'Qwoopy on a beach chair: network fees on us' },
+  { slug: 'bouncer', alt: 'Qwoopy the bouncer: snipers at the Window' },
+  { slug: 'window', alt: 'Me watching the Window close' },
+  { slug: 'cooking', alt: 'The devs right now: cooking' },
+  { slug: 'bonfire', alt: 'Every buyback: $QWOOP burned' },
+  { slug: 'falcon', alt: 'Treasury on post-quantum Falcon keys' },
+  { slug: 'zen', alt: "The contracts can't be changed" },
+  { slug: 'graduation', alt: 'Graduated to Tinyman' },
+  { slug: 'shipping', alt: 'Shipping at 3 am' },
+  { slug: 'wen', alt: "wen new feature? When it's tested" },
+  { slug: 'launch', alt: 'Launch day on qwoop.fun' },
+  { slug: 'frens', alt: 'To everyone building on Algorand' },
+  { slug: 'gn', alt: 'gn. The chain never sleeps' },
+]
+
 export const MEMES: Meme[] = [
   { slug: 'meet', alt: 'Meet Qwoopy, the Qwoop mascot' },
   { slug: 'gm-algorand', alt: 'gm, Algorand' },
