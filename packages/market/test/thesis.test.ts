@@ -36,7 +36,8 @@ describe('parseThesis', () => {
     expect(parseThesis(thesisNote('buy', 'ă'.repeat(THESIS_MAX_CHARS)))?.body).toHaveLength(THESIS_MAX_CHARS)
     expect(parseThesis(thesisNote('buy', 'a'.repeat(THESIS_MAX_CHARS + 1)))).toBeNull()
     // 4-byte characters: the 1 KiB note (Algorand's limit) binds before the character limit
-    expect(parseThesis(thesisNote('buy', '🚀'.repeat(200)))).not.toBeNull()
+    // (with a few words in front: a thesis of emoji alone is refused as empty since 8 Dec)
+    expect(parseThesis(thesisNote('buy', 'to the moon ' + '🚀'.repeat(200)))).not.toBeNull()
     expect(parseThesis(thesisNote('buy', '🚀'.repeat(THESIS_MAX_CHARS)))).toBeNull()
   })
 

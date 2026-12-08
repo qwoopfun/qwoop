@@ -3,7 +3,7 @@ import { type AlgorandClient, microAlgo, populateAppCallResources } from '@algor
 import type { AppClient } from '@algorandfoundation/algokit-utils/types/app-client'
 import rewardsSpec from '@qwoop/contracts/artifacts/qwoop_rewards/QwoopRewards.arc56.json' with { type: 'json' }
 import { currentFactory } from '@qwoop/db'
-import { PACT_MAINNET, PACT_SWAP_SELECTOR, type PactPool, decodeFactoryLogs, pactPoolOf, pactSwapOut, parseThesis, poolProgram, thesisNote, type ThesisKind, windowClaimHold } from '@qwoop/market'
+import { PACT_MAINNET, PACT_SWAP_SELECTOR, type PactPool, decodeFactoryLogs, pactPoolOf, pactSwapOut, parseThesis, poolProgram, textProblem, thesisNote, type ThesisKind, windowClaimHold } from '@qwoop/market'
 import { sql } from 'kysely'
 import { MAINNET_GENESIS_HASH } from '../startup.js'
 import algosdk from 'algosdk'
@@ -428,6 +428,8 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
 
   function note(kind: ThesisKind, thesis: string | undefined): Uint8Array | undefined {
     if (thesis === undefined || thesis.trim() === '') return undefined
+    const problem = textProblem(thesis)
+    if (problem !== null) throw new Refused(problem)
     const n = thesisNote(kind, thesis)
     if (parseThesis(n) === null) throw Object.assign(new Error('thesis_invalid'), { statusCode: 400 })
     return n

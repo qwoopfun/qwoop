@@ -3,6 +3,7 @@ import type { QwoopDb } from '@qwoop/db'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { type RawBuilder, sql } from 'kysely'
 import { z } from 'zod'
+import { textProblem } from '@qwoop/market'
 import { factoryField, resolveFactory } from '../launch.js'
 import { SESSION_COOKIE, sessionAddress } from '../session.js'
 import { type Position, hasPosition, marketCap, positionKey, positionsFor } from '../social.js'
@@ -217,10 +218,21 @@ export const callsMeRoutes: FastifyPluginAsync = async (app) => {
     const length = [...body].length
     if (length === 0) return reply.code(400).send({ error: 'call_empty', message: 'Write something first.' })
     if (length > CALL_MAX) return reply.code(400).send({ error: 'call_too_long', message: `A call is at most ${CALL_MAX} characters.` })
+    const problem = textProblem(body)
+    if (problem !== null) return reply.code(400).send({ error: 'call_refused', message: problem })
     const launch = await db.selectFrom('launches').select('launch_id').where('factory_app_id', '=', factory).where('launch_id', '=', input.launchId).executeTakeFirst()
     if (launch === undefined) return reply.code(404).send({ error: 'launch_not_found' })
     const pos = (await positionsFor(db, [{ address: req.caller, factory, launchId: input.launchId }])).get(positionKey(req.caller, factory, input.launchId))
     if (!hasPosition(pos)) return reply.code(403).send({ error: 'not_holding', message: NOT_HOLDING })
+    // the same text from the same wallet within a day is a repeat, not a new call (8 Dec)
+    const repeat = await db
+      .selectFrom('posts')
+      .select('id')
+      .where('author', '=', req.caller)
+      .where(sql<boolean>`lower(body) = lower(${body})`)
+      .where('created_at', '>', new Date(Date.now() - 24 * 3600_000))
+      .executeTakeFirst()
+    if (repeat !== undefined) return reply.code(409).send({ error: 'call_repeat', message: 'You already posted this call today.' })
     const id = randomUUID()
     // created_at in milliseconds, so the feed's cursor (ms + id) is exact
     await db.insertInto('posts').values({ id, factory_app_id: factory, launch_id: input.launchId, author: req.caller, parent_id: null, body, created_at: new Date() }).execute()

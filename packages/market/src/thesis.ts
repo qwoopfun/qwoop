@@ -4,6 +4,8 @@
  * Format (ARC-2): `qwoop/v1:j{"k":"buy","b":"why I bought"}`.
  */
 
+import { textProblem } from './moderate.js'
+
 export const THESIS_PREFIX = 'qwoop/v1:j'
 export const THESIS_MAX_CHARS = 280
 
@@ -41,6 +43,8 @@ export function parseThesis(note: Uint8Array): ParsedThesis | null {
   const body = b.replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩]/g, ' ').replace(/\s+/g, ' ').trim()
   if (body.length === 0 || [...body].length > THESIS_MAX_CHARS) return null
   if (BLOCKED.some((re) => re.test(body))) return null
+  // slurs, insults, bare links and empty text never make it into the index either (8 Dec)
+  if (textProblem(body) !== null) return null
   return { kind: k, body }
 }
 

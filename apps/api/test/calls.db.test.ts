@@ -130,6 +130,26 @@ describe('calls', () => {
     expect(valueMicro(600_000_000_000n, PRICE)).toBe(12_000_000n)
   })
 
+  it('refuses insults, slurs, bare links and a repeat of the same call within a day, saving nothing', async () => {
+    // from another address, so these four don't use up the hourly post limit the other tests share
+    const post = async (body: string) => {
+      const r = await app.inject({ method: 'POST', url: '/v1/me/calls', payload: { launchId: '1', body }, remoteAddress: '10.9.9.9', headers: { origin: ORIGIN, cookie: cookie[BOB]! } })
+      return { status: r.statusCode, body: r.json() as Json }
+    }
+    const before = (await db.selectFrom('posts').select(db.fn.countAll<number>().as('n')).executeTakeFirstOrThrow()).n
+    const insult = await post('Eat shit you assholes')
+    expect(insult.status).toBe(400)
+    expect(insult.body.error).toBe('call_refused')
+    expect((await post('n1gg3rs')).body.error).toBe('call_refused')
+    expect((await post('ipfs://bafybeicthl47jv7sj6fjxfbsgzffmncxszxst4zxl7erwtrtklmox7uwea')).body.error).toBe('call_refused')
+    // Bob already posted this one in the test above
+    const again = await post('the window was fair and the creator share is locked.')
+    expect(again.status).toBe(409)
+    expect(again.body.error).toBe('call_repeat')
+    const after = (await db.selectFrom('posts').select(db.fn.countAll<number>().as('n')).executeTakeFirstOrThrow()).n
+    expect(Number(after)).toBe(Number(before))
+  })
+
   it('gives each position on the profile its cost and profit: the average buy price is spent / bought', async () => {
     const r = await req('GET', `/v1/accounts/${BOB}/positions`)
     const frog = (r.body.positions as Json[]).find((p) => p.launchId === '1')!
