@@ -39,13 +39,23 @@ const EST = 'Valued at the last indexed price. Selling would move the price and 
 
 type Tone = 'up' | 'dn' | 'wait' | 'flat'
 
-/** The big number at the top right of the coin slip: the profit in %, else what the call is waiting for. */
+/**
+ * The big number at the top right of the coin slip: how the coin moved since the call (9 Dec: it was the
+ * author's profit on the whole position, so an old holder's call of a 1.08x move read "+2,752%"). The
+ * author's profit stays in the row below. A call without a market cap at posting falls back to the profit.
+ */
 function headline(p: CallPosition | null, x: number | null): { text: string; tone: Tone; title?: string } {
   if (p?.reason === 'window_open') return { text: 'Window', tone: 'wait', title: 'Every depositor pays one price when the Window closes' }
-  if (p && p.profitBps !== null) return { text: fmtPct(p.profitBps / 100), tone: p.profitBps > 0 ? 'up' : p.profitBps < 0 ? 'dn' : 'flat', title: EST }
-  if (x !== null && Math.abs(x - 1) >= 0.005) return { text: `${fmtX(x)}`, tone: x > 1 ? 'up' : x < 1 ? 'dn' : 'flat', title: 'Market cap now against the market cap when the call was posted' }
+  if (x !== null) {
+    const tone: Tone = x >= 1.005 ? 'up' : x <= 0.995 ? 'dn' : 'flat'
+    return { text: moveText(x), tone, title: 'How the market cap moved since the call was posted' }
+  }
+  if (p && p.profitBps !== null) return { text: fmtPct(p.profitBps / 100), tone: p.profitBps > 0 ? 'up' : p.profitBps < 0 ? 'dn' : 'flat', title: `The author's profit on their position. ${EST}` }
   return { text: '—', tone: 'flat' }
 }
+
+/** A move since the call: a percent under 2x ("+8.0%", "−12%"), a multiple from 2x up ("2.4x"). */
+const moveText = (x: number) => (x >= 2 ? fmtX(x) : fmtPct((x - 1) * 100))
 
 /** A call's position in one short label (profit %, "Window", or the market cap multiple): the chart markers and the holders table use it. */
 export function callBadge(c: CallItem): { text: string; tone: Tone; title?: string } {
@@ -101,13 +111,15 @@ function Stats({ p, ticker }: { p: CallPosition | null; ticker: string }) {
         <b className="tnum">{pos}</b>
       </span>
       <span className="slip-stat r">
-        <span className="fine">Profit</span>
+        <span className="fine">Author&apos;s profit</span>
         {profit === null ? (
           <b className="mut" title={p.reason === 'no_indexed_buys' ? 'These tokens arrived by transfer: their cost is not on the indexed trades.' : undefined}>
             {p.reason === 'no_indexed_buys' ? 'cost unknown' : 'no position'}
           </b>
         ) : (
-          <b className={`tnum ${profit > 0 ? 'up' : profit < 0 ? 'dn' : ''}`}>{signed(profit)}</b>
+          <b className={`tnum ${profit > 0 ? 'up' : profit < 0 ? 'dn' : ''}`} title={p.profitBps !== null ? `${fmtPct(p.profitBps / 100)} on the author's position. ${EST}` : EST}>
+            {signed(profit)}
+          </b>
         )}
       </span>
     </>
@@ -282,7 +294,6 @@ export function CallCard({ call: c, hue, now, actions, demo, compact = false }: 
                 →
               </span>
               <b className="tnum"><UsdCompact algo={mc} unit={false} /></b> <span className="fine">MC</span>
-              {x !== null && Math.abs(x - 1) >= 0.005 && <span className={`slip-x ${x > 1 ? 'up' : x < 1 ? 'dn' : ''}`}>{fmtX(x)}</span>}
             </>
           ) : (
             <>

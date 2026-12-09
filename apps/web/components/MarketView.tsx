@@ -4,10 +4,10 @@ import { useWallet } from '@/lib/wallet'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useId, useState } from 'react'
-import { API, type MarketToken, api } from '@/lib/api'
+import { API, type MarketToken, NETWORK, api } from '@/lib/api'
 import { parseAlgo } from '@/lib/coins'
 import { fmtAge, fmtCompact, fmtPct, fmtPrice, fmtUsd, fmtUsdCompact } from '@/lib/format'
-import { MARKET_SORTS, MIN_LIQUIDITY_CHOICES, type MarketQuery, SORT_HINT, SORT_LABEL, marketApiQuery, marketHref, parseMarketQuery, tokenLabel, tokenWarnings } from '@/lib/market'
+import { MAINNET_USDC, MARKET_SORTS, MIN_LIQUIDITY_CHOICES, type MarketQuery, SORT_HINT, SORT_LABEL, marketApiQuery, marketHref, parseMarketQuery, tokenLabel, tokenWarnings, usdChangeBps } from '@/lib/market'
 import { sized } from '@/lib/image'
 import { marketNotOfficial } from '@/lib/reserved'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
@@ -116,6 +116,8 @@ export function MarketView() {
   const [failed, setFailed] = useState(false)
   const [algoUsd, setAlgoUsd] = useState<number | null>(null)
   const [alarm, setAlarm] = useState(false)
+  // USDC's 24 h change in ALGO turns the ALGO changes into dollar changes (mainnet only)
+  const [usdcBps, setUsdcBps] = useState<{ bps: number | null; at: number } | null>(null)
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000))
   const [search, setSearch] = useState(query.q)
   const searchId = useId()
@@ -132,6 +134,20 @@ export function MarketView() {
         setList(r.tokens)
         setAlgoUsd(r.algoUsd ?? null)
         setAlarm(r.alarm === true)
+        if (NETWORK === 'mainnet') {
+          const inList = r.tokens.find((x) => x.assetId === MAINNET_USDC)
+          if (inList) setUsdcBps({ bps: inList.change24hBps, at: Date.now() })
+          else
+            setUsdcBps((u) => {
+              // not in this list: read it on its own, at most once a minute
+              if (u === null || Date.now() - u.at > 60_000)
+                void api
+                  .marketToken(MAINNET_USDC)
+                  .then((x) => alive && setUsdcBps({ bps: x.token.change24hBps, at: Date.now() }))
+                  .catch(() => {})
+              return u ?? { bps: null, at: Date.now() }
+            })
+        }
         setNow(Math.floor(Date.now() / 1000))
         setFailed(false)
       } catch {
@@ -237,7 +253,7 @@ export function MarketView() {
           <p className="lead">Every token with a Tinyman v2 or Pact pool on Algorand, whoever launched it. Live from the chain.</p>
         </div>
         <Link className="btn" href="/coins">
-          Qwoop launches
+          Only Qwoop launches <span aria-hidden>→</span>
         </Link>
       </header>
 
@@ -373,7 +389,12 @@ export function MarketView() {
                     </th>
                     <td className="r num c-mc">{t.price !== null ? price(Number(t.price)) : <Missing label="n/a" why="No trade with the pool's reserves yet" />}</td>
                     <td className="r num c-chg">
-                      {t.change24hBps !== null ? <span className={t.change24hBps >= 0 ? 'up' : 'dn'}>{fmtPct(t.change24hBps / 100)}</span> : <Missing label="No trades" why="No trade in the last 24 hours to compare with" />}
+                      {(() => {
+                        if (t.change24hBps === null) return <Missing label="No trades" why="No trade in the last 24 hours to compare with" />
+                        const bps = inUsd ? usdChangeBps(t.change24hBps, usdcBps?.bps ?? null) : t.change24hBps
+                        if (bps === null) return <Missing label="n/a" why="The dollar change needs the USDC pool's change too" />
+                        return <span className={bps >= 0 ? 'up' : 'dn'}>{fmtPct(bps / 100)}</span>
+                      })()}
                     </td>
                     <td className="r num c-liq">{t.liquidityAlgo !== null ? big(Number(t.liquidityAlgo) / 1e6) : <Missing label="n/a" why="The pool's reserves are not known yet" />}</td>
                     <td className="r num c-vol">{big(Number(t.volume24hAlgo))}</td>

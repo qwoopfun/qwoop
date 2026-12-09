@@ -137,7 +137,8 @@ export function BurnView() {
           <h2>Burned for good</h2>
           <p className="bn-v tnum">{data ? fmtCompact(shown) : '…'} QWOOP</p>
           <p className="bn-c tnum">{data ? `${pct.toFixed(2)}% of the supply` : ''}</p>
-          {data && inVault !== null && inVault > burned && <p className="bn-c tnum">{fmtCompact(burned)} by buybacks, {fmtCompact(inVault - burned)} at graduation</p>}
+          {/* a blank line while loading, so the cards do not grow when this one arrives */}
+          {!data ? <p className="bn-c" aria-hidden /> : inVault !== null && inVault > burned && <p className="bn-c tnum">{fmtCompact(burned)} by buybacks, {fmtCompact(inVault - burned)} at graduation</p>}
         </div>
         <div className="bn-w">
           <h2>Worth now</h2>
@@ -156,10 +157,11 @@ export function BurnView() {
         </div>
       </section>
 
-      {data && data.hourly.length >= 2 && (
+      {/* the card is there while loading, at the chart's height, so the table under it does not jump (9 Dec: CLS 0.46) */}
+      {(!data || data.hourly.length >= 2) && (
         <section className="bn-card" aria-label="Burned over time">
           <h2>Burned in the last 30 days, added up</h2>
-          <BurnChart hourly={data.hourly} />
+          {data ? <BurnChart hourly={data.hourly} /> : <div className="bn-chart" aria-hidden />}
         </section>
       )}
 

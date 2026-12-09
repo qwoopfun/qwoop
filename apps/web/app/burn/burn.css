@@ -8,7 +8,7 @@
 .bn-w { display: flex; flex-direction: column; gap: 6px; background: var(--s1); border: 1px solid var(--line2); border-radius: 18px; padding: 16px; min-width: 0; }
 .bn-w h2 { font-size: 13px; font-weight: 800; color: var(--mut); }
 .bn-v { font-size: 26px; font-weight: 900; letter-spacing: -.02em; line-height: 1.1; overflow-wrap: anywhere; }
-.bn-c { font-size: 13px; font-weight: 700; color: var(--mut); }
+.bn-c { font-size: 13px; font-weight: 700; color: var(--mut); min-height: 1.4em; }
 .bn-w-main { background: linear-gradient(160deg, rgba(255, 122, 69, .18), var(--s1) 70%); border-color: rgba(255, 122, 69, .45); }
 .bn-w-main .bn-v { color: #ff9a6b; }
 .bn-card { background: var(--s1); border: 1px solid var(--line2); border-radius: 20px; padding: 16px; margin-bottom: 16px; min-width: 0; }

@@ -14,6 +14,8 @@ import { UsdCompact } from './Usd'
 /** The /coins table's tabs, without "Last trade" (the panel is narrow); the rows and their order come from lib/coins. */
 const PANEL_TABS = (Object.keys(TABS) as Tab[]).filter((t) => t !== 'lasttrade')
 const SOCIALS_KEY = 'qwoop:coins:socials'
+const HOME_ROWS = 20
+const MIN_TRENDING = 5
 const REFRESH_MS = 8_000 // the indexer writes about every 8 s: a faster poll mostly fetches the same rows
 
 /**
@@ -80,7 +82,8 @@ export function CoinListRow({ r, now }: { r: CoinRow; now: number }) {
           {r.status === 'completed' && <span className="badge">Graduating</span>}
           {r.status === 'graduated' && <span className="badge">Graduated</span>}
           {r.status === 'curve' && t.progress >= 50 && <span className="badge">{t.progress}%</span>}
-          {r.status !== 'window' && <ScoreBadge score={t.safety.score} level={t.safety.level} />}
+          {/* only a score with something over its threshold: a row of 100s says nothing */}
+          {r.status !== 'window' && t.safety.score < 100 && <ScoreBadge score={t.safety.score} level={t.safety.level} />}
         </span>
       </span>
       <span className="cp-num">
@@ -221,10 +224,18 @@ export function CoinsBody({ demo, now: demoNow }: { demo?: readonly CoinRow[] | 
   const elapsed = Math.max(0, Math.floor((clock - loadedAt) / 1000))
   const now = demoNow ?? Math.floor(clock / 1000)
 
+  const sorted = useMemo(() => tabRows(rows ?? [], tab, '24h'), [rows, tab])
+  // the home shows the head of the list, the rest is on /coins (9 Dec: 50 rows made a 4,000 px phone page).
+  // Trending leaves out the coins nobody traded in 24 h, unless that would leave the tab nearly empty.
+  const head = useMemo(() => {
+    if (demo) return sorted
+    const live = tab === 'trending' ? sorted.filter((r) => r.status === 'window' || (r.stats?.['24h'].volume ?? r.t.volume24h) > 0) : sorted
+    return (live.length >= MIN_TRENDING ? live : sorted).slice(0, HOME_ROWS)
+  }, [sorted, tab, demo])
+  const more = sorted.length - head.length
   const shown = useMemo(
-    () =>
-      tabRows(rows ?? [], tab, '24h').map((r) => (r.t.windowSecondsLeft > 0 && !demo ? { ...r, t: { ...r.t, windowSecondsLeft: Math.max(0, r.t.windowSecondsLeft - elapsed) } } : r)),
-    [rows, tab, elapsed, demo],
+    () => head.map((r) => (r.t.windowSecondsLeft > 0 && !demo ? { ...r, t: { ...r.t, windowSecondsLeft: Math.max(0, r.t.windowSecondsLeft - elapsed) } } : r)),
+    [head, elapsed, demo],
   )
 
   return (
@@ -232,7 +243,7 @@ export function CoinsBody({ demo, now: demoNow }: { demo?: readonly CoinRow[] | 
       <NextToBond demo={demo} />
       {!demo && <Upcoming />}
       <div className="cp-tabs">
-        {/* the tabs wrap instead of scrolling, so the Socials button never covers one */}
+        {/* the tabs scroll sideways; the Socials button stays outside the scroller, so it never covers one */}
         <div className="ptabs cp-ptabs" role="group" aria-label="Sort coins">
           {PANEL_TABS.map((t) => (
             <button key={t} type="button" className={t === tab ? 'on' : ''} aria-pressed={t === tab} onClick={() => setTab(t)}>
@@ -261,11 +272,16 @@ export function CoinsBody({ demo, now: demoNow }: { demo?: readonly CoinRow[] | 
           <div className="cp-row cp-head" aria-hidden>
             <span />
             <span>Coin</span>
-            <span className="r">MC (ALGO)</span>
+            <span className="r">MC · price (ALGO)</span>
           </div>
           {shown.map((r) => (
             <CoinListRow key={r.t.asset} r={r} now={now} />
           ))}
+          {more > 0 && (
+            <Link href="/coins" className="cp-more linkish">
+              See all coins ({more} more) →
+            </Link>
+          )}
         </div>
       )}
     </div>

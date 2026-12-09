@@ -48,9 +48,12 @@ export function useLeaders(kind: LeaderKind, period: Period, demo?: Record<Leade
     }
     load()
     const t = setInterval(load, REFRESH_MS)
+    // a tab opened in the background skips the first load: it reads as soon as it is shown, not 30 s later
+    document.addEventListener('visibilitychange', load)
     return () => {
       alive = false
       clearInterval(t)
+      document.removeEventListener('visibilitychange', load)
     }
   }, [kind, period, demo])
   return rows

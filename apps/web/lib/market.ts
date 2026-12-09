@@ -25,6 +25,19 @@ export const SORT_HINT: Record<MarketSort, string> = {
 
 export type MarketKind = 'all' | 'memes'
 /** Pools with less ALGO than this are hidden unless the filter says otherwise (the API's default too). */
+/** Circle's USDC on mainnet: its pool gives the USD price of ALGO. */
+export const MAINNET_USDC = '31566704'
+
+/**
+ * A token's 24 h change in dollars, from its change in ALGO and USDC's change in ALGO (the ALGO
+ * price of a dollar). A token flat in ALGO while ALGO fell 5% is down 5% in dollars, and USDC
+ * itself comes out flat. null when either change is unknown.
+ */
+export function usdChangeBps(algoBps: number | null, usdcAlgoBps: number | null): number | null {
+  if (algoBps === null || usdcAlgoBps === null || usdcAlgoBps <= -10_000) return null
+  return Math.round(((1 + algoBps / 10_000) / (1 + usdcAlgoBps / 10_000) - 1) * 10_000)
+}
+
 export const MIN_LIQUIDITY_CHOICES = [0, 100, 1_000, 10_000] as const
 export const DEFAULT_MIN_LIQUIDITY = 100
 

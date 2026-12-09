@@ -364,7 +364,8 @@ export function CoinsView({ rows, query, now, demo, notice, buy, toast }: Props)
                                   …
                                 </span>
                               ) : (
-                                <ScoreBadge score={t.safety.score} level={t.safety.level} />
+                                // only a score with something over its threshold, as on the home's list
+                                t.safety.score < 100 && <ScoreBadge score={t.safety.score} level={t.safety.level} />
                               )}
                               {inWindow && <span className="badge badge-window">Window · {t.windowSecondsLeft}s</span>}
                               {r.status === 'graduated' && <span className="badge" title="Trades on Tinyman v2, liquidity locked forever">Graduated</span>}

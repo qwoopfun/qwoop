@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_MARKET_QUERY, estimateBuy, estimateSell, explorer, fromBase, marketApiQuery, marketHref, parseMarketQuery, poolBuyInput, poolSellNet, priceImpactBps, tinymanOut, toBase, tokenLabel, tokenWarnings } from '../lib/market'
+import { DEFAULT_MARKET_QUERY, estimateBuy, estimateSell, explorer, fromBase, marketApiQuery, marketHref, parseMarketQuery, poolBuyInput, poolSellNet, priceImpactBps, tinymanOut, toBase, tokenLabel, tokenWarnings, usdChangeBps } from '../lib/market'
 import { activeEntry } from '../lib/nav'
 
 const from = (o: Record<string, string>) => (k: string) => o[k] ?? null
@@ -95,5 +95,21 @@ describe('what a token page shows', () => {
     expect(activeEntry('/market', '')).toBe('market')
     expect(activeEntry('/m/31566704', '')).toBe('market')
     expect(activeEntry('/me', '')).toBe('me')
+  })
+})
+
+describe('usdChangeBps', () => {
+  it('turns a change in ALGO into a change in dollars', () => {
+    // ALGO fell ~5.4%, so a dollar costs 5.7% more ALGO: USDC is flat in dollars
+    expect(usdChangeBps(570, 570)).toBe(0)
+    // a token flat in ALGO is down in dollars by as much as ALGO fell
+    expect(usdChangeBps(0, 570)).toBe(-539)
+    // up 10% in ALGO while ALGO is flat stays +10%
+    expect(usdChangeBps(1_000, 0)).toBe(1_000)
+  })
+  it('is unknown without both changes', () => {
+    expect(usdChangeBps(null, 100)).toBeNull()
+    expect(usdChangeBps(100, null)).toBeNull()
+    expect(usdChangeBps(100, -10_000)).toBeNull()
   })
 })

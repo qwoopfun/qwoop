@@ -85,6 +85,14 @@ const FAQ = [
   ['Who pays the network fee?', 'We do, on most trades, within daily caps. The site shows it before you sign.'],
   ['Have the contracts been audited?', 'Not by an outside firm. They are tested hard (unit, property and attack tests on LocalNet) and the tests are public, but tests can miss bugs.'],
   ['Is this the official $QWOOP?', `Only asset id ${QWOOP_ASA}. Any other id with the same name is a copy.`],
+  [
+    'Why isn’t my token on DEX Screener or Tinyman yet?',
+    'Before graduation a Qwoop token trades only on its bonding curve, inside the Qwoop contract. There is no Tinyman pool yet, and on Algorand DEX Screener lists Tinyman pools, so the token shows on qwoop.fun and nowhere else. When the curve fills, the liquidity moves to a Tinyman v2 pool, locked for good, and DEX Screener can pick it up from its first trades there. A logo and links on DEX Screener are set on DEX Screener itself.',
+  ],
+  [
+    'Why does my token have no verified badge?',
+    'The blue check in Pera is Pera’s own asset verification: the creator asks Pera for it, and Qwoop has no say. On Qwoop, a creator can ask the team to check the project by hand at /verify; an approved token shows “Verified by Qwoop”.',
+  ],
 ] as const
 
 /** /docs: the whole of Qwoop on one page, with a contents rail. */

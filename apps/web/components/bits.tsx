@@ -141,7 +141,9 @@ export function Shell({ children, wallet, canLaunch }: { children: React.ReactNo
       </aside>
       <div className="page" id="content" tabIndex={-1}>
         <PauseBanner />
-        {children}
+        {/* at least a screen tall: while a page loads its data the footer waits below the fold instead of
+            showing up top and being pushed down (9 Dec: most of the layout shift on /t, /coins, /stats, /market) */}
+        <div className="page-body">{children}</div>
         <SiteFoot />
       </div>
     </div>
