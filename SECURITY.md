@@ -18,6 +18,8 @@ We pay for private reports of vulnerabilities in the contracts and the services 
 | High | funds can be locked for a while, a payout can be skewed, or the API can be made to build a harmful transaction | 1,000 USD |
 | Medium and low | everything else with a real impact | a public thank-you, and a reward at our discretion |
 
+Every bounty we pay is announced with its transaction, like every other payment from the treasury.
+
 The critical cap goes up as the factory holds more liquidity; the current figure is always the one on this page.
 
 To qualify: report privately first, include a working proof (on LocalNet or testnet, never against mainnet funds), give us time to protect users before anything goes public, and don't take or keep any funds. Duplicates go to the first report. Issues already listed in this repository, problems in Algorand itself or in third-party apps (Tinyman, wallets, Nodely), phishing, and denial of service by volume are out of scope.
@@ -27,6 +29,8 @@ To qualify: report privately first, include a working proof (on LocalNet or test
 | Area | Path | What matters most |
 |---|---|---|
 | QwoopFactory | `contracts/smart_contracts/qwoop_factory/` | the curves, the Window, graduation to Tinyman v2, the locked LP and its harvest, the 30-day exit, solvency of the global ledger |
+| QwoopFactory v2 | `contracts/smart_contracts/qwoop_factory_v2/` | the same, plus Window shares that vest (25% at the settlement, the rest over 48 h) |
+| QwoopLocker | `contracts/smart_contracts/qwoop_locker/` | time locks for any ASA: nobody withdraws before `unlockAt`, nobody but the owner ever, the box and opt-in balances |
 | QwoopRewards | `contracts/smart_contracts/qwoop_rewards/` | weekly Merkle roots, the 48 h challenge, claims by proof, never paying out more than it holds |
 | QwoopBuyback | `contracts/smart_contracts/qwoop_buyback/` | the buy-and-burn of $QWOOP, its sandwich bounds |
 | BurnVault | `contracts/smart_contracts/burn_vault/` | tokens that go in never come out |
