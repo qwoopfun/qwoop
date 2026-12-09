@@ -15,6 +15,7 @@ import { callBadge, callDomId, thesisDomId } from './CallsFeed'
 import { ThesisFeed } from './ThesisFeed'
 import { CopyAsa } from './CopyAsa'
 import { PeraBadge } from './PeraBadge'
+import { QwoopBadge } from './QwoopBadge'
 import { TokenLinks } from './TokenLinks'
 import { UsdCompact } from './Usd'
 
@@ -155,6 +156,7 @@ export function TokenPageView({ t, now, demo, panel, theses, graduating, calls, 
             <span>ALGO pair</span>
             {demo ? <span className="tnum">ASA {t.asset}</span> : <CopyAsa asset={t.asset} />}
             {!demo && <PeraBadge asset={t.asset} />}
+            {!demo && <QwoopBadge asset={t.asset} />}
             {/* the creator's website, X, Telegram and Discord; the creator's wallet edits them here */}
             <TokenLinks key={t.asset} asset={t.asset} links={t.links} editor={t.creator} />
           </div>

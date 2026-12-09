@@ -830,6 +830,14 @@ a.cp-row:hover { background: var(--s2); }
 .meme-grid img { aspect-ratio: 1 / 1; }
 .meme-rules { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 8px; line-height: 1.45; }
 .meme-rules b { color: var(--up); }
+.verify-form .launch-links { grid-template-columns: 1fr; }
+.verify-form select { background: var(--s2); border: 1px solid var(--line2); border-radius: 12px; color: var(--tx); font: inherit; font-size: 15px; padding: 10px 12px; }
+.verify-form label.check { flex-direction: row; align-items: flex-start; gap: 10px; line-height: 1.4; }
+.verify-form label.check input { margin-top: 3px; flex: none; }
+.verify-mine { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 10px; }
+.verify-mine .tag.approved { color: var(--up); }
+.verify-mine .tag.rejected { color: var(--dn); }
+.qwoop-flag { color: var(--up); }
 .sticker-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 .sticker-grid img { aspect-ratio: 1 / 1; background: repeating-conic-gradient(var(--s2) 0 25%, transparent 0 50%) 0 0 / 20px 20px; }
 .ref-link code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }

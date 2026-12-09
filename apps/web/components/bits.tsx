@@ -157,6 +157,7 @@ function SiteFoot() {
         <Link href="/docs">Docs</Link>
         <Link href="/roadmap">Roadmap</Link>
         <Link href="/memes">Memes</Link>
+        <Link href="/verify">Get verified</Link>
         <Link href="/stats">Stats</Link>
         <Link href="/burn">Burn</Link>
         <Link href="/risks">Risks</Link>

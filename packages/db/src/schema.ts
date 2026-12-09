@@ -451,6 +451,35 @@ export interface ScheduledLaunchesTable {
   created_at: Timestamp
 }
 
+/** "Verify your project" requests (migration 0025). No identity documents: the KYC is a video call. */
+export interface VerifyRequestsTable {
+  id: string
+  factory_app_id: bigint
+  launch_id: bigint
+  asset_id: bigint
+  creator: string
+  project: string
+  summary: string
+  utility: string
+  website: string | null
+  github: string | null
+  demo: string | null
+  docs: string | null
+  x: string | null
+  telegram: string | null
+  team: string
+  team_public: boolean
+  team_wallets: string | null
+  tokenomics: string | null
+  contact: string
+  kyc_call: boolean
+  timezone: string | null
+  status: Generated<'pending' | 'approved' | 'rejected'>
+  review_note: string | null
+  created_at: Timestamp
+  reviewed_at: Timestamp | null
+}
+
 export interface ReportsTable {
   id: string
   target: 'thesis' | 'post' | 'launch'
@@ -751,6 +780,7 @@ export interface Database {
   locks: LocksTable
   token_links: TokenLinksTable
   scheduled_launches: ScheduledLaunchesTable
+  verify_requests: VerifyRequestsTable
 }
 
 /** Every table, with the role that writes it. */
@@ -808,6 +838,7 @@ export const TABLE_WRITERS: Record<keyof Database, 'indexer' | 'api' | 'both'> =
   locks: 'indexer',
   token_links: 'api',
   scheduled_launches: 'api',
+  verify_requests: 'api',
 }
 
 export type Launch = Selectable<LaunchesTable>

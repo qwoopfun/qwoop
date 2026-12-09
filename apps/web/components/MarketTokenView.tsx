@@ -18,6 +18,7 @@ import { Name } from './Name'
 import { Flags, TokenAvatar } from './MarketView'
 import { CopyAsa } from './CopyAsa'
 import { PeraBadge } from './PeraBadge'
+import { QwoopBadge } from './QwoopBadge'
 import { PriceIn, UnitName, UnitSwitch, Worth } from './Usd'
 import { NotOfficial } from './NotOfficial'
 import { TokenLinks } from './TokenLinks'
@@ -140,6 +141,7 @@ export function MarketTokenView({ asset }: { asset: string }) {
             <CopyAsa asset={t.assetId} prefix="Asset" />
             <Flags t={t} />
             <PeraBadge asset={t.assetId} />
+            <QwoopBadge asset={t.assetId} />
             {!t.verified && <NotOfficial ticker={label} name={t.name ?? ''} asset={t.assetId} />}
             <a className="linkish" href={explorer(NETWORK, 'asset', t.assetId)} target="_blank" rel="noopener noreferrer">
               Explorer
