@@ -34,31 +34,51 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
   })
 
   app.post('/verify', limit, async (req, reply) => {
-    const body = z.object({ nonce: z.string().min(22).max(64), signedTxn: z.string().min(10).max(4_000) }).parse(req.body)
+    // every refusal is logged with its reason and the shape of what the wallet sent back (length and
+    // the first msgpack bytes, never a whole transaction), so a wallet that answers in another form
+    // shows up in the logs instead of as a generic error on a phone
+    const raw = (req.body ?? {}) as { nonce?: unknown; signedTxn?: unknown }
+    const shape = () => {
+      const s = raw.signedTxn
+      if (typeof s !== 'string') return { signedTxnType: Array.isArray(s) ? 'array' : typeof s }
+      const bytes = Buffer.from(s, 'base64')
+      return { signedTxnLen: s.length, bytes: bytes.length, head: bytes.subarray(0, 12).toString('hex') }
+    }
+    const refuse = (status: number, error: string, extra: Record<string, unknown> = {}, message?: string) => {
+      req.log.warn({ signIn: error, ua: req.headers['user-agent'], ...shape(), ...extra }, 'sign-in refused')
+      return reply.code(status).send(message === undefined ? { error } : { error, message })
+    }
+    const parsed = z.object({ nonce: z.string().min(22).max(64), signedTxn: z.string().min(10).max(4_000) }).safeParse(req.body)
+    if (!parsed.success) return refuse(400, 'invalid_request', { issues: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`) })
+    const body = parsed.data
     const row = await db.selectFrom('auth_nonces').selectAll().where('nonce', '=', body.nonce).executeTakeFirst()
-    if (row === undefined || row.used_at !== null || row.expires_at < new Date() || row.domain !== config.domain) return reply.code(401).send({ error: 'nonce_invalid' })
+    if (row === undefined || row.used_at !== null || row.expires_at < new Date() || row.domain !== config.domain)
+      return refuse(401, 'nonce_invalid', { nonce: row === undefined ? 'unknown' : row.used_at !== null ? 'used' : row.expires_at < new Date() ? 'expired' : 'domain' })
 
     let stxn: algosdk.SignedTransaction
     try {
       stxn = algosdk.decodeSignedTransaction(Buffer.from(body.signedTxn, 'base64'))
-    } catch {
-      return reply.code(400).send({ error: 'signed_txn_invalid' })
+    } catch (e) {
+      return refuse(400, 'signed_txn_invalid', { decode: (e as Error).message.slice(0, 160) })
     }
     const t = stxn.txn
     const pay = t.payment
-    const ok =
-      t.type === algosdk.TransactionType.pay &&
-      pay !== undefined &&
-      t.sender.toString() === row.address &&
-      pay.receiver.toString() === row.address &&
-      pay.amount === 0n &&
-      pay.closeRemainderTo === undefined &&
-      t.rekeyTo === undefined &&
-      t.fee === 0n &&
-      Buffer.from(t.genesisHash ?? new Uint8Array()).toString('base64') === config.genesisHash &&
-      new TextDecoder().decode(t.note) === signInNote(config.domain, row.address, row.nonce)
-    if (!ok) return reply.code(401).send({ error: 'sign_in_txn_mismatch' })
-    if (stxn.sig === undefined) return reply.code(401).send({ error: 'account_type_unsupported', message: 'Sign in with a standard (ed25519) account; Falcon sign-in comes later. Trading works with every account.' })
+    // each check by name: the log says which one failed
+    const checks: Record<string, boolean> = {
+      type: t.type === algosdk.TransactionType.pay && pay !== undefined,
+      sender: t.sender.toString() === row.address,
+      receiver: pay?.receiver.toString() === row.address,
+      amount: pay?.amount === 0n,
+      close: pay?.closeRemainderTo === undefined,
+      rekey: t.rekeyTo === undefined,
+      fee: t.fee === 0n,
+      genesis: Buffer.from(t.genesisHash ?? new Uint8Array()).toString('base64') === config.genesisHash,
+      note: new TextDecoder().decode(t.note) === signInNote(config.domain, row.address, row.nonce),
+    }
+    const failed = Object.keys(checks).filter((k) => !checks[k])
+    if (failed.length > 0) return refuse(401, 'sign_in_txn_mismatch', { failed, fee: String(t.fee) })
+    if (stxn.sig === undefined)
+      return refuse(401, 'account_type_unsupported', { msig: stxn.msig !== undefined, lsig: stxn.lsig !== undefined }, 'Sign in with a standard (ed25519) account; Falcon sign-in comes later. Trading works with every account.')
 
     // a rekeyed account signs with its auth address
     let signer = t.sender
@@ -69,13 +89,13 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
       // an account that never received ALGO does not exist on chain: its own key signs. Any other
       // error (a node limit, a timeout) refuses: an old key of a rekeyed account must not get in.
       const status = (e as { response?: { status?: number }; status?: number }).response?.status ?? (e as { status?: number }).status
-      if (status !== 404) return reply.code(503).send({ error: 'busy', message: 'Could not check the account right now. Try again.' })
+      if (status !== 404) return refuse(503, 'busy', { algod: status ?? 'error' }, 'Could not check the account right now. Try again.')
     }
-    if (!ed25519Verify(signer.publicKey, t.bytesToSign(), stxn.sig)) return reply.code(401).send({ error: 'signature_invalid' })
+    if (!ed25519Verify(signer.publicKey, t.bytesToSign(), stxn.sig)) return refuse(401, 'signature_invalid', { rekeyed: signer.toString() !== t.sender.toString() })
 
     // the nonce is spent exactly once, even under two concurrent requests
     const used = await db.updateTable('auth_nonces').set({ used_at: new Date() }).where('nonce', '=', row.nonce).where('used_at', 'is', null).executeTakeFirst()
-    if (used.numUpdatedRows !== 1n) return reply.code(401).send({ error: 'nonce_invalid' })
+    if (used.numUpdatedRows !== 1n) return refuse(401, 'nonce_invalid', { nonce: 'raced' })
 
     const s = await createSession(db, row.address, req.headers['user-agent'], hashIp(req.clientIp, config.ipSalt))
     setSessionCookie(reply, config, s.token, s.expiresAt)

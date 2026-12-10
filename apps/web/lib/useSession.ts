@@ -57,9 +57,11 @@ export function useSession() {
       // checked before the wallet sees it
       checkSignIn(blob, me, n.nonce)
       const signed = await wallet.signTransactions([blob], [0])
-      const mine = signed[0]
-      if (!mine) throw new Error('The wallet did not sign.')
-      const r = await social.verify(n.nonce, toB64(mine))
+      const mine = signed[0] as Uint8Array | string | number[] | null | undefined
+      if (!mine || mine.length === 0) throw new Error('The wallet did not sign.')
+      // a wallet bridge may hand the bytes back as base64 or as a plain array: send them as bytes either way
+      const bytes = typeof mine === 'string' ? b64(mine) : mine instanceof Uint8Array ? mine : Uint8Array.from(mine)
+      const r = await social.verify(n.nonce, toB64(bytes))
       set({ address: r.address, loaded: true })
       return true
     } catch (e) {

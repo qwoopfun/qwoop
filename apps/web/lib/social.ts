@@ -68,8 +68,14 @@ function socialError(code: string): string {
     nonce_invalid: 'The sign-in expired. Try again.',
     signature_invalid: 'The wallet signed with another account. Try again.',
     sign_in_txn_mismatch: 'The wallet changed the sign-in. Nothing was signed in.',
+    signed_txn_invalid: "The wallet sent back a sign-in the site can't read. Try again, or open qwoop.fun in Pera's own browser.",
+    invalid_request: "The wallet's answer did not reach the site whole. Try again, or open qwoop.fun in Pera's own browser.",
+    account_type_unsupported: 'Sign in with a standard account; Falcon sign-in comes later. Trading works with every account.',
   }
-  return words[code] ?? humanError(code)
+  if (words[code] !== undefined) return words[code]
+  // the code goes with the generic message only, so a screenshot tells us what happened
+  const h = humanError(code)
+  return h === humanError('') ? `${h} (${code})` : h
 }
 
 const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) })
