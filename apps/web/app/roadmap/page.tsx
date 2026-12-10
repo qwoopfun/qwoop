@@ -8,7 +8,7 @@ export const metadata: Metadata = {
     'What is live on Qwoop, what we are building next and what comes later: agents (MCP), Telegram alerts and trading, creator profiles, the fee rebate, staking and more. No dates, no price promises.',
 }
 
-type Icon = 'window' | 'terminal' | 'burn' | 'gas' | 'referral' | 'code' | 'agent' | 'docs' | 'bell' | 'profile' | 'rebate' | 'glass' | 'bot' | 'x' | 'phone' | 'lock' | 'name' | 'factory'
+type Icon = 'window' | 'terminal' | 'burn' | 'gas' | 'referral' | 'code' | 'agent' | 'docs' | 'bell' | 'profile' | 'rebate' | 'glass' | 'bot' | 'x' | 'phone' | 'lock' | 'name' | 'factory' | 'bridge'
 type Item = { icon: Icon; title: string; body: string }
 
 const LIVE: Item[] = [
@@ -35,6 +35,7 @@ const LATER: Item[] = [
   { icon: 'phone', title: 'Qwoop on your phone', body: 'Install it from the browser, with push notifications for your tokens.' },
   { icon: 'lock', title: 'Stake $QWOOP', body: 'Lock $QWOOP for lower fees, featured spots and early access to new features.' },
   { icon: 'name', title: 'ticker.qwoop.algo', body: 'A name for every token, so wallets and explorers show who it belongs to.' },
+  { icon: 'bridge', title: 'EVM assets on Qwoop', body: "Asked for in our Telegram: tokens from EVM chains on Qwoop, through Pera's multichain wallet. We are looking at how first; Algorand stays home." },
   { icon: 'factory', title: 'Factory v2', body: 'USDC pairs and fees after graduation, built only if the numbers ask for it. The current contracts keep running as written.' },
 ]
 
@@ -154,6 +155,14 @@ function Art({ icon }: { icon: Icon }) {
         <rect x="7" y="16" width="34" height="16" rx="8" {...s} />
         <path d="M14 24h12" {...s} className="rm-a1" />
         <circle cx="34" cy="24" r="2" className="rm-a2" />
+      </>
+    ),
+    bridge: (
+      <>
+        <circle cx="11" cy="30" r="5" {...s} />
+        <circle cx="37" cy="30" r="5" {...s} />
+        <path d="M16 28c3-10 13-10 16 0" {...s} className="rm-a1" />
+        <path d="M21 21l3-3 3 3" {...s} className="rm-a2" />
       </>
     ),
     factory: (
