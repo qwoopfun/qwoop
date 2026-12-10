@@ -1,6 +1,6 @@
 import type { SubscribedTransaction } from '@algorandfoundation/algokit-subscriber/types/subscription'
 import type { Signer } from '@qwoop/db'
-import { type BuybackEvent, type FactoryEvent, decodeBuybackLog, decodeFactoryLog, decodeTuple, eventSelector } from '@qwoop/market'
+import { type BuybackEvent, type BuybackV2Event, type FactoryEvent, decodeBuybackLog, decodeBuybackV2Log, decodeFactoryLog, decodeTuple, eventSelector } from '@qwoop/market'
 import { type LockerEvent, decodeLockerLog } from './locker.js'
 
 /** QwoopRewards' Claimed(address,uint64,uint64): the cashback one claim paid out. */
@@ -52,7 +52,7 @@ export interface ChainEvent {
   note: Uint8Array
   /** The application that logged it (for a factory event: the factory that holds the launch). */
   appId: bigint
-  event: FactoryEvent | BuybackEvent | PoolSwap | RewardsClaimed | LockerEvent
+  event: FactoryEvent | BuybackEvent | BuybackV2Event | PoolSwap | RewardsClaimed | LockerEvent
   /** The transaction that logged the event (its inner transactions carry the ASA a launch created). */
   tx: SubscribedTransaction
   /** How the user's own transaction was signed (the root of an inner call); null when not seen. */
@@ -64,10 +64,14 @@ export interface AppIds {
   factories: readonly bigint[]
   /** QwoopBuyback, shared by every factory. */
   buyback: bigint
+  /** QwoopBuybackV2: its pokes (into qwoop.pokes) and harvests. Omitted: not indexed. */
+  buybackV2?: bigint
   /** Tinyman v2: swaps on the pools of graduated launches. Omitted: no pool trades. */
   tinyman?: bigint
   /** QwoopRewards: its Claimed events (the cashback paid). Omitted: claims are not indexed. */
   rewards?: bigint
+  /** QwoopRewardsV2, the second factory's: its Claimed events too (same signature). Omitted: not indexed. */
+  rewardsV2?: bigint
   /** QwoopLocker: its Locked / Extended / Unlocked events (locker.ts). Omitted: locks are not indexed. */
   locker?: bigint
 }
@@ -159,9 +163,10 @@ export function decodeEvents(txns: readonly SubscribedTransaction[], apps: AppId
       const appId = tx.applicationTransaction?.applicationId ?? 0n
       // an app call that creates an app reports id 0 here: none of ours is created in the indexer's range
       const factory = factories.has(appId)
-      const rewards = apps.rewards !== undefined && appId === apps.rewards
+      const rewards = (apps.rewards !== undefined && appId === apps.rewards) || (apps.rewardsV2 !== undefined && appId === apps.rewardsV2)
       const locker = apps.locker !== undefined && appId === apps.locker
-      const ours = factory || appId === apps.buyback || rewards || locker
+      const buybackV2 = apps.buybackV2 !== undefined && appId === apps.buybackV2
+      const ours = factory || appId === apps.buyback || buybackV2 || rewards || locker
       const tinyman = apps.tinyman !== undefined && appId === apps.tinyman
       if (!ours && !tinyman) continue
       const logs = tx.logs ?? []
@@ -185,7 +190,15 @@ export function decodeEvents(txns: readonly SubscribedTransaction[], apps: AppId
       }
       let eventIndex = 0
       for (const log of logs) {
-        const event = factory ? decodeFactoryLog(log) : rewards ? decodeRewardsLog(log) : locker ? decodeLockerLog(log) : decodeBuybackLog(log)
+        const event = factory
+          ? decodeFactoryLog(log)
+          : rewards
+            ? decodeRewardsLog(log)
+            : locker
+              ? decodeLockerLog(log)
+              : buybackV2
+                ? decodeBuybackV2Log(log)
+                : decodeBuybackLog(log)
         if (event === null) continue
         out.push({ ...at, eventIndex: eventIndex++, event })
       }

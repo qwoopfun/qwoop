@@ -1,10 +1,14 @@
 import { AlgorandClient, microAlgo } from '@algorandfoundation/algokit-utils'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import algosdk from 'algosdk'
 import { BurnVaultClient, BurnVaultFactory } from '../clients/BurnVaultClient'
 import { QwoopBuybackClient, QwoopBuybackFactory } from '../clients/QwoopBuybackClient'
+import { QwoopBuybackV2Client, QwoopBuybackV2Factory } from '../clients/QwoopBuybackV2Client'
 import { QwoopFactoryClient, QwoopFactoryFactory } from '../clients/QwoopFactoryClient'
 import { QwoopFactoryV2Client, QwoopFactoryV2Factory } from '../clients/QwoopFactoryV2Client'
 import { QwoopRewardsClient, QwoopRewardsFactory } from '../clients/QwoopRewardsClient'
+import { QwoopRewardsV2Client, QwoopRewardsV2Factory } from '../clients/QwoopRewardsV2Client'
 import { POOL_BOOTSTRAP_FUNDING, poolProgram } from '../integration/helpers'
 
 /**
@@ -286,4 +290,266 @@ export async function graduate(algorand: AlgorandClient, factory: QwoopFactoryCl
     }),
   )
   await group.send({ populateAppCallResources: true })
+}
+
+// ---------------------------------------------------------------- v2: buyback with locked liquidity, rewards with the buyback share at activation
+
+/** App account MBR plus the buyback v2's two holdings ($QWOOP and its LP). */
+export const BUYBACK_V2_FUNDING = 300_000n
+
+/**
+ * QwoopBuybackV2 (`qwoop-buyback/2`): created and funded for its account and its two opt-ins.
+ * `lpBps` of each spend adds liquidity (locked here, fees-only harvest); the rest burns.
+ */
+export async function deployBuybackV2(
+  algorand: AlgorandClient,
+  p: { deployer: Signer; treasury: string; treasuryBps: bigint; lpBps: bigint; burnVault: bigint; tinyman: bigint },
+): Promise<QwoopBuybackV2Client> {
+  const buyback = (
+    await algorand.client.getTypedAppFactory(QwoopBuybackV2Factory, { defaultSender: p.deployer }).send.create.createApplication({
+      args: { treasury: p.treasury, treasuryBps: p.treasuryBps, lpBps: p.lpBps, burnVault: p.burnVault, tinyman: p.tinyman },
+      note: 'qwoop:buyback:2',
+    })
+  ).appClient
+  await algorand.send.payment({ sender: p.deployer, receiver: buyback.appAddress, amount: microAlgo(BUYBACK_V2_FUNDING) })
+  return buyback
+}
+
+/** QwoopRewardsV2 (`qwoop-rewards/2`), paying its over-the-cap share to `buyback` when a root goes live. */
+export async function deployRewardsV2(
+  algorand: AlgorandClient,
+  p: { deployer: Signer; buyback: string; poster: string; guardian: string },
+): Promise<QwoopRewardsV2Client> {
+  const rewards = (
+    await algorand.client.getTypedAppFactory(QwoopRewardsV2Factory, { defaultSender: p.deployer }).send.create.createApplication({
+      args: { buyback: p.buyback, poster: p.poster, guardian: p.guardian },
+      note: 'qwoop:rewards:2',
+    })
+  ).appClient
+  await algorand.send.payment({ sender: p.deployer, receiver: rewards.appAddress, amount: microAlgo(APP_ACCOUNT_MBR) })
+  return rewards
+}
+
+/**
+ * A QwoopFactoryV2 whose platform is a QwoopBuybackV2 (and whose surplus goes to a QwoopRewardsV2),
+ * then the buyback's setFactory. Same BurnVault and Tinyman as the live deployment.
+ */
+export async function deployFactoryForBuybackV2(
+  algorand: AlgorandClient,
+  p: { deployer: Signer; burnVault: bigint; tinyman: bigint; nfdRegistry: bigint; nodeOperator: string; rewards: string },
+  buyback: QwoopBuybackV2Client,
+): Promise<QwoopFactoryV2Client> {
+  const factory = (
+    await algorand.client.getTypedAppFactory(QwoopFactoryV2Factory, { defaultSender: p.deployer }).send.create.createApplication({
+      args: { platform: buyback.appAddress.toString(), burnVault: p.burnVault, tinyman: p.tinyman, nfdRegistry: p.nfdRegistry, nodeOperator: p.nodeOperator, rewards: p.rewards },
+      note: 'qwoop:factory:2:buyback-2',
+    })
+  ).appClient
+  await algorand.send.payment({ sender: p.deployer, receiver: factory.appAddress, amount: microAlgo(APP_ACCOUNT_MBR) })
+  await buyback.send.setFactory({ sender: p.deployer, args: { factory: factory.appId }, populateAppCallResources: true })
+  return factory
+}
+
+/** Once, by the deployer: $QWOOP's ASA (graduated, its pool live, the BurnVault holding it). */
+export async function setTokenV2(buyback: QwoopBuybackV2Client, deployer: Signer, asset: bigint): Promise<void> {
+  await buyback.send.setToken({
+    sender: deployer,
+    args: { asset },
+    coverAppCallInnerTransactionFees: true,
+    maxFee: microAlgo(5_000),
+    populateAppCallResources: true,
+  })
+}
+
+/** Anyone: one buyback v2 step (a view call in front lends its reference slots, as in poke). */
+export async function pokeV2(buyback: QwoopBuybackV2Client, caller: Signer): Promise<void> {
+  await buyback
+    .newGroup()
+    .spendable({ sender: caller, args: [], maxFee: microAlgo(2_000) })
+    .poke({ sender: caller, args: [], assetReferences: [0n], maxFee: microAlgo(100_000) })
+    .send({ populateAppCallResources: true, coverAppCallInnerTransactionFees: true })
+}
+
+/** Anyone: the locked LP's trading fees out (the $QWOOP burned, the ALGO to the treasury). Returns the LP removed. */
+export async function harvestV2(buyback: QwoopBuybackV2Client, caller: Signer): Promise<bigint> {
+  const res = await buyback
+    .newGroup()
+    .spendable({ sender: caller, args: [], maxFee: microAlgo(2_000) })
+    .harvest({ sender: caller, args: [], assetReferences: [0n], maxFee: microAlgo(30_000) })
+    .send({ populateAppCallResources: true, coverAppCallInnerTransactionFees: true })
+  return res.returns[1] as bigint
+}
+
+// ---------------------------------------------------------------- the v2 set next to the live v1 (the mainnet move)
+
+/** What the v2 set is wired to: the live v1's treasury, BurnVault, Tinyman, roles and $QWOOP. */
+export interface V2SetParams {
+  deployer: Signer
+  treasury: string
+  treasuryBps: bigint
+  /** Share of each spend added as locked liquidity, in bps (0..5000); the rest burns. */
+  lpBps: bigint
+  burnVault: bigint
+  tinyman: bigint
+  nfdRegistry: bigint
+  nodeOperator: string
+  rewardsPoster: string
+  rewardsGuardian: string
+  /** $QWOOP's ASA: graduated, its Tinyman pool live, the BurnVault holding it. */
+  asset: bigint
+}
+
+/** App ids a run already created: a run that stopped halfway passes them back, so no app is made twice. */
+export interface V2Progress {
+  buyback?: bigint
+  rewards?: bigint
+  factory?: bigint
+}
+
+export interface V2Set {
+  buyback: QwoopBuybackV2Client
+  rewards: QwoopRewardsV2Client
+  factory: QwoopFactoryV2Client
+}
+
+/** Pays `address` up to `target` microAlgo, if it holds less (a resumed run tops up what a failed one left). */
+async function topUp(algorand: AlgorandClient, from: Signer, address: algosdk.Address, target: bigint): Promise<void> {
+  const have = (await algorand.account.getInformation(address)).balance.microAlgo
+  if (have < target) await algorand.send.payment({ sender: from, receiver: address, amount: microAlgo(target - have) })
+}
+
+/** A resumed app id must be one of the deployer's: never wire someone else's app into the set. */
+async function ownApp(algorand: AlgorandClient, appId: bigint, deployer: Signer, name: string): Promise<void> {
+  const app = await algorand.app.getById(appId)
+  if (app.creator.toString() !== deployer.toString()) throw new Error(`${name} ${appId} was created by ${app.creator.toString()}, not by the deployer ${deployer.toString()}`)
+}
+
+/**
+ * Deploys the v2 set next to a live v1, in the only order that works with immutable apps:
+ *   QwoopBuybackV2 (funded for its account and two holdings) -> setToken($QWOOP) ->
+ *   QwoopRewardsV2 (its buyback share to the buyback v2) -> QwoopFactoryV2 (platform = buyback v2,
+ *   rewards = rewards v2, the v1 BurnVault and Tinyman) -> buyback.setFactory.
+ * Every step reads the chain first and is skipped when done, so a run that failed halfway continues
+ * from the ids it printed (`progress`) and never creates a second app. `onCreated` runs as soon as
+ * an app exists, before the next transaction.
+ */
+export async function deployV2Set(
+  algorand: AlgorandClient,
+  p: V2SetParams,
+  progress: V2Progress = {},
+  onCreated?: (name: 'buyback' | 'rewards' | 'factory', appId: bigint) => void,
+): Promise<V2Set> {
+  const opts = { defaultSender: p.deployer }
+
+  let buyback: QwoopBuybackV2Client
+  if (progress.buyback) {
+    await ownApp(algorand, progress.buyback, p.deployer, 'buyback v2')
+    buyback = algorand.client.getTypedAppClientById(QwoopBuybackV2Client, { appId: progress.buyback, ...opts })
+  } else {
+    buyback = (
+      await algorand.client.getTypedAppFactory(QwoopBuybackV2Factory, opts).send.create.createApplication({
+        args: { treasury: p.treasury, treasuryBps: p.treasuryBps, lpBps: p.lpBps, burnVault: p.burnVault, tinyman: p.tinyman },
+        note: 'qwoop:buyback:2',
+      })
+    ).appClient
+    onCreated?.('buyback', buyback.appId)
+  }
+  if (!(await buyback.state.global.tokenSet())) {
+    await topUp(algorand, p.deployer, buyback.appAddress, BUYBACK_V2_FUNDING)
+    await setTokenV2(buyback, p.deployer, p.asset)
+  }
+
+  let rewards: QwoopRewardsV2Client
+  if (progress.rewards) {
+    await ownApp(algorand, progress.rewards, p.deployer, 'rewards v2')
+    rewards = algorand.client.getTypedAppClientById(QwoopRewardsV2Client, { appId: progress.rewards, ...opts })
+  } else {
+    rewards = (
+      await algorand.client.getTypedAppFactory(QwoopRewardsV2Factory, opts).send.create.createApplication({
+        args: { buyback: buyback.appAddress.toString(), poster: p.rewardsPoster, guardian: p.rewardsGuardian },
+        note: 'qwoop:rewards:2',
+      })
+    ).appClient
+    onCreated?.('rewards', rewards.appId)
+  }
+  await topUp(algorand, p.deployer, rewards.appAddress, APP_ACCOUNT_MBR)
+
+  let factory: QwoopFactoryV2Client
+  if (progress.factory) {
+    await ownApp(algorand, progress.factory, p.deployer, 'factory v2')
+    factory = algorand.client.getTypedAppClientById(QwoopFactoryV2Client, { appId: progress.factory, ...opts })
+  } else {
+    factory = (
+      await algorand.client.getTypedAppFactory(QwoopFactoryV2Factory, opts).send.create.createApplication({
+        args: {
+          platform: buyback.appAddress.toString(),
+          burnVault: p.burnVault,
+          tinyman: p.tinyman,
+          nfdRegistry: p.nfdRegistry,
+          nodeOperator: p.nodeOperator,
+          rewards: rewards.appAddress.toString(),
+        },
+        note: 'qwoop:factory:2:buyback-2',
+      })
+    ).appClient
+    onCreated?.('factory', factory.appId)
+  }
+  await topUp(algorand, p.deployer, factory.appAddress, APP_ACCOUNT_MBR)
+
+  if (((await buyback.state.global.factory()) ?? 0n) === 0n) {
+    await buyback.send.setFactory({ sender: p.deployer, args: { factory: factory.appId }, populateAppCallResources: true })
+  }
+  return { buyback, rewards, factory }
+}
+
+/**
+ * Reads the v2 set back from the chain: every parameter, the wiring between the three apps and
+ * their version strings. Returns the mismatches (empty when all is as wanted).
+ */
+export async function v2WiringProblems(set: V2Set, want: Omit<V2SetParams, 'deployer'>): Promise<string[]> {
+  const b = await set.buyback.state.global.getAll()
+  const r = await set.rewards.state.global.getAll()
+  const f = await set.factory.state.global.getAll()
+  const checks: [string, unknown, unknown][] = [
+    ['buyback.version', (await set.buyback.send.version()).return, 'qwoop-buyback/2'],
+    ['buyback.treasury', b.treasury, want.treasury],
+    ['buyback.treasuryBps', b.treasuryBps, want.treasuryBps],
+    ['buyback.lpBps', b.lpBps, want.lpBps],
+    ['buyback.burnVault', b.burnVault, want.burnVault],
+    ['buyback.tinyman', b.tinyman, want.tinyman],
+    ['buyback.tokenSet', b.tokenSet, 1n],
+    ['buyback.asset', b.asset, want.asset],
+    ['buyback.factory', b.factory, set.factory.appId],
+    ['rewards.version', (await set.rewards.send.version()).return, 'qwoop-rewards/2'],
+    ['rewards.buyback', r.buyback, set.buyback.appAddress.toString()],
+    ['rewards.poster', r.poster, want.rewardsPoster],
+    ['rewards.guardian', r.guardian, want.rewardsGuardian],
+    ['factory.version', (await set.factory.send.version()).return, 'qwoop-factory/2'],
+    ['factory.platform', f.platform, set.buyback.appAddress.toString()],
+    ['factory.burnVault', f.burnVault, want.burnVault],
+    ['factory.tinyman', f.tinyman, want.tinyman],
+    ['factory.nfdRegistry', f.nfdRegistry, want.nfdRegistry],
+    ['factory.nodeOperator', f.nodeOperator, want.nodeOperator],
+    ['factory.rewards', f.rewards, set.rewards.appAddress.toString()],
+  ]
+  return checks.filter(([, got, exp]) => String(got) !== String(exp)).map(([k, got, exp]) => `${k} = ${String(got)}, expected ${String(exp)}`)
+}
+
+/**
+ * The code on chain is the code in this commit: the app's approval and clear programs, read back
+ * from algod, must equal the TEAL in smart_contracts/artifacts compiled by the same node. Returns
+ * the sha256 of the approval program (anyone can recompute it from GET /v2/applications/<id>).
+ */
+export async function verifyAppCode(algorand: AlgorandClient, appId: bigint, artifact: string): Promise<string> {
+  const algod = algorand.client.algod
+  const params = (await algod.getApplicationByID(appId).do()).params
+  if (!params) throw new Error(`app ${appId} not found`)
+  const compile = async (part: 'approval' | 'clear') => {
+    const teal = readFileSync(new URL(`../smart_contracts/artifacts/${artifact}.${part}.teal`, import.meta.url), 'utf8')
+    return new Uint8Array(Buffer.from((await algod.compile(teal).do()).result, 'base64'))
+  }
+  const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i])
+  if (!same(params.approvalProgram, await compile('approval'))) throw new Error(`app ${appId}: the approval program on chain is not the compiled TEAL of ${artifact} in this commit`)
+  if (!same(params.clearStateProgram, await compile('clear'))) throw new Error(`app ${appId}: the clear program on chain is not the compiled TEAL of ${artifact} in this commit`)
+  return createHash('sha256').update(params.approvalProgram).digest('hex')
 }

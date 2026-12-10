@@ -325,7 +325,7 @@ export function MarketView() {
         <div className="ctable-wrap" tabIndex={0} role="region" aria-label={`${SORT_LABEL[query.sort]} tokens`}>
           <table className="ctable">
             <caption className="sr-only">
-              {SORT_LABEL[query.sort]} tokens on Tinyman v2. Price per token, liquidity and volume in {curName}; numbers over the last 24 hours.
+              {SORT_LABEL[query.sort]} tokens on Tinyman v2. Price per token, market cap, liquidity and volume in {curName}; numbers over the last 24 hours.
             </caption>
             <thead>
               <tr>
@@ -337,6 +337,9 @@ export function MarketView() {
                 </th>
                 <th scope="col" className="r">
                   24h
+                </th>
+                <th scope="col" className="r" title="Price x the supply in circulation: the token's total minus what its reserve address holds">
+                  Market cap <span className="unit">({curName})</span>
                 </th>
                 <th scope="col" className="r">
                   Liquidity <span className="unit">({curName})</span>
@@ -396,6 +399,7 @@ export function MarketView() {
                         return <span className={bps >= 0 ? 'up' : 'dn'}>{fmtPct(bps / 100)}</span>
                       })()}
                     </td>
+                    <td className="r num c-cap">{t.marketCapAlgo != null ? big(Number(t.marketCapAlgo)) : <Missing label="n/a" why={t.price === null ? 'No price yet' : "The reserve address's balance is being read: back in a few minutes"} />}</td>
                     <td className="r num c-liq">{t.liquidityAlgo !== null ? big(Number(t.liquidityAlgo) / 1e6) : <Missing label="n/a" why="The pool's reserves are not known yet" />}</td>
                     <td className="r num c-vol">{big(Number(t.volume24hAlgo))}</td>
                     <td className="r num c-trd">{int.format(t.traders24h)}</td>

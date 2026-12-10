@@ -11,7 +11,9 @@ import {
   effectiveRoots,
   toHex,
 } from '@qwoop/market'
+import rewardsV2Spec from '@qwoop/contracts/artifacts/qwoop_rewards_v2/QwoopRewardsV2.arc56.json' with { type: 'json' }
 import type algosdk from 'algosdk'
+import { type RetryOptions, sameProgram, withRetry } from './startup.js'
 
 /** What /v1/rewards/:address returns: everything the claim card needs. */
 export interface RewardsView {
@@ -76,14 +78,14 @@ export class RewardsService {
 
   private async weekOfRoot(root: Uint8Array): Promise<{ week_start: Date; live_at: Date | null } | undefined> {
     if (isZero(root)) return undefined
-    return this.db.selectFrom('reward_epochs').select(['week_start', 'live_at']).where('root', '=', Buffer.from(root)).where('state', 'in', ['posted', 'live']).executeTakeFirst()
+    return this.epochs().select(['week_start', 'live_at']).where('root', '=', Buffer.from(root)).where('state', 'in', ['posted', 'live']).executeTakeFirst()
   }
 
   private async tree(week: Date): Promise<RewardTree> {
     const key = week.toISOString()
     const hit = this.trees.get(key)
     if (hit) return hit
-    const rows = await this.db.selectFrom('reward_entries').select(['address', 'total']).where('week_start', '=', week).execute()
+    const rows = await this.db.selectFrom('reward_entries').select(['address', 'total']).where('rewards_app_id', '=', this.appId).where('week_start', '=', week).execute()
     const tree = buildRewardTree(new Map(rows.map((r) => [r.address, r.total])))
     if (this.trees.size >= 4) this.trees.delete(this.trees.keys().next().value as string)
     this.trees.set(key, tree)
@@ -138,15 +140,16 @@ export class RewardsService {
     if (roots.pending !== null) {
       const w = await this.weekOfRoot(roots.pending.root)
       if (w !== undefined) {
-        const e = await this.db.selectFrom('reward_entries').select(['total', 'share']).where('week_start', '=', w.week_start).where('address', '=', address).executeTakeFirst()
+        const e = await this.db.selectFrom('reward_entries').select(['total', 'share']).where('rewards_app_id', '=', this.appId).where('week_start', '=', w.week_start).where('address', '=', address).executeTakeFirst()
         if (e !== undefined) pending = { week: w.week_start.toISOString(), total: e.total, share: e.share, liveAt: new Date(Number(roots.pending.liveAt) * 1_000).toISOString() }
       }
     }
 
     const history = await this.db
       .selectFrom('reward_entries as e')
-      .innerJoin('reward_epochs as w', 'w.week_start', 'e.week_start')
+      .innerJoin('reward_epochs as w', (j) => j.onRef('w.week_start', '=', 'e.week_start').onRef('w.rewards_app_id', '=', 'e.rewards_app_id'))
       .select(['e.week_start', 'w.week_end', 'w.state', 'e.fee_paid', 'e.share', 'e.total'])
+      .where('e.rewards_app_id', '=', this.appId)
       .where('e.address', '=', address)
       .where('w.state', 'in', ['posted', 'live', 'cancelled'])
       .orderBy('e.week_start', 'desc')
@@ -174,8 +177,7 @@ export class RewardsService {
   async summary() {
     const { g, now } = await this.state()
     const roots = effectiveRoots(g, now)
-    const weeks = await this.db
-      .selectFrom('reward_epochs')
+    const weeks = await this.epochs()
       .select(['week_start', 'window_start', 'week_end', 'state', 'chain_epoch', 'budget', 'allocated', 'to_buyback', 'total', 'root', 'data_hash', 'txid', 'live_at'])
       .orderBy('week_start', 'desc')
       .limit(12)
@@ -206,9 +208,126 @@ export class RewardsService {
     }
   }
 
+  /** This app's weeks (each rewards app has its own, migration 0028). */
+  private epochs() {
+    return this.db.selectFrom('reward_epochs').where('rewards_app_id', '=', this.appId)
+  }
+
   /** The published list of a week, byte for byte (its sha256 is the dataHash on chain). */
   async list(week: Date): Promise<string | null> {
-    const row = await this.db.selectFrom('reward_epochs').select(['list_json']).where('week_start', '=', week).where('state', 'in', ['posted', 'live', 'cancelled']).executeTakeFirst()
+    const row = await this.epochs().select(['list_json']).where('week_start', '=', week).where('state', 'in', ['posted', 'live', 'cancelled']).executeTakeFirst()
     return row?.list_json ?? null
   }
+}
+
+/** /v1/rewards/:address over every rewards app: one cashback, with each app's part. */
+export interface MergedRewardsView extends RewardsView {
+  /** Each rewards app's part, oldest first: its live week (for its list) and what a claim pays there now. */
+  apps: { appId: bigint; week: string | null; total: bigint; payout: bigint }[]
+}
+
+const STATE_RANK: Record<string, number> = { live: 3, posted: 2, cancelled: 1 }
+
+/**
+ * The cashback of one address over several rewards apps (each factory pays its own; a trader who
+ * traded on both has a part in each), as one view: the amounts add up, a week is one row, and one
+ * claim pays every part. With one app it is that app's view as it is.
+ */
+export function mergeRewardViews(address: string, parts: readonly { appId: bigint; view: RewardsView }[], sponsoredFrom: bigint | null): MergedRewardsView {
+  const apps = parts.map(({ appId, view }) => ({ appId, week: view.live.week, total: view.live.total, payout: view.live.payout }))
+  if (parts.length === 1) return { ...parts[0]!.view, apps }
+  const sum = (f: (v: RewardsView) => bigint) => parts.reduce((s, p) => s + f(p.view), 0n)
+  const latest = (xs: (string | null)[]) => xs.reduce<string | null>((m, x) => (x !== null && (m === null || x > m) ? x : m), null)
+  const payout = sum((v) => v.live.payout)
+  const withPayout = parts.filter((p) => p.view.live.payout > 0n)
+
+  const pendings = parts.map((p) => p.view.pending).filter((p): p is NonNullable<RewardsView['pending']> => p !== null)
+  const pending =
+    pendings.length === 0
+      ? null
+      : { week: latest(pendings.map((p) => p.week))!, total: pendings.reduce((s, p) => s + p.total, 0n), share: pendings.reduce((s, p) => s + p.share, 0n), liveAt: latest(pendings.map((p) => p.liveAt))! }
+
+  // one row per week: a part cancelled in one app adds nothing while another app's part stands
+  const weeks = new Map<string, RewardsView['history'][number] & { rank: number }>()
+  for (const h of parts.flatMap((p) => p.view.history)) {
+    const rank = STATE_RANK[h.state] ?? 0
+    const w = weeks.get(h.week)
+    if (w === undefined) {
+      weeks.set(h.week, { ...h, rank })
+      continue
+    }
+    const cancelled = h.state === 'cancelled'
+    const wasCancelled = w.state === 'cancelled'
+    w.feePaid += h.feePaid
+    w.total += h.total
+    if (wasCancelled && !cancelled) w.share = h.share
+    else if (wasCancelled === cancelled) w.share += h.share
+    if (rank > w.rank) Object.assign(w, { state: h.state, rank })
+  }
+  const history = [...weeks.values()].sort((a, b) => (a.week < b.week ? 1 : a.week > b.week ? -1 : 0)).slice(0, 12).map(({ rank: _rank, ...h }) => h)
+
+  return {
+    address,
+    live: {
+      week: latest(parts.map((p) => p.view.live.week)),
+      total: sum((v) => v.live.total),
+      claimed: sum((v) => v.live.claimed),
+      payout,
+      firstClaim: parts.some((p) => p.view.live.firstClaim && p.view.live.total > p.view.live.claimed),
+      proof: withPayout.length === 1 ? withPayout[0]!.view.live.proof : null,
+      sponsorEligible: sponsoredFrom !== null && payout > 0n && payout >= sponsoredFrom,
+    },
+    pending,
+    history,
+    rules: parts[0]!.view.rules,
+    apps,
+  }
+}
+
+/**
+ * Every rewards app the API serves, oldest first (the first one is QwoopRewards 1, the default of
+ * the routes that read one app). An address's cashback is summed over them, and one claim pays
+ * every app that owes it something.
+ */
+export class RewardsSet {
+  constructor(
+    readonly services: readonly RewardsService[],
+    private readonly sponsoredFrom: bigint | null = SPONSORED_CLAIM_MIN,
+  ) {
+    if (services.length === 0) throw new Error('RewardsSet needs at least one rewards app')
+  }
+
+  get appIds(): bigint[] {
+    return this.services.map((s) => s.appId)
+  }
+
+  /** The app with this id (the first one when no id is given), or undefined when it is not served. */
+  of(appId?: bigint): RewardsService | undefined {
+    return appId === undefined ? this.services[0] : this.services.find((s) => s.appId === appId)
+  }
+
+  async view(address: string): Promise<MergedRewardsView> {
+    const parts = await Promise.all(this.services.map(async (s) => ({ appId: s.appId, view: await s.view(address) })))
+    return mergeRewardViews(address, parts, this.sponsoredFrom)
+  }
+
+  /** Each app's claim for this address now, oldest app first; empty when there is nothing to claim. */
+  async claimArgs(address: string): Promise<{ appId: bigint; args: ClaimArgs }[]> {
+    const all = await Promise.all(this.services.map(async (s) => ({ appId: s.appId, args: await s.claimArgs(address) })))
+    return all.filter((c): c is { appId: bigint; args: ClaimArgs } => c.args !== null)
+  }
+}
+
+/**
+ * Before serving: QWOOP_REWARDS_V2_APP_ID must be this build's QwoopRewardsV2. A wrong id would have
+ * the API build claims to another app and read its lookalike state as the cashback. Throws with the reason.
+ */
+export async function rewardsV2StartupCheck(algod: Pick<algosdk.Algodv2, 'getApplicationByID'>, appId: bigint, retry?: RetryOptions): Promise<void> {
+  let approval: Uint8Array | undefined
+  try {
+    approval = (await withRetry(() => algod.getApplicationByID(appId).do(), retry)).params?.approvalProgram
+  } catch (e) {
+    throw new Error(`rewards v2 ${appId} (QWOOP_REWARDS_V2_APP_ID) could not be read from the node: ${(e as Error).message}`)
+  }
+  if (approval === undefined || !sameProgram(approval, rewardsV2Spec.byteCode!.approval)) throw new Error(`rewards v2 ${appId} (QWOOP_REWARDS_V2_APP_ID) runs other code than this build's QwoopRewardsV2 artifact`)
 }

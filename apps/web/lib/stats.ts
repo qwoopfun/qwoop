@@ -68,7 +68,8 @@ export interface ChainFacts {
   factoriesTotal: Micro
   buyback: { appId: string; address: string; algo: Micro }
   treasury: { address: string; algo: Micro } | null
-  rewards: { appId: string; address: string; algo: Micro } | null
+  /** `algo` is every rewards app together; `apps` (absent on an older API) holds each. */
+  rewards: { appId: string; address: string; algo: Micro; apps?: { appId: string; address: string; algo: Micro }[] } | null
 }
 
 export interface StatsResponse {

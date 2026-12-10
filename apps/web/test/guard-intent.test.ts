@@ -295,6 +295,41 @@ describe('the group does what the button asked', () => {
   })
 })
 
+describe('a rebate claim over both rewards apps (each factory pays its own)', () => {
+  const both: KnownApps = { ...apps, rewardsV2: 1005n }
+  const claimArgs = (to: string) => [sel('claim(address,uint64,byte[])uint64'), algosdk.decodeAddress(to).publicKey, u64(1n), new Uint8Array([0, 0])]
+  const claim = (app: bigint, to = me) => appCall(app, claimArgs(to))
+  const runWith = (known: KnownApps, txns: algosdk.Transaction[], sign: number[]) => {
+    try {
+      checkGroup(group(txns), sign, me, known, true, undefined, { genesisHash: GH_B64, intent: { kind: 'claimRewards' } })
+      return null
+    } catch (e) {
+      expect(e).toBeInstanceOf(GroupRefused)
+      return (e as Error).message
+    }
+  }
+
+  it('lets one claim per app through, with or without the sponsor carrier', () => {
+    expect(runWith(both, [claim(1002n), claim(1005n)], [0, 1])).toBeNull()
+    expect(runWith(both, [claim(1002n), claim(1005n), carrier()], [0, 1])).toBeNull()
+    expect(runWith(both, [claim(1005n)], [0])).toBeNull()
+  })
+
+  it('refuses the second app when the build does not know it', () => {
+    expect(runWith(apps, [claim(1002n), claim(1005n)], [0, 1])).not.toBeNull()
+  })
+
+  it('refuses two claims from the same app, a claim that pays another account, or anything next to the claims', () => {
+    expect(runWith(both, [claim(1002n), claim(1002n)], [0, 1])).toMatch(/same app/)
+    expect(runWith(both, [claim(1002n), claim(1005n, thief)], [0, 1])).toMatch(/pays another account/)
+    expect(runWith(both, [claim(1002n), claim(1005n), payTo(thief, 1n)], [0, 1, 2])).not.toBeNull()
+    expect(runWith(both, [claim(1002n), claim(1005n), payTo(algosdk.getApplicationAddress(1005n).toString(), 1n)], [0, 1, 2])).toMatch(/should not pay anything/)
+    expect(runWith(both, [claim(1002n), buyCall(5n, 1n)], [0, 1])).toMatch(/not the rebate claim/)
+    expect(runWith(both, [claim(1002n), swap(1n)], [0, 1])).not.toBeNull()
+    expect(runWith(both, [claim(1002n), appCall(1005n, [sel('flush()uint64')])], [0, 1])).toMatch(/not the rebate claim/)
+  })
+})
+
 describe('a Window deposit is checked on chain', () => {
   const OTHER = algosdk.generateAccount().addr.toString()
   // the curve box (CurveData: asset at 0, creator at 8) and the ASA's parameters, as a public node serves them

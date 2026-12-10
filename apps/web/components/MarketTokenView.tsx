@@ -163,6 +163,11 @@ export function MarketTokenView({ asset }: { asset: string }) {
             <dt>24h</dt>
             <dd className="num">{t.change24hBps !== null ? <span className={t.change24hBps >= 0 ? 'up' : 'dn'}>{fmtPct(t.change24hBps / 100)}</span> : <Missing label="No trades" why="No trade in the last 24 hours" />}</dd>
           </div>
+          <div title="Price x the supply in circulation: the token's total minus what its reserve address holds">
+            <dt>Market cap</dt>
+            <dd className="num">{t.marketCapAlgo != null ? (usd !== null ? fmtUsdCompact(Number(t.marketCapAlgo) * usd) : `${fmtCompact(Number(t.marketCapAlgo))} ALGO`) : <Missing label="n/a" why="The reserve address's balance is being read: back in a few minutes" />}</dd>
+            {t.marketCapAlgo != null && usd !== null && <dd className="fine num">{fmtCompact(Number(t.marketCapAlgo))} ALGO</dd>}
+          </div>
           <div>
             <dt>Liquidity</dt>
             <dd className="num">{t.liquidityAlgo !== null ? (usd !== null ? fmtUsdCompact((Number(t.liquidityAlgo) / 1e6) * usd) : `${fmtCompact(Number(t.liquidityAlgo) / 1e6)} ALGO`) : <Missing label="n/a" why="Reserves not known yet" />}</dd>

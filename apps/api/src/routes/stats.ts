@@ -27,7 +27,7 @@ const CHAIN_TTL_MS = 5 * 60_000
  */
 export const statsRoutes: FastifyPluginAsync = async (app) => {
   const { db, algorand, config } = app.deps
-  const apps = { factories: config.factoryAppIds, buyback: config.buybackAppId, rewards: config.rewardsAppId }
+  const apps = { factories: config.factoryAppIds, buyback: config.buybackAppId, rewards: [config.rewardsAppId, config.rewardsV2AppId].filter((a): a is bigint => a !== undefined) }
 
   const memo = new Map<string, { at: number; body: Promise<StatsBody> }>()
   let chain: { at: number; facts: Promise<ChainFacts> } | null = null
@@ -61,7 +61,7 @@ export const statsRoutes: FastifyPluginAsync = async (app) => {
       ...body,
       chain: facts,
       ...(facts === null ? { chainUnavailable: 'The node did not answer; the balances show again on the next load.' } : {}),
-      apps: { factories: config.factoryAppIds, buyback: config.buybackAppId, rewards: config.rewardsAppId ?? null, tinyman: config.tinymanAppId },
+      apps: { factories: config.factoryAppIds, buyback: config.buybackAppId, rewards: config.rewardsAppId ?? null, ...(config.rewardsV2AppId !== undefined ? { rewardsV2: config.rewardsV2AppId } : {}), tinyman: config.tinymanAppId },
     }
   })
 

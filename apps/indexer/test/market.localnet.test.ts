@@ -5,7 +5,7 @@ import { POOL_BOOTSTRAP_FUNDING, poolProgram } from '@qwoop/market'
 import algosdk from 'algosdk'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type Signer, deployTinymanLocal } from '../../../contracts/deploy/deploy'
-import { MarketIndexer, pruneMarket, roundsAgo } from '../src/market.js'
+import { MarketIndexer, RESERVE_REFRESH_MS, pruneMarket, roundsAgo } from '../src/market.js'
 
 /**
  * The Terminal's indexer against real chain data: a token nobody launched on Qwoop, its own
@@ -169,6 +169,23 @@ describe('the Terminal indexer on LocalNet: every Tinyman v2 pool, not only Qwoo
     expect(a.freeze).not.toBeNull()
     // already fetched: nothing left to read
     expect(await mi.enrich()).toBe(0)
+  })
+
+  it("reads what the reserve address holds (the market cap's supply in circulation), and again only once it is stale", async () => {
+    // no reserve address: nothing to read
+    expect(await mi.refreshReserves()).toBe(0)
+    // the creator as the reserve (it still holds what it did not put in the pool)
+    const creator = (await db.selectFrom('market_assets').select('creator').where('asset_id', '=', asset).executeTakeFirstOrThrow()).creator!
+    await db.updateTable('market_assets').set({ reserve: creator }).where('asset_id', '=', asset).execute()
+    expect(await mi.refreshReserves()).toBe(1)
+    const held = (await algorand.asset.getAccountInformation(creator, asset)).balance
+    const a = await db.selectFrom('market_assets').select(['reserve_balance', 'reserve_balance_at']).where('asset_id', '=', asset).executeTakeFirstOrThrow()
+    expect(a.reserve_balance).toBe(held.toString())
+    expect(await mi.refreshReserves()).toBe(0)
+    // six hours on, it is read again; a reserve address that never opted in holds none
+    await db.updateTable('market_assets').set({ reserve: algosdk.generateAccount().addr.toString() }).where('asset_id', '=', asset).execute()
+    expect(await mi.refreshReserves(25, new Date(a.reserve_balance_at!.getTime() + RESERVE_REFRESH_MS + 1_000))).toBe(1)
+    expect((await db.selectFrom('market_assets').select('reserve_balance').where('asset_id', '=', asset).executeTakeFirstOrThrow()).reserve_balance).toBe('0')
   })
 
   it('prunes old trades and short candles, keeps the hourly and daily ones', async () => {

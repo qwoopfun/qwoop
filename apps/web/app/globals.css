@@ -551,7 +551,7 @@ a.lrow:hover { background: var(--s1); }
   .ctable:not(.plain) .c-mc::before { content: attr(data-l) " "; color: var(--mut); font-size: 11px; font-weight: 700; }
   .ctable:not(.plain) .c-chg { grid-area: chg; align-self: start; font-size: 13px; font-weight: 700; }
   .ctable:not(.plain) .c-buy { grid-area: buy; width: auto; }
-  .ctable:not(.plain) .c-spark, .ctable:not(.plain) .c-ath, .ctable:not(.plain) .c-age, .ctable:not(.plain) .c-vol, .ctable:not(.plain) .c-trd, .ctable:not(.plain) .c-txn, .ctable:not(.plain) .c-liq { display: none; }
+  .ctable:not(.plain) .c-spark, .ctable:not(.plain) .c-ath, .ctable:not(.plain) .c-age, .ctable:not(.plain) .c-vol, .ctable:not(.plain) .c-trd, .ctable:not(.plain) .c-txn, .ctable:not(.plain) .c-liq, .ctable:not(.plain) .c-cap { display: none; }
   .coins .page-head { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
   .coins .page-head .btn { padding: 9px 14px; font-size: 14px; min-height: 40px; }
   /* the tabs scroll sideways: fade the right edge so the cut-off tab reads as "more" */

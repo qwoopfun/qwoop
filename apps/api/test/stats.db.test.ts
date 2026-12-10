@@ -63,8 +63,8 @@ async function seed(): Promise<void> {
     { txid: 'P0', event_index: 0, factory_app_id: F1, platform: A('Q'), amount: 7n, round: 61n, block_time: new Date('2026-10-30T13:00:00Z') },
   ]).execute()
   await db.insertInto('pokes').values({ txid: 'K1', event_index: 0, caller: CARL, treasury_cut: 100_000n, spent: 1_000_000n, on_curve: false, burned: 1_234_000n, reward: 0n, round: 160n, block_time: T('08T10:00:00') }).execute()
-  await db.insertInto('reward_claims').values({ txid: 'C1', event_index: 0, account: ALICE, amount: 300_000n, total: 300_000n, round: 161n, block_time: T('08T11:00:00') }).execute()
-  const epoch = { budget: 1n, to_buyback: 0n, total: 1n, list_json: '[]' }
+  await db.insertInto('reward_claims').values({ txid: 'C1', event_index: 0, rewards_app_id: 7n, account: ALICE, amount: 300_000n, total: 300_000n, round: 161n, block_time: T('08T11:00:00') }).execute()
+  const epoch = { rewards_app_id: 7n, budget: 1n, to_buyback: 0n, total: 1n, list_json: '[]' }
   await db.insertInto('reward_epochs').values([
     { ...epoch, week_start: T('02'), window_start: new Date('2026-10-26T00:00:00Z'), week_end: T('02T00:00:01'), state: 'posted', allocated: 400_000n },
     { ...epoch, week_start: T('03'), window_start: T('02'), week_end: T('05'), state: 'cancelled', allocated: 999n },

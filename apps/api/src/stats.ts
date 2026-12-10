@@ -310,7 +310,8 @@ export interface ChainFacts {
   factoriesTotal: bigint
   buyback: { appId: bigint; address: string; algo: bigint }
   treasury: { address: string; algo: bigint } | null
-  rewards: { appId: bigint; address: string; algo: bigint } | null
+  /** The first rewards app, with `algo` the ALGO of every rewards app together (each factory pays its own); `apps` holds each. */
+  rewards: { appId: bigint; address: string; algo: bigint; apps: { appId: bigint; address: string; algo: bigint }[] } | null
 }
 
 /** The treasury address, from QwoopBuyback's global state (key "tr"), where its cut is paid. */
@@ -324,7 +325,7 @@ export function treasuryOf(app: algosdk.modelsv2.Application): string | null {
 }
 
 /** Balances and consensus status straight from algod, in parallel. */
-export async function chainFacts(algod: algosdk.Algodv2, apps: { factories: readonly bigint[]; buyback: bigint; rewards?: bigint | undefined }): Promise<ChainFacts> {
+export async function chainFacts(algod: algosdk.Algodv2, apps: { factories: readonly bigint[]; buyback: bigint; rewards?: readonly bigint[] | undefined }): Promise<ChainFacts> {
   const account = (addr: string) => algod.accountInformation(addr).exclude('all').do()
   const appAddr = (id: bigint) => algosdk.getApplicationAddress(id).toString()
   const buybackAddr = appAddr(apps.buyback)
@@ -332,7 +333,7 @@ export async function chainFacts(algod: algosdk.Algodv2, apps: { factories: read
     Promise.all(apps.factories.map(async (id) => ({ id, a: await account(appAddr(id)) }))),
     account(buybackAddr),
     algod.getApplicationByID(apps.buyback).do(),
-    apps.rewards !== undefined ? account(appAddr(apps.rewards)) : Promise.resolve(null),
+    Promise.all((apps.rewards ?? []).map(async (id) => ({ appId: id, address: appAddr(id), algo: BigInt((await account(appAddr(id))).amount) }))),
   ])
   const treasuryAddr = treasuryOf(buybackApp)
   const treasury = treasuryAddr !== null ? await account(treasuryAddr) : null
@@ -355,6 +356,6 @@ export async function chainFacts(algod: algosdk.Algodv2, apps: { factories: read
     factoriesTotal: f.reduce((s, x) => s + x.algo, 0n),
     buyback: { appId: apps.buyback, address: buybackAddr, algo: BigInt(buyback.amount) },
     treasury: treasuryAddr !== null && treasury !== null ? { address: treasuryAddr, algo: BigInt(treasury.amount) } : null,
-    rewards: apps.rewards !== undefined && rewards !== null ? { appId: apps.rewards, address: appAddr(apps.rewards), algo: BigInt(rewards.amount) } : null,
+    rewards: rewards.length > 0 ? { appId: rewards[0]!.appId, address: rewards[0]!.address, algo: rewards.reduce((s, r) => s + r.algo, 0n), apps: rewards } : null,
   }
 }

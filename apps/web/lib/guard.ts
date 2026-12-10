@@ -1,6 +1,6 @@
 import { isPactSwap, poolProgram } from '@qwoop/market'
 import algosdk from 'algosdk'
-import { KNOWN_APPS, type KnownApps } from './apps'
+import { KNOWN_APPS, type KnownApps, rewardsAppsOf } from './apps'
 import { decodeExact } from './exactTxn'
 import { GroupRefused } from './refused'
 
@@ -209,7 +209,7 @@ export function checkGroup(blobs: Uint8Array[], signIndexes: number[], me: strin
       if (c.foreignApps.some((a) => a !== pact!.vault)) throw new GroupRefused("This Pact trade names an app that is not Pact's vault. Nothing was sent.")
     }
   }
-  const knownApps = [...apps.factories, apps.rewards, apps.tinyman, ...(pactPool !== undefined ? [pactPool] : [])].filter((a): a is bigint => a !== null)
+  const knownApps = [...apps.factories, ...rewardsAppsOf(apps), apps.tinyman, ...(pactPool !== undefined ? [pactPool] : [])].filter((a): a is bigint => a !== null)
   if (requireIds && (apps.factories.length === 0 || apps.tinyman === null || apps.buyback == null)) throw new GroupRefused('This site was built without the contract ids, so it cannot check what you sign. Nothing was sent.')
   const checkApps = knownApps.length > 0
 
@@ -351,7 +351,8 @@ function checkIntent(txns: algosdk.Transaction[], signIndexes: number[], me: str
   const calls = mine.filter(({ t }) => t.type === algosdk.TransactionType.appl)
   const tinymanCalls = txns.filter((t) => t.type === algosdk.TransactionType.appl && apps.tinyman !== null && t.applicationCall!.appIndex === apps.tinyman)
   const pactCalls = txns.filter((t) => t.type === algosdk.TransactionType.appl && pactPool !== undefined && t.applicationCall!.appIndex === pactPool)
-  const ownCalls = calls.filter(({ t }) => isFactory(t.applicationCall!.appIndex) || (apps.rewards !== null && t.applicationCall!.appIndex === apps.rewards))
+  const rewardsApps = rewardsAppsOf(apps)
+  const ownCalls = calls.filter(({ t }) => isFactory(t.applicationCall!.appIndex) || rewardsApps.includes(t.applicationCall!.appIndex))
   const feeTo = feeReceivers(apps)
   // ALGO that leaves the account, and token transfers other than an opt-in
   const paid = mine.filter(({ t }) => t.type === algosdk.TransactionType.pay && t.payment!.receiver.toString() !== me)
@@ -383,6 +384,22 @@ function checkIntent(txns: algosdk.Transaction[], signIndexes: number[], me: str
   }
 
   if (tinymanCalls.length !== 0 || pactCalls.length !== 0) throw new GroupRefused('This action should not touch a pool. Nothing was sent.')
+  // a rebate claim: one claim per rewards app that owes the account something (each factory pays its
+  // own), every one to a different rewards app, every one paying this account, nothing else
+  if (intent.kind === 'claimRewards') {
+    if (ownCalls.length === 0 || ownCalls.length !== calls.length) throw new GroupRefused('This group should hold only rebate claims. Nothing was sent.')
+    if (new Set(ownCalls.map(({ t }) => t.applicationCall!.appIndex)).size !== ownCalls.length) throw new GroupRefused('This group claims twice from the same app. Nothing was sent.')
+    if (algoOut !== 0n) throw new GroupRefused('A rebate claim should not pay anything. Nothing was sent.')
+    if (sends.length !== 0) throw new GroupRefused('This action should not send any tokens out of your wallet. Nothing was sent.')
+    // it takes no token, so it opts in to none: an opt-in would lock ALGO and add an unknown token
+    if (mine.some(({ t }) => t.type === algosdk.TransactionType.axfer)) throw new GroupRefused('This group would add a token to your wallet that this action does not need. Nothing was sent.')
+    for (const { t } of ownCalls) {
+      const c = t.applicationCall!
+      if (!rewardsApps.includes(c.appIndex) || !eq(c.appArgs[0], SELECTOR.rewardsClaim)) throw ALGOD_REFUSE('This is not the rebate claim you asked for.')
+      if (argAddr(c.appArgs[1]) !== me) throw ALGOD_REFUSE('This claim pays another account.')
+    }
+    return
+  }
   if (ownCalls.length !== 1 || calls.length !== 1) throw new GroupRefused('This group should hold exactly one call to a Qwoop contract. Nothing was sent.')
   const call = ownCalls[0]!
   const c = call.t.applicationCall!
@@ -402,9 +419,9 @@ function checkIntent(txns: algosdk.Transaction[], signIndexes: number[], me: str
     if (algoOut !== 0n) throw new GroupRefused('This action should not pay anything. Nothing was sent.')
   }
   if (sends.length !== 0) throw new GroupRefused('This action should not send any tokens out of your wallet. Nothing was sent.')
-  // a launch and a rebate claim take no token, so they opt in to none (the API builds no opt-in for them):
+  // a launch takes no token, so it opts in to none (the API builds no opt-in for it):
   // an opt-in here would lock ALGO in a minimum balance and put an unknown token in the wallet
-  if ((intent.kind === 'launch' || intent.kind === 'claimRewards') && mine.some(({ t }) => t.type === algosdk.TransactionType.axfer)) {
+  if (intent.kind === 'launch' && mine.some(({ t }) => t.type === algosdk.TransactionType.axfer)) {
     throw new GroupRefused('This group would add a token to your wallet that this action does not need. Nothing was sent.')
   }
   switch (intent.kind) {
@@ -460,12 +477,6 @@ function checkIntent(txns: algosdk.Transaction[], signIndexes: number[], me: str
       if (!eq(call.t.note ?? new Uint8Array(), intent.note ?? new Uint8Array())) throw ALGOD_REFUSE('This launch carries a different note than your About.')
       const amt = payArg()
       if (amt > intent.creatorBuy + MAX_LAUNCH_OVER_BUY) throw ALGOD_REFUSE(`This launch would cost ${Number(amt) / 1e6} ALGO, more than the fee and your first buy.`)
-      return
-    }
-    case 'claimRewards': {
-      if (apps.rewards === null || c.appIndex !== apps.rewards || !eq(a[0], SELECTOR.rewardsClaim)) throw ALGOD_REFUSE('This is not the rebate claim you asked for.')
-      noPay()
-      if (argAddr(a[1]) !== me) throw ALGOD_REFUSE('This claim pays another account.')
       return
     }
   }

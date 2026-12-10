@@ -49,7 +49,8 @@ describe('GET /v1/burns', () => {
     const r = await app.inject({ method: 'GET', url: '/v1/burns?limit=1' })
     expect(r.statusCode).toBe(200)
     const b = r.json()
-    expect(b.totals).toEqual({ burns: 2, spent: '1000', burned: '1900', treasuryCut: '250' })
+    expect(b.totals).toEqual({ burns: 2, spent: '1000', burned: '1900', treasuryCut: '250', lpSpend: '0' })
+    expect(b.liquidity).toBeNull() // no second buyback configured
     expect(b.burns.map((x: { txid: string }) => x.txid)).toEqual(['T3'])
     expect(b.next).toBe('30')
     expect(b.hourly.length).toBeGreaterThan(0)
@@ -62,5 +63,43 @@ describe('GET /v1/burns', () => {
     const r = await app.inject({ method: 'GET', url: '/v1/market/algo-usd' })
     expect(r.statusCode).toBe(200)
     expect(r.json()).toEqual({ algoUsd: null })
+  })
+
+  it("adds the second buyback's pokes and its locked liquidity (chain figures null without a node)", async () => {
+    const V2 = 777n
+    const at = new Date(Date.now() - 2 * 60_000)
+    await db.insertInto('pokes').values({
+      txid: 'V1', event_index: 0, caller: C, treasury_cut: 40n, spent: 300n, on_curve: false, burned: 500n, reward: 30n, round: 40n, block_time: at,
+      buyback_app_id: V2, burn_spend: 150n, lp_spend: 150n, lp_added: 12n,
+    }).execute()
+    await db.insertInto('buyback_harvests').values([
+      { txid: 'H1', event_index: 0, buyback_app_id: V2, caller: C, lp_removed: 2n, algo: 60n, burned: 80n, round: 41n, block_time: at },
+      // another app's harvest is not this buyback's
+      { txid: 'H2', event_index: 0, buyback_app_id: 888n, caller: C, lp_removed: 9n, algo: 999n, burned: 999n, round: 42n, block_time: at },
+    ]).execute()
+    const app2 = await buildApp({
+      db,
+      algorand: AlgorandClient.defaultLocalNet(),
+      names: new NameService(undefined),
+      config: { origins: [ORIGIN], domain: 'qwoop.test', genesisHash: 'x', factoryAppIds: [1n], buybackAppId: 999_999_999n, buybackV2AppId: V2, tinymanAppId: 3n, secureCookies: false, ipSalt: 'test-salt' },
+    })
+    try {
+      const b = (await app2.inject({ method: 'GET', url: '/v1/burns?limit=1' })).json()
+      expect(b.totals).toEqual({ burns: 3, spent: '1300', burned: '2400', treasuryCut: '290', lpSpend: '150' })
+      expect(b.burns[0]).toMatchObject({ txid: 'V1', buybackAppId: '777', burnSpend: '150', lpSpend: '150' })
+      expect(b.liquidity).toMatchObject({
+        buybackAppId: '777',
+        added: { algo: '150', lp: '12' },
+        harvested: { count: 1, algo: '60', burned: '80' },
+        // the node is not there: the pool share is unknown, never a made-up zero
+        algo: null,
+        tokens: null,
+      })
+      // the first buyback's rows say so
+      const older = (await app2.inject({ method: 'GET', url: '/v1/burns?limit=5&before=40' })).json()
+      expect(older.burns.map((x: { buybackAppId: string | null }) => x.buybackAppId)).toEqual([null, null])
+    } finally {
+      await app2.close()
+    }
   })
 })

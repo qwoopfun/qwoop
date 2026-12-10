@@ -239,6 +239,8 @@ export interface RewardsView {
   pending?: { week: string; total: Micro; share: Micro; liveAt: string } | null
   history?: { week: string; weekEnd: string; state: string; feePaid: Micro; share: Micro; total: Micro }[]
   rules?: { sponsoredFrom: Micro | null; boxDeposit: Micro; capBps: Micro }
+  /** Each rewards app's part, oldest first (each factory pays its own); absent on an older API. */
+  apps?: { appId: string; week: string | null; total: Micro; payout: Micro }[]
 }
 
 export interface Status {
@@ -295,6 +297,8 @@ export interface MarketToken {
   reserveAlgo: Micro | null
   reserveAsset: string | null
   volume24hAlgo: string
+  /** Price x the supply in circulation (total minus the reserve address's tokens), in ALGO; null while unknown, absent on an older API. */
+  marketCapAlgo?: string | null
   trades24h: number
   traders24h: number
   firstTradeAt: number

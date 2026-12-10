@@ -18,7 +18,7 @@ import { cache } from './public.js'
  * base units, with its decimals alongside. The numbers are facts from the chain, never advice.
  */
 
-export const MARKET_SORTS = ['trending', 'volume', 'new', 'gainers', 'liquidity'] as const
+export const MARKET_SORTS = ['trending', 'volume', 'new', 'gainers', 'liquidity', 'mcap'] as const
 const SPANS = ['1m', '5m', '15m', '1h', '4h', '1d'] as const satisfies readonly CandleSpan[]
 /** Below this much ALGO in the pool a token is dust: left out of the lists unless asked for. */
 const DEFAULT_MIN_LIQUIDITY_ALGO = 100
@@ -47,6 +47,18 @@ const QWOOP_SUPPLY = DEFAULT_PARAMS.supply
 
 /** ALGO per whole token from a raw price column, as a decimal string without trailing zeros. */
 const wholePrice = (raw: RawBuilder<unknown>) => sql<string | null>`trim_scale(${raw} * power(10::numeric, coalesce(a.decimals, 6) - 6))::text`
+
+/**
+ * The market cap in ALGO (p.price is microALGO per base unit): price x the supply in circulation,
+ * the ASA's total minus what its reserve address holds. A Qwoop launch counts its whole supply, as
+ * on its own page. Null while the reserve balance is unread (it would overstate the cap) or with no price.
+ */
+const MARKET_CAP_SQL = sql`case
+    when l.launch_id is not null then p.price * ${QWOOP_SUPPLY.toString()}::numeric / 1000000
+    when p.price is null or a.total is null then null
+    when a.reserve is not null and a.reserve_balance is null then null
+    else p.price * greatest(a.total - coalesce(case when a.reserve is not null then a.reserve_balance end, 0), 0) / 1000000
+  end`
 
 interface MarketRow {
   asset_id: bigint
@@ -80,6 +92,7 @@ interface MarketRow {
   launch_image: string | null
   alert_at: Date | null
   alert_drop_bps: number | null
+  market_cap: string | null
 }
 
 /**
@@ -122,6 +135,8 @@ function view(r: MarketRow) {
     reserveAlgo: r.reserve_algo,
     reserveAsset: r.reserve_asset,
     volume24hAlgo: r.volume_24h ?? '0',
+    // price x the supply in circulation (total minus the reserve address's tokens), in ALGO; null while unknown
+    marketCapAlgo: r.market_cap,
     trades24h: r.trades_24h ?? 0,
     traders24h: r.traders_24h ?? 0,
     firstTradeAt: Math.floor(r.first_trade_at.getTime() / 1000),
@@ -340,7 +355,8 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
         p.first_trade_at, p.last_trade_at, l.launch_id, l.factory_app_id,
         case when hidden.asset_id is null then g.location end as logo_location, g.verified as logo_verified,
         case when hidden.asset_id is null then l.image_cid end as launch_image,
-        w.alert_at, w.alert_drop_bps
+        w.alert_at, w.alert_drop_bps,
+        trim_scale(round(${MARKET_CAP_SQL}, 6))::text as market_cap
       from qwoop.market_pools p
       left join qwoop.market_assets a on a.asset_id = p.asset_id
       left join day d on d.asset_id = p.asset_id
@@ -388,6 +404,7 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
       new: sql`p.first_trade_at desc, p.asset_id`,
       gainers: sql`case when o.open > 0 then (p.price - o.open) / o.open end desc nulls last, p.asset_id`,
       liquidity: sql`coalesce(p.reserve_algo, 0) desc, p.asset_id`,
+      mcap: sql`${MARKET_CAP_SQL} desc nulls last, p.asset_id`,
     }[q.sort]
     cache(reply, 5)
     // one build per query every 5 s in this process, however many visitors ask

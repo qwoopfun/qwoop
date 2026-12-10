@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { type AlgorandClient, microAlgo } from '@algorandfoundation/algokit-utils'
 import type { AppClient } from '@algorandfoundation/algokit-utils/types/app-client'
 import rewardsSpec from '@qwoop/contracts/artifacts/qwoop_rewards/QwoopRewards.arc56.json' with { type: 'json' }
+import rewardsV2Spec from '@qwoop/contracts/artifacts/qwoop_rewards_v2/QwoopRewardsV2.arc56.json' with { type: 'json' }
 import type { QwoopDb } from '@qwoop/db'
 import { type FactoryVersions, specOf } from './factories.js'
 import {
@@ -24,17 +25,24 @@ export interface CashbackOptions {
   db: QwoopDb
   algorand: AlgorandClient
   /**
-   * Every factory served, oldest first. The fees counted are those paid on the curves of all of
-   * them, and each one's surplus is swept in (every factory pays its surplus to this QwoopRewards).
+   * The factories that pay their surplus to this rewards app, oldest first. The fees counted are
+   * those paid on their curves only, and each one's surplus is swept in. A factory that pays another
+   * rewards app belongs to that app's job (main.ts reads each factory's 'rw').
    */
   factoryAppIds: readonly bigint[]
   /** The version each factory runs (the startup checks): each is called through its own ARC-56. */
   factoryVersions?: FactoryVersions
   rewardsAppId: bigint
+  /** The rewards contract's version (default 1): 2 is QwoopRewardsV2, called through its own ARC-56. */
+  rewardsVersion?: 1 | 2
+  /** Other application accounts that never earn cashback (the other job's factories and rewards app). */
+  excludedAppIds?: readonly bigint[]
   /** Must be QwoopRewards' poster (its own key, or the keeper's); otherwise the job only reconciles. */
   signer: KeeperSigner
   /** The buyback: it buys on the curves and pays platform fees like a trader, but earns no cashback. */
   buybackAppId?: bigint
+  /** The second buyback: it trades on the pool only, but it is never a trader to reward either. */
+  buybackV2AppId?: bigint
   /** The indexer's watermark row (default 'main'): a week is built only once it has passed the week's end. */
   indexerName?: string
   /** Where an unknown pending root is reported, on every pass while it stands (default: a JSON line on stderr). */
@@ -131,18 +139,23 @@ export class CashbackJob {
   /** Application accounts: they trade (the buyback) or hold fees, never earn cashback. */
   private readonly excluded: Set<string>
 
+  /** The rewards app this job posts to. */
+  get rewardsAppId(): bigint {
+    return this.o.rewardsAppId
+  }
+
   constructor(private readonly o: CashbackOptions) {
     // the poster may be its own key, not the keeper's: register it with the client
     o.algorand.setSigner(o.signer, o.signer.signer)
     const client = (spec: unknown, appId: bigint) => o.algorand.client.getAppClientById({ appSpec: JSON.stringify(spec), appId, defaultSender: o.signer })
     // each through the ARC-56 of the version it runs (sweepSurplus keeps its signature in every one)
     this.factories = o.factoryAppIds.map((id) => client(specOf(id, o.factoryVersions), id))
-    this.rewards = client(rewardsSpec, o.rewardsAppId)
+    this.rewards = client(o.rewardsVersion === 2 ? rewardsV2Spec : rewardsSpec, o.rewardsAppId)
     this.minBudget = o.minBudget ?? 500_000n
     this.retryAfterMs = o.retryAfterMs ?? 3_600_000
     this.now = o.now ?? (() => new Date())
     this.alert = o.alert ?? consoleAlert
-    this.excluded = new Set([...o.factoryAppIds, o.rewardsAppId, ...(o.buybackAppId !== undefined ? [o.buybackAppId] : [])].map((id) => algosdk.getApplicationAddress(id).toString()))
+    this.excluded = new Set([...o.factoryAppIds, o.rewardsAppId, ...(o.excludedAppIds ?? []), ...(o.buybackAppId !== undefined ? [o.buybackAppId] : []), ...(o.buybackV2AppId !== undefined ? [o.buybackV2AppId] : [])].map((id) => algosdk.getApplicationAddress(id).toString()))
   }
 
   private async globals(): Promise<RewardsGlobals> {
@@ -165,7 +178,7 @@ export class CashbackJob {
    * the same way.
    */
   private async unknownRoot(g: RewardsGlobals): Promise<CashbackOutcome | null> {
-    const known = async (root: Uint8Array) => (await this.o.db.selectFrom('reward_epochs').select('week_start').where('root', '=', Buffer.from(root)).executeTakeFirst()) !== undefined
+    const known = async (root: Uint8Array) => (await this.epochs().select('week_start').where('root', '=', Buffer.from(root)).executeTakeFirst()) !== undefined
     // a live root we never built (an unknown one that went live): nothing can be posted on top of it
     if (!isZero(g.liveRoot) && !(await known(g.liveRoot))) {
       this.alert({ kind: 'unknown_live_root', message: `QwoopRewards ${this.o.rewardsAppId} has a live root that is not in the database`, rewardsAppId: this.o.rewardsAppId, root: toHex(g.liveRoot), liveTotal: g.liveTotal })
@@ -234,7 +247,7 @@ export class CashbackJob {
   private async reconcile(g: RewardsGlobals): Promise<CashbackOutcome[]> {
     const db = this.o.db
     const out: CashbackOutcome[] = []
-    const open = await db.selectFrom('reward_epochs').select(['week_start', 'state', 'root']).where('state', 'in', ['built', 'posted', 'failed']).where('root', 'is not', null).execute()
+    const open = await this.epochs().select(['week_start', 'state', 'root']).where('state', 'in', ['built', 'posted', 'failed']).where('root', 'is not', null).execute()
     for (const row of open) {
       const week = row.week_start.toISOString()
       let next: 'live' | 'posted' | 'cancelled' | 'failed' | null = null
@@ -247,7 +260,7 @@ export class CashbackJob {
       // a post whose confirmation got lost: it went through after all
       if (next === 'posted') Object.assign(set, { chain_epoch: g.epoch, live_at: new Date(Number(g.pendingAt + REWARDS_CHALLENGE_SECONDS) * 1_000), last_error: null })
       if (next === 'failed') set.last_error = 'built but never posted'
-      await db.updateTable('reward_epochs').set(set).where('week_start', '=', row.week_start).execute()
+      await db.updateTable('reward_epochs').set(set).where('rewards_app_id', '=', this.o.rewardsAppId).where('week_start', '=', row.week_start).execute()
       out.push({ step: 'reconcile', week, state: 'done', note: next })
     }
     return out
@@ -274,7 +287,7 @@ export class CashbackJob {
     const weekStart = new Date(weekEnd.getTime() - WEEK_MS)
     const week = weekStart.toISOString()
 
-    const existing = await db.selectFrom('reward_epochs').select(['state', 'updated_at']).where('week_start', '=', weekStart).executeTakeFirst()
+    const existing = await this.epochs().select(['state', 'updated_at']).where('week_start', '=', weekStart).executeTakeFirst()
     if (existing !== undefined && (existing.state !== 'failed' || now.getTime() - existing.updated_at.getTime() < this.retryAfterMs)) return null
     // one root waits at a time: a waiting root that is not live yet holds the next one back
     if (g.pendingAt !== 0n && chainNow < g.pendingAt + REWARDS_CHALLENGE_SECONDS) return null
@@ -284,28 +297,28 @@ export class CashbackJob {
     if (indexed?.block_time == null || indexed.block_time.getTime() < weekEnd.getTime()) {
       return { step: 'post', week, state: 'skipped', note: `waiting for the indexer to pass ${weekEnd.toISOString()} (at ${indexed?.block_time?.toISOString() ?? 'nothing yet'})` }
     }
-    if (existing !== undefined) await db.deleteFrom('reward_epochs').where('week_start', '=', weekStart).execute()
+    if (existing !== undefined) await db.deleteFrom('reward_epochs').where('rewards_app_id', '=', this.o.rewardsAppId).where('week_start', '=', weekStart).execute()
 
     const fail = async (windowStart: Date, note: string, extra: Record<string, unknown> = {}): Promise<CashbackOutcome> => {
       await db
         .insertInto('reward_epochs')
-        .values({ week_start: weekStart, window_start: windowStart, week_end: weekEnd, state: 'failed', budget: 0n, allocated: 0n, to_buyback: 0n, total: 0n, list_json: '', last_error: note.slice(0, 2_000), ...extra })
-        .onConflict((oc) => oc.column('week_start').doUpdateSet({ state: 'failed', last_error: note.slice(0, 2_000), updated_at: new Date() }))
+        .values({ rewards_app_id: this.o.rewardsAppId, week_start: weekStart, window_start: windowStart, week_end: weekEnd, state: 'failed', budget: 0n, allocated: 0n, to_buyback: 0n, total: 0n, list_json: '', last_error: note.slice(0, 2_000), ...extra })
+        .onConflict((oc) => oc.columns(['rewards_app_id', 'week_start']).doUpdateSet({ state: 'failed', last_error: note.slice(0, 2_000), updated_at: new Date() }))
         .execute()
       return { step: 'post', week, state: 'failed', note: note.slice(0, 300) }
     }
 
     // the window: from where the last posted one ended (cancelled and empty weeks roll over)
-    const last = await db.selectFrom('reward_epochs').select(sql<Date | null>`max(week_end)`.as('end')).where('state', 'in', ['posted', 'live']).executeTakeFirst()
+    const last = await this.epochs().select(sql<Date | null>`max(week_end)`.as('end')).where('state', 'in', ['posted', 'live']).executeTakeFirst()
     const windowStart = last?.end ?? BEGINNING
 
     // the base: the totals of the root that is live now, which must add up to what the chain holds
     const { live } = effectiveRoots(g, chainNow)
     let base = new Map<string, bigint>()
     if (!isZero(live.root)) {
-      const baseRow = await db.selectFrom('reward_epochs').select(['week_start']).where('root', '=', Buffer.from(live.root)).where('state', 'in', ['posted', 'live']).executeTakeFirst()
+      const baseRow = await this.epochs().select(['week_start']).where('root', '=', Buffer.from(live.root)).where('state', 'in', ['posted', 'live']).executeTakeFirst()
       if (baseRow === undefined) return fail(windowStart, `the live root ${toHex(live.root)} is not in the database`)
-      const rows = await db.selectFrom('reward_entries').select(['address', 'total']).where('week_start', '=', baseRow.week_start).execute()
+      const rows = await db.selectFrom('reward_entries').select(['address', 'total']).where('rewards_app_id', '=', this.o.rewardsAppId).where('week_start', '=', baseRow.week_start).execute()
       base = new Map(rows.map((r) => [r.address, r.total]))
     }
     const baseSum = [...base.values()].reduce((s, v) => s + v, 0n)
@@ -322,10 +335,11 @@ export class CashbackJob {
     }
     const budget = await this.unallocated()
 
-    // the curves of every factory: the trades table holds them all
+    // the curves of this app's factories (another rewards app pays for the others' trades)
     const fees = await db
       .selectFrom('trades')
       .select(['trader', sql<string>`sum(fee_platform)`.as('fee')])
+      .where('factory_app_id', 'in', [...this.o.factoryAppIds])
       .where('trader', 'is not', null)
       .where('phase', '<>', 'pool')
       .where('block_time', '>=', windowStart)
@@ -335,7 +349,7 @@ export class CashbackJob {
     const paid = new Map(fees.map((f) => [f.trader as string, BigInt(f.fee)]).filter(([a, v]) => (v as bigint) > 0n && !this.excluded.has(a as string)) as [string, bigint][])
 
     const empty = async (note: string): Promise<CashbackOutcome> => {
-      await db.insertInto('reward_epochs').values({ week_start: weekStart, window_start: windowStart, week_end: weekEnd, state: 'empty', budget, allocated: 0n, to_buyback: 0n, total: live.total, list_json: '', last_error: note }).execute()
+      await db.insertInto('reward_epochs').values({ rewards_app_id: this.o.rewardsAppId, week_start: weekStart, window_start: windowStart, week_end: weekEnd, state: 'empty', budget, allocated: 0n, to_buyback: 0n, total: live.total, list_json: '', last_error: note }).execute()
       return { step: 'post', week, state: 'skipped', note }
     }
     if (paid.size === 0) return empty('no platform fees in the window')
@@ -355,12 +369,12 @@ export class CashbackJob {
     await db.transaction().execute(async (tx) => {
       await tx
         .insertInto('reward_epochs')
-        .values({ week_start: weekStart, window_start: windowStart, week_end: weekEnd, state: 'built', budget, allocated: alloc.allocated, to_buyback: alloc.toBuyback, total: tree.sum, root: Buffer.from(tree.root), data_hash: dataHash, list_json: listJson })
+        .values({ rewards_app_id: this.o.rewardsAppId, week_start: weekStart, window_start: windowStart, week_end: weekEnd, state: 'built', budget, allocated: alloc.allocated, to_buyback: alloc.toBuyback, total: tree.sum, root: Buffer.from(tree.root), data_hash: dataHash, list_json: listJson })
         .execute()
       for (let i = 0; i < entries.length; i += 1_000) {
         await tx
           .insertInto('reward_entries')
-          .values(entries.slice(i, i + 1_000).map((e) => ({ week_start: weekStart, address: e.address, fee_paid: e.feePaid, share: e.share, total: e.total })))
+          .values(entries.slice(i, i + 1_000).map((e) => ({ rewards_app_id: this.o.rewardsAppId, week_start: weekStart, address: e.address, fee_paid: e.feePaid, share: e.share, total: e.total })))
           .execute()
       }
     })
@@ -375,14 +389,20 @@ export class CashbackJob {
       await db
         .updateTable('reward_epochs')
         .set({ state: 'posted', txid, chain_epoch: g2.epoch, live_at: new Date(Number(g2.pendingAt + REWARDS_CHALLENGE_SECONDS) * 1_000), updated_at: new Date() })
+        .where('rewards_app_id', '=', this.o.rewardsAppId)
         .where('week_start', '=', weekStart)
         .execute()
       return { step: 'post', week, state: 'done', txid, note: `${entries.length} addresses, ${alloc.allocated} allocated, ${alloc.toBuyback} to the buyback` }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
-      await db.updateTable('reward_epochs').set({ state: 'failed', last_error: msg.slice(0, 2_000), updated_at: new Date() }).where('week_start', '=', weekStart).execute()
+      await db.updateTable('reward_epochs').set({ state: 'failed', last_error: msg.slice(0, 2_000), updated_at: new Date() }).where('rewards_app_id', '=', this.o.rewardsAppId).where('week_start', '=', weekStart).execute()
       return { step: 'post', week, state: 'failed', note: msg.slice(0, 300) }
     }
+  }
+
+  /** This app's weeks (each rewards app has its own). */
+  private epochs() {
+    return this.o.db.selectFrom('reward_epochs').where('rewards_app_id', '=', this.o.rewardsAppId)
   }
 
   /** Two identical calls in the same validity window would have the same txid: a note tells them apart. */
@@ -395,4 +415,63 @@ export class CashbackJob {
     const v = r.return as unknown
     return BigInt((v as { returnValue?: bigint } | undefined)?.returnValue ?? (v as bigint))
   }
+}
+
+/**
+ * Migration 0028 gives the rows written before it (all of the first rewards app's) the app id 0:
+ * the first rewards app's job writes its id over them when the process starts (the entries follow
+ * through their foreign key). Returns how many weeks and claims it adopted.
+ */
+export async function adoptLegacyRewardRows(db: QwoopDb, rewardsAppId: bigint): Promise<{ weeks: number; claims: number }> {
+  return db.transaction().execute(async (tx) => {
+    const w = await tx.updateTable('reward_epochs').set({ rewards_app_id: rewardsAppId }).where('rewards_app_id', '=', 0n).executeTakeFirst()
+    const c = await tx.updateTable('reward_claims').set({ rewards_app_id: rewardsAppId }).where('rewards_app_id', '=', 0n).executeTakeFirst()
+    return { weeks: Number(w.numUpdatedRows), claims: Number(c.numUpdatedRows) }
+  })
+}
+
+/** QwoopRewardsV2's approval program as compiled into this build (its ARC-56). */
+export const builtRewardsV2Approval = (): Uint8Array => Buffer.from(rewardsV2Spec.byteCode!.approval, 'base64')
+
+/**
+ * What is wrong with QWOOP_REWARDS_V2_APP_ID, in words; null when the app runs this build's
+ * QwoopRewardsV2 code. Any app can log what looks like a Claimed event, and the poster must never
+ * post a root to an app that merely looks like the rewards app.
+ */
+export async function rewardsV2Problem(algod: algosdk.Algodv2, appId: bigint, built: Uint8Array = builtRewardsV2Approval()): Promise<string | null> {
+  let approval: Uint8Array | undefined
+  try {
+    approval = (await algod.getApplicationByID(appId).do()).params?.approvalProgram
+  } catch (e) {
+    const o = e as { status?: unknown; response?: { status?: unknown } } | null
+    if (Number(o?.response?.status ?? o?.status) === 404) return `the rewards v2 ${appId} (QWOOP_REWARDS_V2_APP_ID) does not exist on this node's network`
+    throw e
+  }
+  if (approval === undefined || !Buffer.from(approval).equals(Buffer.from(built))) return `the rewards v2 ${appId} (QWOOP_REWARDS_V2_APP_ID) runs other code than this build's QwoopRewardsV2 artifact`
+  return null
+}
+
+/** The account a factory pays its surplus to (its 'rw' global, set at creation and never changed). */
+export async function factoryRewardsAddress(algod: algosdk.Algodv2, factoryAppId: bigint): Promise<string | null> {
+  const app = await algod.getApplicationByID(factoryAppId).do()
+  const rw = (app.params?.globalState ?? []).find((kv) => Buffer.from(kv.key).toString() === 'rw')
+  const bytes = rw?.value.bytes
+  return bytes !== undefined && bytes.length === 32 ? algosdk.encodeAddress(bytes) : null
+}
+
+/**
+ * Which configured rewards app each factory pays (oldest first in each list): every factory
+ * belongs to the cashback of the rewards app its surplus goes to. Factories paying none of them
+ * are listed apart (their traders earn no cashback here).
+ */
+export function groupFactoriesByRewards(rewardsAppIds: readonly bigint[], payees: ReadonlyMap<bigint, string | null>): { byRewards: Map<bigint, bigint[]>; unmatched: bigint[] } {
+  const byAddress = new Map(rewardsAppIds.map((id) => [algosdk.getApplicationAddress(id).toString(), id]))
+  const byRewards = new Map<bigint, bigint[]>(rewardsAppIds.map((id) => [id, []]))
+  const unmatched: bigint[] = []
+  for (const [factory, payee] of payees) {
+    const id = payee !== null ? byAddress.get(payee) : undefined
+    if (id === undefined) unmatched.push(factory)
+    else byRewards.get(id)!.push(factory)
+  }
+  return { byRewards, unmatched }
 }

@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type Deployment, type Signer, deployQwoop, deployTinymanLocal } from '../../../contracts/deploy/deploy'
 import { CashbackJob, weekStartOf } from '../../indexer/src/cashback.js'
 import { buildApp } from '../src/app.js'
-import { RewardsService } from '../src/rewards.js'
+import { RewardsService, RewardsSet } from '../src/rewards.js'
 import { Sponsor } from '../src/sponsor.js'
 
 /**
@@ -99,7 +99,7 @@ beforeAll(async () => {
     db,
     algorand,
     sponsor,
-    rewards: new RewardsService(db, algod, d.rewards.appId, sponsor.limits.minClaimMicro, 0),
+    rewards: new RewardsSet([new RewardsService(db, algod, d.rewards.appId, sponsor.limits.minClaimMicro, 0)], sponsor.limits.minClaimMicro),
     config: { origins: [ORIGIN], domain: 'qwoop.test', genesisHash, factoryAppIds: [d.factory.appId], buybackAppId: d.buyback.appId, tinymanAppId: tinyman, rewardsAppId: d.rewards.appId, secureCookies: false, ipSalt: 'test-salt' },
   })
 }, 300_000)

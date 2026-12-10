@@ -57,7 +57,7 @@ export function StatsChain({ data }: { readonly data: StatsResponse }) {
             <article className="st-w">
               <h3>Cashback pool</h3>
               {chain.rewards ? <p className="st-w-v tnum">{fmtMicro(chain.rewards.algo)}</p> : <p className="st-w-none">No rewards app is configured</p>}
-              <p className="fine">ALGO in the rewards app, for the posted weeks&apos; claims</p>
+              <p className="fine">{chain.rewards && (chain.rewards.apps?.length ?? 1) > 1 ? 'ALGO in the rewards apps (one per factory), for the posted weeks’ claims' : 'ALGO in the rewards app, for the posted weeks’ claims'}</p>
             </article>
             <article className="st-w">
               <h3>Buyback app</h3>

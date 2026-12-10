@@ -2,10 +2,9 @@ import { AlgorandClient, Config, algo } from '@algorandfoundation/algokit-utils'
 import { nullLogger } from '@algorandfoundation/algokit-utils/types/logging'
 import algosdk from 'algosdk'
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { NFD_REGISTRY, TINYMAN, confirmTyped, deployQwoop, deployTinymanLocal, type Signer } from './deploy'
+import { NFD_REGISTRY, TINYMAN, confirmTyped, deployQwoop, deployTinymanLocal, type Signer, verifyAppCode } from './deploy'
 
 /**
  * npm run deploy -w @qwoop/contracts -- <localnet|testnet|mainnet> [--yes-mainnet] [--force]
@@ -217,25 +216,11 @@ async function verifyWiring(
   console.info('wiring verified on chain: factory, buyback, rewards, treasury share, Tinyman, BurnVault')
 }
 
-/**
- * The code on chain is the code in this commit: the approval and clear programs of the app, read
- * back from algod, must equal the TEAL in smart_contracts/artifacts compiled by the same node.
- * (A contract cannot check this itself: the AVM refuses to read an approval program above 4096
- * bytes, and the factory's is larger, so the buyback cannot pin the factory's hash on chain.)
- * Returns the sha256 of the approval program.
- */
+/** The code on chain is the code in this commit (see verifyAppCode). Returns the approval program's sha256. */
 async function verifyCode(name: string, appId: bigint, artifact: string): Promise<string> {
-  const algod = algorand.client.algod
-  const params = (await algod.getApplicationByID(appId).do()).params
-  if (!params) throw new Error(`${name}: app ${appId} not found`)
-  const compile = async (part: 'approval' | 'clear') => {
-    const teal = readFileSync(new URL(`../smart_contracts/artifacts/${artifact}.${part}.teal`, import.meta.url), 'utf8')
-    return new Uint8Array(Buffer.from((await algod.compile(teal).do()).result, 'base64'))
-  }
-  const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i])
-  if (!same(params.approvalProgram, await compile('approval'))) throw new Error(`${name}: the approval program on chain is not the compiled TEAL of this commit`)
-  if (!same(params.clearStateProgram, await compile('clear'))) throw new Error(`${name}: the clear program on chain is not the compiled TEAL of this commit`)
-  const hash = createHash('sha256').update(params.approvalProgram).digest('hex')
+  const hash = await verifyAppCode(algorand, appId, artifact).catch((e: unknown) => {
+    throw new Error(`${name}: ${e instanceof Error ? e.message : String(e)}`)
+  })
   console.info(`${name} code verified on chain: sha256 ${hash}`)
   return hash
 }

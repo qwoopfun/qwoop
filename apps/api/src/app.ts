@@ -29,7 +29,7 @@ import { publicRoutes } from './routes/public.js'
 import { referralsRoutes } from './routes/referrals.js'
 import { rewardsRoutes } from './routes/rewards.js'
 import { statsRoutes } from './routes/stats.js'
-import { RewardsService } from './rewards.js'
+import { RewardsService, RewardsSet } from './rewards.js'
 import { txRoutes } from './routes/tx.js'
 import type { FactoryVersions } from './factories.js'
 import { locksRoutes } from './routes/locks.js'
@@ -67,6 +67,11 @@ export interface ApiConfig {
    */
   factoryVersions?: FactoryVersions
   buybackAppId: bigint
+  /**
+   * QwoopBuybackV2: /v1/burns shows the liquidity it locked in the $QWOOP pool (its share now, what
+   * it added, what its harvests paid). Unset: no liquidity section.
+   */
+  buybackV2AppId?: bigint
   tinymanAppId: bigint
   /** The Terminal fee on the Tinyman swaps Qwoop builds, in bps (default 100 = 1%, at most 100). */
   terminalFeeBps?: number
@@ -79,6 +84,8 @@ export interface ApiConfig {
   qwoopAssetId?: bigint
   /** QwoopRewards (the traders' cashback); unset: the rewards routes answer { enabled: false }. */
   rewardsAppId?: bigint
+  /** QwoopRewardsV2, the second factory's cashback (summed with the first in the address view, claimed together). */
+  rewardsV2AppId?: bigint
   /** QwoopLocker (token locks); unset: the locks routes answer { enabled: false } and the lock methods 404. */
   lockerAppId?: bigint
   /** Session cookie flags: Secure everywhere but local tests. */
@@ -133,8 +140,8 @@ export interface ApiDeps {
   images?: ImageService
   /** Whether an account holds enough ALGO to upload an image; read from algod unless a test passes its own. */
   funded?: (address: string) => Promise<boolean>
-  /** The cashback reader; built from config.rewardsAppId unless a test passes its own. */
-  rewards?: RewardsService
+  /** The cashback reader, every rewards app; built from config.rewardsAppId / rewardsV2AppId unless a test passes its own. */
+  rewards?: RewardsSet
   /** Live events; created here unless a test passes its own. */
   hub?: LiveHub
   logger?: boolean
@@ -176,7 +183,11 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   app.addHook('onRequest', async (req) => {
     req.clientIp = clientIp(req, ipConfig)
   })
-  if (deps.rewards === undefined && deps.config.rewardsAppId !== undefined) deps.rewards = new RewardsService(deps.db, deps.algorand.client.algod, deps.config.rewardsAppId, deps.sponsor?.limits.minClaimMicro ?? null)
+  if (deps.rewards === undefined) {
+    const ids = [deps.config.rewardsAppId, deps.config.rewardsV2AppId].filter((a): a is bigint => a !== undefined)
+    const sponsoredFrom = deps.sponsor?.limits.minClaimMicro ?? null
+    if (ids.length > 0) deps.rewards = new RewardsSet(ids.map((id) => new RewardsService(deps.db, deps.algorand.client.algod, id, sponsoredFrom)), sponsoredFrom)
+  }
   app.decorate('deps', deps)
   if (deps.config.factoryAppIds.length === 0) throw new Error('config.factoryAppIds is empty')
   const hub = deps.hub ?? new LiveHub(deps.db, deps.config.origins, undefined, currentFactory(deps.config.factoryAppIds))

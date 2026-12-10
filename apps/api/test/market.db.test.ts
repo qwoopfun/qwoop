@@ -100,6 +100,19 @@ describe('/v1/market/tokens', () => {
     expect(g.map((t: Json) => [t.unitName, t.change24hBps])).toEqual([['KOI', 10_000], ['OCAT', 2_500]])
   })
 
+  it('gives the market cap: price x the supply in circulation, unknown while the reserve balance is unread', async () => {
+    await db.updateTable('market_assets').set({ reserve: A('U') }).where('asset_id', '=', USDC).execute()
+    const caps = async () => Object.fromEntries(((await get('/v1/market/tokens')).body.tokens as Json[]).map((t) => [t.unitName, t.marketCapAlgo]))
+    // OCAT has no reserve address: 1e9 whole tokens x 0.5 ALGO; KOI is a Qwoop launch: its whole supply x 0.0002;
+    // USDC's reserve address holds an unread balance: no cap rather than one that overstates
+    expect(await caps()).toEqual({ OCAT: '500000000', KOI: '200000', USDC: null })
+    expect((await get('/v1/market/tokens?sort=mcap')).body.tokens.map((t: Json) => t.unitName)).toEqual(['OCAT', 'KOI', 'USDC'])
+    // the reserve holds all but one whole USDC: 1 x 10 ALGO
+    await db.updateTable('market_assets').set({ reserve_balance: (2n ** 64n - 1n - 1_000_000n).toString(), reserve_balance_at: new Date() }).where('asset_id', '=', USDC).execute()
+    expect((await caps()).USDC).toBe('10')
+    await db.updateTable('market_assets').set({ reserve: null, reserve_balance: null, reserve_balance_at: null }).where('asset_id', '=', USDC).execute()
+  })
+
   it('shows dust when asked, and finds a token by name, ticker or asset id', async () => {
     expect((await get('/v1/market/tokens?minLiquidity=0')).body.tokens.map((t: Json) => t.unitName)).toContain('DUST')
     expect((await get('/v1/market/tokens?q=cat')).body.tokens.map((t: Json) => t.unitName)).toEqual(['OCAT'])

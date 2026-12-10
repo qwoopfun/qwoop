@@ -6,7 +6,7 @@ import type { MarketToken } from './api'
  * token are in its base units, whatever its decimals (0 to 19), so nothing here assumes 6.
  */
 
-export const MARKET_SORTS = ['trending', 'volume', 'new', 'gainers', 'liquidity'] as const
+export const MARKET_SORTS = ['trending', 'volume', 'new', 'gainers', 'liquidity', 'mcap'] as const
 export type MarketSort = (typeof MARKET_SORTS)[number]
 export const SORT_LABEL: Record<MarketSort, string> = {
   trending: 'Trending',
@@ -14,6 +14,7 @@ export const SORT_LABEL: Record<MarketSort, string> = {
   new: 'New pairs',
   gainers: 'Gainers',
   liquidity: 'Liquidity',
+  mcap: 'Market cap',
 }
 export const SORT_HINT: Record<MarketSort, string> = {
   trending: 'Most wallets trading it in the last 24 hours',
@@ -21,6 +22,7 @@ export const SORT_HINT: Record<MarketSort, string> = {
   new: 'Newest first trade on Tinyman',
   gainers: 'Biggest price rise in the last 24 hours',
   liquidity: 'Most ALGO in the pool',
+  mcap: 'Biggest market cap: price x the supply in circulation',
 }
 
 export type MarketKind = 'all' | 'memes'

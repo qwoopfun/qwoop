@@ -1,9 +1,10 @@
 import { type AlgorandClient, microAlgo } from '@algorandfoundation/algokit-utils'
 import type { AppClient } from '@algorandfoundation/algokit-utils/types/app-client'
 import buybackSpec from '@qwoop/contracts/artifacts/qwoop_buyback/QwoopBuyback.arc56.json' with { type: 'json' }
+import buybackV2Spec from '@qwoop/contracts/artifacts/qwoop_buyback_v2/QwoopBuybackV2.arc56.json' with { type: 'json' }
 import { WINDOW_ROUNDS } from '@qwoop/curve'
 import type { QwoopDb } from '@qwoop/db'
-import { POOL_BOOTSTRAP_FUNDING, decodeFactoryLog, poolProgram } from '@qwoop/market'
+import { POOL_BOOTSTRAP_FUNDING, decodeBuybackV2Log, decodeFactoryLog, poolProgram } from '@qwoop/market'
 import algosdk from 'algosdk'
 import { sql } from 'kysely'
 import { type AlertSink, consoleAlert } from './alert.js'
@@ -21,6 +22,12 @@ export interface KeeperOptions {
   /** The version each factory runs (the startup checks): each is called through its own ARC-56. */
   factoryVersions?: FactoryVersions
   buybackAppId: bigint
+  /**
+   * The second buyback (qwoop-buyback/2), kept beside the first: poked on its own pacing, its locked
+   * LP's fees harvested once per harvestEveryRounds, and observed when its price average went stale.
+   * Unset: no second buyback.
+   */
+  buybackV2AppId?: bigint
   tinymanAppId: bigint
   /** A hot account holding only fee money: the contracts have no admin, it can move nothing but its own ALGO. */
   signer: KeeperSigner
@@ -66,7 +73,10 @@ export function graduationNeeds(cost: bigint, bootstrapped: boolean): bigint {
 
 export interface JobOutcome {
   kind: JobKind
-  /** The launch's factory; 0 for the poke (a buyback job). */
+  /**
+   * The launch's factory; 0 for a poke (a buyback job: launch -1 for the first buyback, -2 for the
+   * second); the second buyback's app id for its harvest (launch -1).
+   */
   factoryAppId: bigint
   launchId: bigint
   dueRound: bigint
@@ -75,8 +85,32 @@ export interface JobOutcome {
   note?: string
 }
 
+/** The second buyback's approval program as compiled into this build (its ARC-56). */
+export const builtBuybackV2Approval = (): Uint8Array => Buffer.from(buybackV2Spec.byteCode!.approval, 'base64')
+
+/**
+ * What is wrong with QWOOP_BUYBACK_V2_APP_ID, in words; null when the app runs this build's
+ * QwoopBuybackV2 code. The keeper sends it ALGO for fees only, but it must never poke an app
+ * that merely looks like the buyback.
+ */
+export async function buybackV2Problem(algod: algosdk.Algodv2, appId: bigint, built: Uint8Array = builtBuybackV2Approval()): Promise<string | null> {
+  let approval: Uint8Array | undefined
+  try {
+    approval = (await algod.getApplicationByID(appId).do()).params?.approvalProgram
+  } catch (e) {
+    const o = e as { status?: unknown; response?: { status?: unknown } } | null
+    if (Number(o?.response?.status ?? o?.status) === 404) return `the buyback v2 ${appId} (QWOOP_BUYBACK_V2_APP_ID) does not exist on this node's network`
+    throw e
+  }
+  if (approval === undefined || !Buffer.from(approval).equals(Buffer.from(built))) return `the buyback v2 ${appId} (QWOOP_BUYBACK_V2_APP_ID) runs other code than this build's QwoopBuybackV2 artifact`
+  return null
+}
+
 /** The buyback's pacing (contract constant): one poke per this many rounds. */
 const POKE_INTERVAL = 300n
+/** keeper_jobs keys of the second buyback: the poke is (poke, 0, -2), the harvest (harvest, its app id, -1). */
+const V2_POKE_LAUNCH = -2n
+const V2_HARVEST_LAUNCH = -1n
 /** While a reserve-watch alarm lasts, the alert is repeated this often. */
 const ALARM_REMIND_MS = 15 * 60_000
 
@@ -88,9 +122,19 @@ const NOTHING_TO_DO = [
   'already settled', 'window open', 'curve not complete', 'already graduated', 'pool already has liquidity',
   'nothing to harvest', 'harvest too small', 'not graduated', 'too soon', 'nothing to spend', 'waiting for graduation',
   'below minimum buy', 'nothing to do', 'token not set', 'nothing to sweep',
+  // the second buyback: too little budget, or its price average restarted less than 10 min ago
+  'below minimum spend', 'price average too short',
 ]
 
+/** The second buyback refused because the pool's price is more than 5% off its average. */
+const PRICE_STRAYED = ['price above its average', 'price below its average']
+
 class Skip extends Error {}
+
+function strayed(e: unknown): boolean {
+  const msg = e instanceof Error ? e.message : String(e)
+  return PRICE_STRAYED.some((s) => msg.includes(s))
+}
 
 /**
  * The node could not answer (connection refused or reset, a timeout, 429, a 5xx), as opposed to
@@ -137,6 +181,7 @@ export class QwoopKeeper {
   /** One client per factory, by app id. */
   private readonly factories: Map<bigint, AppClient>
   private readonly buyback: AppClient
+  private readonly buybackV2: AppClient | undefined
   private readonly harvestEvery: bigint
   private readonly harvestMin: bigint
   private readonly sweepMin: bigint
@@ -144,6 +189,12 @@ export class QwoopKeeper {
   private readonly alert: AlertSink
   /** No need to read the buyback's state before this round (M4: one read per pacing interval). */
   private pokeCheckAt = 0n
+  /** The same for the second buyback. */
+  private pokeV2CheckAt = 0n
+  /** Whether the second buyback holds its token (read with its pacing; once true it stays true). */
+  private v2TokenSet = false
+  /** The second buyback's harvest slot handled in this process (its row says so after a restart). */
+  private harvestV2Slot = -1n
   /** When the current Tinyman-wide alarm was last reported (null: no alarm). */
   private alarmAlertedAt: number | null = null
   /** When the tick last read the keeper's balance (0: never). */
@@ -158,6 +209,7 @@ export class QwoopKeeper {
     // harvest, sweepPlatformFees keep their signatures across versions, but the spec follows the code)
     this.factories = new Map(o.factoryAppIds.map((id) => [id, client(specOf(id, o.factoryVersions), id)]))
     this.buyback = client(buybackSpec, o.buybackAppId)
+    this.buybackV2 = o.buybackV2AppId !== undefined && o.buybackV2AppId > 0n ? client(buybackV2Spec, o.buybackV2AppId) : undefined
     this.harvestEvery = o.harvestEveryRounds ?? 30_000n
     this.harvestMin = o.harvestMinAlgo ?? 1_000_000n
     this.sweepMin = o.sweepMinAlgo ?? 1_000_000n
@@ -217,7 +269,61 @@ export class QwoopKeeper {
         this.pokeCheckAt = slot + POKE_INTERVAL
       }
     }
+    if (this.buybackV2 !== undefined) await this.buybackV2Jobs(now, this.buybackV2, out)
     return out
+  }
+
+  /**
+   * The second buyback: a poke when its pacing allows, and a harvest of its locked LP's fees once
+   * per harvest slot. Each is a keeper_jobs row like the others, so a restart repeats nothing.
+   */
+  private async buybackV2Jobs(now: bigint, b: AppClient, out: JobOutcome[]): Promise<void> {
+    if (now >= this.pokeV2CheckAt) {
+      const g = await b.state.global.getAll()
+      const next = ((g.lastPoke as bigint | undefined) ?? 0n) + POKE_INTERVAL
+      this.v2TokenSet = g.tokenSet === 1n || g.tokenSet === true
+      if (!this.v2TokenSet) {
+        // nothing to poke or harvest before it holds $QWOOP: look again in one pacing interval
+        this.pokeV2CheckAt = now + POKE_INTERVAL
+        return
+      }
+      if (now < next) {
+        this.pokeV2CheckAt = next
+      } else {
+        const slot = now - (now % POKE_INTERVAL)
+        const o = await this.slotJob('poke', 0n, V2_POKE_LAUNCH, slot, () => this.pokeV2(b))
+        if (o === null) {
+          this.pokeV2CheckAt = slot + POKE_INTERVAL
+        } else {
+          out.push(o)
+          this.pokeV2CheckAt = o.state === 'done' ? 0n : o.state === 'pending' ? now + 1n : slot + POKE_INTERVAL
+        }
+      }
+    }
+    const harvestSlot = now - (now % this.harvestEvery)
+    if (this.v2TokenSet && harvestSlot !== this.harvestV2Slot) {
+      const o = await this.slotJob('harvest', this.o.buybackV2AppId!, V2_HARVEST_LAUNCH, harvestSlot, () => this.harvestV2(b))
+      if (o !== null) out.push(o)
+      // handled for this slot unless it is waiting for a retry
+      if (o === null || o.state !== 'pending') this.harvestV2Slot = harvestSlot
+    }
+  }
+
+  /**
+   * One attempt at a buyback job's slot, if its row allows one: no row yet, or pending and its wait
+   * is over. Null when the slot is already handled (done, skipped, failed) or still waiting.
+   */
+  private async slotJob(kind: JobKind, factoryAppId: bigint, launchId: bigint, slot: bigint, run: () => Promise<string>): Promise<JobOutcome | null> {
+    const row = await this.o.db
+      .selectFrom('keeper_jobs')
+      .select(['state', 'attempts', sql<boolean>`next_attempt_at <= now()`.as('ready')])
+      .where('kind', '=', kind)
+      .where('factory_app_id', '=', factoryAppId)
+      .where('launch_id', '=', launchId)
+      .where('due_round', '=', slot)
+      .executeTakeFirst()
+    if (row !== undefined && !(row.state === 'pending' && row.ready)) return null
+    return this.job({ kind, factory_app_id: factoryAppId, launch_id: launchId, due_round: slot, state: row?.state ?? null, attempts: row?.attempts ?? null }, run)
   }
 
   /** The keeper's spendable microAlgo: its balance less its minimum balance. */
@@ -468,5 +574,69 @@ export class QwoopKeeper {
       .addAppCallMethodCall(await this.buyback.params.call({ method: 'poke', args: [], maxFee: microAlgo(50_000) }))
       .send(this.sendOpts)
     return r.txIds.at(-1)!
+  }
+
+  /**
+   * One step of the second buyback. It sweeps its own factory's fees itself; the first buyback's
+   * poke already sweeps every factory whose fees reached sweepMinAlgo. A price more than 5% off
+   * its average is not an error: the poke waits, and the average is restarted once it is an hour old.
+   */
+  private async pokeV2(b: AppClient): Promise<string> {
+    try {
+      const r = await this.o.algorand
+        .newGroup()
+        .addAppCallMethodCall(await b.params.call({ method: 'spendable', args: [], maxFee: microAlgo(2_000) }))
+        .addAppCallMethodCall(await b.params.call({ method: 'poke', args: [], assetReferences: [0n], maxFee: microAlgo(100_000) }))
+        .send(this.sendOpts)
+      return r.txIds.at(-1)!
+    } catch (e) {
+      if (strayed(e)) throw new Skip(await this.observeV2(b, 'poke'))
+      throw e
+    }
+  }
+
+  /** Simulates the second buyback's harvest, and sends it only if the ALGO it pays out is worth the fee. */
+  private async harvestV2(b: AppClient): Promise<string> {
+    const group = async (fees: 'static' | 'covered') =>
+      this.o.algorand
+        .newGroup()
+        .addAppCallMethodCall(await b.params.call({ method: 'spendable', args: [], ...(fees === 'static' ? { staticFee: microAlgo(1_000) } : { maxFee: microAlgo(2_000) }) }))
+        .addAppCallMethodCall(
+          await b.params.call({ method: 'harvest', args: [], assetReferences: [0n], ...(fees === 'static' ? { staticFee: microAlgo(30_000) } : { maxFee: microAlgo(30_000) }) }),
+        )
+    try {
+      const sim = await (await group('static')).simulate({ skipSignatures: true, allowUnnamedResources: true })
+      let algo = 0n
+      for (const log of sim.confirmations.at(-1)?.logs ?? []) {
+        const ev = decodeBuybackV2Log(log)
+        if (ev?.name === 'HarvestedV2') algo = ev.algo
+      }
+      if (algo < this.harvestMin) throw new Skip(`harvest would pay ${algo} microAlgo, below ${this.harvestMin}`)
+      const r = await (await group('covered')).send(this.sendOpts)
+      return r.txIds.at(-1)!
+    } catch (e) {
+      if (strayed(e)) throw new Skip(await this.observeV2(b, 'harvest'))
+      throw e
+    }
+  }
+
+  /**
+   * The pool's price is more than 5% off the average since the last observation (a real move over
+   * a long gap, or someone pushing the price): restarts the average if the contract allows it (the
+   * last observation is at least an hour old). Anyone may call observe; it moves no funds.
+   */
+  private async observeV2(b: AppClient, what: 'poke' | 'harvest'): Promise<string> {
+    const why = `${what} waits: the pool's price is more than 5% off its average`
+    try {
+      const r = await this.o.algorand
+        .newGroup()
+        .addAppCallMethodCall(await b.params.call({ method: 'observe', args: [], maxFee: microAlgo(2_000) }))
+        .send({ populateAppCallResources: true })
+      return `${why}; observed (${r.txIds.at(-1)}), the average starts again`
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      if (msg.includes('observed recently')) return `${why}; last observation under an hour old`
+      throw e
+    }
   }
 }

@@ -25,11 +25,16 @@
 .bn-row a { color: var(--sky); }
 .bn-row a:hover { text-decoration: underline; }
 .bn-burned { color: #ff9a6b; }
+.bn-lp { display: block; font-size: 11px; font-weight: 700; color: var(--mut); }
+.bn-lq-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.bn-lq-grid > div { display: flex; flex-direction: column; gap: 6px; background: var(--s2); border: 1px solid var(--line2); border-radius: 14px; padding: 14px; min-width: 0; }
+.bn-lq-grid h3 { font-size: 13px; font-weight: 800; color: var(--mut); }
 .bn-more { margin-top: 12px; border: 1px solid var(--line2); background: var(--s2); }
 .bn-note { margin-top: 12px; }
 @media (max-width: 760px) {
   .bn-head h1 { font-size: 32px; }
   .bn-widgets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bn-lq-grid { grid-template-columns: minmax(0, 1fr); }
   .bn-v { font-size: 20px; }
   .bn-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); }
   .bn-row > :last-child { display: none; }

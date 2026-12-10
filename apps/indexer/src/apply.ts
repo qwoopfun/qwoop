@@ -148,6 +148,30 @@ export class Applier {
       if (r.numInsertedOrUpdatedRows === 1n) await this.outbox(trx, e, null)
       return
     }
+    if (ev.name === 'PokedV2') {
+      // the second buyback: on the pool only; spent = burnSpend + lpSpend
+      const r = await trx
+        .insertInto('pokes')
+        .values({
+          txid: e.txid, event_index: e.eventIndex, caller: e.sender, treasury_cut: ev.treasuryCut, spent: ev.spent, on_curve: false, burned: ev.burned, reward: ev.reward,
+          round: e.round, block_time: e.time, buyback_app_id: e.appId, burn_spend: ev.burnSpend, lp_spend: ev.lpSpend, lp_added: ev.lpAdded,
+        })
+        .onConflict((oc) => oc.columns(['txid', 'event_index']).doNothing())
+        .executeTakeFirst()
+      if (r.numInsertedOrUpdatedRows === 1n) await this.outbox(trx, e, null)
+      return
+    }
+    if (ev.name === 'HarvestedV2') {
+      const r = await trx
+        .insertInto('buyback_harvests')
+        .values({ txid: e.txid, event_index: e.eventIndex, buyback_app_id: e.appId, caller: e.sender, lp_removed: ev.lpRemoved, algo: ev.algo, burned: ev.burned, round: e.round, block_time: e.time })
+        .onConflict((oc) => oc.columns(['txid', 'event_index']).doNothing())
+        .executeTakeFirst()
+      if (r.numInsertedOrUpdatedRows === 1n) await this.outbox(trx, e, null)
+      return
+    }
+    // the second buyback taking its token: public on chain, nothing to index
+    if (ev.name === 'TokenSetV2') return
     if (ev.name === 'PlatformSwept') {
       const r = await trx
         .insertInto('platform_sweeps')
@@ -160,7 +184,7 @@ export class Applier {
     if (ev.name === 'RewardsClaimed') {
       const r = await trx
         .insertInto('reward_claims')
-        .values({ txid: e.txid, event_index: e.eventIndex, account: ev.account, amount: ev.amount, total: ev.total, round: e.round, block_time: e.time })
+        .values({ txid: e.txid, event_index: e.eventIndex, rewards_app_id: e.appId, account: ev.account, amount: ev.amount, total: ev.total, round: e.round, block_time: e.time })
         .onConflict((oc) => oc.columns(['txid', 'event_index']).doNothing())
         .executeTakeFirst()
       if (r.numInsertedOrUpdatedRows === 1n) await this.outbox(trx, e, null)

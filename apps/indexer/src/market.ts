@@ -194,7 +194,42 @@ export class MarketIndexer {
     }
     return n
   }
+
+  /**
+   * The market cap's supply in circulation: reads what each token's reserve address holds, for the
+   * tokens traded in the last 7 days whose balance is unread or older than RESERVE_REFRESH_MS, the
+   * stalest first. One node call each; an address not opted in holds 0. Returns how many were read.
+   */
+  async refreshReserves(limit = 25, now = new Date()): Promise<number> {
+    const due = await this.o.db
+      .selectFrom('market_assets as a')
+      .select(['a.asset_id', 'a.reserve'])
+      .where('a.reserve', 'is not', null)
+      .where('a.deleted', '=', false)
+      .where((eb) => eb.or([eb('a.reserve_balance_at', 'is', null), eb('a.reserve_balance_at', '<', new Date(now.getTime() - RESERVE_REFRESH_MS))]))
+      .where((eb) => eb.exists(eb.selectFrom('market_pools as p').select('p.pool').whereRef('p.asset_id', '=', 'a.asset_id').where('p.last_trade_at', '>=', new Date(now.getTime() - 7 * 86_400_000))))
+      .orderBy('a.reserve_balance_at', (o) => o.asc().nullsFirst())
+      .limit(limit)
+      .execute()
+    let n = 0
+    for (const r of due) {
+      let balance: bigint
+      try {
+        balance = BigInt((await this.o.algod.accountAssetInformation(r.reserve as string, r.asset_id).do()).assetHolding?.amount ?? 0n)
+      } catch (e) {
+        // not opted in (or the account is gone): it holds none; anything else is retried later
+        if ((e as { status?: number }).status !== 404 && !/404|not found|not opted/i.test((e as Error).message)) continue
+        balance = 0n
+      }
+      await this.o.db.updateTable('market_assets').set({ reserve_balance: balance.toString(), reserve_balance_at: now }).where('asset_id', '=', r.asset_id).execute()
+      n++
+    }
+    return n
+  }
 }
+
+/** How old a reserve balance may get before it is read again (6 hours). */
+export const RESERVE_REFRESH_MS = 6 * 3_600_000
 
 /**
  * How long the Terminal keeps its rows. Most Tinyman swaps are arbitrage bots (~70,000 a day on

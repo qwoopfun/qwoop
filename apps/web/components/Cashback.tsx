@@ -25,6 +25,8 @@ interface CardProps {
   demo?: boolean
 }
 
+const listUrl = (l: { appId: string; week: string }) => `${API}/v1/rewards/weeks/${l.week.slice(0, 10)}${l.appId !== '' ? `?app=${l.appId}` : ''}`
+
 /** The fee rebate card: what is ready to claim, what comes next, and the rules next to the button. */
 export function CashbackCard({ view, now, phase, error, claimedNow, onClaim, demo = false }: CardProps) {
   const live = view.live
@@ -34,6 +36,8 @@ export function CashbackCard({ view, now, phase, error, claimedNow, onClaim, dem
   const sponsoredFrom = view.rules?.sponsoredFrom != null ? micro(view.rules.sponsoredFrom) : null
   const busy = phase === 'building' || phase === 'signing' || phase === 'sending'
   const history = view.history ?? []
+  // each rewards app publishes its own list (an older API sends no parts: the live week's one list)
+  const lists = view.apps !== undefined ? view.apps.filter((a): a is typeof a & { week: string } => a.week !== null) : live?.week ? [{ appId: '', week: live.week }] : []
 
   let feeLine: string
   if (live?.sponsorEligible) feeLine = 'Network fee on us.'
@@ -95,12 +99,26 @@ export function CashbackCard({ view, now, phase, error, claimedNow, onClaim, dem
 
       <p className="fine cb-rules">
         Each week, part of the platform fee you paid on the curves can come back to you. It is paid only from the consensus rewards of the ALGO held in the curves, at most half of your fee. The amount changes every week and can be zero.
-        {!demo && live?.week && (
+        {!demo && lists.length === 1 && (
           <>
             {' '}
-            <a className="linkish" href={`${API}/v1/rewards/weeks/${live.week.slice(0, 10)}`} target="_blank" rel="noreferrer">
+            <a className="linkish" href={listUrl(lists[0]!)} target="_blank" rel="noreferrer">
               Check this week&apos;s list
             </a>
+          </>
+        )}
+        {!demo && lists.length > 1 && (
+          <>
+            {' '}
+            Check this week&apos;s lists:{' '}
+            {lists.map((l, i) => (
+              <span key={l.appId}>
+                {i > 0 && ' · '}
+                <a className="linkish" href={listUrl(l)} target="_blank" rel="noreferrer">
+                  {i === 0 ? 'first factory' : 'new factory'}
+                </a>
+              </span>
+            ))}
           </>
         )}
       </p>
@@ -151,7 +169,9 @@ export function Cashback() {
     setClaimedNow(null)
     const r = await tx.run('claimRewards', { falcon })
     if (r) {
-      setClaimedNow(micro(r.result ?? view.live?.payout))
+      // one claim per rewards app that owed something: the result is the first one's, the view has their sum
+      const parts = (view.apps ?? []).filter((a) => micro(a.payout) > 0).length
+      setClaimedNow(parts > 1 ? micro(view.live?.payout) : micro(r.result ?? view.live?.payout))
       load()
     }
   }

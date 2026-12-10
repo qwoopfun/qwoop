@@ -250,6 +250,29 @@ export interface PokesTable {
   reward: bigint
   round: bigint
   block_time: Timestamp
+  /** The second buyback (qwoop-buyback/2); null: the first one. The three below are set exactly when this is. */
+  buyback_app_id: bigint | null
+  /** Of `spent`: the ALGO that bought $QWOOP to burn. */
+  burn_spend: bigint | null
+  /** Of `spent`: the ALGO added to the pool as liquidity kept for good. */
+  lp_spend: bigint | null
+  /** LP tokens that addition received. */
+  lp_added: bigint | null
+}
+
+/** A harvest of the second buyback's locked liquidity: the trading fees only. */
+export interface BuybackHarvestsTable {
+  txid: string
+  event_index: number
+  buyback_app_id: bigint
+  caller: string
+  lp_removed: bigint
+  /** microAlgo paid to the treasury. */
+  algo: bigint
+  /** $QWOOP base units sent to the BurnVault. */
+  burned: bigint
+  round: bigint
+  block_time: Timestamp
 }
 
 export type ThesisKind = 'launch' | 'window' | 'buy' | 'update' | 'exit'
@@ -556,6 +579,8 @@ export interface ImagesTable {
 
 /** One week of the traders' cashback (migrations/0007_cashback.up.sql). */
 export interface RewardEpochsTable {
+  /** The QwoopRewards app the week belongs to (migration 0028; 0 only until the indexer adopts the older rows). */
+  rewards_app_id: bigint
   week_start: Date
   /** The trades counted are [window_start, week_end). */
   window_start: Date
@@ -579,6 +604,8 @@ export interface RewardEpochsTable {
 /** QwoopRewards' Claimed events (0010): the cashback paid out. */
 export interface RewardClaimsTable {
   txid: string
+  /** The QwoopRewards app that paid (migration 0028). */
+  rewards_app_id: bigint
   event_index: number
   account: string
   amount: bigint
@@ -590,6 +617,7 @@ export interface RewardClaimsTable {
 
 /** One address in a week's cashback tree. */
 export interface RewardEntriesTable {
+  rewards_app_id: bigint
   week_start: Date
   address: string
   fee_paid: bigint
@@ -617,6 +645,9 @@ export interface MarketAssetsTable {
   url: Defaulted<string>
   deleted: Defaulted<boolean>
   fetched_at: Defaulted<Date>
+  /** What the reserve address holds, in base units (0026): total minus this is the supply in circulation. Null until read. */
+  reserve_balance: ColumnType<string | null, string | null | undefined, string | null>
+  reserve_balance_at: ColumnType<Date | null, Date | null | undefined, Date | null>
 }
 
 export interface MarketPoolsTable {
@@ -743,6 +774,7 @@ export interface Database {
   creator_claims: CreatorClaimsTable
   platform_sweeps: PlatformSweepsTable
   pokes: PokesTable
+  buyback_harvests: BuybackHarvestsTable
   theses: ThesesTable
   wallet_fundings: WalletFundingsTable
   risk_scores: RiskScoresTable
@@ -800,6 +832,7 @@ export const TABLE_WRITERS: Record<keyof Database, 'indexer' | 'api' | 'both'> =
   creator_claims: 'indexer',
   platform_sweeps: 'indexer',
   pokes: 'indexer',
+  buyback_harvests: 'indexer',
   theses: 'indexer',
   wallet_fundings: 'indexer',
   risk_scores: 'indexer',

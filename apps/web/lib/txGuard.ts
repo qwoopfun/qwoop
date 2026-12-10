@@ -8,6 +8,7 @@ import algosdk from 'algosdk'
 import { NETWORK } from './api'
 import { type ChainPool, ChainUnreadable, GENESIS, readAssetLabels, readCurve, readPactPool, readPool, readPoolOrNull, tradeState } from './chain'
 import { GroupRefused, type Intent, KNOWN_APPS, checkGroup, minOutFloor, tinymanPool } from './guard'
+import { rewardsAppsOf } from './apps'
 import { isLockerMethod } from './locker'
 import { checkLockerGroup, lockerIntent } from './lockerGuard'
 import { tinymanOut } from './market'
@@ -93,7 +94,7 @@ export async function checkBuilt(method: string, req: Record<string, unknown>, g
  */
 async function pactPoolInGroup(method: string, group: Uint8Array[], assetId: bigint | undefined): Promise<PactPool | null> {
   if ((method !== 'marketBuy' && method !== 'marketSell') || KNOWN_APPS.pact == null || assetId === undefined) return null
-  const known = new Set([...KNOWN_APPS.factories, KNOWN_APPS.rewards, KNOWN_APPS.tinyman].filter((a): a is bigint => a !== null))
+  const known = new Set([...KNOWN_APPS.factories, ...rewardsAppsOf(KNOWN_APPS), KNOWN_APPS.tinyman].filter((a): a is bigint => a !== null))
   const others = new Set<bigint>()
   for (const b of group) {
     const t = algosdk.decodeUnsignedTransaction(b)

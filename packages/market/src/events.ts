@@ -227,3 +227,64 @@ export function decodeBuybackLog(log: Uint8Array): BuybackEvent | null {
   })
   return event as BuybackEvent
 }
+
+/**
+ * QwoopBuybackV2 ARC-28 events (contracts/smart_contracts/artifacts/qwoop_buyback_v2/QwoopBuybackV2.arc56.json).
+ * Observed (cumulative:byte[], at:uint64) is left out: nothing off-chain needs it, and the decoder
+ * reads static types only.
+ */
+export const BUYBACK_V2_EVENT_SPECS = {
+  Poked: [
+    ['round', 'uint64'],
+    ['treasuryCut', 'uint64'],
+    ['spent', 'uint64'],
+    ['burnSpend', 'uint64'],
+    ['lpSpend', 'uint64'],
+    ['lpAdded', 'uint64'],
+    ['burned', 'uint64'],
+    ['reward', 'uint64'],
+  ],
+  Harvested: [
+    ['lpRemoved', 'uint64'],
+    ['algo', 'uint64'],
+    ['burned', 'uint64'],
+  ],
+  TokenSet: [
+    ['asset', 'uint64'],
+    ['lpAsset', 'uint64'],
+    ['pool', 'address'],
+    ['anchor', 'uint64'],
+  ],
+} as const satisfies Record<string, readonly (readonly [string, AbiType])[]>
+
+type BuybackV2Specs = typeof BUYBACK_V2_EVENT_SPECS
+export type BuybackV2EventName = keyof BuybackV2Specs
+export type BuybackV2EventOf<N extends BuybackV2EventName> = { readonly name: `${N}V2` } & {
+  readonly [P in BuybackV2Specs[N][number] as P[0]]: TsOf<P[1]>
+}
+/** Named PokedV2, HarvestedV2, TokenSetV2, so they never mix with the first buyback's Poked. */
+export type BuybackV2Event = { [N in BuybackV2EventName]: BuybackV2EventOf<N> }[BuybackV2EventName]
+
+const BUYBACK_V2_BY_SELECTOR = new Map(
+  (Object.keys(BUYBACK_V2_EVENT_SPECS) as BuybackV2EventName[]).map((name) => [
+    toHex(eventSelector(name, BUYBACK_V2_EVENT_SPECS[name].map(([, t]) => t))),
+    name,
+  ]),
+)
+
+/** Decodes one QwoopBuybackV2 log line; null for anything else (Observed included). */
+export function decodeBuybackV2Log(log: Uint8Array): BuybackV2Event | null {
+  if (log.length < 4) return null
+  const name = BUYBACK_V2_BY_SELECTOR.get(toHex(log.subarray(0, 4)))
+  if (name === undefined) return null
+  const spec = BUYBACK_V2_EVENT_SPECS[name]
+  const values = decodeTuple(
+    spec.map(([, t]) => t),
+    log.subarray(4),
+  )
+  const event: Record<string, bigint | string | boolean> = { name: `${name}V2` }
+  spec.forEach(([field], i) => {
+    event[field] = values[i] as bigint | string | boolean
+  })
+  return event as BuybackV2Event
+}

@@ -191,3 +191,31 @@ describe('factory events', () => {
     expect(() => decodeFactoryLog(bad)).toThrow(AbiError)
   })
 })
+
+describe('QwoopBuybackV2 events', async () => {
+  const { BUYBACK_V2_EVENT_SPECS, decodeBuybackV2Log } = await import('../src/index.js')
+  const arc56 = (await import('@qwoop/contracts/artifacts/qwoop_buyback_v2/QwoopBuybackV2.arc56.json', { with: { type: 'json' } })).default as {
+    events?: { name: string; args: { type: string }[] }[]
+    methods: { events?: { name: string; args: { type: string }[] }[] }[]
+  }
+  const fromSpec = new Map<string, string[]>()
+  for (const e of [...(arc56.events ?? []), ...arc56.methods.flatMap((m) => m.events ?? [])]) fromSpec.set(e.name, e.args.map((a) => a.type))
+
+  it('match the contract artifact, field for field', () => {
+    for (const [name, spec] of Object.entries(BUYBACK_V2_EVENT_SPECS)) {
+      expect(fromSpec.get(name), name).toEqual(spec.map(([, t]) => t))
+    }
+  })
+
+  it('decodes a Harvested log and names it HarvestedV2', () => {
+    const types = BUYBACK_V2_EVENT_SPECS.Harvested.map(([, t]) => t)
+    const log = new Uint8Array([...eventSelector('Harvested', types), ...encodeTuple(types, [7n, 1_500_000n, 42n])])
+    expect(decodeBuybackV2Log(log)).toEqual({ name: 'HarvestedV2', lpRemoved: 7n, algo: 1_500_000n, burned: 42n })
+  })
+
+  it('leaves the first buyback and other logs alone', () => {
+    const v1 = ['uint64', 'uint64', 'uint64', 'bool', 'uint64', 'uint64'] as AbiType[]
+    expect(decodeBuybackV2Log(new Uint8Array([...eventSelector('Poked', v1), ...encodeTuple(v1, [1n, 2n, 3n, true, 4n, 5n])]))).toBeNull()
+    expect(decodeBuybackV2Log(new Uint8Array([1, 2, 3]))).toBeNull()
+  })
+})

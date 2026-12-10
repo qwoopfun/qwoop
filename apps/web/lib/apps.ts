@@ -10,6 +10,8 @@ export interface KnownApps {
    */
   factories: readonly bigint[]
   rewards: bigint | null
+  /** QwoopRewardsV2, the second factory's cashback: a rebate claim may call it next to (or instead of) the first. */
+  rewardsV2?: bigint | null
   tinyman: bigint | null
   /** QwoopBuyback, which the Terminal fee may be paid to (no calls to it are signed through Qwoop). */
   buyback?: bigint | null
@@ -21,6 +23,9 @@ export interface KnownApps {
    */
   pact?: { vault: bigint; vaultAddress: string } | null
 }
+
+/** Every rewards app the build knows (each factory pays its own). */
+export const rewardsAppsOf = (apps: KnownApps): bigint[] => [apps.rewards, apps.rewardsV2 ?? null].filter((a): a is bigint => a !== null)
 
 /** Pact V2's vault on mainnet (packages/market pact.ts PACT_MAINNET, written out: this file loads no package). */
 export const PACT_VAULT_MAINNET = { vault: 3656084807n, vaultAddress: '7FSDP27MVWXOUT55I2GNQIEF6OFDFWFJBD3GIZQ4VJHZHXCLFOG2X3PZGM' } as const
@@ -54,6 +59,7 @@ export const KNOWN_APPS: KnownApps = {
   // literal names: Next.js inlines only process.env.NEXT_PUBLIC_* written out in full
   factories: parseFactories(process.env.NEXT_PUBLIC_QWOOP_FACTORY_APP_IDS, process.env.NEXT_PUBLIC_QWOOP_FACTORY_APP_ID),
   rewards: id(process.env.NEXT_PUBLIC_QWOOP_REWARDS_APP_ID),
+  rewardsV2: id(process.env.NEXT_PUBLIC_QWOOP_REWARDS_V2_APP_ID),
   tinyman: id(process.env.NEXT_PUBLIC_QWOOP_TINYMAN_APP_ID),
   buyback: id(process.env.NEXT_PUBLIC_QWOOP_BUYBACK_APP_ID),
   treasury: addr(process.env.NEXT_PUBLIC_QWOOP_TREASURY_ADDRESS),

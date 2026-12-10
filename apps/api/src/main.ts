@@ -8,6 +8,7 @@ import { housekeeping } from './housekeeping.js'
 import { Sponsor, sponsorAccountFromSecret } from './sponsor.js'
 import { MAINNET_GENESIS_HASH, startupChecks, withRetry } from './startup.js'
 import { lockerStartupCheck } from './locker.js'
+import { rewardsV2StartupCheck } from './rewards.js'
 
 /**
  * The "api" service (Railway). Everything comes from the environment:
@@ -19,6 +20,9 @@ import { lockerStartupCheck } from './locker.js'
  *                           its code on chain at start, never configured
  *   QWOOP_BUYBACK_APP_ID, QWOOP_TINYMAN_APP_ID
  *   QWOOP_REWARDS_APP_ID    optional: QwoopRewards (the cashback card and its claim)
+ *   QWOOP_REWARDS_V2_APP_ID optional: QwoopRewardsV2, the second factory's cashback: an address's cashback
+ *                           is summed over both and one claim pays both; the API does not start when that
+ *                           app is not this build's QwoopRewardsV2. Needs migration 0028
  *   QWOOP_LOCKER_APP_ID     optional: QwoopLocker (token locks: the /v1/locks reads and the lock, withdrawLock
  *                           and extendLock groups); the API does not start when that app is not this build's locker
  *   QWOOP_ORIGINS           comma-separated web origins (https://qwoop.fun,https://www.qwoop.fun)
@@ -86,6 +90,8 @@ const factoryVersions = await startupChecks(algod, { genesisHash, expectedGenesi
 // the token locks: off until QwoopLocker is deployed and its id set
 const lockerAppId = process.env.QWOOP_LOCKER_APP_ID ? BigInt(process.env.QWOOP_LOCKER_APP_ID) : undefined
 if (lockerAppId !== undefined) await lockerStartupCheck(algod, lockerAppId)
+const rewardsV2AppId = process.env.QWOOP_REWARDS_V2_APP_ID ? BigInt(process.env.QWOOP_REWARDS_V2_APP_ID) : undefined
+if (rewardsV2AppId !== undefined) await rewardsV2StartupCheck(algod, rewardsV2AppId)
 
 const trustCloudflare = process.env.QWOOP_TRUST_CF === '1' || process.env.QWOOP_TRUST_CF === 'true'
 const originSecret = process.env.QWOOP_ORIGIN_SECRET ?? ''
@@ -110,12 +116,14 @@ const app = await buildApp({
     factoryAppIds,
     factoryVersions,
     buybackAppId: BigInt(env('QWOOP_BUYBACK_APP_ID')),
+    ...(process.env.QWOOP_BUYBACK_V2_APP_ID ? { buybackV2AppId: BigInt(process.env.QWOOP_BUYBACK_V2_APP_ID) } : {}),
     tinymanAppId,
     ...(process.env.QWOOP_TERMINAL_FEE_BPS ? { terminalFeeBps: Number(process.env.QWOOP_TERMINAL_FEE_BPS) } : {}),
     ...(process.env.QWOOP_TERMINAL_FEE_TO === 'treasury' ? { terminalFeeTo: 'treasury' as const } : {}),
     // $QWOOP (ASA 3802719869 on mainnet): its holders trade the Terminal at a lower fee
     ...(process.env.QWOOP_ASSET_ID ? { qwoopAssetId: BigInt(process.env.QWOOP_ASSET_ID) } : genesisHash === MAINNET_GENESIS_HASH ? { qwoopAssetId: 3_802_719_869n } : {}),
     ...(process.env.QWOOP_REWARDS_APP_ID ? { rewardsAppId: BigInt(process.env.QWOOP_REWARDS_APP_ID) } : {}),
+    ...(rewardsV2AppId !== undefined ? { rewardsV2AppId } : {}),
     ...(lockerAppId !== undefined ? { lockerAppId } : {}),
     secureCookies: true,
     ...(process.env.QWOOP_COOKIE_DOMAIN ? { cookieDomain: process.env.QWOOP_COOKIE_DOMAIN } : {}),

@@ -13,13 +13,26 @@ interface Burn {
   spent: string
   burned: string
   treasuryCut: string
+  /** The second buyback's: of spent, the ALGO added to the pool as locked liquidity (null: the first buyback). */
+  lpSpend?: string | null
+}
+/** The second buyback's liquidity in the $QWOOP pool, kept for good. */
+interface Liquidity {
+  buybackAppId: string
+  pool: string | null
+  /** The share of the pool's reserves its LP tokens stand for now (null: the node could not be read). */
+  algo: string | null
+  tokens: string | null
+  added: { algo: string; lp: string }
+  harvested: { count: number; algo: string; burned: string; last: string | null }
 }
 interface BurnsResponse {
   asset: string | null
   burnVault: string | null
   inVault: string | null
   buybackAppId: string
-  totals: { burns: number; spent: string; burned: string; treasuryCut: string }
+  totals: { burns: number; spent: string; burned: string; treasuryCut: string; lpSpend?: string }
+  liquidity?: Liquidity | null
   hourly: { hour: string; burned: string }[]
   burns: Burn[]
   next: string | null
@@ -57,6 +70,55 @@ function BurnChart({ hourly }: { hourly: BurnsResponse['hourly'] }) {
       <path d={`${line}L${W},${H}L0,${H}Z`} fill="url(#bn-fill)" />
       <path d={line} fill="none" stroke="#ff7a45" strokeWidth="3" vectorEffect="non-scaling-stroke" />
     </svg>
+  )
+}
+
+/** The second buyback's liquidity: what it holds in the pool now, what it added, what the fees paid out. */
+function LockedLiquidity({ lq, usd, price }: { lq: Liquidity; usd: number | null; price: number | null }) {
+  const inPoolAlgo = lq.algo !== null ? algo(lq.algo) : null
+  const inPoolTokens = lq.tokens !== null ? tok(lq.tokens) : null
+  // both sides at today's price: the ALGO side plus the $QWOOP side
+  const worth = inPoolAlgo !== null && inPoolTokens !== null && price !== null ? inPoolAlgo + inPoolTokens * price : null
+  const appUrl = appLink(lq.buybackAppId)
+  const poolUrl = lq.pool ? accountLink(lq.pool) : null
+  return (
+    <section className="bn-card bn-lq" aria-label="Liquidity locked for good">
+      <div className="bn-card-head">
+        <h2>Liquidity locked for good</h2>
+        <span className="bn-links">
+          {poolUrl && (
+            <a href={poolUrl} target="_blank" rel="noopener noreferrer">
+              Pool ↗
+            </a>
+          )}
+          {appUrl && (
+            <a href={appUrl} target="_blank" rel="noopener noreferrer">
+              Buyback v2 app ↗
+            </a>
+          )}
+        </span>
+      </div>
+      <div className="bn-lq-grid">
+        <div>
+          <h3>In the pool now</h3>
+          <p className="bn-v tnum">{inPoolAlgo !== null ? `${fmtAlgo(inPoolAlgo)} ALGO` : '…'}</p>
+          <p className="bn-c tnum">
+            {inPoolTokens !== null ? `+ ${fmtCompact(inPoolTokens)} QWOOP` : ''}
+            {worth !== null ? ` · ${usd !== null ? `≈ ${fmtUsdCompact(worth * usd)}` : `≈ ${fmtCompact(worth)} ALGO`}` : ''}
+          </p>
+        </div>
+        <div>
+          <h3>Added by buybacks</h3>
+          <p className="bn-v tnum">{fmtAlgo(algo(lq.added.algo))} ALGO</p>
+          <p className="bn-c">half of each buy, never withdrawn</p>
+        </div>
+        <div>
+          <h3>Trading fees harvested</h3>
+          <p className="bn-v tnum">{fmtAlgo(algo(lq.harvested.algo))} ALGO</p>
+          <p className="bn-c tnum">{Number(lq.harvested.burned) > 0 ? `to the treasury, + 🔥 ${fmtCompact(tok(lq.harvested.burned))} QWOOP burned` : 'to the treasury, about once a day'}</p>
+        </div>
+      </div>
+    </section>
   )
 }
 
@@ -117,6 +179,8 @@ export function BurnView() {
   const value = price !== null ? shown * price : null
   const vault = data?.burnVault ? accountLink(data.burnVault) : null
   const app = data ? appLink(data.buybackAppId) : null
+  const lq = data?.liquidity ?? null
+  const lpSpent = data?.totals.lpSpend ? algo(data.totals.lpSpend) : 0
 
   return (
     <main className="wrap bn">
@@ -125,8 +189,9 @@ export function BurnView() {
           <span aria-hidden>🔥</span> $QWOOP burn
         </h1>
         <p className="fine">
-          Every ~14 minutes the buyback spends platform fees on $QWOOP from the Tinyman pool and sends what it buys to the BurnVault, an app nobody can take tokens out of, the team included. Every number here is
-          read from the chain.
+          Every ~14 minutes the buyback spends platform fees on $QWOOP from the Tinyman pool and sends what it buys to the BurnVault, an app nobody can take tokens out of, the team included.
+          {lq && ' The newer buyback adds half of what it spends to the pool as liquidity it keeps for good: only the trading fees that liquidity earns come out, the ALGO to the treasury and the $QWOOP burned.'} Every
+          number here is read from the chain.
         </p>
       </header>
 
@@ -148,7 +213,7 @@ export function BurnView() {
         <div className="bn-w">
           <h2>ALGO spent on buybacks</h2>
           <p className="bn-v tnum">{data ? fmtAlgo(spent) : '…'} ALGO</p>
-          <p className="bn-c tnum">{usd !== null && data ? `≈ ${fmtUsdCompact(spent * usd)}` : ''}</p>
+          <p className="bn-c tnum">{lpSpent > 0 ? `${fmtAlgo(lpSpent)} of it added to the pool` : usd !== null && data ? `≈ ${fmtUsdCompact(spent * usd)}` : ''}</p>
         </div>
         <div className="bn-w">
           <h2>Buybacks</h2>
@@ -156,6 +221,8 @@ export function BurnView() {
           <p className="bn-c tnum">{last ? `last one ${fmtAge(Math.max(0, now - Date.parse(last.at) / 1000))} ago` : ''}</p>
         </div>
       </section>
+
+      {lq && <LockedLiquidity lq={lq} usd={usd} price={price} />}
 
       {/* the card is there while loading, at the chart's height, so the table under it does not jump (9 Dec: CLS 0.46) */}
       {(!data || data.hourly.length >= 2) && (
@@ -205,6 +272,7 @@ export function BurnView() {
                   </span>
                   <span role="cell" className="r tnum">
                     {fmtAlgo(algo(b.spent))}
+                    {b.lpSpend != null && Number(b.lpSpend) > 0 && <small className="bn-lp">{fmtAlgo(algo(b.lpSpend))} to liquidity</small>}
                   </span>
                   <span role="cell" className="r tnum bn-burned">
                     🔥 {fmtCompact(tok(b.burned))}
@@ -229,7 +297,7 @@ export function BurnView() {
           </button>
         )}
         <p className="fine bn-note">
-          {data && Number(data.totals.treasuryCut) > 0 && <>Besides the ALGO spent on $QWOOP, the buyback paid {fmtAlgo(algo(data.totals.treasuryCut))} ALGO to the treasury, a share fixed in the contract when it was made. </>}
+          {data && Number(data.totals.treasuryCut) > 0 && <>Besides the ALGO spent on $QWOOP{lpSpent > 0 ? ' and on liquidity' : ''}, the {lq ? 'buybacks' : 'buyback'} paid {fmtAlgo(algo(data.totals.treasuryCut))} ALGO to the treasury, a share fixed in the contract when it was made. </>}
           &quot;Burned for good&quot; is what the BurnVault holds on chain. Past burns say nothing about future prices.
         </p>
       </section>

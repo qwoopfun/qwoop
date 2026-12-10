@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { type AlgorandClient, microAlgo, populateAppCallResources } from '@algorandfoundation/algokit-utils'
 import type { AppClient } from '@algorandfoundation/algokit-utils/types/app-client'
 import rewardsSpec from '@qwoop/contracts/artifacts/qwoop_rewards/QwoopRewards.arc56.json' with { type: 'json' }
+import rewardsV2Spec from '@qwoop/contracts/artifacts/qwoop_rewards_v2/QwoopRewardsV2.arc56.json' with { type: 'json' }
 import { currentFactory } from '@qwoop/db'
 import { PACT_MAINNET, PACT_SWAP_SELECTOR, type PactPool, decodeFactoryLogs, pactPoolOf, pactSwapOut, parseThesis, poolProgram, textProblem, thesisNote, type ThesisKind, windowClaimHold } from '@qwoop/market'
 import { sql } from 'kysely'
@@ -323,7 +324,10 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
   // known once its version is (every group asks for it before it simulates anything)
   const errorsByVersion = new Map<FactoryVersion, ErrorMap>(FACTORY_KINDS.map((k) => [k.version, errorMap(k.spec)]))
   const errorsOf = new Map<bigint, ErrorMap>()
-  const rewardsErrors: [bigint, ErrorMap][] = config.rewardsAppId !== undefined ? [[config.rewardsAppId, errorMap(rewardsSpec)]] : []
+  const rewardsErrors: [bigint, ErrorMap][] = [
+    ...(config.rewardsAppId !== undefined ? [[config.rewardsAppId, errorMap(rewardsSpec)] as [bigint, ErrorMap]] : []),
+    ...(config.rewardsV2AppId !== undefined ? [[config.rewardsV2AppId, errorMap(rewardsV2Spec)] as [bigint, ErrorMap]] : []),
+  ]
   if (config.lockerAppId !== undefined) rewardsErrors.push([config.lockerAppId, errorMap(lockerSpec)])
   const why = (failure: string, method?: string) => explain(failure, errorsOf.get(current) ?? new Map(), current, new Map([...errorsOf, ...rewardsErrors]), method)
   const kinds = factoryKinds(algod, config.factoryVersions)
@@ -352,9 +356,13 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
     }
     return c
   }
-  const rewardsApp: AppClient | null = config.rewardsAppId !== undefined ? algorand.client.getAppClientById({ appSpec: JSON.stringify(rewardsSpec), appId: config.rewardsAppId }) : null
+  // each rewards app through its own ARC-56 (claim keeps its signature in both)
+  const rewardsApps = new Map<bigint, AppClient>([
+    ...(config.rewardsAppId !== undefined ? [[config.rewardsAppId, algorand.client.getAppClientById({ appSpec: JSON.stringify(rewardsSpec), appId: config.rewardsAppId })] as const] : []),
+    ...(config.rewardsV2AppId !== undefined ? [[config.rewardsV2AppId, algorand.client.getAppClientById({ appSpec: JSON.stringify(rewardsV2Spec), appId: config.rewardsV2AppId })] as const] : []),
+  ])
   /** The only apps a kept group may call. */
-  const servedApps = new Set<bigint>([...factories, config.tinymanAppId, ...(config.rewardsAppId !== undefined ? [config.rewardsAppId] : []), ...(config.lockerAppId !== undefined ? [config.lockerAppId] : [])])
+  const servedApps = new Set<bigint>([...factories, config.tinymanAppId, ...rewardsApps.keys(), ...(config.lockerAppId !== undefined ? [config.lockerAppId] : [])])
   // Pact V2 (7 Dec): a token with no Tinyman pool trades on its Pact pool; mainnet only unless set
   const pact = config.pact !== undefined ? config.pact : config.genesisHash === MAINNET_GENESIS_HASH ? PACT_MAINNET : null
   /** Pact pool apps checked on chain (pactPoolOf): a kept group may call these too. */
@@ -829,18 +837,23 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       }
       case 'claimRewards': {
         const b = base.parse(body)
-        if (rewards === undefined || rewardsApp === null) throw Object.assign(new Error('rewards_disabled'), { statusCode: 404 })
-        const c = await rewards.claimArgs(b.sender)
-        if (c === null) throw new Refused('Nothing to claim yet.')
-        // anyone may send a claim and the ALGO goes only to the account in it: here, the sender's own
+        if (rewards === undefined || rewardsApps.size === 0) throw Object.assign(new Error('rewards_disabled'), { statusCode: 404 })
+        // one claim per rewards app that owes the sender something (each factory pays its own app)
+        const claims = (await rewards.claimArgs(b.sender)).filter((c) => rewardsApps.has(c.appId))
+        if (claims.length === 0) throw new Refused('Nothing to claim yet.')
+        // anyone may send a claim and the ALGO goes only to the account in it: here, the sender's own.
+        // The first call carries the group's whole fee (the others pay 0); its return is the result
         const compose: Compose = async ({ mainFee, carrier }) => {
           const g = composer()
-          g.addAppCallMethodCall(await rewardsApp.params.call({ method: 'claim', args: [b.sender, c.total, c.proof], sender: b.sender, ...fee(mainFee) }))
+          for (const [i, c] of claims.entries()) {
+            g.addAppCallMethodCall(await rewardsApps.get(c.appId)!.params.call({ method: 'claim', args: [b.sender, c.args.total, c.args.proof], sender: b.sender, ...fee(i === 0 ? mainFee : 0n) }))
+          }
           if (carrier) g.addPayment({ sender: carrier.sender, receiver: carrier.sender, amount: microAlgo(0), ...fee(carrier.fee) })
           const { transactions } = await g.buildTransactions()
           return { txns: transactions, mainIdx: 0 }
         }
-        return { compose, trade: () => null, claim: c.payout, slippage: false, output: abiUint64, launch: null }
+        const claim = claims.reduce((s, c) => s + c.args.payout, 0n)
+        return { compose, trade: () => null, claim, slippage: false, output: abiUint64, launch: null }
       }
       case 'marketBuy': {
         // any token with a Tinyman v2 ASA/ALGO pool, launched on Qwoop or anywhere else

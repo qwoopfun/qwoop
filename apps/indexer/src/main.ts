@@ -1,10 +1,10 @@
 import { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import { createDb, createPool, parseFactoryAppIds } from '@qwoop/db'
 import algosdk from 'algosdk'
-import { CashbackJob } from './cashback.js'
+import { CashbackJob, adoptLegacyRewardRows, factoryRewardsAddress, groupFactoriesByRewards, rewardsV2Problem } from './cashback.js'
 import { HolderSync } from './holders.js'
 import { QwoopIndexer } from './indexer.js'
-import { type KeeperSigner, QwoopKeeper } from './keeper.js'
+import { type KeeperSigner, QwoopKeeper, buybackV2Problem } from './keeper.js'
 import { Leader } from './leader.js'
 import { LogoFinder } from './logos.js'
 import { MARKET_MAX_ROUNDS, MarketIndexer, pruneMarket, roundsAgo } from './market.js'
@@ -26,6 +26,10 @@ import { Mutex, SideLoop } from './loops.js'
  *                          Versions mix freely (1.1 and 2): each one's version is read from its code
  *                          on chain at start (src/factories.ts), never configured
  *   QWOOP_BUYBACK_APP_ID, QWOOP_TINYMAN_APP_ID
+ *   QWOOP_BUYBACK_V2_APP_ID optional: QwoopBuybackV2. The indexer reads its pokes (into qwoop.pokes)
+ *                          and harvests (qwoop.buyback_harvests). With a keeper key, the keeper pokes it on its
+ *                          pacing, harvests its locked LP's fees once a day and restarts its price
+ *                          average when that went stale. The app must run this build's code.
  *   QWOOP_START_ROUND      the round the oldest factory was created in (one watermark for all of them)
  *   QWOOP_TIP_LAG          rounds to stay behind the indexer's tip (default 2: Nodely balances its nodes)
  *   QWOOP_RESCAN_ROUNDS    rounds before the watermark read again each pass (default 8), for events a
@@ -35,6 +39,10 @@ import { Mutex, SideLoop } from './loops.js'
  *   QWOOP_REWARDS_APP_ID   optional: QwoopRewards. With it the indexer reads its Claimed events (the
  *                          cashback paid), and with a poster key the process posts the weekly cashback
  *                          root (the key must be the app's poster, else it only reconciles).
+ *   QWOOP_REWARDS_V2_APP_ID optional: QwoopRewardsV2, the second factory's rewards app. Read and posted
+ *                          like the first; each rewards app's cashback counts the trades of the
+ *                          factories that pay it (their 'rw'), with its own weeks. The app must run
+ *                          this build's code. Needs migration 0028.
  *   QWOOP_LOCKER_APP_ID    optional: QwoopLocker. With it the indexer reads its Locked / Extended /
  *                          Unlocked events into qwoop.locks (one more indexer search per pass), and
  *                          the holder snapshots count its account as an app, not a wallet. Set it
@@ -119,9 +127,13 @@ const apps = {
   tinyman: BigInt(env('QWOOP_TINYMAN_APP_ID')),
   // the cashback claims, for the numbers page (the posting job below needs a poster key too)
   ...(process.env.QWOOP_REWARDS_APP_ID ? { rewards: BigInt(process.env.QWOOP_REWARDS_APP_ID) } : {}),
+  ...(process.env.QWOOP_REWARDS_V2_APP_ID ? { rewardsV2: BigInt(process.env.QWOOP_REWARDS_V2_APP_ID) } : {}),
   // the token locks (QwoopLocker): off until it is deployed and set
   ...(process.env.QWOOP_LOCKER_APP_ID ? { locker: BigInt(process.env.QWOOP_LOCKER_APP_ID) } : {}),
+  // the second buyback: its pokes and harvests (checked at start against this build's code)
+  ...(process.env.QWOOP_BUYBACK_V2_APP_ID ? { buybackV2: BigInt(process.env.QWOOP_BUYBACK_V2_APP_ID) } : {}),
 }
+const buybackV2AppId = apps.buybackV2
 // before anything else: the right network, every factory on code this build knows, Tinyman there.
 // The versions found decide which ARC-56 the keeper and the cashback job call each factory through
 let versions: Map<bigint, FactoryVersion>
@@ -135,6 +147,12 @@ let onMainnet = false
   // the locker, when set, must be the real one: any app can log what looks like a Locked event
   const lockerBad = apps.locker !== undefined ? await lockerProblem(algod, apps.locker) : null
   if (lockerBad !== null) problems.push(lockerBad)
+  // the second buyback, when set, must be the real one too
+  const buybackV2Bad = buybackV2AppId !== undefined ? await buybackV2Problem(algod, buybackV2AppId) : null
+  if (buybackV2Bad !== null) problems.push(buybackV2Bad)
+  // and so must the second rewards app: the poster posts roots to it
+  const rewardsV2Bad = apps.rewardsV2 !== undefined ? await rewardsV2Problem(algod, apps.rewardsV2) : null
+  if (rewardsV2Bad !== null) problems.push(rewardsV2Bad)
   if (problems.length > 0) {
     const message = `the indexer refuses to start: ${problems.join('; ')}`
     alert({ kind: 'indexer_start_refused', message, problems })
@@ -184,7 +202,7 @@ if ((process.env.QWOOP_MARKET ?? 'on') !== 'off') {
     console.info(`market on: Pact V2 pools (watermark ${await pact.watermark()})`)
   }
 }
-const holders = new HolderSync({ db, algod, indexer, factoryAppIds: apps.factories, buybackAppId: apps.buyback, lock: holdersLane.run, ...(apps.locker !== undefined ? { lockerAppId: apps.locker } : {}) })
+const holders = new HolderSync({ db, algod, indexer, factoryAppIds: apps.factories, buybackAppId: apps.buyback, ...(buybackV2AppId !== undefined ? { buybackV2AppId } : {}), lock: holdersLane.run, ...(apps.locker !== undefined ? { lockerAppId: apps.locker } : {}) })
 console.info(`factories ${apps.factories.map((f) => `${f} (v${versions.get(f)})`).join(', ')} (new launches: ${apps.factories.at(-1)})`)
 
 const signerOf = (mnemonic: string | undefined): KeeperSigner | undefined => {
@@ -196,18 +214,38 @@ const algorand = AlgorandClient.fromClients({ algod, indexer })
 const keeperSigner = signerOf(process.env.QWOOP_KEEPER_MNEMONIC)
 const posterSigner = signerOf(process.env.QWOOP_POSTER_MNEMONIC) ?? keeperSigner
 let keeper: QwoopKeeper | undefined
-let cashback: CashbackJob | undefined
 if (keeperSigner !== undefined) {
-  keeper = new QwoopKeeper({ db, algorand, factoryAppIds: apps.factories, factoryVersions: versions, buybackAppId: apps.buyback, tinymanAppId: apps.tinyman, signer: keeperSigner, alert })
-  console.info(`keeper on, account ${keeperSigner.toString()}`)
+  keeper = new QwoopKeeper({ db, algorand, factoryAppIds: apps.factories, factoryVersions: versions, buybackAppId: apps.buyback, ...(buybackV2AppId !== undefined ? { buybackV2AppId } : {}), tinymanAppId: apps.tinyman, signer: keeperSigner, alert })
+  console.info(`keeper on, account ${keeperSigner.toString()}${buybackV2AppId !== undefined ? `, buyback v2 ${buybackV2AppId}` : ''}`)
 }
-const rewardsAppId = process.env.QWOOP_REWARDS_APP_ID
-if (rewardsAppId !== undefined && rewardsAppId !== '' && posterSigner !== undefined) {
-  cashback = new CashbackJob({ db, algorand, factoryAppIds: apps.factories, factoryVersions: versions, rewardsAppId: BigInt(rewardsAppId), buybackAppId: apps.buyback, signer: posterSigner, alert })
-  console.info(`cashback on, rewards app ${rewardsAppId}, poster ${posterSigner.toString()}${posterSigner === keeperSigner ? ' (the keeper)' : ''}`)
+// the weeks and claims from before migration 0028 belong to the first rewards app
+if (apps.rewards !== undefined) {
+  const adopted = await adoptLegacyRewardRows(db, apps.rewards)
+  if (adopted.weeks + adopted.claims > 0) console.info(`rewards app ${apps.rewards}: adopted ${adopted.weeks} cashback weeks and ${adopted.claims} claims from before migration 0028`)
+}
+// one cashback per rewards app, over the factories that pay it (read from each factory's 'rw')
+const cashbacks: CashbackJob[] = []
+const rewardsApps = [apps.rewards, apps.rewardsV2].filter((a): a is bigint => a !== undefined)
+if (rewardsApps.length > 0 && posterSigner !== undefined) {
+  const payees = new Map<bigint, string | null>()
+  for (const f of apps.factories) payees.set(f, await factoryRewardsAddress(algod, f))
+  const { byRewards, unmatched } = groupFactoriesByRewards(rewardsApps, payees)
+  if (unmatched.length > 0) alert({ kind: 'factory_rewards_unknown', message: `factories ${unmatched.join(', ')} pay a rewards app that is not configured: their traders earn no cashback`, factories: unmatched.map(String) })
+  for (const rewardsAppId of rewardsApps) {
+    const factoryAppIds = byRewards.get(rewardsAppId) ?? []
+    const version = rewardsAppId === apps.rewardsV2 ? 2 : 1
+    cashbacks.push(
+      new CashbackJob({
+        db, algorand, factoryAppIds, factoryVersions: versions, rewardsAppId, rewardsVersion: version,
+        excludedAppIds: [...apps.factories, ...rewardsApps],
+        buybackAppId: apps.buyback, ...(buybackV2AppId !== undefined ? { buybackV2AppId } : {}), signer: posterSigner, alert,
+      }),
+    )
+    console.info(`cashback on, rewards app ${rewardsAppId} (v${version}) for factories ${factoryAppIds.join(', ') || 'none'}, poster ${posterSigner.toString()}${posterSigner === keeperSigner ? ' (the keeper)' : ''}`)
+  }
 }
 // one process at a time sends transactions; the lock lives on its own connection
-const leader = keeper !== undefined || cashback !== undefined ? new Leader(pool) : undefined
+const leader = keeper !== undefined || cashbacks.length > 0 ? new Leader(pool) : undefined
 let leading: boolean = false
 let cashbackAt = 0
 
@@ -238,6 +276,7 @@ const afterIndexed: SideLoop[] = []
 /** Ticked after every pass, failed or not. */
 const afterEvery: SideLoop[] = []
 
+let reservesAt = 0
 // the Terminal's pools, then the reserve watch: a few pools read from the chain, once every QWOOP_WATCH_EVERY_S
 const m = market
 if (m !== undefined) {
@@ -248,6 +287,11 @@ if (m !== undefined) {
         const t = await m.syncOnce()
         if (t.trades > 0) console.info(`market rounds ${t.from}..${t.to}: ${t.trades} trades`)
         await m.enrich()
+        // the reserve balances behind the market caps: at most 25 node reads, once a minute
+        if (Date.now() - reservesAt >= 60_000) {
+          reservesAt = Date.now()
+          await m.refreshReserves()
+        }
       } catch (e) {
         console.error('market sync failed:', (e as Error).message)
       }
@@ -316,12 +360,15 @@ if (ld !== undefined) {
         }
       }
       // the weekly cashback root: three algod reads once a minute, a post once a week
-      if (cashback !== undefined && leading && Date.now() - cashbackAt > 60_000) {
+      if (cashbacks.length > 0 && leading && Date.now() - cashbackAt > 60_000) {
         cashbackAt = Date.now()
-        try {
-          for (const c of await cashback.tick(chainRound)) console.info(`cashback ${c.step}${c.week ? ` ${c.week}` : ''}: ${c.state}${c.txid ? ` ${c.txid}` : ''}${c.note ? ` (${c.note})` : ''}`)
-        } catch (e) {
-          console.error('cashback pass failed:', (e as Error).message)
+        // each rewards app on its own: one that fails does not hold the other back
+        for (const cashback of cashbacks) {
+          try {
+            for (const c of await cashback.tick(chainRound)) console.info(`cashback ${cashback.rewardsAppId} ${c.step}${c.week ? ` ${c.week}` : ''}: ${c.state}${c.txid ? ` ${c.txid}` : ''}${c.note ? ` (${c.note})` : ''}`)
+          } catch (e) {
+            console.error(`cashback ${cashback.rewardsAppId} pass failed:`, (e as Error).message)
+          }
         }
       }
     }),
