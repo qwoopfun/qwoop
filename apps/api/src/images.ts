@@ -187,7 +187,9 @@ export class ImageService {
     private readonly db: QwoopDb,
     private readonly o: ImageOptions = {},
   ) {
-    this.gateways = o.gateways && o.gateways.length > 0 ? o.gateways : ['https://ipfs.io', 'https://dweb.link']
+    // Pinata first: it pins the uploads, and it served images ipfs.io and dweb.link refused with 429
+    // from Railway's addresses (Dec 10: ~1,200 failed /v1/img requests a day for one launch image)
+    this.gateways = o.gateways && o.gateways.length > 0 ? o.gateways : ['https://gateway.pinata.cloud', 'https://ipfs.io', 'https://dweb.link']
     this.fetchFn = o.fetchFn ?? fetch
     this.now = o.now ?? Date.now
   }
