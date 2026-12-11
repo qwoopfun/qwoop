@@ -23,7 +23,7 @@
     "@qwoop/db": "0.1.0",
     "@qwoop/market": "0.1.0",
     "algosdk": "3.9.0",
-    "fastify": "5.12.8",
+    "fastify": "5.12.9",
     "kysely": "0.29.9",
     "sharp": "0.35.6",
     "zod": "4.6.7"

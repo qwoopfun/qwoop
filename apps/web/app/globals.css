@@ -1210,3 +1210,25 @@ a.ntb:hover { border-color: var(--up); }
   -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); padding-right: 18px; }
 .cp-tabs .cp-ptabs::-webkit-scrollbar { display: none; }
 .cp-more { display: block; padding: 12px 8px 4px; text-align: center; font-size: 13px; font-weight: 800; }
+
+/* the competition (11 Dec): the banner on every page and /compete */
+.comp-banner { display: flex; align-items: center; gap: 12px; margin: 12px 32px 0; padding: 10px 14px 10px 16px; border-radius: 14px; background: linear-gradient(90deg, rgba(61, 255, 176, .12), rgba(255, 197, 61, .12)); border: 1px solid rgba(61, 255, 176, .35); }
+.comp-banner a { flex: 1; color: var(--tx); text-decoration: none; font-weight: 600; line-height: 1.35; }
+.comp-banner a:hover b { color: var(--up); }
+.comp-banner button { flex: none; width: 28px; height: 28px; border-radius: 50%; color: var(--mut); font-size: 18px; line-height: 1; }
+.comp-banner button:hover { color: var(--tx); background: var(--s2); }
+.comp-prizes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 22px 0; }
+@media (max-width: 760px) { .comp-prizes { grid-template-columns: 1fr; } .comp-banner { margin: 10px 16px 0; font-size: 14px; } }
+.comp-prize .comp-kick { font-weight: 800; letter-spacing: .08em; text-transform: uppercase; font-size: 13px; color: var(--mut); }
+.comp-prize .comp-algo { font-size: 38px; white-space: nowrap; font-weight: 1000; letter-spacing: -.03em; margin: 4px 0 6px; }
+.comp-prize.comp-utility { border-color: rgba(61, 255, 176, .45); }
+.comp-prize.comp-utility .comp-algo { color: var(--up); }
+.comp-prize.comp-meme { border-color: rgba(255, 197, 61, .45); }
+.comp-prize.comp-meme .comp-algo { color: var(--warn); }
+.comp-h2 { font-size: 26px; font-weight: 900; letter-spacing: -.02em; margin: 30px 0 12px; }
+.comp-list { display: grid; gap: 12px; list-style: none; padding: 0; }
+.comp-list p { margin-top: 6px; }
+.comp-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.comp-row .tag { margin-left: 0; }
+.tag.comp-utility { color: var(--up); background: rgba(61, 255, 176, .1); }
+.tag.comp-meme { color: var(--warn); background: rgba(255, 197, 61, .1); }

@@ -2,6 +2,7 @@ import Link from 'next/link'
 import type { SignalView, TokenView } from '@/lib/view'
 import { NETWORK } from '@/lib/api'
 import { fmtBps } from '@/lib/format'
+import { CompetitionBanner } from './CompetitionBanner'
 import { PauseBanner } from './PauseBanner'
 import { RailNav } from './RailNav'
 import { Name } from './Name'
@@ -141,6 +142,7 @@ export function Shell({ children, wallet, canLaunch }: { children: React.ReactNo
       </aside>
       <div className="page" id="content" tabIndex={-1}>
         <PauseBanner />
+        <CompetitionBanner />
         {/* at least a screen tall: while a page loads its data the footer waits below the fold instead of
             showing up top and being pushed down (9 Dec: most of the layout shift on /t, /coins, /stats, /market) */}
         <div className="page-body">{children}</div>
@@ -159,6 +161,7 @@ function SiteFoot() {
         <Link href="/docs">Docs</Link>
         <Link href="/roadmap">Roadmap</Link>
         <Link href="/memes">Memes</Link>
+        <Link href="/compete">Competition</Link>
         <Link href="/verify">Get verified</Link>
         <Link href="/stats">Stats</Link>
         <Link href="/burn">Burn</Link>

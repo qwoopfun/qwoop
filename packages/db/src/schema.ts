@@ -503,6 +503,29 @@ export interface VerifyRequestsTable {
   reviewed_at: Timestamp | null
 }
 
+/** Competition entries (migration 0029). The contact stays private; the rest is the public list. */
+export interface CompetitionEntriesTable {
+  id: string
+  round: string
+  category: 'utility' | 'meme'
+  factory_app_id: bigint
+  launch_id: bigint
+  asset_id: bigint
+  creator: string
+  project: string
+  pitch: string
+  demo: string | null
+  x_post: string | null
+  x: string | null
+  telegram: string | null
+  contact: string
+  timezone: string | null
+  status: Generated<'entered' | 'finalist' | 'winner' | 'out'>
+  review_note: string | null
+  created_at: Timestamp
+  reviewed_at: Timestamp | null
+}
+
 export interface ReportsTable {
   id: string
   target: 'thesis' | 'post' | 'launch'
@@ -813,6 +836,7 @@ export interface Database {
   token_links: TokenLinksTable
   scheduled_launches: ScheduledLaunchesTable
   verify_requests: VerifyRequestsTable
+  competition_entries: CompetitionEntriesTable
 }
 
 /** Every table, with the role that writes it. */
@@ -872,6 +896,7 @@ export const TABLE_WRITERS: Record<keyof Database, 'indexer' | 'api' | 'both'> =
   token_links: 'api',
   scheduled_launches: 'api',
   verify_requests: 'api',
+  competition_entries: 'api',
 }
 
 export type Launch = Selectable<LaunchesTable>
