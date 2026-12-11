@@ -23,7 +23,7 @@ export interface Round {
   resultsAt: number
 }
 
-/** The open round. Entries close Dec 13, 18:00 UTC; results Dec 14, 18:00 UTC (Lucian, 11 Dec). */
+/** The open round. Entries close Dec 13, 18:00 UTC; results Dec 14, 18:00 UTC. */
 export const ROUND: Round = { id: 'dec-2026', closesAt: Date.UTC(2026, 11, 13, 18), resultsAt: Date.UTC(2026, 11, 14, 18) }
 
 const uint = z.coerce.bigint().min(0n)
