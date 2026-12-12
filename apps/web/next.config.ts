@@ -24,6 +24,14 @@ const config: NextConfig = {
   devIndicators: { position: 'bottom-right' },
   poweredByHeader: false,
   reactStrictMode: true,
+  // Vestige closes on Dec 31, 2026: its links are vestige.fi/asset/<id> (and /asset-manager/<id>), so the same path on
+  // qwoop.fun opens the token on the Market (/m moves a Qwoop launch on to /t by itself)
+  async redirects() {
+    return [
+      { source: '/asset/:id(\\d{1,20})', destination: '/m/:id', permanent: false },
+      { source: '/asset-manager/:id(\\d{1,20})', destination: '/m/:id', permanent: false },
+    ]
+  },
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },

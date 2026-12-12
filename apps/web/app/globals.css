@@ -1232,3 +1232,14 @@ a.ntb:hover { border-color: var(--up); }
 .comp-row .tag { margin-left: 0; }
 .tag.comp-utility { color: var(--up); background: rgba(61, 255, 176, .1); }
 .tag.comp-meme { color: var(--warn); background: rgba(255, 197, 61, .1); }
+
+/* /vestige: paste a Vestige link or an asset ID */
+.vj { margin-top: 22px; }
+.vj label { display: block; font-weight: 800; margin-bottom: 8px; }
+.vj-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.vj-field { flex: 1 1 260px; height: 42px; }
+.vj-field input { width: 100%; }
+.vj-err { color: var(--warn); margin-top: 8px; font-weight: 700; }
+.doc .vj-tip { color: var(--mut); margin-top: 14px; }
+.doc .vj-tip code, .doc .vj-tip a { overflow-wrap: anywhere; }
+.doc .vj-fine { color: var(--mut); font-size: 13px; margin-top: 24px; }
