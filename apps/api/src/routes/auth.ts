@@ -1,3 +1,4 @@
+import { falcon1024 } from '@algorandfoundation/falcon-wasm'
 import algosdk from 'algosdk'
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
@@ -9,9 +10,45 @@ import { address } from './public.js'
  * transaction signature is the proof. The wallet signs a 0 ALGO payment to itself with fee 0 and
  * the nonce in the note. With fee 0 it can never enter a block on its own, so a leaked one is
  * harmless; every wallet can sign it (Pera, Defly, Lute), unlike ARC-60 signData.
- * Rekeyed accounts sign with their auth address, which is read from algod. Falcon (logicsig)
- * accounts are refused for now: their signature is checked by the AVM, not by a library here.
+ * Rekeyed accounts sign with their auth address, which is read from algod.
+ * Falcon accounts (Pera Quantum, native Falcon-1024 since go-algorand v5) sign with a pqsig: the
+ * scheme, salt and public key travel with the signature. The address the key derives to must be the
+ * account's signer (its own address, or its auth address when an old account was upgraded), and the
+ * signature is checked with the Algorand Foundation's Falcon library (14 Dec).
  */
+export const OTHER_LATER = 'Sign in with a standard or a Falcon account; multisig and logicsig sign-in come later. Trading works with every account.'
+
+/** msgpack: a map (0x80–0x8f) whose first key is the 5-letter string "pqsig" (0xa5 'pqsig'). */
+const PQSIG = Buffer.from([0xa5, 0x70, 0x71, 0x73, 0x69, 0x67])
+export function isFalconSigned(bytes: Buffer): boolean {
+  return bytes.length > 7 && ((bytes[0] ?? 0) & 0xf0) === 0x80 && bytes.subarray(1, 7).equals(PQSIG)
+}
+
+/**
+ * Whether a signed transaction's signature is the signer's: ed25519 against the signer's key, or a
+ * Falcon-1024 pqsig whose key derives to the signer's address and whose signature checks. A pqsig of
+ * another scheme, a multisig or a logicsig is 'unsupported'.
+ */
+export function signatureCheck(stxn: algosdk.SignedTransaction, signer: algosdk.Address): 'ok' | 'invalid' | 'unsupported' {
+  const msg = stxn.txn.bytesToSign()
+  if (stxn.sig !== undefined) return ed25519Verify(signer.publicKey, msg, stxn.sig) ? 'ok' : 'invalid'
+  const pq = stxn.pqsig
+  if (pq === undefined) return 'unsupported'
+  if (!Buffer.from(pq.sch).equals(Buffer.from(algosdk.FALCON_1024_SCHEME))) return 'unsupported'
+  let derived: algosdk.Address
+  try {
+    derived = algosdk.addressFromPQSig(pq)
+  } catch {
+    return 'invalid' // a salt that is not the canonical one
+  }
+  if (!derived.equals(signer)) return 'invalid'
+  try {
+    return falcon1024.verifyCompressed(pq.pk, pq.sig, msg) ? 'ok' : 'invalid'
+  } catch {
+    return 'invalid' // the library throws on a signature that does not verify or does not parse
+  }
+}
+
 export const authRoutes: FastifyPluginAsync = async (app) => {
   const { db, algorand, config } = app.deps
   const limit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }
@@ -48,7 +85,7 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
       req.log.warn({ signIn: error, ua: req.headers['user-agent'], ...shape(), ...extra }, 'sign-in refused')
       return reply.code(status).send(message === undefined ? { error } : { error, message })
     }
-    const parsed = z.object({ nonce: z.string().min(22).max(64), signedTxn: z.string().min(10).max(4_000) }).safeParse(req.body)
+    const parsed = z.object({ nonce: z.string().min(22).max(64), signedTxn: z.string().min(10).max(8_000) }).safeParse(req.body)
     if (!parsed.success) return refuse(400, 'invalid_request', { issues: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`) })
     const body = parsed.data
     const row = await db.selectFrom('auth_nonces').selectAll().where('nonce', '=', body.nonce).executeTakeFirst()
@@ -77,8 +114,9 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
     }
     const failed = Object.keys(checks).filter((k) => !checks[k])
     if (failed.length > 0) return refuse(401, 'sign_in_txn_mismatch', { failed, fee: String(t.fee) })
-    if (stxn.sig === undefined)
-      return refuse(401, 'account_type_unsupported', { msig: stxn.msig !== undefined, lsig: stxn.lsig !== undefined }, 'Sign in with a standard (ed25519) account; Falcon sign-in comes later. Trading works with every account.')
+    // a Falcon signature is ~1,280 bytes and carries its 1,793-byte key: the size limit above leaves room
+    if (stxn.sig === undefined && stxn.pqsig === undefined)
+      return refuse(401, 'account_type_unsupported', { msig: stxn.msig !== undefined, lsig: stxn.lsig !== undefined }, OTHER_LATER)
 
     // a rekeyed account signs with its auth address
     let signer = t.sender
@@ -91,7 +129,10 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
       const status = (e as { response?: { status?: number }; status?: number }).response?.status ?? (e as { status?: number }).status
       if (status !== 404) return refuse(503, 'busy', { algod: status ?? 'error' }, 'Could not check the account right now. Try again.')
     }
-    if (!ed25519Verify(signer.publicKey, t.bytesToSign(), stxn.sig)) return refuse(401, 'signature_invalid', { rekeyed: signer.toString() !== t.sender.toString() })
+    const verdict = signatureCheck(stxn, signer)
+    const kind = stxn.pqsig !== undefined ? 'falcon' : 'ed25519'
+    if (verdict === 'unsupported') return refuse(401, 'account_type_unsupported', { kind, scheme: stxn.pqsig ? Buffer.from(stxn.pqsig.sch).toString('hex') : null }, OTHER_LATER)
+    if (verdict === 'invalid') return refuse(401, 'signature_invalid', { kind, rekeyed: signer.toString() !== t.sender.toString() })
 
     // the nonce is spent exactly once, even under two concurrent requests
     const used = await db.updateTable('auth_nonces').set({ used_at: new Date() }).where('nonce', '=', row.nonce).where('used_at', 'is', null).executeTakeFirst()

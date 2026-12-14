@@ -70,7 +70,7 @@ function socialError(code: string): string {
     sign_in_txn_mismatch: 'The wallet changed the sign-in. Nothing was signed in.',
     signed_txn_invalid: "The wallet sent back a sign-in the site can't read. Try again, or open qwoop.fun in Pera's own browser.",
     invalid_request: "The wallet's answer did not reach the site whole. Try again, or open qwoop.fun in Pera's own browser.",
-    account_type_unsupported: 'Sign in with a standard account; Falcon sign-in comes later. Trading works with every account.',
+    account_type_unsupported: 'Sign in with a standard or a Falcon account; multisig sign-in comes later. Trading works with every account.',
   }
   if (words[code] !== undefined) return words[code]
   // the code goes with the generic message only, so a screenshot tells us what happened
