@@ -202,6 +202,37 @@ export async function readHolding(address: string, asset: string): Promise<bigin
   }
 }
 
+/** An ASA as its parameters on chain hold them: what the lock form and the locks headline rely on. */
+export interface ChainAssetFacts {
+  decimals: number
+  clawback: boolean
+  freeze: boolean
+}
+
+const ZERO_ADDRESS = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ'
+
+/**
+ * The token's decimals and whether it has a clawback or freeze address, from the public node (never the
+ * API: a lock's amount is typed in whole tokens and becomes base units with these decimals). null when
+ * the ASA is gone (algod answers 404); undefined when there is no public node (LocalNet) or it did not answer.
+ */
+export async function readAssetFacts(asset: string): Promise<ChainAssetFacts | null | undefined> {
+  const base = ALGOD[NETWORK]
+  if (!base || !/^\d{1,20}$/.test(asset)) return undefined
+  try {
+    const r = await fetch(`${base}/v2/assets/${asset}`, { cache: 'no-store' })
+    if (r.status === 404) return null
+    if (!r.ok) return undefined
+    const b = (await r.json()) as { params?: { decimals?: number; clawback?: string; freeze?: string } }
+    const d = b.params?.decimals
+    if (typeof d !== 'number' || !Number.isInteger(d) || d < 0 || d > 19) return undefined
+    const set = (a?: string) => typeof a === 'string' && a !== '' && a !== ZERO_ADDRESS
+    return { decimals: d, clawback: set(b.params?.clawback), freeze: set(b.params?.freeze) }
+  } catch {
+    return undefined
+  }
+}
+
 /** The contract's and the builder's messages about locks, said plainly (useTx passes unknown ones through as they are). */
 export function humanLocker(m: string): string {
   const words: [RegExp, string][] = [

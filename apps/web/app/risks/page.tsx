@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { VestingNote } from '@/components/VestingNote'
 import { LOCKER_ON } from '@/lib/locker'
+import { ORDERS_ON } from '@/lib/orders'
 
 export const metadata: Metadata = {
   title: 'Risks',
@@ -105,6 +106,36 @@ export default function RisksPage() {
             </li>
             <li>
               <b>Bugs.</b> Like the other Qwoop contracts, the locker is tested but not audited by an outside firm, and it cannot be patched.
+            </li>
+          </ul>
+        </>
+      )}
+
+      {ORDERS_ON && (
+        <>
+          <h2 id="orders">Limit orders</h2>
+          <p>
+            A limit order on a Terminal token waits in the QwoopOrders contract: the ALGO of a buy, or the tokens of a sell. It fills on the token&apos;s Tinyman v2 pool once the pool pays at least your
+            price, the 1% Qwoop fee included, and the contract sends the result straight to your wallet. The contract has no update, no delete and no admin key. You can cancel an open order at any time and
+            get everything back. Each order takes a small deposit (0.0481 ALGO today): 0.0381 for its storage comes back when it closes, and 0.01 pays whoever fills or expires it (it comes back if you cancel).
+            An order lasts 1, 7 or 30 days.
+          </p>
+          <p>What a limit order cannot guarantee:</p>
+          <ul>
+            <li>
+              <b>Filling.</b> Fills are best effort. Our bot fills an order once the pool pays its price, and anyone else may too. A price that touches yours for a moment, or moves fast, may pass without a fill.
+              An order fills whole or not at all.
+            </li>
+            <li>
+              <b>Buying into a crash.</b> A buy far under the price fills when the price gets there, whatever the reason. If the reason is a rug, you get the tokens at your price, and they can keep falling.
+              That is why an order expires, 7 days by default. Our bot does not fill buys in a pool the reserve watch flagged, but anyone else can.
+            </li>
+            <li>
+              <b>Clawback and freeze.</b> A token with a clawback or a freeze address could reach the tokens in the contract, so limit sells are off for it. Limit buys still work: the contract holds ALGO, and a
+              cancel always pays it back.
+            </li>
+            <li>
+              <b>Bugs.</b> Like the other Qwoop contracts, QwoopOrders is tested but not audited by an outside firm, and it cannot be patched.
             </li>
           </ul>
         </>

@@ -9,6 +9,7 @@ import type { Signer } from '../../../contracts/deploy/deploy'
 import { deployLocker } from '../../../contracts/deploy/locker'
 import { QwoopIndexer } from '../../indexer/src/indexer.js'
 import { buildApp } from '../src/app.js'
+import { cappedLocked, lockedBps } from '../src/routes/locks.js'
 import { Sponsor } from '../src/sponsor.js'
 
 /**
@@ -229,6 +230,37 @@ describe('token locks through the API', () => {
     const r = (await get(`/v1/locks/assets/${other}`)).json()
     expect(r).toMatchObject({ enabled: true, totalLocked: '0', openLocks: 0, lockedBps: 0, locks: [] })
     expect(r.asset).toMatchObject({ clawback: true, freeze: true, qwoop: null, supply: (10n ** 15n).toString(), decimals: 6 })
+  })
+
+  it('never calls locked more than the locker holds: a clawback that takes tokens out lowers the total, and the flag says not to trust it', async () => {
+    const holder = await wallet(algo(2).microAlgo)
+    const clawed = await createAsa(creator, { clawback: true })
+    const LOCKED = 1_000n * 1_000_000n
+    await give(creator, holder, clawed, LOCKED)
+    await run('lock', holder, { assetId: clawed.toString(), amount: LOCKED.toString(), unlockAt: ((await latest()) + 3_600n).toString() })
+    await syncToChain()
+    let r = (await get(`/v1/locks/assets/${clawed}`)).json()
+    expect(r).toMatchObject({ totalLocked: LOCKED.toString(), recordedLocked: LOCKED.toString(), lockerHolds: LOCKED.toString(), lockedTrusted: false, openLocks: 1 })
+
+    // the clawback address takes 60% back out of the locker; the lock stays open in the contract's books
+    const lockerAddr = algosdk.getApplicationAddress(lockerAppId).toString()
+    await algorand.send.assetTransfer({ sender: creator.addr, signer: signerOf(creator), assetId: clawed, amount: (LOCKED * 6n) / 10n, receiver: creator.addr, clawbackTarget: lockerAddr, note: note('clawback') })
+    // past the API's 2-second read cache and the 5-second holding cache of a clawback asset
+    await new Promise((res) => setTimeout(res, 5_200))
+    r = (await get(`/v1/locks/assets/${clawed}`)).json()
+    expect(r).toMatchObject({ totalLocked: ((LOCKED * 4n) / 10n).toString(), recordedLocked: LOCKED.toString(), lockerHolds: ((LOCKED * 4n) / 10n).toString(), lockedTrusted: false, openLocks: 1 })
+    expect(r.lockedBps).toBe(lockedBps((LOCKED * 4n) / 10n, (10n ** 15n).toString()))
+    // a token without a clawback can be trusted
+    expect((await get(`/v1/locks/assets/${asset}`)).json()).toMatchObject({ lockedTrusted: true })
+
+    // the arithmetic: the least of the recorded locks, the holding and the supply; never above 100%
+    expect(cappedLocked(500n, 200n, '1000')).toBe(200n)
+    expect(cappedLocked(500n, 900n, '1000')).toBe(500n)
+    expect(cappedLocked(500n, null, '1000')).toBe(500n)
+    expect(cappedLocked(2_000n, null, '1000')).toBe(1_000n)
+    expect(lockedBps(2_000n, '1000')).toBe(10_000)
+    expect(lockedBps(500n, '1000')).toBe(5_000)
+    expect(lockedBps(1n, null)).toBe(0)
   })
 
   it('extends a lock, only later, and the indexer follows', async () => {

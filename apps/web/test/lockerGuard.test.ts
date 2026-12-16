@@ -36,15 +36,17 @@ const lockAxfer = (amount = 5_000_000n, assetIndex = ASSET) => axfer(lockerAddr,
 const boxPay = (amount = 31_700n) => pay(lockerAddr, amount)
 const lockCall = (unlockAt = UNLOCK) => call([LOCKER_SELECTOR.lock, u64(unlockAt)])
 
-const lockIntent: LockerIntent = { kind: 'lock', asset: ASSET, amount: 5_000_000n, unlockAt: UNLOCK }
+const lockIntent: LockerIntent = { kind: 'lock', asset: ASSET, amount: 5_000_000n, unlockAt: UNLOCK, decimals: 6 }
 
 /** Groups the transactions (a sponsor carrier last unless told not to) and runs the guard; null when it lets them through. */
-function run(txns: algosdk.Transaction[], intent: LockerIntent, sign?: number[], o: { carrier?: boolean; locker?: bigint | null; group?: boolean } = {}) {
+function run(txns: algosdk.Transaction[], intent: LockerIntent, sign?: number[], o: { carrier?: boolean; locker?: bigint | null; group?: boolean; assetDecimals?: number | null | 'none' } = {}) {
   const all = o.carrier === false ? txns : [...txns, carrier()]
   if (o.group !== false) algosdk.assignGroupID(all)
   const signIndexes = sign ?? txns.map((_, i) => i)
+  // the token's decimals as the chain has them: 6 unless a test says otherwise
+  const assetDecimals = o.assetDecimals === 'none' ? undefined : o.assetDecimals === undefined ? 6 : o.assetDecimals
   try {
-    checkLockerGroup(all.map((t) => algosdk.encodeUnsignedTransaction(t)), signIndexes, me, intent, { locker: o.locker === undefined ? LOCKER : o.locker, genesisHash: GH_B64 })
+    checkLockerGroup(all.map((t) => algosdk.encodeUnsignedTransaction(t)), signIndexes, me, intent, { locker: o.locker === undefined ? LOCKER : o.locker, genesisHash: GH_B64, ...(assetDecimals !== undefined ? { assetDecimals } : {}) })
     return null
   } catch (e) {
     expect(e).toBeInstanceOf(GroupRefused)
@@ -103,6 +105,14 @@ describe('a lock', () => {
     expect(run([lockAxfer(), boxPay(), lockCall(), pay(thief, 1n, { sender: thief })], lockIntent, [0, 1, 2])).toMatch(/not the fee sponsor/)
   })
 
+  it('refuses decimals that disagree with the chain, or a lock the chain could not check; LocalNet (null) skips it', () => {
+    // an API that said 12 decimals for a 6-decimal token would lock 10^6 times what was typed
+    expect(run([lockAxfer(), boxPay(), lockCall()], { ...lockIntent, decimals: 12 } as LockerIntent)).toMatch(/worked out with 12 decimals, but the token has 6 on chain/)
+    expect(run([lockAxfer(), boxPay(), lockCall()], lockIntent, undefined, { assetDecimals: 0 })).toMatch(/but the token has 0 on chain/)
+    expect(run([lockAxfer(), boxPay(), lockCall()], lockIntent, undefined, { assetDecimals: 'none' })).toMatch(/could not be read from the chain/)
+    expect(run([lockAxfer(), boxPay(), lockCall()], lockIntent, undefined, { assetDecimals: null })).toBeNull()
+  })
+
   it('refuses everything when the build has no locker id', () => {
     expect(run([lockAxfer(), boxPay(), lockCall()], lockIntent, undefined, { locker: null })).toMatch(/without the locker id/)
   })
@@ -132,7 +142,8 @@ describe('a withdrawal and an extension', () => {
 
 describe('the request and the helpers', () => {
   it('reads the intent from the button, and refuses what it cannot read', () => {
-    expect(lockerIntent('lock', { assetId: '77', amount: '5000000', unlockAt: '1900000000' })).toEqual(lockIntent)
+    expect(lockerIntent('lock', { assetId: '77', amount: '5000000', unlockAt: '1900000000', decimals: 6 })).toEqual(lockIntent)
+    expect(() => lockerIntent('lock', { assetId: '77', amount: '5000000', unlockAt: '1900000000' })).toThrow(/decimals/)
     expect(lockerIntent('withdrawLock', { lockId: '3', assetId: '77' })).toEqual({ kind: 'withdrawLock', lockId: 3n, asset: ASSET })
     expect(() => lockerIntent('lock', { assetId: '77', amount: '-1', unlockAt: '1' })).toThrow(GroupRefused)
     expect(() => lockerIntent('sell', {})).toThrow(GroupRefused)

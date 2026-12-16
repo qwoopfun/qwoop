@@ -8,6 +8,7 @@ import { housekeeping } from './housekeeping.js'
 import { Sponsor, sponsorAccountFromSecret } from './sponsor.js'
 import { MAINNET_GENESIS_HASH, startupChecks, withRetry } from './startup.js'
 import { lockerStartupCheck } from './locker.js'
+import { ordersStartupCheck } from './orders.js'
 import { rewardsV2StartupCheck } from './rewards.js'
 
 /**
@@ -25,6 +26,8 @@ import { rewardsV2StartupCheck } from './rewards.js'
  *                           app is not this build's QwoopRewardsV2. Needs migration 0028
  *   QWOOP_LOCKER_APP_ID     optional: QwoopLocker (token locks: the /v1/locks reads and the lock, withdrawLock
  *                           and extendLock groups); the API does not start when that app is not this build's locker
+ *   QWOOP_ORDERS_APP_ID     optional: QwoopOrders (limit orders: the /v1/orders reads and the placeOrder and
+ *                           cancelOrder groups); the API does not start when that app is not this build's QwoopOrders
  *   QWOOP_ORIGINS           comma-separated web origins (https://qwoop.fun,https://www.qwoop.fun)
  *   QWOOP_PROXY_HOPS        proxies in front of the API (default 1, Railway's edge); 0 when exposed directly
  *   QWOOP_CLIENT_IP_HEADER  optional: the header the edge overwrites with the client IP (Railway: x-real-ip);
@@ -90,6 +93,9 @@ const factoryVersions = await startupChecks(algod, { genesisHash, expectedGenesi
 // the token locks: off until QwoopLocker is deployed and its id set
 const lockerAppId = process.env.QWOOP_LOCKER_APP_ID ? BigInt(process.env.QWOOP_LOCKER_APP_ID) : undefined
 if (lockerAppId !== undefined) await lockerStartupCheck(algod, lockerAppId)
+// limit orders: off until QwoopOrders is deployed and its id set
+const ordersAppId = process.env.QWOOP_ORDERS_APP_ID ? BigInt(process.env.QWOOP_ORDERS_APP_ID) : undefined
+if (ordersAppId !== undefined) await ordersStartupCheck(algod, ordersAppId)
 const rewardsV2AppId = process.env.QWOOP_REWARDS_V2_APP_ID ? BigInt(process.env.QWOOP_REWARDS_V2_APP_ID) : undefined
 if (rewardsV2AppId !== undefined) await rewardsV2StartupCheck(algod, rewardsV2AppId)
 
@@ -125,6 +131,7 @@ const app = await buildApp({
     ...(process.env.QWOOP_REWARDS_APP_ID ? { rewardsAppId: BigInt(process.env.QWOOP_REWARDS_APP_ID) } : {}),
     ...(rewardsV2AppId !== undefined ? { rewardsV2AppId } : {}),
     ...(lockerAppId !== undefined ? { lockerAppId } : {}),
+    ...(ordersAppId !== undefined ? { ordersAppId } : {}),
     secureCookies: true,
     ...(process.env.QWOOP_COOKIE_DOMAIN ? { cookieDomain: process.env.QWOOP_COOKIE_DOMAIN } : {}),
     ipSalt: env('QWOOP_IP_SALT'),

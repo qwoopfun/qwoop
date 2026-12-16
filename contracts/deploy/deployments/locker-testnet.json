@@ -1,0 +1,13 @@
+{
+  "network": "testnet",
+  "deployedAt": "2026-12-16T10:56:25.909Z",
+  "startRound": "70272265",
+  "deployer": "ID3IJFZO2HECQ34QHG3LU3ENIL3YQSG3RXKFFMHQ7RYEF7ENU3PKKRG4CM",
+  "locker": {
+    "appId": "781582293",
+    "address": "ULC2W2J2NIB46UKLQORENVHSCZFS7GNDLWIPQWNKVXQORDFNJZMAFS25J4",
+    "code": "c73631fed4447a872dcb09390f699221c6859ff3eedb80f757bea49e68c0b5ee"
+  },
+  "commit": "ff6e1684fc80f5f60afb9b24cd7a48edb3d3e7c8",
+  "dirty": true
+}

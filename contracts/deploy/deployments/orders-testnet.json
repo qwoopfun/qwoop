@@ -1,0 +1,17 @@
+{
+  "network": "testnet",
+  "deployedAt": "2026-12-16T05:56:09.286Z",
+  "startRound": "70265616",
+  "deployer": "ID3IJFZO2HECQ34QHG3LU3ENIL3YQSG3RXKFFMHQ7RYEF7ENU3PKKRG4CM",
+  "orders": {
+    "appId": "781573865",
+    "address": "DVERG35UE53BLM6XWQF75ZGL6NG2D4U6MDXMBXDR4DJNOXKIFZMY7FX6TQ",
+    "code": "907df3c3ccec757e65d8723442850e5e74643166aa190dc07c8b780e8a42410b"
+  },
+  "tinyman": "148607000",
+  "treasury": "F54OPKOGZ6AMCPMRJCGTSEVIPFPMQSU64RSQNJYHFDYVYFZ7GEUBYWPR6U",
+  "reserve": "1000000",
+  "optInsPaidByReserve": "10",
+  "commit": "d2ce19cac48d5d48dc7a5cf53e11d1b00e7bd193",
+  "dirty": true
+}

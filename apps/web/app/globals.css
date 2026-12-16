@@ -1129,6 +1129,19 @@ a.wallet-who:hover { background: var(--s2); }
 .locks-table .locks-acts { grid-column: 1 / -1; }
 @media (prefers-reduced-motion: reduce) { .locks-form { animation: none; } }
 
+/* limit orders (QwoopOrders): Market / Limit on a Terminal token, the order form, a wallet's open orders */
+.mode-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; border-radius: 14px; background: var(--s1); border: 1px solid var(--line); }
+.mode-tabs button { min-height: 40px; border-radius: 10px; background: transparent; color: var(--mut); font-size: 14px; font-weight: 800; border: 1px solid transparent; }
+.mode-tabs button:hover:not(.on) { color: var(--tx); }
+.mode-tabs button.on { background: var(--s2); border-color: var(--line2); color: var(--tx); }
+.panel.limit .pay + .pay { margin-top: 8px; }
+.preset-row.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.orders-own { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.orders-own .locks-line .btn { min-height: 36px; padding: 6px 12px; font-size: 13px; background: var(--s2); flex: none; }
+.orders-own .tag { margin-left: 0; }
+.tag.up { color: var(--up); background: rgba(61, 255, 176, .1); }
+.tag.dn { color: var(--dn); background: rgba(255, 77, 122, .1); }
+
 /* next to bond (7 Dec): the coin closest to graduation, in front of the coins list */
 .ntb { display: flex; flex-direction: column; gap: 9px; margin: 0 0 10px; padding: 12px 12px 11px; border: 1px solid rgba(61, 255, 176, .35); border-radius: 14px; background: linear-gradient(180deg, rgba(61, 255, 176, .08), rgba(61, 255, 176, .02)); }
 a.ntb:hover { border-color: var(--up); }

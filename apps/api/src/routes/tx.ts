@@ -13,6 +13,7 @@ import { z } from 'zod'
 import { FACTORY_KINDS, type FactoryKind, type FactoryVersion, factoryKinds } from '../factories.js'
 import { type LaunchRef, factoryField, resolveFactory } from '../launch.js'
 import { LOCKER_METHODS, isLockerMethod, lockerPlanner, lockerSpec } from '../locker.js'
+import { ORDERS_METHODS, isOrdersMethod, ordersPlanner, ordersSpec } from '../orders.js'
 import { hashIp } from '../session.js'
 import { poolAlert, tinymanAlarm } from '../poolwatch.js'
 import { authorShareOf, boundCall, callNote, callPayments, recordCallPayouts, splitTerminalFee } from '../callRewards.js'
@@ -23,7 +24,7 @@ import { type TokenLinks, cleanLinks, linksBody, writeTokenLinks } from './links
 import { address } from './public.js'
 
 /** The methods a client can ask a group for. */
-export const TX_METHODS = ['launch', 'deposit', 'buy', 'sell', 'claimWindow', 'claimTokens', 'claimCreatorFees', 'claimRewards', 'marketBuy', 'marketSell', ...LOCKER_METHODS] as const
+export const TX_METHODS = ['launch', 'deposit', 'buy', 'sell', 'claimWindow', 'claimTokens', 'claimCreatorFees', 'claimRewards', 'marketBuy', 'marketSell', ...LOCKER_METHODS, ...ORDERS_METHODS] as const
 export type TxMethod = (typeof TX_METHODS)[number]
 
 /**
@@ -329,6 +330,7 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
     ...(config.rewardsV2AppId !== undefined ? [[config.rewardsV2AppId, errorMap(rewardsV2Spec)] as [bigint, ErrorMap]] : []),
   ]
   if (config.lockerAppId !== undefined) rewardsErrors.push([config.lockerAppId, errorMap(lockerSpec)])
+  if (config.ordersAppId !== undefined) rewardsErrors.push([config.ordersAppId, errorMap(ordersSpec)])
   const why = (failure: string, method?: string) => explain(failure, errorsOf.get(current) ?? new Map(), current, new Map([...errorsOf, ...rewardsErrors]), method)
   const kinds = factoryKinds(algod, config.factoryVersions)
   /** The version a served factory runs (its ARC-56, its rules). */
@@ -362,7 +364,7 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
     ...(config.rewardsV2AppId !== undefined ? [[config.rewardsV2AppId, algorand.client.getAppClientById({ appSpec: JSON.stringify(rewardsV2Spec), appId: config.rewardsV2AppId })] as const] : []),
   ])
   /** The only apps a kept group may call. */
-  const servedApps = new Set<bigint>([...factories, config.tinymanAppId, ...rewardsApps.keys(), ...(config.lockerAppId !== undefined ? [config.lockerAppId] : [])])
+  const servedApps = new Set<bigint>([...factories, config.tinymanAppId, ...rewardsApps.keys(), ...(config.lockerAppId !== undefined ? [config.lockerAppId] : []), ...(config.ordersAppId !== undefined ? [config.ordersAppId] : [])])
   // Pact V2 (7 Dec): a token with no Tinyman pool trades on its Pact pool; mainnet only unless set
   const pact = config.pact !== undefined ? config.pact : config.genesisHash === MAINNET_GENESIS_HASH ? PACT_MAINNET : null
   /** Pact pool apps checked on chain (pactPoolOf): a kept group may call these too. */
@@ -634,6 +636,14 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
     return best.pact ? { pool: best.pool, pact: best.pact } : { pool: best.pool }
   }
 
+  /** Why the reserve watch holds buys into this Tinyman pool now (a pool alert, or a Tinyman-wide alarm), or null. */
+  async function buyHeld(pool: string): Promise<string | null> {
+    if (await tinymanAlarm(db)) return 'Buys into Tinyman pools are paused: the reserve watch saw several pools lose value in the last hour. Selling still works.'
+    const alert = await poolAlert(db, pool)
+    if (alert !== null) return `Buys into this pool are paused: the value behind each of its pool shares fell ${(alert.dropBps / 100).toFixed(1)}% on ${new Date(alert.at * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC without a matching withdrawal. Selling still works.`
+    return null
+  }
+
   /**
    * A swap on the token's Tinyman v2 pool: [opt-in,] payment or transfer to the pool, the swap
    * (fixed input, minimum output), then the Terminal fee, then the sponsor's carrier. A buy pays the
@@ -649,9 +659,8 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
     pool ??= algorand.account.logicsig(poolProgram(config.tinymanAppId, asset)).addr.toString()
     // the reserve watch: no buy into a pool that lost value, nor into any pool during a Tinyman-wide alarm
     if (side === 'buy' && pactPool === undefined) {
-      if (await tinymanAlarm(db)) throw new Refused('Buys into Tinyman pools are paused: the reserve watch saw several pools lose value in the last hour. Selling still works.')
-      const alert = await poolAlert(db, pool)
-      if (alert !== null) throw new Refused(`Buys into this pool are paused: the value behind each of its pool shares fell ${(alert.dropBps / 100).toFixed(1)}% on ${new Date(alert.at * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC without a matching withdrawal. Selling still works.`)
+      const held = await buyHeld(pool)
+      if (held !== null) throw new Refused(held)
     }
     const needsOptIn = side === 'buy' && !(await optedIn(sender, asset))
     // fixed before building, like everything the fee pays: both passes hold the same transactions
@@ -746,11 +755,28 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
 
   // QwoopLocker's lock / withdrawLock / extendLock (src/locker.ts); off until QWOOP_LOCKER_APP_ID is set
   const locker = config.lockerAppId !== undefined ? lockerPlanner({ algorand, appId: config.lockerAppId, refuse: (m) => new Refused(m), fee }) : null
+  // QwoopOrders' placeOrder / cancelOrder (src/orders.ts); off until QWOOP_ORDERS_APP_ID is set. A limit
+  // buy is held by the reserve watch like a Terminal buy (the keeper would not fill it there either)
+  const orders =
+    config.ordersAppId !== undefined
+      ? ordersPlanner({
+          algorand,
+          appId: config.ordersAppId,
+          refuse: (m) => new Refused(m),
+          fee,
+          pool: tinymanNow,
+          buyHeld: (asset) => buyHeld(algorand.account.logicsig(poolProgram(config.tinymanAppId, asset)).addr.toString()),
+        })
+      : null
 
   async function plan(method: TxMethod, body: unknown): Promise<Plan> {
     if (isLockerMethod(method)) {
       if (locker === null) throw Object.assign(new Error('locker_disabled'), { statusCode: 404 })
       return locker.plan(method, body)
+    }
+    if (isOrdersMethod(method)) {
+      if (orders === null) throw Object.assign(new Error('orders_disabled'), { statusCode: 404 })
+      return orders.plan(method, body)
     }
     switch (method) {
       case 'deposit': {
@@ -984,6 +1010,8 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(202).send({ txid, state: 'sent' })
     }
     await markRequest(q, 'confirmed', txid)
+    // an order placed or cancelled here shows in the order lists at once
+    if (isOrdersMethod(q.method)) orders?.reader.invalidate()
     await recordConfirmed(db, { txid, round: BigInt(confirmed.confirmedRound ?? 0n), pending: q.refPending, payments: refPayments(q.txns) }, (e) => app.log.warn({ err: e }, 'referral record failed'))
     await recordCallPayouts(db, { txid, round: BigInt(confirmed.confirmedRound ?? 0n), asset: tradedAsset(q.txns), payments: callPayments(q.txns) }, (e) => app.log.warn({ err: e }, 'call payout record failed'))
     const events = decodeFactoryLogs(confirmed.logs ?? [])

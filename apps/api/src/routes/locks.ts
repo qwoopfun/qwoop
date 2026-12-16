@@ -17,6 +17,11 @@ import { address, cache } from './public.js'
  *   GET /v1/locks/assets/:assetId          a token's open locks (?state=all adds the withdrawn ones),
  *                                          the total locked and its share of the supply, and whether the
  *                                          ASA has a clawback or a freeze address (they reach into the locker)
+ *
+ * The total locked is the sum of the open locks, but never more than the locker holds of the asset on
+ * chain: a clawback can take tokens out of the locker while the locks stay open (security review
+ * 16 Dec, finding 4). With a clawback the number cannot be trusted at all (`lockedTrusted: false`),
+ * and the share of the supply is never above 100%.
  *   GET /v1/locks/accounts/:address        a wallet's locks, newest first
  */
 
@@ -26,6 +31,16 @@ const LIST_MAX = 200
 /** Asset parameters read from algod are kept this long (a manager can still set or clear a clawback). */
 const ASSET_TTL_MS = 5 * 60_000
 const ASSET_CACHE_MAX = 2_000
+/**
+ * The locker's own holding of an asset, read from algod, is kept this long. Without a clawback only a
+ * withdrawal (which the locks follow) takes tokens out; with one, anything can, so it is read again
+ * sooner. A holding under the recorded locks (a lock the cache has not seen yet) is read again after
+ * HOLDING_RECHECK_MS.
+ */
+const HOLDING_TTL_MS = 60_000
+const HOLDING_CLAWBACK_TTL_MS = 5_000
+const HOLDING_RECHECK_MS = 5_000
+const HOLDING_CACHE_MAX = 2_000
 /** One answer per URL and data version, as the token page's other reads (routes/public.ts). */
 const READ_CACHE_MS = 2_000
 const READ_CACHE_MAX = 1_000
@@ -53,11 +68,23 @@ const isNotFound = (e: unknown) => {
   return Number(o?.response?.status ?? o?.status) === 404
 }
 
-/** Share of the supply in basis points (0 when the supply is unknown or 0). */
+/** Share of the supply in basis points (0 when the supply is unknown or 0), never above 10,000 (100%). */
 export function lockedBps(locked: bigint, supply: string | null): number {
   if (supply === null) return 0
   const s = BigInt(supply)
-  return s > 0n ? Number((locked * 10_000n) / s) : 0
+  if (s <= 0n) return 0
+  const bps = (locked * 10_000n) / s
+  return Number(bps > 10_000n ? 10_000n : bps)
+}
+
+/**
+ * What can be called locked: the sum of the open locks, but never more than the locker holds on
+ * chain (null when that could not be read) nor than the supply.
+ */
+export function cappedLocked(recorded: bigint, held: bigint | null, supply: string | null): bigint {
+  let v = held !== null && held < recorded ? held : recorded
+  if (supply !== null && BigInt(supply) < v) v = BigInt(supply)
+  return v
 }
 
 export const locksRoutes: FastifyPluginAsync = async (app) => {
@@ -120,6 +147,29 @@ export const locksRoutes: FastifyPluginAsync = async (app) => {
     }
   }
 
+  const holdings = new Map<bigint, { at: number; held: Promise<bigint | null> }>()
+  /** The locker's balance of an asset on chain (0 when it never opted in), as read at most `maxAgeMs` ago; null when algod did not answer. */
+  function lockerHolds(asset: bigint, locker: string, maxAgeMs: number): Promise<bigint | null> {
+    const hit = holdings.get(asset)
+    if (hit !== undefined && Date.now() - hit.at < maxAgeMs) return hit.held
+    const held = algorand.client.algod
+      .accountAssetInformation(locker, Number(asset))
+      .do()
+      .then((r) => r.assetHolding?.amount ?? 0n)
+      .catch((e: unknown) => {
+        if (isNotFound(e)) return 0n
+        app.log.warn({ asset: asset.toString(), err: (e as Error).message }, 'locker holding read failed')
+        return null
+      })
+    if (holdings.size >= HOLDING_CACHE_MAX) holdings.clear()
+    holdings.set(asset, { at: Date.now(), held })
+    // an unanswered read is not kept
+    void held.then((h) => {
+      if (h === null && holdings.get(asset)?.held === held) holdings.delete(asset)
+    })
+    return held
+  }
+
   const disabled = (reply: FastifyReply) => {
     cache(reply, 60)
     return { enabled: false }
@@ -158,14 +208,23 @@ export const locksRoutes: FastifyPluginAsync = async (app) => {
         .limit(q.limit)
         .execute(),
     ])
-    const locked = BigInt(total.locked)
+    const recorded = BigInt(total.locked)
+    let held = await lockerHolds(assetId, reader.address, facts.clawback ? HOLDING_CLAWBACK_TTL_MS : HOLDING_TTL_MS)
+    if (held !== null && held < recorded) held = await lockerHolds(assetId, reader.address, HOLDING_RECHECK_MS)
+    const locked = cappedLocked(recorded, held, facts.supply)
     cache(reply, 5)
     return {
       enabled: true,
       lockerAppId: reader.appId,
       assetId,
       asset: facts,
+      // the open locks' sum, capped at what the locker holds on chain and at the supply
       totalLocked: locked.toString(),
+      // the open locks' sum as recorded, and the locker's holding on chain (null when algod did not answer)
+      recordedLocked: recorded.toString(),
+      lockerHolds: held === null ? null : held.toString(),
+      // false when a clawback can take the tokens out of the locker: no lock of this asset can be relied on
+      lockedTrusted: !facts.clawback,
       openLocks: total.n,
       lockedBps: lockedBps(locked, facts.supply),
       locks: rows.map((r) => ({

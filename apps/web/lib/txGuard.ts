@@ -6,11 +6,13 @@ import * as C from '@qwoop/curve'
 import { type PactPool, pactSwapOut, thesisNote } from '@qwoop/market'
 import algosdk from 'algosdk'
 import { NETWORK } from './api'
-import { type ChainPool, ChainUnreadable, GENESIS, readAssetLabels, readCurve, readPactPool, readPool, readPoolOrNull, tradeState } from './chain'
+import { type ChainPool, ChainUnreadable, GENESIS, readAssetDecimals, readAssetLabels, readCurve, readPactPool, readPool, readPoolOrNull, tradeState } from './chain'
 import { GroupRefused, type Intent, KNOWN_APPS, checkGroup, minOutFloor, tinymanPool } from './guard'
 import { rewardsAppsOf } from './apps'
 import { isLockerMethod } from './locker'
 import { checkLockerGroup, lockerIntent } from './lockerGuard'
+import { isOrdersMethod } from './orders'
+import { type OrdersMarket, checkOrdersGroup, ordersIntent, readOrdersMarket } from './ordersGuard'
 import { tinymanOut } from './market'
 import { qwoopAssetKnown, qwoopDepositRefused } from './reserved'
 
@@ -76,13 +78,27 @@ export function venueProblem(chosen: VenueQuote, other: VenueQuote | null): stri
 
 /**
  * Refuses (GroupRefused) a group the user should not sign: a locker group against what the locker
- * button asked (lib/lockerGuard.ts), any other against what the user asked for and the price the
+ * button asked (lib/lockerGuard.ts), a limit order's against what the order form asked
+ * (lib/ordersGuard.ts), any other against what the user asked for and the price the
  * browser reads from the chain itself (lib/guard.ts, lib/chain.ts).
  */
 export async function checkBuilt(method: string, req: Record<string, unknown>, group: Uint8Array[], signIndexes: number[], me: string, assetId: bigint | undefined): Promise<void> {
   const gh = GENESIS[NETWORK]
   const genesis = gh ? { genesisHash: gh } : {}
-  if (isLockerMethod(method)) return checkLockerGroup(group, signIndexes, me, lockerIntent(method, req), genesis)
+  if (isLockerMethod(method)) {
+    const intent = lockerIntent(method, req)
+    // a lock's amount is typed in whole tokens: the decimals it was worked out with are checked against the chain
+    let assetDecimals: number | null = null
+    if (intent.kind === 'lock' && NETWORK !== 'localnet') assetDecimals = await readAssetDecimals(NETWORK, intent.asset).catch(chainOrRefuse)
+    return checkLockerGroup(group, signIndexes, me, intent, { ...genesis, assetDecimals })
+  }
+  if (isOrdersMethod(method)) {
+    const intent = ordersIntent(method, req)
+    // a placed order: the token's decimals and its pool, read here from the chain (none on LocalNet)
+    let market: OrdersMarket | null = null
+    if (intent.kind !== 'cancelOrder' && NETWORK !== 'localnet') market = await readOrdersMarket(NETWORK, intent.asset).catch(chainOrRefuse)
+    return checkOrdersGroup(group, signIndexes, me, intent, { ...genesis, market })
+  }
   const pact = await pactPoolInGroup(method, group, assetId)
   checkGroup(group, signIndexes, me, undefined, NETWORK !== 'localnet', assetId, { intent: await intentFor(method, req, assetId, group, pact), ...genesis, ...(pact !== null ? { pactPool: pact.app } : {}) })
 }
@@ -112,6 +128,9 @@ const big = (v: unknown, what: string): bigint => {
   throw new GroupRefused(`The site could not read the ${what} of this trade. Nothing was sent.`)
 }
 const unreadable = () => new GroupRefused('The price could not be read from the chain to check this trade. Nothing was sent; try again in a moment.')
+const chainOrRefuse = (e: unknown): never => {
+  throw e instanceof ChainUnreadable ? new GroupRefused('The token could not be read from the chain to check this. Nothing was sent; try again in a moment.') : e
+}
 
 /**
  * What the user asked for, from the button's own request (never from the API's answer), with the

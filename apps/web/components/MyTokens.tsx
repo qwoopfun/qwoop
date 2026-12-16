@@ -7,6 +7,8 @@ import { type Positions, api, micro } from '@/lib/api'
 import { fmtAlgo, fmtPct, fmtTokens } from '@/lib/format'
 import { LOCKER_ON } from '@/lib/locker'
 import { AccountLocks } from './AccountLocks'
+import { AccountOrders } from './LimitOrders'
+import { ORDERS_ON } from '@/lib/orders'
 import { UnitSwitch, Worth } from './Usd'
 import { ConnectButton } from './Wallet'
 
@@ -40,15 +42,19 @@ export function MyTokens() {
   if (!pos) return <p className="empty">Loading…</p>
   if (pos.positions.length === 0 && pos.windowDeposits.length === 0) {
     return (
-      <p className="empty">
-        No Qwoop tokens in this wallet yet. <Link href="/">See the launches</Link>.
-      </p>
+      <>
+        <p className="empty">
+          No Qwoop tokens in this wallet yet. <Link href="/">See the launches</Link>.
+        </p>
+        {ORDERS_ON && <AccountOrders address={activeAddress} />}
+      </>
     )
   }
   return (
     <>
       <PositionsTable pos={pos} />
       {LOCKER_ON && <AccountLocks address={activeAddress} me />}
+      {ORDERS_ON && <AccountOrders address={activeAddress} />}
     </>
   )
 }

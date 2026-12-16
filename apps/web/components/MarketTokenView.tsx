@@ -21,6 +21,10 @@ import { PeraBadge } from './PeraBadge'
 import { QwoopBadge } from './QwoopBadge'
 import { PriceIn, UnitName, UnitSwitch, Worth } from './Usd'
 import { NotOfficial } from './NotOfficial'
+import { LimitOrderPanel } from './LimitOrders'
+import { ORDERS_ON } from '@/lib/orders'
+import { LOCKER_ON } from '@/lib/locker'
+import { LocksPanel } from './LocksPanel'
 import { TokenLinks } from './TokenLinks'
 import { PresetRow, TradeHead } from './SwapSettings'
 import { openWallet, useIsFalcon } from './Wallet'
@@ -201,7 +205,8 @@ export function MarketTokenView({ asset }: { asset: string }) {
         </section>
 
         <div className="tside">
-          <MarketTradePanel t={t} buyHeld={buyHeld} onDone={() => setRev((n) => n + 1)} />
+          {/* limit orders fill on the token's Tinyman v2 pool: none on a Pact-only token */}
+          {ORDERS_ON && t.amm !== 'pact' ? <TradeModes t={t} buyHeld={buyHeld} onDone={() => setRev((n) => n + 1)} /> : <MarketTradePanel t={t} buyHeld={buyHeld} onDone={() => setRev((n) => n + 1)} />}
           <section className="panel mk-facts">
             <h2>Before you trade</h2>
             {warnings.length === 0 ? (
@@ -227,6 +232,8 @@ export function MarketTokenView({ asset }: { asset: string }) {
               . They are not a verdict and not advice. <Link href="/risks">Risks</Link>
             </p>
           </section>
+          {/* token locks for any Algorand token (QwoopLocker takes any ASA; the panel warns on clawback and freeze) */}
+          {LOCKER_ON && <LocksPanel asset={asset} ticker={t.unitName ?? ''} rev={String(rev)} />}
         </div>
 
         <div className="tbottom solo">
@@ -413,6 +420,24 @@ function HoldersSection({ asset, label, price }: { asset: string; label: string;
         </>
       )}
     </section>
+  )
+}
+
+/** Market (swap now) or Limit (an order that waits for a price), over the same token. */
+function TradeModes({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: string | null; onDone: () => void }) {
+  const [mode, setMode] = useState<'market' | 'limit'>('market')
+  return (
+    <>
+      <div className="mode-tabs" role="group" aria-label="Order type">
+        <button type="button" aria-pressed={mode === 'market'} className={mode === 'market' ? 'on' : ''} onClick={() => setMode('market')}>
+          Market
+        </button>
+        <button type="button" aria-pressed={mode === 'limit'} className={mode === 'limit' ? 'on' : ''} onClick={() => setMode('limit')}>
+          Limit
+        </button>
+      </div>
+      {mode === 'market' ? <MarketTradePanel t={t} buyHeld={buyHeld} onDone={onDone} /> : <LimitOrderPanel t={t} buyHeld={buyHeld} onDone={onDone} />}
+    </>
   )
 }
 

@@ -6,6 +6,7 @@ import { HolderSync } from './holders.js'
 import { QwoopIndexer } from './indexer.js'
 import { type KeeperSigner, QwoopKeeper, buybackV2Problem } from './keeper.js'
 import { Leader } from './leader.js'
+import { OrdersKeeper, pausedFromDb } from './orders.js'
 import { LogoFinder } from './logos.js'
 import { MARKET_MAX_ROUNDS, MarketIndexer, pruneMarket, roundsAgo } from './market.js'
 import { alertSinkFromEnv } from './alert.js'
@@ -48,6 +49,19 @@ import { Mutex, SideLoop } from './loops.js'
  *                          the holder snapshots count its account as an app, not a wallet. Set it
  *                          before the first lock (or rebuild): rounds already passed are not read again.
  *                          The process refuses to start when that app does not run this build's locker.
+ *   QWOOP_ORDERS_APP_ID    optional: QwoopOrders (qwoop-orders/1). With it and the keeper's key, the
+ *                          process that holds the keeper lock fills the limit orders the pool now pays
+ *                          and expires those past their date (each pays the caller its 0.01 ALGO
+ *                          deposit). Buys wait in pools the reserve watch flagged; sells never do.
+ *   QWOOP_ORDERS_EVERY_S   the least seconds between two passes over the orders (default 15). With no
+ *                          open order a pass is one algod request (the box list), plus three every
+ *                          5 minutes for the reserve and treasury alerts.
+ *   QWOOP_ORDERS_LOW_RESERVE_ALGO  under this opt-in reserve of the orders app (its balance less its
+ *                          minimum balance and the orders' funds) the keeper raises orders_reserve_low
+ *                          (default 2 ALGO).
+ *   QWOOP_ORDERS_TREASURY_LOW_ALGO under this balance of the orders app's treasury the keeper raises
+ *                          orders_treasury_low (default 0.2 ALGO): an empty treasury refuses every fee
+ *                          under 0.1 ALGO, so fills under 10 ALGO stop.
  *   QWOOP_POSTER_MNEMONIC  optional: the cashback poster's own key (a Railway secret, never in git);
  *                          unset, the keeper's key posts.
  *   QWOOP_MARKET           the Terminal for every Algorand token: every Tinyman v2 ASA/ALGO pool
@@ -218,6 +232,19 @@ if (keeperSigner !== undefined) {
   keeper = new QwoopKeeper({ db, algorand, factoryAppIds: apps.factories, factoryVersions: versions, buybackAppId: apps.buyback, ...(buybackV2AppId !== undefined ? { buybackV2AppId } : {}), tinymanAppId: apps.tinyman, signer: keeperSigner, alert })
   console.info(`keeper on, account ${keeperSigner.toString()}${buybackV2AppId !== undefined ? `, buyback v2 ${buybackV2AppId}` : ''}`)
 }
+let orders: OrdersKeeper | undefined
+if (keeperSigner !== undefined && process.env.QWOOP_ORDERS_APP_ID) {
+  const algoEnv = (name: string, fallback: string): bigint => {
+    const v = Number(env(name, fallback))
+    if (!Number.isFinite(v) || v < 0 || v > 1_000_000) throw new Error(`${name} must be an amount of ALGO, 0..1000000`)
+    return BigInt(Math.round(v * 1e6))
+  }
+  orders = new OrdersKeeper({
+    algorand, ordersAppId: BigInt(process.env.QWOOP_ORDERS_APP_ID), tinymanAppId: apps.tinyman, signer: keeperSigner, paused: () => pausedFromDb(db), alert,
+    lowReserve: algoEnv('QWOOP_ORDERS_LOW_RESERVE_ALGO', '2'), treasuryLow: algoEnv('QWOOP_ORDERS_TREASURY_LOW_ALGO', '0.2'),
+  })
+  console.info(`orders keeper on, app ${process.env.QWOOP_ORDERS_APP_ID}`)
+}
 // the weeks and claims from before migration 0028 belong to the first rewards app
 if (apps.rewards !== undefined) {
   const adopted = await adoptLegacyRewardRows(db, apps.rewards)
@@ -370,6 +397,30 @@ if (ld !== undefined) {
             console.error(`cashback ${cashback.rewardsAppId} pass failed:`, (e as Error).message)
           }
         }
+      }
+    }),
+  )
+}
+// the limit orders: only the process that holds the keeper lock sends (the keeper loop keeps `leading`)
+const ok = orders
+if (ok !== undefined) {
+  // skipped orders come back every pass: their summary is logged only when it changes
+  let skippedLine = ''
+  afterEvery.push(
+    new SideLoop('orders', Number(env('QWOOP_ORDERS_EVERY_S', '15')) * 1_000, async () => {
+      if (!leading) return
+      try {
+        const rs = await ok.tick()
+        for (const r of rs) if (r.state !== 'refused' && r.state !== 'skipped') console.info(`orders ${r.act} #${r.id}: ${r.state}${r.txid ? ` ${r.txid}` : ''}${r.note ? ` (${r.note})` : ''}`)
+        const why = new Map<string, number>()
+        for (const r of rs) if (r.state === 'skipped') why.set(r.note ?? '', (why.get(r.note ?? '') ?? 0) + 1)
+        const line = [...why].map(([note, n]) => `${n} ${note}`).join('; ')
+        if (line !== skippedLine) {
+          skippedLine = line
+          if (line !== '') console.info(`orders skipped: ${line}`)
+        }
+      } catch (e) {
+        console.error('orders pass failed:', (e as Error).message)
       }
     }),
   )

@@ -34,6 +34,7 @@ import { RewardsService, RewardsSet } from './rewards.js'
 import { txRoutes } from './routes/tx.js'
 import type { FactoryVersions } from './factories.js'
 import { locksRoutes } from './routes/locks.js'
+import { ordersRoutes } from './routes/orders.js'
 import type { Pause } from './pause.js'
 import type { Sponsor } from './sponsor.js'
 import { LiveHub } from './ws.js'
@@ -89,6 +90,8 @@ export interface ApiConfig {
   rewardsV2AppId?: bigint
   /** QwoopLocker (token locks); unset: the locks routes answer { enabled: false } and the lock methods 404. */
   lockerAppId?: bigint
+  /** QwoopOrders (limit orders); unset: the orders routes answer { enabled: false } and the order methods 404. */
+  ordersAppId?: bigint
   /** Session cookie flags: Secure everywhere but local tests. */
   secureCookies: boolean
   /** Cookie domain (".qwoop.fun"), or undefined for the API host only. */
@@ -253,6 +256,7 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   await app.register(callsMeRoutes, { prefix: '/v1/me' })
   await app.register(txRoutes, { prefix: '/v1/tx' })
   await app.register(locksRoutes, { prefix: '/v1' })
+  await app.register(ordersRoutes, { prefix: '/v1' })
   await app.register(rewardsRoutes(deps.rewards), { prefix: '/v1' })
   await app.register(namesRoutes(deps.names ?? new NameService(deps.config.nfdApi)), { prefix: '/v1' })
   await app.register(

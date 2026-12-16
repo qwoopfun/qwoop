@@ -4,10 +4,11 @@ import { cleanLabel } from '@qwoop/market'
 import { useWallet } from '@/lib/wallet'
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
-import { api, micro } from '@/lib/api'
+import { NETWORK, api, micro } from '@/lib/api'
 import { explorerTx, fmtBps, fmtTokens } from '@/lib/format'
 import {
   type AssetLocks,
+  type ChainAssetFacts,
   DEFAULT_LOCK_BOX_MBR,
   DEFAULT_OPT_IN_COST,
   LOCK_PRESETS,
@@ -19,6 +20,7 @@ import {
   fromLocalInput,
   humanLocker,
   lockerApi,
+  readAssetFacts,
   readHolding,
   toBase,
   toLocalInput,
@@ -213,7 +215,8 @@ function LockForm({ asset, ticker, decimals, holding, config, tx, onDone }: {
 
   const submit = async () => {
     if (problem !== null || !ack || until === null) return
-    const r = await tx.run('lock', { assetId: asset, amount: base.toString(), unlockAt: String(until) }, asset)
+    // the decimals go with the request so the guard can check them against the chain (lib/lockerGuard.ts)
+    const r = await tx.run('lock', { assetId: asset, amount: base.toString(), unlockAt: String(until), decimals }, asset)
     if (r) {
       setAmount('')
       setAck(false)
@@ -278,6 +281,30 @@ export function LocksPanel({ asset, ticker, rev }: { asset: string; ticker: stri
   const [holding, setHolding] = useState<bigint | null | undefined>(undefined)
   const [open, setOpen] = useState(false)
   const [bump, setBump] = useState(0)
+  // the token as the chain has it (decimals, clawback, freeze): the API's copy never sets a lock's amount
+  const [chainFacts, setChainFacts] = useState<ChainAssetFacts | null | undefined>(undefined)
+  const [factsFailed, setFactsFailed] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    setChainFacts(undefined)
+    setFactsFailed(false)
+    // a public node that does not answer is asked again a few times, 5 s apart
+    const read = (left: number) =>
+      void readAssetFacts(asset).then((f) => {
+        if (!alive) return
+        setChainFacts(f)
+        if (f !== undefined || NETWORK === 'localnet') return
+        if (left > 0) timer = setTimeout(() => read(left - 1), 5_000)
+        else setFactsFailed(true)
+      })
+    read(3)
+    return () => {
+      alive = false
+      clearTimeout(timer)
+    }
+  }, [asset])
 
   useEffect(() => {
     let alive = true
@@ -324,24 +351,37 @@ export function LocksPanel({ asset, ticker, rev }: { asset: string; ticker: stri
   if (data === null) return null
   if (data === 'failed' || !data.enabled) return null
 
-  const decimals = data.asset?.decimals ?? 0
+  // a new lock's amount uses the decimals read from the chain; only LocalNet (no public node) takes the API's
+  const lockDecimals = NETWORK === 'localnet' ? (data.asset?.decimals ?? null) : chainFacts ? chainFacts.decimals : null
+  // the list and the totals only display: the chain's decimals when read, else the API's (0 for a destroyed ASA)
+  const decimals = lockDecimals ?? data.asset?.decimals ?? 0
   const locks = data.locks ?? []
   const unit = cleanLabel(ticker)
   const maxSeconds = config?.maxLockSeconds !== undefined ? Number(config.maxLockSeconds) : FALLBACK_MAX_SECONDS
   const facts = data.asset
+  // either source saying so is enough to warn
+  const clawback = Boolean(facts?.clawback || chainFacts?.clawback)
+  const freeze = Boolean(facts?.freeze || chainFacts?.freeze)
+  // never more than the whole supply, whatever the sum of the locks says
+  const lockedBps = Math.min(Math.max(data.lockedBps ?? 0, 0), 10_000)
   return (
     <section className="panel locks" aria-label="Token locks">
       <div className="locks-head">
         <h2>Locks</h2>
-        <b className="tnum">{fmtBps(data.lockedBps ?? 0)} of supply locked</b>
+        {/* with a clawback the creator can take locked tokens back, so no share of the supply is claimed */}
+        {!clawback && <b className="tnum">{fmtBps(lockedBps)} of supply locked</b>}
       </div>
-      <p className="fine">
-        {data.openLocks ?? 0} open {data.openLocks === 1 ? 'lock' : 'locks'} · {fmtTokens(tokens(data.totalLocked ?? '0', decimals))} {unit} in the locker
-      </p>
-      {facts && (facts.clawback || facts.freeze) && (
+      {clawback && (
         <p className="warn-note fine">
-          {facts.clawback && 'This token has a clawback address: it can take tokens out of any account, the locker included. '}
-          {facts.freeze && 'This token has a freeze address: it can freeze the locker, and withdrawals then fail until it unfreezes. '}A lock cannot protect against that.
+          The locked amount cannot be trusted: this token has a clawback address, so its creator can take tokens back out of the locker at any time, even before the unlock date.
+        </p>
+      )}
+      <p className="fine">
+        {data.openLocks ?? 0} open {data.openLocks === 1 ? 'lock' : 'locks'} · {fmtTokens(tokens(data.totalLocked ?? '0', decimals))} {unit} {clawback ? 'recorded in them' : 'in the locker'}
+      </p>
+      {freeze && (
+        <p className="warn-note fine">
+          This token has a freeze address: it can freeze the locker, and withdrawals then fail until it unfreezes. A lock cannot protect against that.
         </p>
       )}
       {facts?.qwoop && <p className="fine">Qwoop launches have no clawback and no freeze address, so nobody can reach into a lock.</p>}
@@ -375,8 +415,10 @@ export function LocksPanel({ asset, ticker, rev }: { asset: string; ticker: stri
             <button type="button" className="btn wide locks-open" onClick={() => setOpen(true)}>
               Lock tokens
             </button>
+          ) : lockDecimals === null ? (
+            <p className="fine">{chainFacts === null ? 'This token no longer exists on chain, so it cannot be locked.' : factsFailed ? 'The token could not be read from the chain. Reload the page to try again.' : 'Reading the token from the chain…'}</p>
           ) : (
-            <LockForm asset={asset} ticker={ticker} decimals={decimals} holding={holding} config={config} tx={tx} onDone={refresh} />
+            <LockForm asset={asset} ticker={ticker} decimals={lockDecimals} holding={holding} config={config} tx={tx} onDone={refresh} />
           )}
         </>
       )}

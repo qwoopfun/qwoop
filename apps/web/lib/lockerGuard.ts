@@ -16,10 +16,16 @@ import { LOCKER_APP } from './locker'
  * and the group must do exactly what was asked: one lock call with the unlock date shown, or one
  * withdraw or extend call for the lock the button belongs to. The group id, network, fee carrier and
  * total fee are checked as for any group (checkWhole).
+ *
+ * A lock's amount is typed in whole tokens and becomes base units with the token's decimals. The form
+ * reads them from the chain, and the guard refuses a lock whose decimals differ from the ones a public
+ * node gives (`assetDecimals`, read by lib/txGuard.ts, never the API): with a false count, a user would
+ * lock 10^k times what they typed, for up to 10 years.
  */
 
 export type LockerIntent =
-  | { kind: 'lock'; asset: bigint; amount: bigint; unlockAt: bigint }
+  /** `decimals`: the token's decimals the form turned the typed amount into base units with. */
+  | { kind: 'lock'; asset: bigint; amount: bigint; unlockAt: bigint; decimals: number }
   | { kind: 'withdrawLock'; lockId: bigint; asset: bigint }
   | { kind: 'extendLock'; lockId: bigint; unlockAt: bigint }
 
@@ -44,6 +50,8 @@ export interface LockerGuardOpts {
   locker?: bigint | null
   /** base64 genesis hash every transaction must carry; undefined on LocalNet. */
   genesisHash?: string
+  /** The token's decimals read from the chain, for a lock; null only on LocalNet (no public node). Left out, a lock is refused. */
+  assetDecimals?: number | null
 }
 
 /** The user's request (the button's own body, never the API's answer) as a locker intent. */
@@ -54,8 +62,11 @@ export function lockerIntent(method: string, body: Record<string, unknown>): Loc
     throw refuse(`The site could not read the ${what} of this lock.`)
   }
   switch (method) {
-    case 'lock':
-      return { kind: 'lock', asset: big(body.assetId, 'token'), amount: big(body.amount, 'amount'), unlockAt: big(body.unlockAt, 'unlock date') }
+    case 'lock': {
+      const decimals = body.decimals
+      if (typeof decimals !== 'number' || !Number.isInteger(decimals) || decimals < 0 || decimals > 19) throw refuse("The site could not read the token's decimals for this lock.")
+      return { kind: 'lock', asset: big(body.assetId, 'token'), amount: big(body.amount, 'amount'), unlockAt: big(body.unlockAt, 'unlock date'), decimals }
+    }
     case 'withdrawLock':
       return { kind: 'withdrawLock', lockId: big(body.lockId, 'lock number'), asset: big(body.assetId, 'token') }
     case 'extendLock':
@@ -147,6 +158,8 @@ export function checkLockerGroup(blobs: Uint8Array[], signIndexes: number[], me:
         optInPay = 1
       }
       if (pays.length !== 1 + optInPay) throw refuse('This group pays more than a lock takes.')
+      if (opts.assetDecimals === undefined) throw refuse('The token could not be read from the chain to check this lock.')
+      if (opts.assetDecimals !== null && opts.assetDecimals !== intent.decimals) throw refuse(`This lock was worked out with ${intent.decimals} decimals, but the token has ${opts.assetDecimals} on chain.`)
       return
     }
     case 'withdrawLock': {

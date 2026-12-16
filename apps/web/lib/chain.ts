@@ -156,6 +156,17 @@ export async function readAssetLabels(network: string, assetId: bigint): Promise
   return { unitName: text(p['unit-name-b64'], p['unit-name']), name: text(p['name-b64'], p.name) }
 }
 
+/**
+ * An ASA's decimals, as its parameters on chain hold them (never the API's copy). An amount typed in
+ * whole tokens becomes base units with them: a wrong count would move 10^k times what was typed.
+ */
+export async function readAssetDecimals(network: string, assetId: bigint): Promise<number> {
+  const r = (await get(network, `/v2/assets/${assetId}`)) as { params?: { decimals?: number } }
+  const d = r.params?.decimals
+  if (typeof d !== 'number' || !Number.isInteger(d) || d < 0 || d > 19) throw new ChainUnreadable('asset decimals missing')
+  return d
+}
+
 export interface ChainPool {
   readonly reserveAsset: bigint
   readonly reserveAlgo: bigint

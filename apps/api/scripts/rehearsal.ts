@@ -9,6 +9,7 @@
  *   npx tsx apps/api/scripts/rehearsal.ts db         the Postgres container, migrations, login roles
  *   npx tsx apps/api/scripts/rehearsal.ts deploy     the contracts on testnet (contracts/deploy/cli.ts)
  *   npx tsx apps/api/scripts/rehearsal.ts deploy-locker   QwoopLocker on testnet (contracts/deploy/locker-cli.ts)
+ *   npx tsx apps/api/scripts/rehearsal.ts deploy-orders   QwoopOrders on testnet (contracts/deploy/orders-cli.ts)
  *   npx tsx apps/api/scripts/rehearsal.ts up         indexer + keeper + API on :8787, until Ctrl+C
  *
  * With --localnet the same steps run on AlgoKit LocalNet (accounts funded by its dispenser, files
@@ -29,9 +30,12 @@ const LOCAL = process.argv.includes('--localnet')
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const NET = LOCAL
   ? { name: 'localnet', genesis: 'dockernet-v1', algod: 'http://127.0.0.1:4001', algodToken: 'a'.repeat(64), indexer: 'http://127.0.0.1:8980', indexerToken: 'a'.repeat(64), envFile: `${ROOT}.env.rehearsal.localnet`, dbPort: 54331, dbContainer: 'qwoop-db-rehearsal-localnet', volume: 'qwoop-rehearsal-localnet-data', nfd: '' }
-  : { name: 'testnet', genesis: 'testnet-v1.0', algod: 'https://testnet-api.4160.nodely.dev', algodToken: '', indexer: 'https://testnet-idx.4160.nodely.dev', indexerToken: '', envFile: `${ROOT}.env.rehearsal`, dbPort: 54330, dbContainer: 'qwoop-db-rehearsal', volume: 'qwoop-rehearsal-data', nfd: 'https://api.testnet.nf.domains' }
+  : { name: 'testnet', genesis: 'testnet-v1.0', algod: 'https://testnet-api.4160.nodely.dev', algodToken: '', indexer: 'https://testnet-idx.4160.nodely.dev', indexerToken: '', envFile: `${ROOT}.env.rehearsal`, dbPort: 54330, dbContainer: 'qwoop-db-rehearsal-dec16', volume: 'qwoop-rehearsal-data-dec16', nfd: 'https://api.testnet.nf.domains' }
+// The testnet database follows the deployed set: the set of 16 Dec (factory 1.1) indexes into its own
+// container and volume; the 4 Dec set's (qwoop-db-rehearsal, qwoop-rehearsal-data) stays as it was.
 const ENV_FILE = NET.envFile
 const DEPLOYMENT = `${ROOT}contracts/deploy/deployments/${NET.name}.json`
+const ORDERS_DEPLOYMENT = `${ROOT}contracts/deploy/deployments/orders-${NET.name}.json`
 const DB_PORT = NET.dbPort
 const DB_CONTAINER = NET.dbContainer
 const DOCKER = process.platform === 'win32' ? 'C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe' : 'docker'
@@ -223,10 +227,34 @@ async function deployLocker(): Promise<void> {
   if (r.status !== 0) throw new Error('locker deploy failed')
 }
 
+/**
+ * QwoopOrders (limit orders) from the same deployer, with the rehearsal's treasury as the fee's
+ * receiver and 1 ALGO of reserve for the opt-ins (10 assets). `up` then passes its id to the
+ * indexer (the orders keeper), the API and the web build.
+ */
+async function deployOrders(): Promise<void> {
+  // LocalNet resets: its record is rewritten every time
+  if (!LOCAL && existsSync(ORDERS_DEPLOYMENT)) throw new Error(`contracts/deploy/deployments/orders-${NET.name}.json exists: the orders app is deployed already (move the file away to deploy a new one)`)
+  await chainNode()
+  const e = readEnv()
+  // node itself, not npx: no shell in between (the mnemonic goes through the environment only)
+  const r = spawnSync(process.execPath, ['--import', 'tsx', 'deploy/orders-cli.ts', NET.name], {
+    cwd: `${ROOT}contracts`,
+    stdio: 'inherit',
+    env: { ...process.env, ...(LOCAL ? {} : { DEPLOYER_MNEMONIC: e.DEPLOYER_MNEMONIC }), QWOOP_TREASURY: e.QWOOP_TREASURY, QWOOP_ORDERS_RESERVE: '1' },
+  })
+  if (r.status !== 0) throw new Error('orders deploy failed')
+}
+
+/** The orders app id, when deploy-orders has run for this network. */
+const ordersAppId = (): string | undefined =>
+  existsSync(ORDERS_DEPLOYMENT) ? (JSON.parse(readFileSync(ORDERS_DEPLOYMENT, 'utf8')) as { orders: { appId: string } }).orders.appId : undefined
+
 async function up(): Promise<void> {
   await chainNode()
   if (!existsSync(DEPLOYMENT)) throw new Error('not deployed yet: run "deploy" first')
   const e = readEnv()
+  const orders = ordersAppId()
   const d = JSON.parse(readFileSync(DEPLOYMENT, 'utf8')) as { network: string; startRound?: string; factory: { appId: string }; buyback: { appId: string }; rewards?: { appId: string }; tinyman: string }
   if (d.network !== NET.name || d.startRound === undefined) throw new Error(`deployments/${NET.name}.json is not a ${NET.name} deploy with a start round`)
   const chain = {
@@ -241,6 +269,8 @@ async function up(): Promise<void> {
     QWOOP_TINYMAN_APP_ID: d.tinyman,
     // without it the cashback card, its claims and the stats' rewards id would go untested
     QWOOP_REWARDS_APP_ID: d.rewards?.appId ?? '',
+    // limit orders: the indexer runs the orders keeper, the API serves placeOrder / cancelOrder
+    ...(orders ? { QWOOP_ORDERS_APP_ID: orders } : {}),
   }
   const run = (name: string, entry: string, env: Env) => {
     const p = spawn(process.execPath, ['--import', 'tsx', entry], { cwd: ROOT, env: { ...process.env, ...chain, ...env } })
@@ -274,13 +304,14 @@ async function up(): Promise<void> {
       QWOOP_HOST: '127.0.0.1',
     }),
   ]
-  console.info(`indexer + keeper + API on ${NET.name} (factory ${d.factory.appId}). The web app, in another terminal:`)
+  console.info(`indexer + keeper + API on ${NET.name} (factory ${d.factory.appId}${orders ? `, orders ${orders}` : ''}). The web app, in another terminal:`)
   // the same public ids as the production build, so the browser checks every group exactly as on mainnet
   const ids = [
     `NEXT_PUBLIC_QWOOP_FACTORY_APP_IDS=${d.factory.appId}`,
     `NEXT_PUBLIC_QWOOP_TINYMAN_APP_ID=${d.tinyman}`,
     `NEXT_PUBLIC_QWOOP_BUYBACK_APP_ID=${d.buyback.appId}`,
     ...(d.rewards ? [`NEXT_PUBLIC_QWOOP_REWARDS_APP_ID=${d.rewards.appId}`] : []),
+    ...(orders ? [`NEXT_PUBLIC_QWOOP_ORDERS_APP_ID=${orders}`] : []),
   ].join(' ')
   const port = new URL(WEB).port || '3000'
   console.info(`  cd apps/web && NEXT_PUBLIC_QWOOP_API=http://127.0.0.1:8787 NEXT_PUBLIC_QWOOP_NETWORK=${NET.name} ${ids} npx next build && npx next start -p ${port}`)
@@ -295,10 +326,10 @@ async function up(): Promise<void> {
 }
 
 const cmd = process.argv[2]
-const commands: Record<string, () => unknown> = { accounts, status, db, deploy, 'deploy-locker': deployLocker, up }
+const commands: Record<string, () => unknown> = { accounts, status, db, deploy, 'deploy-locker': deployLocker, 'deploy-orders': deployOrders, up }
 const f = cmd !== undefined ? commands[cmd] : undefined
 if (!f) {
-  console.error('usage: rehearsal.ts <accounts|status|db|deploy|deploy-locker|up>')
+  console.error('usage: rehearsal.ts <accounts|status|db|deploy|deploy-locker|deploy-orders|up>')
   process.exit(1)
 }
 try {
