@@ -4,7 +4,7 @@
     "../../lib/tinyman.algo.ts",
     "../../qwoop_orders/contract.algo.ts"
   ],
-  "mappings": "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",
+  "mappings": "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",
   "op_pc_offset": 0,
   "pc_events": {
     "1": {
@@ -172,27 +172,27 @@
       "stack_out": []
     },
     "93": {
-      "op": "pushbytess 0xc88cbe85 0x44f4c18d 0xa273f382 0xceb0ab19 0x476762e3 0x1fc4c3e3 0x3ba86461 0x5f7ff7c2 0xdf9f14bc 0x772b39ba 0x575088fd // method \"version()string\", method \"placeCost()uint64\", method \"reserve()uint64\", method \"isOptedIn(uint64)bool\", method \"getOrder(uint64)(address,uint64,uint64,uint64,uint64,uint64,uint64)\", method \"optIn(uint64)void\", method \"placeBuy(pay,uint64,uint64,uint64)uint64\", method \"placeSell(axfer,pay,uint64,uint64)uint64\", method \"fill(uint64)void\", method \"cancel(uint64)void\", method \"expire(uint64)void\"",
+      "op": "pushbytess 0xc88cbe85 0x44f4c18d 0x2235a683 0xceb0ab19 0x476762e3 0x394eaeb2 0x3ba86461 0x5f7ff7c2 0xdf9f14bc 0x772b39ba 0x575088fd // method \"version()string\", method \"placeCost()uint64\", method \"optInCost()uint64\", method \"isOptedIn(uint64)bool\", method \"getOrder(uint64)(address,uint64,uint64,uint64,uint64,uint64,uint64)\", method \"optIn(pay,uint64)void\", method \"placeBuy(pay,uint64,uint64,uint64)uint64\", method \"placeSell(axfer,pay,uint64,uint64)uint64\", method \"fill(uint64)void\", method \"cancel(uint64)void\", method \"expire(uint64)void\"",
       "defined_out": [
         "Method(cancel(uint64)void)",
         "Method(expire(uint64)void)",
         "Method(fill(uint64)void)",
         "Method(getOrder(uint64)(address,uint64,uint64,uint64,uint64,uint64,uint64))",
         "Method(isOptedIn(uint64)bool)",
-        "Method(optIn(uint64)void)",
+        "Method(optIn(pay,uint64)void)",
+        "Method(optInCost()uint64)",
         "Method(placeBuy(pay,uint64,uint64,uint64)uint64)",
         "Method(placeCost()uint64)",
         "Method(placeSell(axfer,pay,uint64,uint64)uint64)",
-        "Method(reserve()uint64)",
         "Method(version()string)"
       ],
       "stack_out": [
         "Method(version()string)",
         "Method(placeCost()uint64)",
-        "Method(reserve()uint64)",
+        "Method(optInCost()uint64)",
         "Method(isOptedIn(uint64)bool)",
         "Method(getOrder(uint64)(address,uint64,uint64,uint64,uint64,uint64,uint64))",
-        "Method(optIn(uint64)void)",
+        "Method(optIn(pay,uint64)void)",
         "Method(placeBuy(pay,uint64,uint64,uint64)uint64)",
         "Method(placeSell(axfer,pay,uint64,uint64)uint64)",
         "Method(fill(uint64)void)",
@@ -208,21 +208,21 @@
         "Method(fill(uint64)void)",
         "Method(getOrder(uint64)(address,uint64,uint64,uint64,uint64,uint64,uint64))",
         "Method(isOptedIn(uint64)bool)",
-        "Method(optIn(uint64)void)",
+        "Method(optIn(pay,uint64)void)",
+        "Method(optInCost()uint64)",
         "Method(placeBuy(pay,uint64,uint64,uint64)uint64)",
         "Method(placeCost()uint64)",
         "Method(placeSell(axfer,pay,uint64,uint64)uint64)",
-        "Method(reserve()uint64)",
         "Method(version()string)",
         "tmp%4#0"
       ],
       "stack_out": [
         "Method(version()string)",
         "Method(placeCost()uint64)",
-        "Method(reserve()uint64)",
+        "Method(optInCost()uint64)",
         "Method(isOptedIn(uint64)bool)",
         "Method(getOrder(uint64)(address,uint64,uint64,uint64,uint64,uint64,uint64))",
-        "Method(optIn(uint64)void)",
+        "Method(optIn(pay,uint64)void)",
         "Method(placeBuy(pay,uint64,uint64,uint64)uint64)",
         "Method(placeSell(axfer,pay,uint64,uint64)uint64)",
         "Method(fill(uint64)void)",
@@ -232,7 +232,7 @@
       ]
     },
     "153": {
-      "op": "match main_version_route@5 main_placeCost_route@6 reserve isOptedIn getOrder optIn placeBuy placeSell fill cancel expire",
+      "op": "match main_version_route@5 main_placeCost_route@6 optInCost isOptedIn getOrder optIn placeBuy placeSell fill cancel expire",
       "stack_out": []
     },
     "177": {
@@ -269,12 +269,12 @@
     "195": {
       "block": "main_version_route@5",
       "stack_in": [],
-      "op": "pushbytes 0x151f7c75000e71776f6f702d6f72646572732f31",
+      "op": "pushbytes 0x151f7c75000e71776f6f702d6f72646572732f32",
       "defined_out": [
-        "0x151f7c75000e71776f6f702d6f72646572732f31"
+        "0x151f7c75000e71776f6f702d6f72646572732f32"
       ],
       "stack_out": [
-        "0x151f7c75000e71776f6f702d6f72646572732f31"
+        "0x151f7c75000e71776f6f702d6f72646572732f32"
       ]
     },
     "217": {
@@ -847,20 +847,19 @@
       "stack_out": []
     },
     "365": {
-      "subroutine": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.reserve[routing]",
+      "subroutine": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.optInCost[routing]",
       "params": {},
-      "block": "reserve",
+      "block": "optInCost",
       "stack_in": [],
-      "callsub": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.reserve",
-      "op": "callsub smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.reserve",
+      "op": "global AssetOptInMinBalance",
       "defined_out": [
-        "tmp%0#0"
+        "tmp%0#1"
       ],
       "stack_out": [
-        "tmp%0#0"
+        "tmp%0#1"
       ]
     },
-    "368": {
+    "367": {
       "op": "itob",
       "defined_out": [
         "aggregate%val_as_bytes%0#0"
@@ -869,7 +868,7 @@
         "aggregate%val_as_bytes%0#0"
       ]
     },
-    "369": {
+    "368": {
       "op": "bytec_3 // 0x151f7c75",
       "defined_out": [
         "0x151f7c75",
@@ -880,14 +879,14 @@
         "0x151f7c75"
       ]
     },
-    "370": {
+    "369": {
       "op": "swap",
       "stack_out": [
         "0x151f7c75",
         "aggregate%val_as_bytes%0#0"
       ]
     },
-    "371": {
+    "370": {
       "op": "concat",
       "defined_out": [
         "tmp%2#0"
@@ -896,11 +895,11 @@
         "tmp%2#0"
       ]
     },
-    "372": {
+    "371": {
       "op": "log",
       "stack_out": []
     },
-    "373": {
+    "372": {
       "op": "intc_1 // 1",
       "defined_out": [
         "1"
@@ -909,11 +908,11 @@
         "1"
       ]
     },
-    "374": {
+    "373": {
       "op": "return",
       "stack_out": []
     },
-    "375": {
+    "374": {
       "subroutine": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.isOptedIn[routing]",
       "params": {},
       "block": "isOptedIn",
@@ -926,7 +925,7 @@
         "tmp%0#0"
       ]
     },
-    "378": {
+    "377": {
       "op": "dup",
       "defined_out": [
         "tmp%0#0",
@@ -937,7 +936,7 @@
         "tmp%0#0 (copy)"
       ]
     },
-    "379": {
+    "378": {
       "op": "len",
       "defined_out": [
         "len%0#0",
@@ -948,7 +947,7 @@
         "len%0#0"
       ]
     },
-    "380": {
+    "379": {
       "op": "intc_2 // 8",
       "defined_out": [
         "8",
@@ -961,7 +960,7 @@
         "8"
       ]
     },
-    "381": {
+    "380": {
       "op": "==",
       "defined_out": [
         "eq%0#0",
@@ -972,14 +971,14 @@
         "eq%0#0"
       ]
     },
-    "382": {
+    "381": {
       "error": "invalid number of bytes for arc4.uint64",
       "op": "assert // invalid number of bytes for arc4.uint64",
       "stack_out": [
         "tmp%0#0"
       ]
     },
-    "383": {
+    "382": {
       "op": "btoi",
       "defined_out": [
         "asset#0"
@@ -988,7 +987,7 @@
         "asset#0"
       ]
     },
-    "384": {
+    "383": {
       "op": "global CurrentApplicationAddress",
       "defined_out": [
         "asset#0",
@@ -999,14 +998,14 @@
         "tmp%0#1"
       ]
     },
-    "386": {
+    "385": {
       "op": "swap",
       "stack_out": [
         "tmp%0#1",
         "asset#0"
       ]
     },
-    "387": {
+    "386": {
       "op": "asset_holding_get AssetBalance",
       "defined_out": [
         "tmp%1#1",
@@ -1017,13 +1016,13 @@
         "tmp%2#1"
       ]
     },
-    "389": {
+    "388": {
       "op": "bury 1",
       "stack_out": [
         "tmp%2#1"
       ]
     },
-    "391": {
+    "390": {
       "op": "pushbytes 0x00",
       "defined_out": [
         "0x00",
@@ -1034,7 +1033,7 @@
         "0x00"
       ]
     },
-    "394": {
+    "393": {
       "op": "intc_0 // 0",
       "defined_out": [
         "0",
@@ -1047,7 +1046,7 @@
         "0"
       ]
     },
-    "395": {
+    "394": {
       "op": "uncover 2",
       "stack_out": [
         "0x00",
@@ -1055,7 +1054,7 @@
         "tmp%2#1"
       ]
     },
-    "397": {
+    "396": {
       "op": "setbit",
       "defined_out": [
         "aggregate%encoded_bool%0#0"
@@ -1064,7 +1063,7 @@
         "aggregate%encoded_bool%0#0"
       ]
     },
-    "398": {
+    "397": {
       "op": "bytec_3 // 0x151f7c75",
       "defined_out": [
         "0x151f7c75",
@@ -1075,14 +1074,14 @@
         "0x151f7c75"
       ]
     },
-    "399": {
+    "398": {
       "op": "swap",
       "stack_out": [
         "0x151f7c75",
         "aggregate%encoded_bool%0#0"
       ]
     },
-    "400": {
+    "399": {
       "op": "concat",
       "defined_out": [
         "tmp%4#0"
@@ -1091,11 +1090,11 @@
         "tmp%4#0"
       ]
     },
-    "401": {
+    "400": {
       "op": "log",
       "stack_out": []
     },
-    "402": {
+    "401": {
       "op": "intc_1 // 1",
       "defined_out": [
         "1"
@@ -1104,11 +1103,11 @@
         "1"
       ]
     },
-    "403": {
+    "402": {
       "op": "return",
       "stack_out": []
     },
-    "404": {
+    "403": {
       "subroutine": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.getOrder[routing]",
       "params": {},
       "block": "getOrder",
@@ -1121,7 +1120,7 @@
         "tmp%0#0"
       ]
     },
-    "407": {
+    "406": {
       "op": "dup",
       "defined_out": [
         "tmp%0#0",
@@ -1132,7 +1131,7 @@
         "tmp%0#0 (copy)"
       ]
     },
-    "408": {
+    "407": {
       "op": "len",
       "defined_out": [
         "len%0#0",
@@ -1143,7 +1142,7 @@
         "len%0#0"
       ]
     },
-    "409": {
+    "408": {
       "op": "intc_2 // 8",
       "defined_out": [
         "8",
@@ -1156,7 +1155,7 @@
         "8"
       ]
     },
-    "410": {
+    "409": {
       "op": "==",
       "defined_out": [
         "eq%0#0",
@@ -1167,14 +1166,14 @@
         "eq%0#0"
       ]
     },
-    "411": {
+    "410": {
       "error": "invalid number of bytes for arc4.uint64",
       "op": "assert // invalid number of bytes for arc4.uint64",
       "stack_out": [
         "tmp%0#0"
       ]
     },
-    "412": {
+    "411": {
       "op": "btoi",
       "defined_out": [
         "id#0"
@@ -1183,7 +1182,7 @@
         "id#0"
       ]
     },
-    "413": {
+    "412": {
       "op": "itob",
       "defined_out": [
         "encoded_value%0#0"
@@ -1192,7 +1191,7 @@
         "encoded_value%0#0"
       ]
     },
-    "414": {
+    "413": {
       "op": "bytec_0 // \"o\"",
       "defined_out": [
         "\"o\"",
@@ -1203,14 +1202,14 @@
         "\"o\""
       ]
     },
-    "415": {
+    "414": {
       "op": "swap",
       "stack_out": [
         "\"o\"",
         "encoded_value%0#0"
       ]
     },
-    "416": {
+    "415": {
       "op": "concat",
       "defined_out": [
         "map_prefixed_key%0#0"
@@ -1219,7 +1218,7 @@
         "map_prefixed_key%0#0"
       ]
     },
-    "417": {
+    "416": {
       "op": "dup",
       "defined_out": [
         "map_prefixed_key%0#0",
@@ -1230,7 +1229,7 @@
         "map_prefixed_key%0#0 (copy)"
       ]
     },
-    "418": {
+    "417": {
       "op": "box_len",
       "defined_out": [
         "_%0#0",
@@ -1243,21 +1242,21 @@
         "maybe_exists%0#0"
       ]
     },
-    "419": {
+    "418": {
       "op": "bury 1",
       "stack_out": [
         "map_prefixed_key%0#0",
         "maybe_exists%0#0"
       ]
     },
-    "421": {
+    "420": {
       "error": "unknown order",
       "op": "assert // unknown order",
       "stack_out": [
         "map_prefixed_key%0#0"
       ]
     },
-    "422": {
+    "421": {
       "op": "box_get",
       "defined_out": [
         "aggregate%box_get%0#0",
@@ -1268,13 +1267,13 @@
         "aggregate%box_get%1#0"
       ]
     },
-    "423": {
+    "422": {
       "op": "pop",
       "stack_out": [
         "aggregate%box_get%0#0"
       ]
     },
-    "424": {
+    "423": {
       "op": "bytec_3 // 0x151f7c75",
       "defined_out": [
         "0x151f7c75",
@@ -1285,14 +1284,14 @@
         "0x151f7c75"
       ]
     },
-    "425": {
+    "424": {
       "op": "swap",
       "stack_out": [
         "0x151f7c75",
         "aggregate%box_get%0#0"
       ]
     },
-    "426": {
+    "425": {
       "op": "concat",
       "defined_out": [
         "tmp%3#0"
@@ -1301,11 +1300,11 @@
         "tmp%3#0"
       ]
     },
-    "427": {
+    "426": {
       "op": "log",
       "stack_out": []
     },
-    "428": {
+    "427": {
       "op": "intc_1 // 1",
       "defined_out": [
         "1"
@@ -1314,86 +1313,246 @@
         "1"
       ]
     },
-    "429": {
+    "428": {
       "op": "return",
       "stack_out": []
     },
-    "430": {
+    "429": {
       "subroutine": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.optIn[routing]",
       "params": {},
       "block": "optIn",
       "stack_in": [],
-      "op": "txna ApplicationArgs 1",
+      "op": "txn GroupIndex",
       "defined_out": [
         "tmp%0#0"
       ],
       "stack_out": [
         "tmp%0#0"
+      ]
+    },
+    "431": {
+      "op": "intc_1 // 1",
+      "defined_out": [
+        "1",
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0",
+        "1"
+      ]
+    },
+    "432": {
+      "op": "-",
+      "defined_out": [
+        "pay#0"
+      ],
+      "stack_out": [
+        "pay#0"
       ]
     },
     "433": {
       "op": "dup",
       "defined_out": [
-        "tmp%0#0",
-        "tmp%0#0 (copy)"
+        "pay#0",
+        "pay#0 (copy)"
       ],
       "stack_out": [
-        "tmp%0#0",
-        "tmp%0#0 (copy)"
+        "pay#0",
+        "pay#0 (copy)"
       ]
     },
     "434": {
+      "op": "gtxns TypeEnum",
+      "defined_out": [
+        "gtxn_type%0#0",
+        "pay#0"
+      ],
+      "stack_out": [
+        "pay#0",
+        "gtxn_type%0#0"
+      ]
+    },
+    "436": {
+      "op": "intc_1 // pay",
+      "defined_out": [
+        "gtxn_type%0#0",
+        "pay",
+        "pay#0"
+      ],
+      "stack_out": [
+        "pay#0",
+        "gtxn_type%0#0",
+        "pay"
+      ]
+    },
+    "437": {
+      "op": "==",
+      "defined_out": [
+        "gtxn_type_matches%0#0",
+        "pay#0"
+      ],
+      "stack_out": [
+        "pay#0",
+        "gtxn_type_matches%0#0"
+      ]
+    },
+    "438": {
+      "error": "transaction type is pay",
+      "op": "assert // transaction type is pay",
+      "stack_out": [
+        "pay#0"
+      ]
+    },
+    "439": {
+      "op": "txna ApplicationArgs 1",
+      "defined_out": [
+        "pay#0",
+        "tmp%1#0"
+      ],
+      "stack_out": [
+        "pay#0",
+        "tmp%1#0"
+      ]
+    },
+    "442": {
+      "op": "dup",
+      "defined_out": [
+        "pay#0",
+        "tmp%1#0",
+        "tmp%1#0 (copy)"
+      ],
+      "stack_out": [
+        "pay#0",
+        "tmp%1#0",
+        "tmp%1#0 (copy)"
+      ]
+    },
+    "443": {
       "op": "len",
       "defined_out": [
         "len%0#0",
-        "tmp%0#0"
+        "pay#0",
+        "tmp%1#0"
       ],
       "stack_out": [
-        "tmp%0#0",
+        "pay#0",
+        "tmp%1#0",
         "len%0#0"
       ]
     },
-    "435": {
+    "444": {
       "op": "intc_2 // 8",
       "defined_out": [
         "8",
         "len%0#0",
-        "tmp%0#0"
+        "pay#0",
+        "tmp%1#0"
       ],
       "stack_out": [
-        "tmp%0#0",
+        "pay#0",
+        "tmp%1#0",
         "len%0#0",
         "8"
       ]
     },
-    "436": {
+    "445": {
       "op": "==",
       "defined_out": [
         "eq%0#0",
-        "tmp%0#0"
+        "pay#0",
+        "tmp%1#0"
       ],
       "stack_out": [
-        "tmp%0#0",
+        "pay#0",
+        "tmp%1#0",
         "eq%0#0"
       ]
     },
-    "437": {
+    "446": {
       "error": "invalid number of bytes for arc4.uint64",
       "op": "assert // invalid number of bytes for arc4.uint64",
       "stack_out": [
+        "pay#0",
+        "tmp%1#0"
+      ]
+    },
+    "447": {
+      "op": "btoi",
+      "defined_out": [
+        "asset#0",
+        "pay#0"
+      ],
+      "stack_out": [
+        "pay#0",
+        "asset#0"
+      ]
+    },
+    "448": {
+      "callsub": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.noRekey",
+      "op": "callsub noRekey"
+    },
+    "451": {
+      "op": "dig 1",
+      "stack_out": [
+        "pay#0",
+        "asset#0",
+        "pay#0 (copy)"
+      ]
+    },
+    "453": {
+      "callsub": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.checkPayment",
+      "op": "callsub checkPayment",
+      "stack_out": [
+        "pay#0",
+        "asset#0"
+      ]
+    },
+    "456": {
+      "op": "swap",
+      "stack_out": [
+        "asset#0",
+        "pay#0"
+      ]
+    },
+    "457": {
+      "op": "gtxns Amount",
+      "stack_out": [
+        "asset#0",
         "tmp%0#0"
       ]
     },
-    "438": {
-      "op": "btoi",
+    "459": {
+      "op": "global AssetOptInMinBalance",
       "defined_out": [
-        "asset#0"
+        "asset#0",
+        "tmp%0#0",
+        "tmp%1#1"
       ],
+      "stack_out": [
+        "asset#0",
+        "tmp%0#0",
+        "tmp%1#1"
+      ]
+    },
+    "461": {
+      "op": "==",
+      "defined_out": [
+        "asset#0",
+        "tmp%2#1"
+      ],
+      "stack_out": [
+        "asset#0",
+        "tmp%2#1"
+      ]
+    },
+    "462": {
+      "error": "payment must be exactly optInCost",
+      "op": "assert // payment must be exactly optInCost",
       "stack_out": [
         "asset#0"
       ]
     },
-    "439": {
+    "463": {
       "op": "global CurrentApplicationAddress",
       "defined_out": [
         "asset#0",
@@ -1404,7 +1563,7 @@
         "self#0"
       ]
     },
-    "441": {
+    "465": {
       "op": "dup",
       "defined_out": [
         "asset#0",
@@ -1417,7 +1576,7 @@
         "self#0 (copy)"
       ]
     },
-    "442": {
+    "466": {
       "op": "dig 2",
       "defined_out": [
         "asset#0",
@@ -1432,43 +1591,43 @@
         "asset#0 (copy)"
       ]
     },
-    "444": {
+    "468": {
       "op": "asset_holding_get AssetBalance",
       "defined_out": [
         "asset#0",
         "self#0",
-        "tmp%1#1",
-        "tmp%2#0"
+        "tmp%4#0",
+        "tmp%5#0"
       ],
       "stack_out": [
         "asset#0",
         "self#0",
-        "tmp%1#1",
-        "tmp%2#0"
+        "tmp%4#0",
+        "tmp%5#0"
       ]
     },
-    "446": {
+    "470": {
       "op": "bury 1",
       "stack_out": [
         "asset#0",
         "self#0",
-        "tmp%2#0"
+        "tmp%5#0"
       ]
     },
-    "448": {
+    "472": {
       "op": "!",
       "defined_out": [
         "asset#0",
         "self#0",
-        "tmp%3#0"
+        "tmp%6#0"
       ],
       "stack_out": [
         "asset#0",
         "self#0",
-        "tmp%3#0"
+        "tmp%6#0"
       ]
     },
-    "449": {
+    "473": {
       "error": "already opted in",
       "op": "assert // already opted in",
       "stack_out": [
@@ -1476,7 +1635,7 @@
         "self#0"
       ]
     },
-    "450": {
+    "474": {
       "op": "intc_0 // 0",
       "defined_out": [
         "0",
@@ -1489,7 +1648,7 @@
         "0"
       ]
     },
-    "451": {
+    "475": {
       "op": "bytec_2 // \"tm\"",
       "defined_out": [
         "\"tm\"",
@@ -1504,7 +1663,7 @@
         "\"tm\""
       ]
     },
-    "452": {
+    "476": {
       "op": "app_global_get_ex",
       "defined_out": [
         "asset#0",
@@ -1519,7 +1678,7 @@
         "maybe_exists%0#0"
       ]
     },
-    "453": {
+    "477": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -1528,7 +1687,7 @@
         "maybe_value%0#0"
       ]
     },
-    "454": {
+    "478": {
       "op": "dig 2",
       "stack_out": [
         "asset#0",
@@ -1537,21 +1696,21 @@
         "asset#0 (copy)"
       ]
     },
-    "456": {
+    "480": {
       "callsub": "smart_contracts/lib/tinyman.algo.ts::tinymanPoolAddress",
       "op": "callsub tinymanPoolAddress",
       "defined_out": [
         "asset#0",
         "self#0",
-        "tmp%4#0"
+        "tmp%7#0"
       ],
       "stack_out": [
         "asset#0",
         "self#0",
-        "tmp%4#0"
+        "tmp%7#0"
       ]
     },
-    "459": {
+    "483": {
       "callsub": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.reserves",
       "op": "callsub reserves",
       "defined_out": [
@@ -1565,67 +1724,17 @@
         "{reserves}"
       ]
     },
-    "462": {
+    "486": {
       "op": "pop",
       "stack_out": [
         "asset#0",
         "self#0"
       ]
     },
-    "463": {
-      "callsub": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.reserve",
-      "op": "callsub smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.reserve",
-      "defined_out": [
-        "asset#0",
-        "self#0",
-        "tmp%5#0"
-      ],
-      "stack_out": [
-        "asset#0",
-        "self#0",
-        "tmp%5#0"
-      ]
-    },
-    "466": {
-      "op": "global AssetOptInMinBalance",
-      "defined_out": [
-        "asset#0",
-        "self#0",
-        "tmp%5#0",
-        "tmp%6#0"
-      ],
-      "stack_out": [
-        "asset#0",
-        "self#0",
-        "tmp%5#0",
-        "tmp%6#0"
-      ]
-    },
-    "468": {
-      "op": ">=",
-      "defined_out": [
-        "asset#0",
-        "self#0",
-        "tmp%7#0"
-      ],
-      "stack_out": [
-        "asset#0",
-        "self#0",
-        "tmp%7#0"
-      ]
-    },
-    "469": {
-      "error": "reserve too low: send ALGO to the app first",
-      "op": "assert // reserve too low: send ALGO to the app first",
-      "stack_out": [
-        "asset#0",
-        "self#0"
-      ]
-    },
-    "470": {
+    "487": {
       "op": "itxn_begin"
     },
-    "471": {
+    "488": {
       "op": "intc_0 // 0",
       "stack_out": [
         "asset#0",
@@ -1633,33 +1742,33 @@
         "0"
       ]
     },
-    "472": {
+    "489": {
       "op": "itxn_field AssetAmount",
       "stack_out": [
         "asset#0",
         "self#0"
       ]
     },
-    "474": {
+    "491": {
       "op": "itxn_field AssetReceiver",
       "stack_out": [
         "asset#0"
       ]
     },
-    "476": {
+    "493": {
       "op": "dup",
       "stack_out": [
         "asset#0",
         "asset#0 (copy)"
       ]
     },
-    "477": {
+    "494": {
       "op": "itxn_field XferAsset",
       "stack_out": [
         "asset#0"
       ]
     },
-    "479": {
+    "496": {
       "op": "pushint 4",
       "defined_out": [
         "4",
@@ -1670,29 +1779,29 @@
         "4"
       ]
     },
-    "481": {
+    "498": {
       "op": "itxn_field TypeEnum",
       "stack_out": [
         "asset#0"
       ]
     },
-    "483": {
+    "500": {
       "op": "intc_0 // 0",
       "stack_out": [
         "asset#0",
         "0"
       ]
     },
-    "484": {
+    "501": {
       "op": "itxn_field Fee",
       "stack_out": [
         "asset#0"
       ]
     },
-    "486": {
+    "503": {
       "op": "itxn_submit"
     },
-    "487": {
+    "504": {
       "op": "itob",
       "defined_out": [
         "aggregate%val_as_bytes%0#0"
@@ -1701,7 +1810,7 @@
         "aggregate%val_as_bytes%0#0"
       ]
     },
-    "488": {
+    "505": {
       "op": "pushbytes 0x397b8c1c // method \"AssetOptedIn(uint64)\"",
       "defined_out": [
         "Method(AssetOptedIn(uint64))",
@@ -1712,14 +1821,14 @@
         "Method(AssetOptedIn(uint64))"
       ]
     },
-    "494": {
+    "511": {
       "op": "swap",
       "stack_out": [
         "Method(AssetOptedIn(uint64))",
         "aggregate%val_as_bytes%0#0"
       ]
     },
-    "495": {
+    "512": {
       "op": "concat",
       "defined_out": [
         "event%0#0"
@@ -1728,24 +1837,21 @@
         "event%0#0"
       ]
     },
-    "496": {
+    "513": {
       "op": "log",
       "stack_out": []
     },
-    "497": {
+    "514": {
       "op": "intc_1 // 1",
-      "defined_out": [
-        "1"
-      ],
       "stack_out": [
         "1"
       ]
     },
-    "498": {
+    "515": {
       "op": "return",
       "stack_out": []
     },
-    "499": {
+    "516": {
       "subroutine": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.placeBuy[routing]",
       "params": {},
       "block": "placeBuy",
@@ -1758,7 +1864,7 @@
         "tmp%0#0"
       ]
     },
-    "501": {
+    "518": {
       "op": "intc_1 // 1",
       "defined_out": [
         "1",
@@ -1769,7 +1875,7 @@
         "1"
       ]
     },
-    "502": {
+    "519": {
       "op": "-",
       "defined_out": [
         "pay#0"
@@ -1778,7 +1884,7 @@
         "pay#0"
       ]
     },
-    "503": {
+    "520": {
       "op": "dup",
       "defined_out": [
         "pay#0",
@@ -1789,7 +1895,7 @@
         "pay#0 (copy)"
       ]
     },
-    "504": {
+    "521": {
       "op": "gtxns TypeEnum",
       "defined_out": [
         "gtxn_type%0#0",
@@ -1800,7 +1906,7 @@
         "gtxn_type%0#0"
       ]
     },
-    "506": {
+    "523": {
       "op": "intc_1 // pay",
       "defined_out": [
         "gtxn_type%0#0",
@@ -1813,7 +1919,7 @@
         "pay"
       ]
     },
-    "507": {
+    "524": {
       "op": "==",
       "defined_out": [
         "gtxn_type_matches%0#0",
@@ -1824,14 +1930,14 @@
         "gtxn_type_matches%0#0"
       ]
     },
-    "508": {
+    "525": {
       "error": "transaction type is pay",
       "op": "assert // transaction type is pay",
       "stack_out": [
         "pay#0"
       ]
     },
-    "509": {
+    "526": {
       "op": "txna ApplicationArgs 1",
       "defined_out": [
         "pay#0",
@@ -1842,7 +1948,7 @@
         "tmp%1#0"
       ]
     },
-    "512": {
+    "529": {
       "op": "dup",
       "defined_out": [
         "pay#0",
@@ -1855,7 +1961,7 @@
         "tmp%1#0 (copy)"
       ]
     },
-    "513": {
+    "530": {
       "op": "len",
       "defined_out": [
         "len%0#0",
@@ -1868,7 +1974,7 @@
         "len%0#0"
       ]
     },
-    "514": {
+    "531": {
       "op": "intc_2 // 8",
       "defined_out": [
         "8",
@@ -1883,7 +1989,7 @@
         "8"
       ]
     },
-    "515": {
+    "532": {
       "op": "==",
       "defined_out": [
         "eq%0#0",
@@ -1896,7 +2002,7 @@
         "eq%0#0"
       ]
     },
-    "516": {
+    "533": {
       "error": "invalid number of bytes for arc4.uint64",
       "op": "assert // invalid number of bytes for arc4.uint64",
       "stack_out": [
@@ -1904,7 +2010,7 @@
         "tmp%1#0"
       ]
     },
-    "517": {
+    "534": {
       "op": "btoi",
       "defined_out": [
         "asset#0",
@@ -1915,7 +2021,7 @@
         "asset#0"
       ]
     },
-    "518": {
+    "535": {
       "op": "txna ApplicationArgs 2",
       "defined_out": [
         "asset#0",
@@ -1928,7 +2034,7 @@
         "tmp%3#0"
       ]
     },
-    "521": {
+    "538": {
       "op": "dup",
       "defined_out": [
         "asset#0",
@@ -1943,7 +2049,7 @@
         "tmp%3#0 (copy)"
       ]
     },
-    "522": {
+    "539": {
       "op": "len",
       "defined_out": [
         "asset#0",
@@ -1958,7 +2064,7 @@
         "len%1#0"
       ]
     },
-    "523": {
+    "540": {
       "op": "intc_2 // 8",
       "stack_out": [
         "pay#0",
@@ -1968,7 +2074,7 @@
         "8"
       ]
     },
-    "524": {
+    "541": {
       "op": "==",
       "defined_out": [
         "asset#0",
@@ -1983,7 +2089,7 @@
         "eq%1#0"
       ]
     },
-    "525": {
+    "542": {
       "error": "invalid number of bytes for arc4.uint64",
       "op": "assert // invalid number of bytes for arc4.uint64",
       "stack_out": [
@@ -1992,7 +2098,7 @@
         "tmp%3#0"
       ]
     },
-    "526": {
+    "543": {
       "op": "btoi",
       "defined_out": [
         "asset#0",
@@ -2005,7 +2111,7 @@
         "minOut#0"
       ]
     },
-    "527": {
+    "544": {
       "op": "txna ApplicationArgs 3",
       "defined_out": [
         "asset#0",
@@ -2020,7 +2126,7 @@
         "tmp%5#0"
       ]
     },
-    "530": {
+    "547": {
       "op": "dup",
       "defined_out": [
         "asset#0",
@@ -2037,7 +2143,7 @@
         "tmp%5#0 (copy)"
       ]
     },
-    "531": {
+    "548": {
       "op": "len",
       "defined_out": [
         "asset#0",
@@ -2054,7 +2160,7 @@
         "len%2#0"
       ]
     },
-    "532": {
+    "549": {
       "op": "intc_2 // 8",
       "stack_out": [
         "pay#0",
@@ -2065,7 +2171,7 @@
         "8"
       ]
     },
-    "533": {
+    "550": {
       "op": "==",
       "defined_out": [
         "asset#0",
@@ -2082,7 +2188,7 @@
         "eq%2#0"
       ]
     },
-    "534": {
+    "551": {
       "error": "invalid number of bytes for arc4.uint64",
       "op": "assert // invalid number of bytes for arc4.uint64",
       "stack_out": [
@@ -2092,7 +2198,7 @@
         "tmp%5#0"
       ]
     },
-    "535": {
+    "552": {
       "op": "btoi",
       "defined_out": [
         "asset#0",
@@ -2107,7 +2213,11 @@
         "expiresAt#0"
       ]
     },
-    "536": {
+    "553": {
+      "callsub": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.noRekey",
+      "op": "callsub noRekey"
+    },
+    "556": {
       "op": "dig 3",
       "stack_out": [
         "pay#0",
@@ -2117,7 +2227,7 @@
         "pay#0 (copy)"
       ]
     },
-    "538": {
+    "558": {
       "callsub": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.checkPayment",
       "op": "callsub checkPayment",
       "stack_out": [
@@ -2127,7 +2237,7 @@
         "expiresAt#0"
       ]
     },
-    "541": {
+    "561": {
       "op": "uncover 3",
       "stack_out": [
         "asset#0",
@@ -2136,7 +2246,7 @@
         "pay#0"
       ]
     },
-    "543": {
+    "563": {
       "op": "gtxns Amount",
       "stack_out": [
         "asset#0",
@@ -2145,7 +2255,7 @@
         "tmp%0#0"
       ]
     },
-    "545": {
+    "565": {
       "op": "dup",
       "defined_out": [
         "asset#0",
@@ -2162,7 +2272,7 @@
         "tmp%0#0 (copy)"
       ]
     },
-    "546": {
+    "566": {
       "op": "pushint 1048100",
       "defined_out": [
         "1048100",
@@ -2181,7 +2291,7 @@
         "1048100"
       ]
     },
-    "550": {
+    "570": {
       "op": ">=",
       "defined_out": [
         "asset#0",
@@ -2198,7 +2308,7 @@
         "tmp%3#1"
       ]
     },
-    "551": {
+    "571": {
       "error": "buy below the minimum",
       "op": "assert // buy below the minimum",
       "stack_out": [
@@ -2208,7 +2318,7 @@
         "tmp%0#0"
       ]
     },
-    "552": {
+    "572": {
       "op": "intc 5 // 48100",
       "defined_out": [
         "48100",
@@ -2225,7 +2335,7 @@
         "48100"
       ]
     },
-    "554": {
+    "574": {
       "op": "-",
       "defined_out": [
         "amountIn#0",
@@ -2240,7 +2350,7 @@
         "amountIn#0"
       ]
     },
-    "555": {
+    "575": {
       "op": "dig 2",
       "defined_out": [
         "amountIn#0",
@@ -2257,7 +2367,7 @@
         "minOut#0 (copy)"
       ]
     },
-    "557": {
+    "577": {
       "error": "no minimum out",
       "op": "assert // no minimum out",
       "stack_out": [
@@ -2267,7 +2377,7 @@
         "amountIn#0"
       ]
     },
-    "558": {
+    "578": {
       "op": "global CurrentApplicationAddress",
       "defined_out": [
         "amountIn#0",
@@ -2284,7 +2394,7 @@
         "tmp%8#1"
       ]
     },
-    "560": {
+    "580": {
       "op": "dig 4",
       "defined_out": [
         "amountIn#0",
@@ -2303,7 +2413,7 @@
         "asset#0 (copy)"
       ]
     },
-    "562": {
+    "582": {
       "op": "asset_holding_get AssetBalance",
       "defined_out": [
         "amountIn#0",
@@ -2322,7 +2432,7 @@
         "tmp%10#0"
       ]
     },
-    "564": {
+    "584": {
       "op": "bury 1",
       "stack_out": [
         "asset#0",
@@ -2332,7 +2442,7 @@
         "tmp%10#0"
       ]
     },
-    "566": {
+    "586": {
       "error": "asset not opted in",
       "op": "assert // asset not opted in",
       "stack_out": [
@@ -2342,7 +2452,7 @@
         "amountIn#0"
       ]
     },
-    "567": {
+    "587": {
       "op": "dig 1",
       "defined_out": [
         "amountIn#0",
@@ -2359,7 +2469,7 @@
         "expiresAt#0 (copy)"
       ]
     },
-    "569": {
+    "589": {
       "callsub": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.checkExpiry",
       "op": "callsub checkExpiry",
       "stack_out": [
@@ -2369,7 +2479,7 @@
         "amountIn#0"
       ]
     },
-    "572": {
+    "592": {
       "op": "intc_0 // 0",
       "defined_out": [
         "0",
@@ -2386,7 +2496,7 @@
         "0"
       ]
     },
-    "573": {
+    "593": {
       "op": "bytec_1 // \"e\"",
       "defined_out": [
         "\"e\"",
@@ -2405,7 +2515,7 @@
         "\"e\""
       ]
     },
-    "574": {
+    "594": {
       "op": "app_global_get_ex",
       "defined_out": [
         "amountIn#0",
@@ -2424,7 +2534,7 @@
         "maybe_exists%0#0"
       ]
     },
-    "575": {
+    "595": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -2435,7 +2545,7 @@
         "maybe_value%0#0"
       ]
     },
-    "576": {
+    "596": {
       "op": "dig 1",
       "defined_out": [
         "amountIn#0",
@@ -2454,7 +2564,7 @@
         "amountIn#0 (copy)"
       ]
     },
-    "578": {
+    "598": {
       "op": "+",
       "defined_out": [
         "amountIn#0",
@@ -2471,7 +2581,7 @@
         "tmp%11#0"
       ]
     },
-    "579": {
+    "599": {
       "op": "intc_3 // 10000",
       "defined_out": [
         "10000",
@@ -2490,7 +2600,7 @@
         "10000"
       ]
     },
-    "580": {
+    "600": {
       "op": "+",
       "defined_out": [
         "amountIn#0",
@@ -2507,7 +2617,7 @@
         "tmp%12#0"
       ]
     },
-    "581": {
+    "601": {
       "op": "bytec_1 // \"e\"",
       "stack_out": [
         "asset#0",
@@ -2518,7 +2628,7 @@
         "\"e\""
       ]
     },
-    "582": {
+    "602": {
       "op": "swap",
       "stack_out": [
         "asset#0",
@@ -2529,7 +2639,7 @@
         "tmp%12#0"
       ]
     },
-    "583": {
+    "603": {
       "op": "app_global_put",
       "stack_out": [
         "asset#0",
@@ -2538,7 +2648,7 @@
         "amountIn#0"
       ]
     },
-    "584": {
+    "604": {
       "op": "intc_0 // 0",
       "stack_out": [
         "asset#0",
@@ -2548,7 +2658,7 @@
         "0"
       ]
     },
-    "585": {
+    "605": {
       "op": "uncover 4",
       "stack_out": [
         "minOut#0",
@@ -2558,7 +2668,7 @@
         "asset#0"
       ]
     },
-    "587": {
+    "607": {
       "op": "uncover 2",
       "stack_out": [
         "minOut#0",
@@ -2568,7 +2678,7 @@
         "amountIn#0"
       ]
     },
-    "589": {
+    "609": {
       "op": "uncover 4",
       "stack_out": [
         "expiresAt#0",
@@ -2578,7 +2688,7 @@
         "minOut#0"
       ]
     },
-    "591": {
+    "611": {
       "op": "uncover 4",
       "stack_out": [
         "0",
@@ -2588,7 +2698,7 @@
         "expiresAt#0"
       ]
     },
-    "593": {
+    "613": {
       "callsub": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.record",
       "op": "callsub record",
       "defined_out": [
@@ -2598,7 +2708,7 @@
         "tmp%13#0"
       ]
     },
-    "596": {
+    "616": {
       "op": "itob",
       "defined_out": [
         "aggregate%val_as_bytes%0#0"
@@ -2607,7 +2717,7 @@
         "aggregate%val_as_bytes%0#0"
       ]
     },
-    "597": {
+    "617": {
       "op": "bytec_3 // 0x151f7c75",
       "defined_out": [
         "0x151f7c75",
@@ -2618,14 +2728,14 @@
         "0x151f7c75"
       ]
     },
-    "598": {
+    "618": {
       "op": "swap",
       "stack_out": [
         "0x151f7c75",
         "aggregate%val_as_bytes%0#0"
       ]
     },
-    "599": {
+    "619": {
       "op": "concat",
       "defined_out": [
         "tmp%9#0"
@@ -2634,21 +2744,21 @@
         "tmp%9#0"
       ]
     },
-    "600": {
+    "620": {
       "op": "log",
       "stack_out": []
     },
-    "601": {
+    "621": {
       "op": "intc_1 // 1",
       "stack_out": [
         "1"
       ]
     },
-    "602": {
+    "622": {
       "op": "return",
       "stack_out": []
     },
-    "603": {
+    "623": {
       "subroutine": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.placeSell[routing]",
       "params": {},
       "block": "placeSell",
@@ -2661,7 +2771,7 @@
         "tmp%0#0"
       ]
     },
-    "605": {
+    "625": {
       "op": "pushint 2",
       "defined_out": [
         "2",
@@ -2672,7 +2782,7 @@
         "2"
       ]
     },
-    "607": {
+    "627": {
       "op": "-",
       "defined_out": [
         "axfer#0"
@@ -2681,7 +2791,7 @@
         "axfer#0"
       ]
     },
-    "608": {
+    "628": {
       "op": "dup",
       "defined_out": [
         "axfer#0",
@@ -2692,7 +2802,7 @@
         "axfer#0 (copy)"
       ]
     },
-    "609": {
+    "629": {
       "op": "gtxns TypeEnum",
       "defined_out": [
         "axfer#0",
@@ -2703,7 +2813,7 @@
         "gtxn_type%0#0"
       ]
     },
-    "611": {
+    "631": {
       "op": "pushint 4 // axfer",
       "defined_out": [
         "axfer",
@@ -2716,7 +2826,7 @@
         "axfer"
       ]
     },
-    "613": {
+    "633": {
       "op": "==",
       "defined_out": [
         "axfer#0",
@@ -2727,14 +2837,14 @@
         "gtxn_type_matches%0#0"
       ]
     },
-    "614": {
+    "634": {
       "error": "transaction type is axfer",
       "op": "assert // transaction type is axfer",
       "stack_out": [
         "axfer#0"
       ]
     },
-    "615": {
+    "635": {
       "op": "txn GroupIndex",
       "defined_out": [
         "axfer#0",
@@ -2745,7 +2855,7 @@
         "tmp%1#0"
       ]
     },
-    "617": {
+    "637": {
       "op": "intc_1 // 1",
       "defined_out": [
         "1",
@@ -2758,7 +2868,7 @@
         "1"
       ]
     },
-    "618": {
+    "638": {
       "op": "-",
       "defined_out": [
         "axfer#0",
@@ -2769,7 +2879,7 @@
         "pay#0"
       ]
     },
-    "619": {
+    "639": {
       "op": "dup",
       "defined_out": [
         "axfer#0",
@@ -2782,7 +2892,7 @@
         "pay#0 (copy)"
       ]
     },
-    "620": {
+    "640": {
       "op": "gtxns TypeEnum",
       "defined_out": [
         "axfer#0",
@@ -2795,7 +2905,7 @@
         "gtxn_type%1#0"
       ]
     },
-    "622": {
+    "642": {
       "op": "intc_1 // pay",
       "defined_out": [
         "axfer#0",
@@ -2810,7 +2920,7 @@
         "pay"
       ]
     },
-    "623": {
+    "643": {
       "op": "==",
       "defined_out": [
         "axfer#0",
@@ -2823,7 +2933,7 @@
         "gtxn_type_matches%1#0"
       ]
     },
-    "624": {
+    "644": {
       "error": "transaction type is pay",
       "op": "assert // transaction type is pay",
       "stack_out": [
@@ -2831,7 +2941,7 @@
         "pay#0"
       ]
     },
-    "625": {
+    "645": {
       "op": "txna ApplicationArgs 1",
       "defined_out": [
         "axfer#0",
@@ -2844,7 +2954,7 @@
         "tmp%2#0"
       ]
     },
-    "628": {
+    "648": {
       "op": "dup",
       "defined_out": [
         "axfer#0",
@@ -2859,7 +2969,7 @@
         "tmp%2#0 (copy)"
       ]
     },
-    "629": {
+    "649": {
       "op": "len",
       "defined_out": [
         "axfer#0",
@@ -2874,7 +2984,7 @@
         "len%0#0"
       ]
     },
-    "630": {
+    "650": {
       "op": "intc_2 // 8",
       "defined_out": [
         "8",
@@ -2891,7 +3001,7 @@
         "8"
       ]
     },
-    "631": {
+    "651": {
       "op": "==",
       "defined_out": [
         "axfer#0",
@@ -2906,7 +3016,7 @@
         "eq%0#0"
       ]
     },
-    "632": {
+    "652": {
       "error": "invalid number of bytes for arc4.uint64",
       "op": "assert // invalid number of bytes for arc4.uint64",
       "stack_out": [
@@ -2915,7 +3025,7 @@
         "tmp%2#0"
       ]
     },
-    "633": {
+    "653": {
       "op": "btoi",
       "defined_out": [
         "axfer#0",
@@ -2928,7 +3038,7 @@
         "minOut#0"
       ]
     },
-    "634": {
+    "654": {
       "op": "txna ApplicationArgs 2",
       "defined_out": [
         "axfer#0",
@@ -2943,7 +3053,7 @@
         "tmp%4#0"
       ]
     },
-    "637": {
+    "657": {
       "op": "dup",
       "defined_out": [
         "axfer#0",
@@ -2960,7 +3070,7 @@
         "tmp%4#0 (copy)"
       ]
     },
-    "638": {
+    "658": {
       "op": "len",
       "defined_out": [
         "axfer#0",
@@ -2977,7 +3087,7 @@
         "len%1#0"
       ]
     },
-    "639": {
+    "659": {
       "op": "intc_2 // 8",
       "stack_out": [
         "axfer#0",
@@ -2988,7 +3098,7 @@
         "8"
       ]
     },
-    "640": {
+    "660": {
       "op": "==",
       "defined_out": [
         "axfer#0",
@@ -3005,7 +3115,7 @@
         "eq%1#0"
       ]
     },
-    "641": {
+    "661": {
       "error": "invalid number of bytes for arc4.uint64",
       "op": "assert // invalid number of bytes for arc4.uint64",
       "stack_out": [
@@ -3015,7 +3125,7 @@
         "tmp%4#0"
       ]
     },
-    "642": {
+    "662": {
       "op": "btoi",
       "defined_out": [
         "axfer#0",
@@ -3030,7 +3140,11 @@
         "expiresAt#0"
       ]
     },
-    "643": {
+    "663": {
+      "callsub": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.noRekey",
+      "op": "callsub noRekey"
+    },
+    "666": {
       "op": "global CurrentApplicationAddress",
       "defined_out": [
         "axfer#0",
@@ -3047,7 +3161,7 @@
         "self#0"
       ]
     },
-    "645": {
+    "668": {
       "op": "dig 4",
       "stack_out": [
         "axfer#0",
@@ -3058,7 +3172,7 @@
         "axfer#0 (copy)"
       ]
     },
-    "647": {
+    "670": {
       "op": "gtxns AssetReceiver",
       "defined_out": [
         "axfer#0",
@@ -3077,7 +3191,7 @@
         "tmp%1#1"
       ]
     },
-    "649": {
+    "672": {
       "op": "==",
       "defined_out": [
         "axfer#0",
@@ -3094,7 +3208,7 @@
         "tmp%2#1"
       ]
     },
-    "650": {
+    "673": {
       "error": "tokens must go to the app",
       "op": "assert // tokens must go to the app",
       "stack_out": [
@@ -3104,7 +3218,7 @@
         "expiresAt#0"
       ]
     },
-    "651": {
+    "674": {
       "op": "dig 3",
       "stack_out": [
         "axfer#0",
@@ -3114,7 +3228,7 @@
         "axfer#0 (copy)"
       ]
     },
-    "653": {
+    "676": {
       "op": "gtxns Sender",
       "defined_out": [
         "axfer#0",
@@ -3131,7 +3245,7 @@
         "tmp%3#1"
       ]
     },
-    "655": {
+    "678": {
       "op": "txn Sender",
       "defined_out": [
         "axfer#0",
@@ -3150,7 +3264,7 @@
         "tmp%4#1"
       ]
     },
-    "657": {
+    "680": {
       "op": "==",
       "defined_out": [
         "axfer#0",
@@ -3167,7 +3281,7 @@
         "tmp%5#1"
       ]
     },
-    "658": {
+    "681": {
       "error": "tokens must come from the caller",
       "op": "assert // tokens must come from the caller",
       "stack_out": [
@@ -3177,7 +3291,7 @@
         "expiresAt#0"
       ]
     },
-    "659": {
+    "682": {
       "op": "dig 3",
       "stack_out": [
         "axfer#0",
@@ -3187,7 +3301,7 @@
         "axfer#0 (copy)"
       ]
     },
-    "661": {
+    "684": {
       "op": "gtxns AssetSender",
       "defined_out": [
         "axfer#0",
@@ -3204,7 +3318,7 @@
         "tmp%6#1"
       ]
     },
-    "663": {
+    "686": {
       "op": "global ZeroAddress",
       "defined_out": [
         "axfer#0",
@@ -3223,7 +3337,7 @@
         "tmp%7#1"
       ]
     },
-    "665": {
+    "688": {
       "op": "==",
       "defined_out": [
         "axfer#0",
@@ -3240,7 +3354,7 @@
         "tmp%8#1"
       ]
     },
-    "666": {
+    "689": {
       "error": "no clawback transfer",
       "op": "assert // no clawback transfer",
       "stack_out": [
@@ -3250,7 +3364,7 @@
         "expiresAt#0"
       ]
     },
-    "667": {
+    "690": {
       "op": "dig 3",
       "stack_out": [
         "axfer#0",
@@ -3260,7 +3374,7 @@
         "axfer#0 (copy)"
       ]
     },
-    "669": {
+    "692": {
       "op": "gtxns AssetCloseTo",
       "defined_out": [
         "axfer#0",
@@ -3277,7 +3391,7 @@
         "tmp%9#0"
       ]
     },
-    "671": {
+    "694": {
       "op": "global ZeroAddress",
       "defined_out": [
         "axfer#0",
@@ -3296,7 +3410,7 @@
         "tmp%10#0"
       ]
     },
-    "673": {
+    "696": {
       "op": "==",
       "defined_out": [
         "axfer#0",
@@ -3313,7 +3427,7 @@
         "tmp%11#0"
       ]
     },
-    "674": {
+    "697": {
       "error": "no close",
       "op": "assert // no close",
       "stack_out": [
@@ -3323,7 +3437,7 @@
         "expiresAt#0"
       ]
     },
-    "675": {
+    "698": {
       "op": "dig 3",
       "stack_out": [
         "axfer#0",
@@ -3333,7 +3447,7 @@
         "axfer#0 (copy)"
       ]
     },
-    "677": {
+    "700": {
       "op": "gtxns RekeyTo",
       "defined_out": [
         "axfer#0",
@@ -3350,7 +3464,7 @@
         "tmp%12#0"
       ]
     },
-    "679": {
+    "702": {
       "op": "global ZeroAddress",
       "defined_out": [
         "axfer#0",
@@ -3369,7 +3483,7 @@
         "tmp%13#0"
       ]
     },
-    "681": {
+    "704": {
       "op": "==",
       "defined_out": [
         "axfer#0",
@@ -3386,7 +3500,7 @@
         "tmp%14#0"
       ]
     },
-    "682": {
+    "705": {
       "error": "no rekey",
       "op": "assert // no rekey",
       "stack_out": [
@@ -3396,7 +3510,7 @@
         "expiresAt#0"
       ]
     },
-    "683": {
+    "706": {
       "op": "dig 3",
       "stack_out": [
         "axfer#0",
@@ -3406,7 +3520,7 @@
         "axfer#0 (copy)"
       ]
     },
-    "685": {
+    "708": {
       "op": "gtxns AssetAmount",
       "defined_out": [
         "axfer#0",
@@ -3423,7 +3537,7 @@
         "tmp%15#0"
       ]
     },
-    "687": {
+    "710": {
       "op": "dup",
       "defined_out": [
         "axfer#0",
@@ -3442,7 +3556,7 @@
         "tmp%15#0 (copy)"
       ]
     },
-    "688": {
+    "711": {
       "error": "nothing to sell",
       "op": "assert // nothing to sell",
       "stack_out": [
@@ -3453,7 +3567,7 @@
         "tmp%15#0"
       ]
     },
-    "689": {
+    "712": {
       "op": "uncover 4",
       "stack_out": [
         "pay#0",
@@ -3463,7 +3577,7 @@
         "axfer#0"
       ]
     },
-    "691": {
+    "714": {
       "op": "gtxns XferAsset",
       "defined_out": [
         "asset#0",
@@ -3480,7 +3594,7 @@
         "asset#0"
       ]
     },
-    "693": {
+    "716": {
       "op": "dup",
       "defined_out": [
         "asset#0",
@@ -3499,7 +3613,7 @@
         "asset#0 (copy)"
       ]
     },
-    "694": {
+    "717": {
       "op": "asset_params_get AssetFreeze",
       "defined_out": [
         "asset#0",
@@ -3520,7 +3634,7 @@
         "check%0#0"
       ]
     },
-    "696": {
+    "719": {
       "error": "asset exists",
       "op": "assert // asset exists",
       "stack_out": [
@@ -3532,7 +3646,7 @@
         "value%0#0"
       ]
     },
-    "697": {
+    "720": {
       "op": "global ZeroAddress",
       "defined_out": [
         "asset#0",
@@ -3553,7 +3667,7 @@
         "tmp%18#0"
       ]
     },
-    "699": {
+    "722": {
       "op": "==",
       "defined_out": [
         "asset#0",
@@ -3572,7 +3686,7 @@
         "tmp%19#0"
       ]
     },
-    "700": {
+    "723": {
       "error": "asset can be frozen: no sell orders",
       "op": "assert // asset can be frozen: no sell orders",
       "stack_out": [
@@ -3583,7 +3697,7 @@
         "asset#0"
       ]
     },
-    "701": {
+    "724": {
       "op": "dup",
       "stack_out": [
         "pay#0",
@@ -3594,7 +3708,7 @@
         "asset#0 (copy)"
       ]
     },
-    "702": {
+    "725": {
       "op": "asset_params_get AssetClawback",
       "defined_out": [
         "asset#0",
@@ -3615,7 +3729,7 @@
         "check%1#0"
       ]
     },
-    "704": {
+    "727": {
       "error": "asset exists",
       "op": "assert // asset exists",
       "stack_out": [
@@ -3627,7 +3741,7 @@
         "value%1#0"
       ]
     },
-    "705": {
+    "728": {
       "op": "global ZeroAddress",
       "defined_out": [
         "asset#0",
@@ -3648,7 +3762,7 @@
         "tmp%20#0"
       ]
     },
-    "707": {
+    "730": {
       "op": "==",
       "defined_out": [
         "asset#0",
@@ -3667,7 +3781,7 @@
         "tmp%21#0"
       ]
     },
-    "708": {
+    "731": {
       "error": "asset has a clawback: no sell orders",
       "op": "assert // asset has a clawback: no sell orders",
       "stack_out": [
@@ -3678,7 +3792,7 @@
         "asset#0"
       ]
     },
-    "709": {
+    "732": {
       "op": "dup",
       "stack_out": [
         "pay#0",
@@ -3689,7 +3803,7 @@
         "asset#0 (copy)"
       ]
     },
-    "710": {
+    "733": {
       "op": "asset_params_get AssetDefaultFrozen",
       "defined_out": [
         "asset#0",
@@ -3710,7 +3824,7 @@
         "check%2#0"
       ]
     },
-    "712": {
+    "735": {
       "error": "asset exists",
       "op": "assert // asset exists",
       "stack_out": [
@@ -3722,7 +3836,7 @@
         "value%2#0"
       ]
     },
-    "713": {
+    "736": {
       "op": "!",
       "defined_out": [
         "asset#0",
@@ -3741,7 +3855,7 @@
         "tmp%22#0"
       ]
     },
-    "714": {
+    "737": {
       "error": "asset frozen by default: no sell orders",
       "op": "assert // asset frozen by default: no sell orders",
       "stack_out": [
@@ -3752,7 +3866,7 @@
         "asset#0"
       ]
     },
-    "715": {
+    "738": {
       "op": "dig 4",
       "stack_out": [
         "pay#0",
@@ -3763,7 +3877,7 @@
         "pay#0 (copy)"
       ]
     },
-    "717": {
+    "740": {
       "callsub": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.checkPayment",
       "op": "callsub checkPayment",
       "stack_out": [
@@ -3774,7 +3888,7 @@
         "asset#0"
       ]
     },
-    "720": {
+    "743": {
       "op": "uncover 4",
       "stack_out": [
         "minOut#0",
@@ -3784,7 +3898,7 @@
         "pay#0"
       ]
     },
-    "722": {
+    "745": {
       "op": "gtxns Amount",
       "defined_out": [
         "asset#0",
@@ -3801,7 +3915,7 @@
         "tmp%23#0"
       ]
     },
-    "724": {
+    "747": {
       "op": "intc 5 // 48100",
       "defined_out": [
         "48100",
@@ -3820,7 +3934,7 @@
         "48100"
       ]
     },
-    "726": {
+    "749": {
       "op": "==",
       "defined_out": [
         "asset#0",
@@ -3837,7 +3951,7 @@
         "tmp%25#0"
       ]
     },
-    "727": {
+    "750": {
       "error": "payment must be exactly placeCost",
       "op": "assert // payment must be exactly placeCost",
       "stack_out": [
@@ -3847,7 +3961,7 @@
         "asset#0"
       ]
     },
-    "728": {
+    "751": {
       "op": "dig 3",
       "defined_out": [
         "asset#0",
@@ -3864,7 +3978,7 @@
         "minOut#0 (copy)"
       ]
     },
-    "730": {
+    "753": {
       "op": "pushint 1000000",
       "defined_out": [
         "1000000",
@@ -3883,7 +3997,7 @@
         "1000000"
       ]
     },
-    "734": {
+    "757": {
       "op": ">=",
       "defined_out": [
         "asset#0",
@@ -3900,7 +4014,7 @@
         "tmp%26#0"
       ]
     },
-    "735": {
+    "758": {
       "error": "sell below the minimum",
       "op": "assert // sell below the minimum",
       "stack_out": [
@@ -3910,7 +4024,7 @@
         "asset#0"
       ]
     },
-    "736": {
+    "759": {
       "op": "dig 2",
       "defined_out": [
         "asset#0",
@@ -3927,7 +4041,7 @@
         "expiresAt#0 (copy)"
       ]
     },
-    "738": {
+    "761": {
       "callsub": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.checkExpiry",
       "op": "callsub checkExpiry",
       "stack_out": [
@@ -3937,7 +4051,7 @@
         "asset#0"
       ]
     },
-    "741": {
+    "764": {
       "op": "intc_0 // 0",
       "defined_out": [
         "0",
@@ -3954,7 +4068,7 @@
         "0"
       ]
     },
-    "742": {
+    "765": {
       "op": "bytec_1 // \"e\"",
       "defined_out": [
         "\"e\"",
@@ -3973,7 +4087,7 @@
         "\"e\""
       ]
     },
-    "743": {
+    "766": {
       "op": "app_global_get_ex",
       "defined_out": [
         "asset#0",
@@ -3992,7 +4106,7 @@
         "maybe_exists%0#0"
       ]
     },
-    "744": {
+    "767": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -4003,7 +4117,7 @@
         "maybe_value%0#0"
       ]
     },
-    "745": {
+    "768": {
       "op": "intc_3 // 10000",
       "defined_out": [
         "10000",
@@ -4022,7 +4136,7 @@
         "10000"
       ]
     },
-    "746": {
+    "769": {
       "op": "+",
       "defined_out": [
         "asset#0",
@@ -4039,7 +4153,7 @@
         "tmp%27#0"
       ]
     },
-    "747": {
+    "770": {
       "op": "bytec_1 // \"e\"",
       "stack_out": [
         "minOut#0",
@@ -4050,7 +4164,7 @@
         "\"e\""
       ]
     },
-    "748": {
+    "771": {
       "op": "swap",
       "stack_out": [
         "minOut#0",
@@ -4061,7 +4175,7 @@
         "tmp%27#0"
       ]
     },
-    "749": {
+    "772": {
       "op": "app_global_put",
       "stack_out": [
         "minOut#0",
@@ -4070,7 +4184,7 @@
         "asset#0"
       ]
     },
-    "750": {
+    "773": {
       "op": "intc_1 // 1",
       "stack_out": [
         "minOut#0",
@@ -4080,7 +4194,7 @@
         "1"
       ]
     },
-    "751": {
+    "774": {
       "op": "swap",
       "stack_out": [
         "minOut#0",
@@ -4090,7 +4204,7 @@
         "asset#0"
       ]
     },
-    "752": {
+    "775": {
       "op": "uncover 2",
       "stack_out": [
         "minOut#0",
@@ -4100,7 +4214,7 @@
         "tmp%15#0"
       ]
     },
-    "754": {
+    "777": {
       "op": "uncover 4",
       "stack_out": [
         "expiresAt#0",
@@ -4110,7 +4224,7 @@
         "minOut#0"
       ]
     },
-    "756": {
+    "779": {
       "op": "uncover 4",
       "stack_out": [
         "1",
@@ -4120,7 +4234,7 @@
         "expiresAt#0"
       ]
     },
-    "758": {
+    "781": {
       "callsub": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.record",
       "op": "callsub record",
       "defined_out": [
@@ -4130,7 +4244,7 @@
         "tmp%29#0"
       ]
     },
-    "761": {
+    "784": {
       "op": "itob",
       "defined_out": [
         "aggregate%val_as_bytes%0#0"
@@ -4139,7 +4253,7 @@
         "aggregate%val_as_bytes%0#0"
       ]
     },
-    "762": {
+    "785": {
       "op": "bytec_3 // 0x151f7c75",
       "defined_out": [
         "0x151f7c75",
@@ -4150,14 +4264,14 @@
         "0x151f7c75"
       ]
     },
-    "763": {
+    "786": {
       "op": "swap",
       "stack_out": [
         "0x151f7c75",
         "aggregate%val_as_bytes%0#0"
       ]
     },
-    "764": {
+    "787": {
       "op": "concat",
       "defined_out": [
         "tmp%8#0"
@@ -4166,21 +4280,21 @@
         "tmp%8#0"
       ]
     },
-    "765": {
+    "788": {
       "op": "log",
       "stack_out": []
     },
-    "766": {
+    "789": {
       "op": "intc_1 // 1",
       "stack_out": [
         "1"
       ]
     },
-    "767": {
+    "790": {
       "op": "return",
       "stack_out": []
     },
-    "768": {
+    "791": {
       "subroutine": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.fill[routing]",
       "params": {},
       "block": "fill",
@@ -4193,7 +4307,7 @@
         "tmp%0#0"
       ]
     },
-    "771": {
+    "794": {
       "op": "dup",
       "defined_out": [
         "tmp%0#0",
@@ -4204,7 +4318,7 @@
         "tmp%0#0 (copy)"
       ]
     },
-    "772": {
+    "795": {
       "op": "len",
       "defined_out": [
         "len%0#0",
@@ -4215,7 +4329,7 @@
         "len%0#0"
       ]
     },
-    "773": {
+    "796": {
       "op": "intc_2 // 8",
       "defined_out": [
         "8",
@@ -4228,7 +4342,7 @@
         "8"
       ]
     },
-    "774": {
+    "797": {
       "op": "==",
       "defined_out": [
         "eq%0#0",
@@ -4239,14 +4353,14 @@
         "eq%0#0"
       ]
     },
-    "775": {
+    "798": {
       "error": "invalid number of bytes for arc4.uint64",
       "op": "assert // invalid number of bytes for arc4.uint64",
       "stack_out": [
         "tmp%0#0"
       ]
     },
-    "776": {
+    "799": {
       "op": "btoi",
       "defined_out": [
         "id#0"
@@ -4255,7 +4369,11 @@
         "id#0"
       ]
     },
-    "777": {
+    "800": {
+      "callsub": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.noRekey",
+      "op": "callsub noRekey"
+    },
+    "803": {
       "op": "global CallerApplicationID",
       "defined_out": [
         "id#0",
@@ -4266,7 +4384,7 @@
         "tmp%0#1"
       ]
     },
-    "779": {
+    "805": {
       "op": "!",
       "defined_out": [
         "id#0",
@@ -4277,14 +4395,14 @@
         "tmp%1#1"
       ]
     },
-    "780": {
+    "806": {
       "error": "call it directly, not from an app",
       "op": "assert // call it directly, not from an app",
       "stack_out": [
         "id#0"
       ]
     },
-    "781": {
+    "807": {
       "op": "intc_0 // 0",
       "defined_out": [
         "i#0",
@@ -4295,7 +4413,7 @@
         "i#0"
       ]
     },
-    "782": {
+    "808": {
       "block": "fill_while_top@2",
       "stack_in": [
         "id#0",
@@ -4303,7 +4421,7 @@
       ],
       "op": "dup"
     },
-    "783": {
+    "809": {
       "op": "global GroupSize",
       "defined_out": [
         "i#0 (copy)",
@@ -4316,7 +4434,7 @@
         "tmp%2#0"
       ]
     },
-    "785": {
+    "811": {
       "op": "<",
       "defined_out": [
         "tmp%3#0"
@@ -4327,17 +4445,17 @@
         "tmp%3#0"
       ]
     },
-    "786": {
+    "812": {
       "op": "bz fill_after_while@6",
       "stack_out": [
         "id#0",
         "i#0"
       ]
     },
-    "789": {
+    "815": {
       "op": "dup"
     },
-    "790": {
+    "816": {
       "op": "txn GroupIndex",
       "defined_out": [
         "i#0 (copy)",
@@ -4350,7 +4468,7 @@
         "tmp%4#0"
       ]
     },
-    "792": {
+    "818": {
       "op": "!=",
       "defined_out": [
         "tmp%5#0"
@@ -4361,14 +4479,14 @@
         "tmp%5#0"
       ]
     },
-    "793": {
+    "819": {
       "op": "bz fill_after_if_else@5",
       "stack_out": [
         "id#0",
         "i#0"
       ]
     },
-    "796": {
+    "822": {
       "op": "dup",
       "stack_out": [
         "id#0",
@@ -4376,7 +4494,7 @@
         "i#0 (copy)"
       ]
     },
-    "797": {
+    "823": {
       "op": "gtxns TypeEnum",
       "defined_out": [
         "tmp%6#0"
@@ -4387,7 +4505,7 @@
         "tmp%6#0"
       ]
     },
-    "799": {
+    "825": {
       "op": "pushint 6",
       "defined_out": [
         "6",
@@ -4400,7 +4518,7 @@
         "6"
       ]
     },
-    "801": {
+    "827": {
       "op": "!=",
       "defined_out": [
         "tmp%7#0"
@@ -4411,7 +4529,7 @@
         "tmp%7#0"
       ]
     },
-    "802": {
+    "828": {
       "error": "no other app call in the group",
       "op": "assert // no other app call in the group",
       "stack_out": [
@@ -4419,7 +4537,7 @@
         "i#0"
       ]
     },
-    "803": {
+    "829": {
       "block": "fill_after_if_else@5",
       "stack_in": [
         "id#0",
@@ -4436,7 +4554,7 @@
         "1"
       ]
     },
-    "804": {
+    "830": {
       "op": "+",
       "defined_out": [
         "i#0"
@@ -4446,10 +4564,10 @@
         "i#0"
       ]
     },
-    "805": {
+    "831": {
       "op": "b fill_while_top@2"
     },
-    "808": {
+    "834": {
       "block": "fill_after_while@6",
       "stack_in": [
         "id#0",
@@ -4461,7 +4579,7 @@
         "id#0"
       ]
     },
-    "809": {
+    "835": {
       "op": "dup",
       "defined_out": [
         "id#0 (copy)"
@@ -4471,7 +4589,7 @@
         "id#0 (copy)"
       ]
     },
-    "810": {
+    "836": {
       "op": "itob",
       "defined_out": [
         "encoded_value%0#0"
@@ -4481,7 +4599,7 @@
         "encoded_value%0#0"
       ]
     },
-    "811": {
+    "837": {
       "op": "dup",
       "stack_out": [
         "id#0",
@@ -4489,7 +4607,7 @@
         "encoded_value%0#0"
       ]
     },
-    "812": {
+    "838": {
       "op": "cover 2",
       "defined_out": [
         "encoded_value%0#0"
@@ -4500,7 +4618,7 @@
         "encoded_value%0#0"
       ]
     },
-    "814": {
+    "840": {
       "op": "bytec_0 // \"o\"",
       "defined_out": [
         "\"o\"",
@@ -4513,7 +4631,7 @@
         "\"o\""
       ]
     },
-    "815": {
+    "841": {
       "op": "swap",
       "stack_out": [
         "encoded_value%0#0",
@@ -4522,7 +4640,7 @@
         "encoded_value%0#0"
       ]
     },
-    "816": {
+    "842": {
       "op": "concat",
       "defined_out": [
         "encoded_value%0#0",
@@ -4534,7 +4652,7 @@
         "map_prefixed_key%0#0"
       ]
     },
-    "817": {
+    "843": {
       "op": "dup",
       "defined_out": [
         "encoded_value%0#0",
@@ -4548,7 +4666,7 @@
         "map_prefixed_key%0#0 (copy)"
       ]
     },
-    "818": {
+    "844": {
       "op": "box_len",
       "defined_out": [
         "_%0#0",
@@ -4564,7 +4682,7 @@
         "maybe_exists%0#0"
       ]
     },
-    "819": {
+    "845": {
       "op": "bury 1",
       "stack_out": [
         "encoded_value%0#0",
@@ -4573,7 +4691,7 @@
         "maybe_exists%0#0"
       ]
     },
-    "821": {
+    "847": {
       "error": "unknown order",
       "op": "assert // unknown order",
       "stack_out": [
@@ -4582,7 +4700,7 @@
         "map_prefixed_key%0#0"
       ]
     },
-    "822": {
+    "848": {
       "op": "box_get",
       "defined_out": [
         "aggregate%box_get%1#0",
@@ -4596,7 +4714,7 @@
         "aggregate%box_get%1#0"
       ]
     },
-    "823": {
+    "849": {
       "op": "pop",
       "stack_out": [
         "encoded_value%0#0",
@@ -4604,7 +4722,7 @@
         "rec#0"
       ]
     },
-    "824": {
+    "850": {
       "op": "dup",
       "stack_out": [
         "encoded_value%0#0",
@@ -4613,7 +4731,7 @@
         "rec#0"
       ]
     },
-    "825": {
+    "851": {
       "op": "cover 2",
       "defined_out": [
         "encoded_value%0#0",
@@ -4626,7 +4744,7 @@
         "rec#0"
       ]
     },
-    "827": {
+    "853": {
       "op": "global LatestTimestamp",
       "defined_out": [
         "encoded_value%0#0",
@@ -4641,7 +4759,7 @@
         "tmp%9#0"
       ]
     },
-    "829": {
+    "855": {
       "op": "dig 1",
       "defined_out": [
         "encoded_value%0#0",
@@ -4658,7 +4776,7 @@
         "rec#0 (copy)"
       ]
     },
-    "831": {
+    "857": {
       "op": "pushint 64",
       "defined_out": [
         "64",
@@ -4677,7 +4795,7 @@
         "64"
       ]
     },
-    "833": {
+    "859": {
       "op": "extract_uint64",
       "defined_out": [
         "encoded_value%0#0",
@@ -4694,7 +4812,7 @@
         "tmp%10#0"
       ]
     },
-    "834": {
+    "860": {
       "op": "<",
       "defined_out": [
         "encoded_value%0#0",
@@ -4709,7 +4827,7 @@
         "tmp%11#0"
       ]
     },
-    "835": {
+    "861": {
       "error": "order expired",
       "op": "assert // order expired",
       "stack_out": [
@@ -4719,7 +4837,7 @@
         "rec#0"
       ]
     },
-    "836": {
+    "862": {
       "op": "global CurrentApplicationAddress",
       "defined_out": [
         "encoded_value%0#0",
@@ -4734,7 +4852,7 @@
         "self#0"
       ]
     },
-    "838": {
+    "864": {
       "op": "cover 3",
       "defined_out": [
         "encoded_value%0#0",
@@ -4749,7 +4867,7 @@
         "rec#0"
       ]
     },
-    "840": {
+    "866": {
       "op": "dup",
       "stack_out": [
         "encoded_value%0#0",
@@ -4760,7 +4878,7 @@
         "rec#0 (copy)"
       ]
     },
-    "841": {
+    "867": {
       "op": "pushint 40",
       "defined_out": [
         "40",
@@ -4779,7 +4897,7 @@
         "40"
       ]
     },
-    "843": {
+    "869": {
       "op": "extract_uint64",
       "defined_out": [
         "encoded_value%0#0",
@@ -4796,7 +4914,7 @@
         "token#0"
       ]
     },
-    "844": {
+    "870": {
       "op": "dup",
       "stack_out": [
         "encoded_value%0#0",
@@ -4808,7 +4926,7 @@
         "token#0"
       ]
     },
-    "845": {
+    "871": {
       "op": "cover 5",
       "defined_out": [
         "encoded_value%0#0",
@@ -4826,7 +4944,7 @@
         "token#0"
       ]
     },
-    "847": {
+    "873": {
       "op": "intc_0 // 0",
       "stack_out": [
         "encoded_value%0#0",
@@ -4839,7 +4957,7 @@
         "0"
       ]
     },
-    "848": {
+    "874": {
       "op": "bytec_2 // \"tm\"",
       "defined_out": [
         "\"tm\"",
@@ -4861,7 +4979,7 @@
         "\"tm\""
       ]
     },
-    "849": {
+    "875": {
       "op": "app_global_get_ex",
       "defined_out": [
         "encoded_value%0#0",
@@ -4883,7 +5001,7 @@
         "maybe_exists%1#0"
       ]
     },
-    "850": {
+    "876": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -4897,7 +5015,7 @@
         "maybe_value%0#0"
       ]
     },
-    "851": {
+    "877": {
       "op": "swap",
       "stack_out": [
         "encoded_value%0#0",
@@ -4910,7 +5028,7 @@
         "token#0"
       ]
     },
-    "852": {
+    "878": {
       "callsub": "smart_contracts/lib/tinyman.algo.ts::tinymanPoolAddress",
       "op": "callsub tinymanPoolAddress",
       "defined_out": [
@@ -4930,7 +5048,7 @@
         "pool#0"
       ]
     },
-    "855": {
+    "881": {
       "op": "dup",
       "stack_out": [
         "encoded_value%0#0",
@@ -4943,7 +5061,7 @@
         "pool#0"
       ]
     },
-    "856": {
+    "882": {
       "op": "cover 2",
       "defined_out": [
         "encoded_value%0#0",
@@ -4963,7 +5081,7 @@
         "pool#0"
       ]
     },
-    "858": {
+    "884": {
       "callsub": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.reserves",
       "op": "callsub reserves",
       "defined_out": [
@@ -4985,7 +5103,7 @@
         "{reserves}"
       ]
     },
-    "861": {
+    "887": {
       "op": "pop",
       "stack_out": [
         "encoded_value%0#0",
@@ -4997,7 +5115,7 @@
         "rec#0"
       ]
     },
-    "862": {
+    "888": {
       "op": "pushint 32",
       "defined_out": [
         "32",
@@ -5018,7 +5136,7 @@
         "32"
       ]
     },
-    "864": {
+    "890": {
       "op": "extract_uint64",
       "defined_out": [
         "encoded_value%0#0",
@@ -5038,7 +5156,7 @@
         "tmp%16#0"
       ]
     },
-    "865": {
+    "891": {
       "op": "bnz fill_else_body@8",
       "stack_out": [
         "encoded_value%0#0",
@@ -5049,7 +5167,7 @@
         "pool#0"
       ]
     },
-    "868": {
+    "894": {
       "op": "dig 2",
       "stack_out": [
         "encoded_value%0#0",
@@ -5061,7 +5179,7 @@
         "rec#0"
       ]
     },
-    "870": {
+    "896": {
       "op": "dup",
       "stack_out": [
         "encoded_value%0#0",
@@ -5074,7 +5192,7 @@
         "rec#0 (copy)"
       ]
     },
-    "871": {
+    "897": {
       "op": "pushint 48",
       "defined_out": [
         "48",
@@ -5097,7 +5215,7 @@
         "48"
       ]
     },
-    "873": {
+    "899": {
       "op": "extract_uint64",
       "defined_out": [
         "encoded_value%0#0",
@@ -5118,7 +5236,7 @@
         "tmp%18#0"
       ]
     },
-    "874": {
+    "900": {
       "op": "dup",
       "defined_out": [
         "encoded_value%0#0",
@@ -5141,7 +5259,7 @@
         "tmp%18#0 (copy)"
       ]
     },
-    "875": {
+    "901": {
       "callsub": "smart_contracts/qwoop_orders/contract.algo.ts::feeOf",
       "op": "callsub feeOf",
       "defined_out": [
@@ -5165,7 +5283,7 @@
         "fee#1"
       ]
     },
-    "878": {
+    "904": {
       "op": "dup",
       "stack_out": [
         "encoded_value%0#0",
@@ -5180,7 +5298,7 @@
         "fee#1"
       ]
     },
-    "879": {
+    "905": {
       "op": "cover 5",
       "defined_out": [
         "encoded_value%0#0",
@@ -5204,7 +5322,7 @@
         "fee#1"
       ]
     },
-    "881": {
+    "907": {
       "op": "uncover 7",
       "stack_out": [
         "encoded_value%0#0",
@@ -5219,7 +5337,7 @@
         "self#0"
       ]
     },
-    "883": {
+    "909": {
       "op": "dup",
       "defined_out": [
         "encoded_value%0#0",
@@ -5244,7 +5362,7 @@
         "self#0 (copy)"
       ]
     },
-    "884": {
+    "910": {
       "op": "cover 4",
       "stack_out": [
         "encoded_value%0#0",
@@ -5260,7 +5378,7 @@
         "self#0 (copy)"
       ]
     },
-    "886": {
+    "912": {
       "op": "dig 9",
       "stack_out": [
         "encoded_value%0#0",
@@ -5277,7 +5395,7 @@
         "token#0"
       ]
     },
-    "888": {
+    "914": {
       "op": "dup",
       "defined_out": [
         "encoded_value%0#0",
@@ -5306,7 +5424,7 @@
         "token#0 (copy)"
       ]
     },
-    "889": {
+    "915": {
       "op": "cover 5",
       "stack_out": [
         "encoded_value%0#0",
@@ -5324,7 +5442,7 @@
         "token#0 (copy)"
       ]
     },
-    "891": {
+    "917": {
       "op": "asset_holding_get AssetBalance",
       "defined_out": [
         "before#0",
@@ -5353,7 +5471,7 @@
         "check%0#0"
       ]
     },
-    "893": {
+    "919": {
       "error": "account opted into asset",
       "op": "assert // account opted into asset",
       "stack_out": [
@@ -5371,7 +5489,7 @@
         "before#0"
       ]
     },
-    "894": {
+    "920": {
       "op": "cover 2",
       "stack_out": [
         "encoded_value%0#0",
@@ -5388,7 +5506,7 @@
         "fee#1"
       ]
     },
-    "896": {
+    "922": {
       "op": "-",
       "defined_out": [
         "amount#0",
@@ -5414,7 +5532,7 @@
         "amount#0"
       ]
     },
-    "897": {
+    "923": {
       "op": "uncover 2",
       "stack_out": [
         "encoded_value%0#0",
@@ -5430,7 +5548,7 @@
         "rec#0"
       ]
     },
-    "899": {
+    "925": {
       "op": "pushint 56",
       "defined_out": [
         "56",
@@ -5458,7 +5576,7 @@
         "56"
       ]
     },
-    "901": {
+    "927": {
       "op": "extract_uint64",
       "defined_out": [
         "amount#0",
@@ -5485,10 +5603,10 @@
         "poolMinOut#0"
       ]
     },
-    "902": {
+    "928": {
       "op": "itxn_begin"
     },
-    "903": {
+    "929": {
       "op": "swap",
       "stack_out": [
         "encoded_value%0#0",
@@ -5504,7 +5622,7 @@
         "amount#0"
       ]
     },
-    "904": {
+    "930": {
       "op": "itxn_field Amount",
       "stack_out": [
         "encoded_value%0#0",
@@ -5519,7 +5637,7 @@
         "poolMinOut#0"
       ]
     },
-    "906": {
+    "932": {
       "op": "uncover 4",
       "stack_out": [
         "encoded_value%0#0",
@@ -5534,7 +5652,7 @@
         "pool#0"
       ]
     },
-    "908": {
+    "934": {
       "op": "dup",
       "defined_out": [
         "before#0",
@@ -5560,7 +5678,7 @@
         "pool#0 (copy)"
       ]
     },
-    "909": {
+    "935": {
       "op": "cover 2",
       "stack_out": [
         "encoded_value%0#0",
@@ -5576,7 +5694,7 @@
         "pool#0 (copy)"
       ]
     },
-    "911": {
+    "937": {
       "op": "itxn_field Receiver",
       "stack_out": [
         "encoded_value%0#0",
@@ -5591,7 +5709,7 @@
         "poolMinOut#0"
       ]
     },
-    "913": {
+    "939": {
       "op": "intc_1 // 1",
       "stack_out": [
         "encoded_value%0#0",
@@ -5607,7 +5725,7 @@
         "1"
       ]
     },
-    "914": {
+    "940": {
       "op": "itxn_field TypeEnum",
       "stack_out": [
         "encoded_value%0#0",
@@ -5622,7 +5740,7 @@
         "poolMinOut#0"
       ]
     },
-    "916": {
+    "942": {
       "op": "intc_0 // 0",
       "stack_out": [
         "encoded_value%0#0",
@@ -5638,7 +5756,7 @@
         "0"
       ]
     },
-    "917": {
+    "943": {
       "op": "itxn_field Fee",
       "stack_out": [
         "encoded_value%0#0",
@@ -5653,10 +5771,10 @@
         "poolMinOut#0"
       ]
     },
-    "919": {
+    "945": {
       "op": "itxn_next"
     },
-    "920": {
+    "946": {
       "op": "intc_0 // 0",
       "stack_out": [
         "encoded_value%0#0",
@@ -5672,7 +5790,7 @@
         "0"
       ]
     },
-    "921": {
+    "947": {
       "op": "bytec_2 // \"tm\"",
       "stack_out": [
         "encoded_value%0#0",
@@ -5689,7 +5807,7 @@
         "\"tm\""
       ]
     },
-    "922": {
+    "948": {
       "op": "app_global_get_ex",
       "stack_out": [
         "encoded_value%0#0",
@@ -5706,7 +5824,7 @@
         "maybe_exists%0#0"
       ]
     },
-    "923": {
+    "949": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -5723,7 +5841,7 @@
         "maybe_value%0#0"
       ]
     },
-    "924": {
+    "950": {
       "op": "dig 1",
       "defined_out": [
         "before#0",
@@ -5752,7 +5870,7 @@
         "poolMinOut#0 (copy)"
       ]
     },
-    "926": {
+    "952": {
       "op": "itob",
       "defined_out": [
         "before#0",
@@ -5781,7 +5899,7 @@
         "tmp%0#0"
       ]
     },
-    "927": {
+    "953": {
       "op": "dig 5",
       "stack_out": [
         "encoded_value%0#0",
@@ -5799,7 +5917,7 @@
         "token#0 (copy)"
       ]
     },
-    "929": {
+    "955": {
       "op": "itxn_field Assets",
       "stack_out": [
         "encoded_value%0#0",
@@ -5816,7 +5934,7 @@
         "tmp%0#0"
       ]
     },
-    "931": {
+    "957": {
       "op": "uncover 3",
       "stack_out": [
         "encoded_value%0#0",
@@ -5833,7 +5951,7 @@
         "pool#0"
       ]
     },
-    "933": {
+    "959": {
       "op": "itxn_field Accounts",
       "stack_out": [
         "encoded_value%0#0",
@@ -5849,7 +5967,7 @@
         "tmp%0#0"
       ]
     },
-    "935": {
+    "961": {
       "op": "bytec 8 // \"swap\"",
       "defined_out": [
         "\"swap\"",
@@ -5878,7 +5996,7 @@
         "\"swap\""
       ]
     },
-    "937": {
+    "963": {
       "op": "itxn_field ApplicationArgs",
       "stack_out": [
         "encoded_value%0#0",
@@ -5894,7 +6012,7 @@
         "tmp%0#0"
       ]
     },
-    "939": {
+    "965": {
       "op": "bytec 9 // \"fixed-input\"",
       "defined_out": [
         "\"fixed-input\"",
@@ -5923,7 +6041,7 @@
         "\"fixed-input\""
       ]
     },
-    "941": {
+    "967": {
       "op": "itxn_field ApplicationArgs",
       "stack_out": [
         "encoded_value%0#0",
@@ -5939,7 +6057,7 @@
         "tmp%0#0"
       ]
     },
-    "943": {
+    "969": {
       "op": "itxn_field ApplicationArgs",
       "stack_out": [
         "encoded_value%0#0",
@@ -5954,7 +6072,7 @@
         "maybe_value%0#0"
       ]
     },
-    "945": {
+    "971": {
       "op": "itxn_field ApplicationID",
       "stack_out": [
         "encoded_value%0#0",
@@ -5968,7 +6086,7 @@
         "poolMinOut#0"
       ]
     },
-    "947": {
+    "973": {
       "op": "pushint 6",
       "defined_out": [
         "6",
@@ -5993,7 +6111,7 @@
         "6"
       ]
     },
-    "949": {
+    "975": {
       "op": "itxn_field TypeEnum",
       "stack_out": [
         "encoded_value%0#0",
@@ -6007,7 +6125,7 @@
         "poolMinOut#0"
       ]
     },
-    "951": {
+    "977": {
       "op": "intc_0 // 0",
       "stack_out": [
         "encoded_value%0#0",
@@ -6022,7 +6140,7 @@
         "0"
       ]
     },
-    "952": {
+    "978": {
       "op": "itxn_field Fee",
       "stack_out": [
         "encoded_value%0#0",
@@ -6036,10 +6154,10 @@
         "poolMinOut#0"
       ]
     },
-    "954": {
+    "980": {
       "op": "itxn_submit"
     },
-    "955": {
+    "981": {
       "op": "uncover 3",
       "stack_out": [
         "encoded_value%0#0",
@@ -6053,7 +6171,7 @@
         "self#0"
       ]
     },
-    "957": {
+    "983": {
       "op": "uncover 3",
       "stack_out": [
         "encoded_value%0#0",
@@ -6067,7 +6185,7 @@
         "token#0"
       ]
     },
-    "959": {
+    "985": {
       "op": "asset_holding_get AssetBalance",
       "defined_out": [
         "before#0",
@@ -6091,7 +6209,7 @@
         "check%1#0"
       ]
     },
-    "961": {
+    "987": {
       "error": "account opted into asset",
       "op": "assert // account opted into asset",
       "stack_out": [
@@ -6105,7 +6223,7 @@
         "value%1#0"
       ]
     },
-    "962": {
+    "988": {
       "op": "uncover 2",
       "stack_out": [
         "encoded_value%0#0",
@@ -6118,7 +6236,7 @@
         "before#0"
       ]
     },
-    "964": {
+    "990": {
       "op": "-",
       "defined_out": [
         "encoded_value%0#0",
@@ -6138,7 +6256,7 @@
         "out#1"
       ]
     },
-    "965": {
+    "991": {
       "op": "dup",
       "stack_out": [
         "encoded_value%0#0",
@@ -6151,7 +6269,7 @@
         "out#1"
       ]
     },
-    "966": {
+    "992": {
       "op": "cover 5",
       "stack_out": [
         "encoded_value%0#0",
@@ -6164,7 +6282,7 @@
         "out#1"
       ]
     },
-    "968": {
+    "994": {
       "op": "<=",
       "defined_out": [
         "encoded_value%0#0",
@@ -6184,7 +6302,7 @@
         "tmp%25#0"
       ]
     },
-    "969": {
+    "995": {
       "error": "below the limit",
       "op": "assert // below the limit",
       "stack_out": [
@@ -6196,7 +6314,7 @@
         "id#0"
       ]
     },
-    "970": {
+    "996": {
       "block": "fill_after_if_else@9",
       "stack_in": [
         "encoded_value%0#0",
@@ -6220,7 +6338,7 @@
         "rec#0"
       ]
     },
-    "972": {
+    "998": {
       "callsub": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.close",
       "op": "callsub close",
       "stack_out": [
@@ -6231,7 +6349,7 @@
         "rec#0"
       ]
     },
-    "975": {
+    "1001": {
       "op": "dup",
       "stack_out": [
         "encoded_value%0#0",
@@ -6242,7 +6360,7 @@
         "rec#0"
       ]
     },
-    "976": {
+    "1002": {
       "op": "cover 2",
       "defined_out": [
         "rec#0"
@@ -6256,7 +6374,7 @@
         "rec#0"
       ]
     },
-    "978": {
+    "1004": {
       "op": "pushint 32",
       "defined_out": [
         "32",
@@ -6272,7 +6390,7 @@
         "32"
       ]
     },
-    "980": {
+    "1006": {
       "op": "extract_uint64",
       "defined_out": [
         "rec#0",
@@ -6287,7 +6405,7 @@
         "tmp%34#0"
       ]
     },
-    "981": {
+    "1007": {
       "op": "dup",
       "stack_out": [
         "encoded_value%0#0",
@@ -6299,7 +6417,7 @@
         "tmp%34#0"
       ]
     },
-    "982": {
+    "1008": {
       "op": "cover 4",
       "defined_out": [
         "rec#0",
@@ -6315,7 +6433,7 @@
         "tmp%34#0"
       ]
     },
-    "984": {
+    "1010": {
       "op": "bnz fill_else_body@13",
       "stack_out": [
         "encoded_value%0#0",
@@ -6326,10 +6444,10 @@
         "fee#1"
       ]
     },
-    "987": {
+    "1013": {
       "op": "itxn_begin"
     },
-    "988": {
+    "1014": {
       "op": "dig 1",
       "defined_out": [
         "rec#0",
@@ -6346,7 +6464,7 @@
         "rec#0 (copy)"
       ]
     },
-    "990": {
+    "1016": {
       "op": "extract 0 32",
       "defined_out": [
         "aggregate%extract%8#0",
@@ -6363,7 +6481,7 @@
         "aggregate%extract%8#0"
       ]
     },
-    "993": {
+    "1019": {
       "op": "dig 3",
       "defined_out": [
         "aggregate%extract%8#0",
@@ -6382,7 +6500,7 @@
         "out#1 (copy)"
       ]
     },
-    "995": {
+    "1021": {
       "op": "itxn_field AssetAmount",
       "stack_out": [
         "encoded_value%0#0",
@@ -6394,7 +6512,7 @@
         "aggregate%extract%8#0"
       ]
     },
-    "997": {
+    "1023": {
       "op": "dup",
       "defined_out": [
         "aggregate%extract%8#0",
@@ -6413,7 +6531,7 @@
         "aggregate%extract%8#0 (copy)"
       ]
     },
-    "998": {
+    "1024": {
       "op": "itxn_field AssetReceiver",
       "stack_out": [
         "encoded_value%0#0",
@@ -6425,7 +6543,7 @@
         "aggregate%extract%8#0"
       ]
     },
-    "1000": {
+    "1026": {
       "op": "uncover 5",
       "defined_out": [
         "aggregate%extract%8#0",
@@ -6443,7 +6561,7 @@
         "token#0"
       ]
     },
-    "1002": {
+    "1028": {
       "op": "itxn_field XferAsset",
       "stack_out": [
         "encoded_value%0#0",
@@ -6454,7 +6572,7 @@
         "aggregate%extract%8#0"
       ]
     },
-    "1004": {
+    "1030": {
       "op": "pushint 4",
       "stack_out": [
         "encoded_value%0#0",
@@ -6466,7 +6584,7 @@
         "4"
       ]
     },
-    "1006": {
+    "1032": {
       "op": "itxn_field TypeEnum",
       "stack_out": [
         "encoded_value%0#0",
@@ -6477,7 +6595,7 @@
         "aggregate%extract%8#0"
       ]
     },
-    "1008": {
+    "1034": {
       "op": "intc_0 // 0",
       "stack_out": [
         "encoded_value%0#0",
@@ -6489,7 +6607,7 @@
         "0"
       ]
     },
-    "1009": {
+    "1035": {
       "op": "itxn_field Fee",
       "stack_out": [
         "encoded_value%0#0",
@@ -6500,10 +6618,10 @@
         "aggregate%extract%8#0"
       ]
     },
-    "1011": {
+    "1037": {
       "op": "itxn_next"
     },
-    "1012": {
+    "1038": {
       "op": "intc 4 // 38100",
       "defined_out": [
         "38100",
@@ -6521,7 +6639,7 @@
         "38100"
       ]
     },
-    "1014": {
+    "1040": {
       "op": "itxn_field Amount",
       "stack_out": [
         "encoded_value%0#0",
@@ -6532,7 +6650,7 @@
         "aggregate%extract%8#0"
       ]
     },
-    "1016": {
+    "1042": {
       "op": "itxn_field Receiver",
       "stack_out": [
         "encoded_value%0#0",
@@ -6542,7 +6660,7 @@
         "fee#1"
       ]
     },
-    "1018": {
+    "1044": {
       "op": "intc_1 // 1",
       "defined_out": [
         "1",
@@ -6558,7 +6676,7 @@
         "1"
       ]
     },
-    "1019": {
+    "1045": {
       "op": "itxn_field TypeEnum",
       "stack_out": [
         "encoded_value%0#0",
@@ -6568,7 +6686,7 @@
         "fee#1"
       ]
     },
-    "1021": {
+    "1047": {
       "op": "intc_0 // 0",
       "stack_out": [
         "encoded_value%0#0",
@@ -6579,7 +6697,7 @@
         "0"
       ]
     },
-    "1022": {
+    "1048": {
       "op": "itxn_field Fee",
       "stack_out": [
         "encoded_value%0#0",
@@ -6589,10 +6707,10 @@
         "fee#1"
       ]
     },
-    "1024": {
+    "1050": {
       "op": "itxn_submit"
     },
-    "1025": {
+    "1051": {
       "block": "fill_after_if_else@15",
       "stack_in": [
         "encoded_value%0#0",
@@ -6614,7 +6732,7 @@
         "fee#1 (copy)"
       ]
     },
-    "1026": {
+    "1052": {
       "op": "bz fill_after_if_else@18",
       "stack_out": [
         "encoded_value%0#0",
@@ -6624,10 +6742,10 @@
         "fee#1"
       ]
     },
-    "1029": {
+    "1055": {
       "op": "itxn_begin"
     },
-    "1030": {
+    "1056": {
       "op": "intc_0 // 0",
       "defined_out": [
         "0"
@@ -6641,7 +6759,7 @@
         "0"
       ]
     },
-    "1031": {
+    "1057": {
       "op": "bytec 7 // \"tr\"",
       "defined_out": [
         "\"tr\"",
@@ -6657,7 +6775,7 @@
         "\"tr\""
       ]
     },
-    "1033": {
+    "1059": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%2#0",
@@ -6673,7 +6791,7 @@
         "maybe_exists%2#0"
       ]
     },
-    "1034": {
+    "1060": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -6685,7 +6803,7 @@
         "maybe_value%1#0"
       ]
     },
-    "1035": {
+    "1061": {
       "op": "dig 1",
       "stack_out": [
         "encoded_value%0#0",
@@ -6697,7 +6815,7 @@
         "fee#1 (copy)"
       ]
     },
-    "1037": {
+    "1063": {
       "op": "itxn_field Amount",
       "stack_out": [
         "encoded_value%0#0",
@@ -6708,7 +6826,7 @@
         "maybe_value%1#0"
       ]
     },
-    "1039": {
+    "1065": {
       "op": "itxn_field Receiver",
       "stack_out": [
         "encoded_value%0#0",
@@ -6718,7 +6836,7 @@
         "fee#1"
       ]
     },
-    "1041": {
+    "1067": {
       "op": "intc_1 // 1",
       "defined_out": [
         "1"
@@ -6732,7 +6850,7 @@
         "1"
       ]
     },
-    "1042": {
+    "1068": {
       "op": "itxn_field TypeEnum",
       "stack_out": [
         "encoded_value%0#0",
@@ -6742,7 +6860,7 @@
         "fee#1"
       ]
     },
-    "1044": {
+    "1070": {
       "op": "intc_0 // 0",
       "stack_out": [
         "encoded_value%0#0",
@@ -6753,7 +6871,7 @@
         "0"
       ]
     },
-    "1045": {
+    "1071": {
       "op": "itxn_field Fee",
       "stack_out": [
         "encoded_value%0#0",
@@ -6763,10 +6881,10 @@
         "fee#1"
       ]
     },
-    "1047": {
+    "1073": {
       "op": "itxn_submit"
     },
-    "1048": {
+    "1074": {
       "block": "fill_after_if_else@18",
       "stack_in": [
         "encoded_value%0#0",
@@ -6777,7 +6895,7 @@
       ],
       "op": "itxn_begin"
     },
-    "1049": {
+    "1075": {
       "op": "txn Sender",
       "defined_out": [
         "inner_txn_params%4%%param_Receiver_idx_0#0"
@@ -6791,7 +6909,7 @@
         "inner_txn_params%4%%param_Receiver_idx_0#0"
       ]
     },
-    "1051": {
+    "1077": {
       "op": "intc_3 // 10000",
       "defined_out": [
         "10000",
@@ -6807,7 +6925,7 @@
         "10000"
       ]
     },
-    "1052": {
+    "1078": {
       "op": "itxn_field Amount",
       "stack_out": [
         "encoded_value%0#0",
@@ -6818,7 +6936,7 @@
         "inner_txn_params%4%%param_Receiver_idx_0#0"
       ]
     },
-    "1054": {
+    "1080": {
       "op": "itxn_field Receiver",
       "stack_out": [
         "encoded_value%0#0",
@@ -6828,7 +6946,7 @@
         "fee#1"
       ]
     },
-    "1056": {
+    "1082": {
       "op": "intc_1 // 1",
       "defined_out": [
         "1"
@@ -6842,7 +6960,7 @@
         "1"
       ]
     },
-    "1057": {
+    "1083": {
       "op": "itxn_field TypeEnum",
       "stack_out": [
         "encoded_value%0#0",
@@ -6852,7 +6970,7 @@
         "fee#1"
       ]
     },
-    "1059": {
+    "1085": {
       "op": "intc_0 // 0",
       "defined_out": [
         "0"
@@ -6866,7 +6984,7 @@
         "0"
       ]
     },
-    "1060": {
+    "1086": {
       "op": "itxn_field Fee",
       "stack_out": [
         "encoded_value%0#0",
@@ -6876,10 +6994,10 @@
         "fee#1"
       ]
     },
-    "1062": {
+    "1088": {
       "op": "itxn_submit"
     },
-    "1063": {
+    "1089": {
       "op": "intc_0 // 0",
       "stack_out": [
         "encoded_value%0#0",
@@ -6890,7 +7008,7 @@
         "0"
       ]
     },
-    "1064": {
+    "1090": {
       "op": "bytec 5 // \"fc\"",
       "defined_out": [
         "\"fc\"",
@@ -6906,7 +7024,7 @@
         "\"fc\""
       ]
     },
-    "1066": {
+    "1092": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%3#0",
@@ -6922,7 +7040,7 @@
         "maybe_exists%3#0"
       ]
     },
-    "1067": {
+    "1093": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -6934,7 +7052,7 @@
         "maybe_value%2#0"
       ]
     },
-    "1068": {
+    "1094": {
       "op": "intc_1 // 1",
       "stack_out": [
         "encoded_value%0#0",
@@ -6946,7 +7064,7 @@
         "1"
       ]
     },
-    "1069": {
+    "1095": {
       "op": "+",
       "defined_out": [
         "tmp%41#0"
@@ -6960,7 +7078,7 @@
         "tmp%41#0"
       ]
     },
-    "1070": {
+    "1096": {
       "op": "bytec 5 // \"fc\"",
       "stack_out": [
         "encoded_value%0#0",
@@ -6972,7 +7090,7 @@
         "\"fc\""
       ]
     },
-    "1072": {
+    "1098": {
       "op": "swap",
       "stack_out": [
         "encoded_value%0#0",
@@ -6984,7 +7102,7 @@
         "tmp%41#0"
       ]
     },
-    "1073": {
+    "1099": {
       "op": "app_global_put",
       "stack_out": [
         "encoded_value%0#0",
@@ -6994,7 +7112,7 @@
         "fee#1"
       ]
     },
-    "1074": {
+    "1100": {
       "op": "intc_0 // 0",
       "stack_out": [
         "encoded_value%0#0",
@@ -7005,7 +7123,7 @@
         "0"
       ]
     },
-    "1075": {
+    "1101": {
       "op": "bytec 6 // \"fp\"",
       "defined_out": [
         "\"fp\"",
@@ -7021,7 +7139,7 @@
         "\"fp\""
       ]
     },
-    "1077": {
+    "1103": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%4#0",
@@ -7037,7 +7155,7 @@
         "maybe_exists%4#0"
       ]
     },
-    "1078": {
+    "1104": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -7049,7 +7167,7 @@
         "maybe_value%3#0"
       ]
     },
-    "1079": {
+    "1105": {
       "op": "dig 1",
       "defined_out": [
         "fee#1",
@@ -7066,7 +7184,7 @@
         "fee#1 (copy)"
       ]
     },
-    "1081": {
+    "1107": {
       "op": "+",
       "defined_out": [
         "fee#1",
@@ -7081,7 +7199,7 @@
         "tmp%42#0"
       ]
     },
-    "1082": {
+    "1108": {
       "op": "bytec 6 // \"fp\"",
       "stack_out": [
         "encoded_value%0#0",
@@ -7093,7 +7211,7 @@
         "\"fp\""
       ]
     },
-    "1084": {
+    "1110": {
       "op": "swap",
       "stack_out": [
         "encoded_value%0#0",
@@ -7105,7 +7223,7 @@
         "tmp%42#0"
       ]
     },
-    "1085": {
+    "1111": {
       "op": "app_global_put",
       "stack_out": [
         "encoded_value%0#0",
@@ -7115,7 +7233,7 @@
         "fee#1"
       ]
     },
-    "1086": {
+    "1112": {
       "op": "swap",
       "defined_out": [
         "fee#1",
@@ -7129,7 +7247,7 @@
         "rec#0"
       ]
     },
-    "1087": {
+    "1113": {
       "op": "dup",
       "defined_out": [
         "fee#1",
@@ -7145,7 +7263,7 @@
         "rec#0 (copy)"
       ]
     },
-    "1088": {
+    "1114": {
       "op": "extract 0 32",
       "defined_out": [
         "aggregate%extract%10#0",
@@ -7161,7 +7279,7 @@
         "aggregate%extract%10#0"
       ]
     },
-    "1091": {
+    "1117": {
       "op": "dig 1",
       "stack_out": [
         "encoded_value%0#0",
@@ -7173,7 +7291,7 @@
         "rec#0 (copy)"
       ]
     },
-    "1093": {
+    "1119": {
       "op": "extract 40 8",
       "defined_out": [
         "aggregate%extract%10#0",
@@ -7191,7 +7309,7 @@
         "aggregate%extract%11#0"
       ]
     },
-    "1096": {
+    "1122": {
       "op": "uncover 2",
       "stack_out": [
         "encoded_value%0#0",
@@ -7203,7 +7321,7 @@
         "rec#0"
       ]
     },
-    "1098": {
+    "1124": {
       "op": "extract 48 8",
       "defined_out": [
         "aggregate%extract%10#0",
@@ -7221,7 +7339,7 @@
         "aggregate%extract%12#0"
       ]
     },
-    "1101": {
+    "1127": {
       "op": "txn Sender",
       "defined_out": [
         "aggregate%extract%10#0",
@@ -7241,7 +7359,7 @@
         "tmp%47#0"
       ]
     },
-    "1103": {
+    "1129": {
       "op": "uncover 7",
       "defined_out": [
         "aggregate%extract%10#0",
@@ -7262,7 +7380,7 @@
         "encoded_value%0#0"
       ]
     },
-    "1105": {
+    "1131": {
       "op": "uncover 4",
       "stack_out": [
         "tmp%34#0",
@@ -7275,7 +7393,7 @@
         "aggregate%extract%10#0"
       ]
     },
-    "1107": {
+    "1133": {
       "op": "concat",
       "defined_out": [
         "aggregate%extract%11#0",
@@ -7294,7 +7412,7 @@
         "aggregate%head%1#0"
       ]
     },
-    "1108": {
+    "1134": {
       "op": "uncover 6",
       "defined_out": [
         "aggregate%extract%11#0",
@@ -7314,7 +7432,7 @@
         "tmp%34#0"
       ]
     },
-    "1110": {
+    "1136": {
       "op": "itob",
       "defined_out": [
         "aggregate%extract%11#0",
@@ -7334,7 +7452,7 @@
         "aggregate%val_as_bytes%1#0"
       ]
     },
-    "1111": {
+    "1137": {
       "op": "concat",
       "defined_out": [
         "aggregate%extract%11#0",
@@ -7352,7 +7470,7 @@
         "aggregate%head%2#0"
       ]
     },
-    "1112": {
+    "1138": {
       "op": "uncover 3",
       "stack_out": [
         "out#1",
@@ -7363,7 +7481,7 @@
         "aggregate%extract%11#0"
       ]
     },
-    "1114": {
+    "1140": {
       "op": "concat",
       "defined_out": [
         "aggregate%extract%12#0",
@@ -7379,7 +7497,7 @@
         "aggregate%head%3#0"
       ]
     },
-    "1115": {
+    "1141": {
       "op": "uncover 2",
       "stack_out": [
         "out#1",
@@ -7389,7 +7507,7 @@
         "aggregate%extract%12#0"
       ]
     },
-    "1117": {
+    "1143": {
       "op": "concat",
       "defined_out": [
         "aggregate%head%4#0",
@@ -7403,7 +7521,7 @@
         "aggregate%head%4#0"
       ]
     },
-    "1118": {
+    "1144": {
       "op": "uncover 3",
       "defined_out": [
         "aggregate%head%4#0",
@@ -7418,7 +7536,7 @@
         "out#1"
       ]
     },
-    "1120": {
+    "1146": {
       "op": "itob",
       "defined_out": [
         "aggregate%head%4#0",
@@ -7433,7 +7551,7 @@
         "aggregate%val_as_bytes%4#0"
       ]
     },
-    "1121": {
+    "1147": {
       "op": "concat",
       "defined_out": [
         "aggregate%head%5#0",
@@ -7446,7 +7564,7 @@
         "aggregate%head%5#0"
       ]
     },
-    "1122": {
+    "1148": {
       "op": "uncover 2",
       "stack_out": [
         "tmp%47#0",
@@ -7454,7 +7572,7 @@
         "fee#1"
       ]
     },
-    "1124": {
+    "1150": {
       "op": "itob",
       "defined_out": [
         "aggregate%head%5#0",
@@ -7467,7 +7585,7 @@
         "aggregate%val_as_bytes%5#0"
       ]
     },
-    "1125": {
+    "1151": {
       "op": "concat",
       "defined_out": [
         "aggregate%head%6#0",
@@ -7478,14 +7596,14 @@
         "aggregate%head%6#0"
       ]
     },
-    "1126": {
+    "1152": {
       "op": "swap",
       "stack_out": [
         "aggregate%head%6#0",
         "tmp%47#0"
       ]
     },
-    "1127": {
+    "1153": {
       "op": "concat",
       "defined_out": [
         "aggregate%head%7#0"
@@ -7494,7 +7612,7 @@
         "aggregate%head%7#0"
       ]
     },
-    "1128": {
+    "1154": {
       "op": "pushbytes 0x7fea853c // method \"OrderFilled(uint64,address,uint64,uint64,uint64,uint64,uint64,address)\"",
       "defined_out": [
         "Method(OrderFilled(uint64,address,uint64,uint64,uint64,uint64,uint64,address))",
@@ -7505,14 +7623,14 @@
         "Method(OrderFilled(uint64,address,uint64,uint64,uint64,uint64,uint64,address))"
       ]
     },
-    "1134": {
+    "1160": {
       "op": "swap",
       "stack_out": [
         "Method(OrderFilled(uint64,address,uint64,uint64,uint64,uint64,uint64,address))",
         "aggregate%head%7#0"
       ]
     },
-    "1135": {
+    "1161": {
       "op": "concat",
       "defined_out": [
         "event%0#0"
@@ -7521,21 +7639,21 @@
         "event%0#0"
       ]
     },
-    "1136": {
+    "1162": {
       "op": "log",
       "stack_out": []
     },
-    "1137": {
+    "1163": {
       "op": "intc_1 // 1",
       "stack_out": [
         "1"
       ]
     },
-    "1138": {
+    "1164": {
       "op": "return",
       "stack_out": []
     },
-    "1139": {
+    "1165": {
       "block": "fill_else_body@13",
       "stack_in": [
         "encoded_value%0#0",
@@ -7558,7 +7676,7 @@
         "token#0"
       ]
     },
-    "1141": {
+    "1167": {
       "op": "pop",
       "stack_out": [
         "encoded_value%0#0",
@@ -7568,10 +7686,10 @@
         "fee#1"
       ]
     },
-    "1142": {
+    "1168": {
       "op": "itxn_begin"
     },
-    "1143": {
+    "1169": {
       "op": "dig 1",
       "defined_out": [
         "rec#0 (copy)"
@@ -7585,7 +7703,7 @@
         "rec#0 (copy)"
       ]
     },
-    "1145": {
+    "1171": {
       "op": "extract 0 32",
       "defined_out": [
         "aggregate%extract%9#0"
@@ -7599,7 +7717,7 @@
         "aggregate%extract%9#0"
       ]
     },
-    "1148": {
+    "1174": {
       "op": "dig 3",
       "defined_out": [
         "aggregate%extract%9#0",
@@ -7615,7 +7733,7 @@
         "out#1 (copy)"
       ]
     },
-    "1150": {
+    "1176": {
       "op": "intc 4 // 38100",
       "defined_out": [
         "38100",
@@ -7633,7 +7751,7 @@
         "38100"
       ]
     },
-    "1152": {
+    "1178": {
       "op": "+",
       "defined_out": [
         "aggregate%extract%9#0",
@@ -7649,7 +7767,7 @@
         "inner_txn_params%2%%param_Amount_idx_0#0"
       ]
     },
-    "1153": {
+    "1179": {
       "op": "itxn_field Amount",
       "stack_out": [
         "encoded_value%0#0",
@@ -7660,7 +7778,7 @@
         "aggregate%extract%9#0"
       ]
     },
-    "1155": {
+    "1181": {
       "op": "itxn_field Receiver",
       "stack_out": [
         "encoded_value%0#0",
@@ -7670,7 +7788,7 @@
         "fee#1"
       ]
     },
-    "1157": {
+    "1183": {
       "op": "intc_1 // 1",
       "defined_out": [
         "1"
@@ -7684,7 +7802,7 @@
         "1"
       ]
     },
-    "1158": {
+    "1184": {
       "op": "itxn_field TypeEnum",
       "stack_out": [
         "encoded_value%0#0",
@@ -7694,7 +7812,7 @@
         "fee#1"
       ]
     },
-    "1160": {
+    "1186": {
       "op": "intc_0 // 0",
       "defined_out": [
         "0"
@@ -7708,7 +7826,7 @@
         "0"
       ]
     },
-    "1161": {
+    "1187": {
       "op": "itxn_field Fee",
       "stack_out": [
         "encoded_value%0#0",
@@ -7718,13 +7836,13 @@
         "fee#1"
       ]
     },
-    "1163": {
+    "1189": {
       "op": "itxn_submit"
     },
-    "1164": {
+    "1190": {
       "op": "b fill_after_if_else@15"
     },
-    "1167": {
+    "1193": {
       "block": "fill_else_body@8",
       "stack_in": [
         "encoded_value%0#0",
@@ -7747,7 +7865,7 @@
         "self#0"
       ]
     },
-    "1169": {
+    "1195": {
       "op": "dup",
       "defined_out": [
         "self#0",
@@ -7763,7 +7881,7 @@
         "self#0 (copy)"
       ]
     },
-    "1170": {
+    "1196": {
       "op": "acct_params_get AcctBalance",
       "defined_out": [
         "before\u2081#0",
@@ -7781,7 +7899,7 @@
         "check%2#0"
       ]
     },
-    "1172": {
+    "1198": {
       "error": "account funded",
       "op": "assert // account funded",
       "stack_out": [
@@ -7794,7 +7912,7 @@
         "before\u2081#0"
       ]
     },
-    "1173": {
+    "1199": {
       "op": "dig 4",
       "defined_out": [
         "before\u2081#0",
@@ -7812,7 +7930,7 @@
         "rec#0"
       ]
     },
-    "1175": {
+    "1201": {
       "op": "dup",
       "defined_out": [
         "before\u2081#0",
@@ -7832,7 +7950,7 @@
         "rec#0 (copy)"
       ]
     },
-    "1176": {
+    "1202": {
       "op": "pushint 48",
       "defined_out": [
         "48",
@@ -7854,7 +7972,7 @@
         "48"
       ]
     },
-    "1178": {
+    "1204": {
       "op": "extract_uint64",
       "defined_out": [
         "amount#0",
@@ -7874,7 +7992,7 @@
         "amount#0"
       ]
     },
-    "1179": {
+    "1205": {
       "op": "swap",
       "stack_out": [
         "encoded_value%0#0",
@@ -7888,7 +8006,7 @@
         "rec#0"
       ]
     },
-    "1180": {
+    "1206": {
       "op": "pushint 56",
       "defined_out": [
         "56",
@@ -7910,7 +8028,7 @@
         "56"
       ]
     },
-    "1182": {
+    "1208": {
       "op": "extract_uint64",
       "defined_out": [
         "amount#0",
@@ -7931,7 +8049,7 @@
         "minOut#0"
       ]
     },
-    "1183": {
+    "1209": {
       "op": "dup",
       "defined_out": [
         "amount#0",
@@ -7954,7 +8072,7 @@
         "minOut#0 (copy)"
       ]
     },
-    "1184": {
+    "1210": {
       "op": "itob",
       "defined_out": [
         "amount#0",
@@ -7977,7 +8095,7 @@
         "tmp%0#0"
       ]
     },
-    "1185": {
+    "1211": {
       "op": "intc_3 // 10000",
       "defined_out": [
         "10000",
@@ -8002,7 +8120,7 @@
         "10000"
       ]
     },
-    "1186": {
+    "1212": {
       "op": "itob",
       "defined_out": [
         "amount#0",
@@ -8027,7 +8145,7 @@
         "tmp%1#2"
       ]
     },
-    "1187": {
+    "1213": {
       "op": "b*",
       "defined_out": [
         "amount#0",
@@ -8050,7 +8168,7 @@
         "tmp%2#1"
       ]
     },
-    "1188": {
+    "1214": {
       "op": "pushint 9900",
       "defined_out": [
         "9900",
@@ -8075,7 +8193,7 @@
         "9900"
       ]
     },
-    "1191": {
+    "1217": {
       "op": "itob",
       "defined_out": [
         "amount#0",
@@ -8100,7 +8218,7 @@
         "tmp%3#1"
       ]
     },
-    "1192": {
+    "1218": {
       "op": "swap",
       "stack_out": [
         "encoded_value%0#0",
@@ -8116,7 +8234,7 @@
         "tmp%2#1"
       ]
     },
-    "1193": {
+    "1219": {
       "op": "dig 1",
       "defined_out": [
         "amount#0",
@@ -8143,7 +8261,7 @@
         "tmp%3#1 (copy)"
       ]
     },
-    "1195": {
+    "1221": {
       "op": "b+",
       "defined_out": [
         "amount#0",
@@ -8168,7 +8286,7 @@
         "tmp%4#1"
       ]
     },
-    "1196": {
+    "1222": {
       "op": "pushbytes 0x01",
       "defined_out": [
         "0x01",
@@ -8195,7 +8313,7 @@
         "0x01"
       ]
     },
-    "1199": {
+    "1225": {
       "op": "b-",
       "defined_out": [
         "amount#0",
@@ -8220,7 +8338,7 @@
         "tmp%5#1"
       ]
     },
-    "1200": {
+    "1226": {
       "op": "swap",
       "stack_out": [
         "encoded_value%0#0",
@@ -8236,7 +8354,7 @@
         "tmp%3#1"
       ]
     },
-    "1201": {
+    "1227": {
       "op": "b/",
       "defined_out": [
         "amount#0",
@@ -8259,7 +8377,7 @@
         "v#0"
       ]
     },
-    "1202": {
+    "1228": {
       "op": "btoi",
       "defined_out": [
         "amount#0",
@@ -8282,10 +8400,10 @@
         "poolMinOut#0"
       ]
     },
-    "1203": {
+    "1229": {
       "op": "itxn_begin"
     },
-    "1204": {
+    "1230": {
       "op": "uncover 2",
       "stack_out": [
         "encoded_value%0#0",
@@ -8300,7 +8418,7 @@
         "amount#0"
       ]
     },
-    "1206": {
+    "1232": {
       "op": "itxn_field AssetAmount",
       "stack_out": [
         "encoded_value%0#0",
@@ -8314,7 +8432,7 @@
         "poolMinOut#0"
       ]
     },
-    "1208": {
+    "1234": {
       "op": "uncover 4",
       "defined_out": [
         "before\u2081#0",
@@ -8336,7 +8454,7 @@
         "pool#0"
       ]
     },
-    "1210": {
+    "1236": {
       "op": "dup",
       "defined_out": [
         "before\u2081#0",
@@ -8359,7 +8477,7 @@
         "pool#0 (copy)"
       ]
     },
-    "1211": {
+    "1237": {
       "op": "cover 2",
       "stack_out": [
         "encoded_value%0#0",
@@ -8374,7 +8492,7 @@
         "pool#0 (copy)"
       ]
     },
-    "1213": {
+    "1239": {
       "op": "itxn_field AssetReceiver",
       "stack_out": [
         "encoded_value%0#0",
@@ -8388,7 +8506,7 @@
         "poolMinOut#0"
       ]
     },
-    "1215": {
+    "1241": {
       "op": "dig 7",
       "defined_out": [
         "before\u2081#0",
@@ -8412,7 +8530,7 @@
         "token#0"
       ]
     },
-    "1217": {
+    "1243": {
       "op": "dup",
       "defined_out": [
         "before\u2081#0",
@@ -8438,7 +8556,7 @@
         "token#0 (copy)"
       ]
     },
-    "1218": {
+    "1244": {
       "op": "itxn_field XferAsset",
       "stack_out": [
         "encoded_value%0#0",
@@ -8453,7 +8571,7 @@
         "token#0"
       ]
     },
-    "1220": {
+    "1246": {
       "op": "pushint 4",
       "defined_out": [
         "4",
@@ -8479,7 +8597,7 @@
         "4"
       ]
     },
-    "1222": {
+    "1248": {
       "op": "itxn_field TypeEnum",
       "stack_out": [
         "encoded_value%0#0",
@@ -8494,7 +8612,7 @@
         "token#0"
       ]
     },
-    "1224": {
+    "1250": {
       "op": "intc_0 // 0",
       "defined_out": [
         "0",
@@ -8520,7 +8638,7 @@
         "0"
       ]
     },
-    "1225": {
+    "1251": {
       "op": "itxn_field Fee",
       "stack_out": [
         "encoded_value%0#0",
@@ -8535,10 +8653,10 @@
         "token#0"
       ]
     },
-    "1227": {
+    "1253": {
       "op": "itxn_next"
     },
-    "1228": {
+    "1254": {
       "op": "intc_0 // 0",
       "stack_out": [
         "encoded_value%0#0",
@@ -8554,7 +8672,7 @@
         "0"
       ]
     },
-    "1229": {
+    "1255": {
       "op": "bytec_2 // \"tm\"",
       "defined_out": [
         "\"tm\"",
@@ -8582,7 +8700,7 @@
         "\"tm\""
       ]
     },
-    "1230": {
+    "1256": {
       "op": "app_global_get_ex",
       "defined_out": [
         "before\u2081#0",
@@ -8610,7 +8728,7 @@
         "maybe_exists%0#0"
       ]
     },
-    "1231": {
+    "1257": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -8627,7 +8745,7 @@
         "maybe_value%0#0"
       ]
     },
-    "1232": {
+    "1258": {
       "op": "uncover 2",
       "stack_out": [
         "encoded_value%0#0",
@@ -8643,7 +8761,7 @@
         "poolMinOut#0"
       ]
     },
-    "1234": {
+    "1260": {
       "op": "itob",
       "stack_out": [
         "encoded_value%0#0",
@@ -8659,7 +8777,7 @@
         "tmp%0#0"
       ]
     },
-    "1235": {
+    "1261": {
       "op": "uncover 2",
       "stack_out": [
         "encoded_value%0#0",
@@ -8675,7 +8793,7 @@
         "token#0"
       ]
     },
-    "1237": {
+    "1263": {
       "op": "itxn_field Assets",
       "stack_out": [
         "encoded_value%0#0",
@@ -8690,7 +8808,7 @@
         "tmp%0#0"
       ]
     },
-    "1239": {
+    "1265": {
       "op": "uncover 2",
       "stack_out": [
         "encoded_value%0#0",
@@ -8705,7 +8823,7 @@
         "pool#0"
       ]
     },
-    "1241": {
+    "1267": {
       "op": "itxn_field Accounts",
       "stack_out": [
         "encoded_value%0#0",
@@ -8719,7 +8837,7 @@
         "tmp%0#0"
       ]
     },
-    "1243": {
+    "1269": {
       "op": "bytec 8 // \"swap\"",
       "defined_out": [
         "\"swap\"",
@@ -8744,7 +8862,7 @@
         "\"swap\""
       ]
     },
-    "1245": {
+    "1271": {
       "op": "itxn_field ApplicationArgs",
       "stack_out": [
         "encoded_value%0#0",
@@ -8758,7 +8876,7 @@
         "tmp%0#0"
       ]
     },
-    "1247": {
+    "1273": {
       "op": "bytec 9 // \"fixed-input\"",
       "defined_out": [
         "\"fixed-input\"",
@@ -8783,7 +8901,7 @@
         "\"fixed-input\""
       ]
     },
-    "1249": {
+    "1275": {
       "op": "itxn_field ApplicationArgs",
       "stack_out": [
         "encoded_value%0#0",
@@ -8797,7 +8915,7 @@
         "tmp%0#0"
       ]
     },
-    "1251": {
+    "1277": {
       "op": "itxn_field ApplicationArgs",
       "stack_out": [
         "encoded_value%0#0",
@@ -8810,7 +8928,7 @@
         "maybe_value%0#0"
       ]
     },
-    "1253": {
+    "1279": {
       "op": "itxn_field ApplicationID",
       "stack_out": [
         "encoded_value%0#0",
@@ -8822,7 +8940,7 @@
         "minOut#0"
       ]
     },
-    "1255": {
+    "1281": {
       "op": "pushint 6",
       "defined_out": [
         "6",
@@ -8843,7 +8961,7 @@
         "6"
       ]
     },
-    "1257": {
+    "1283": {
       "op": "itxn_field TypeEnum",
       "stack_out": [
         "encoded_value%0#0",
@@ -8855,7 +8973,7 @@
         "minOut#0"
       ]
     },
-    "1259": {
+    "1285": {
       "op": "intc_0 // 0",
       "stack_out": [
         "encoded_value%0#0",
@@ -8868,7 +8986,7 @@
         "0"
       ]
     },
-    "1260": {
+    "1286": {
       "op": "itxn_field Fee",
       "stack_out": [
         "encoded_value%0#0",
@@ -8880,10 +8998,10 @@
         "minOut#0"
       ]
     },
-    "1262": {
+    "1288": {
       "op": "itxn_submit"
     },
-    "1263": {
+    "1289": {
       "op": "uncover 2",
       "stack_out": [
         "encoded_value%0#0",
@@ -8895,7 +9013,7 @@
         "self#0"
       ]
     },
-    "1265": {
+    "1291": {
       "op": "acct_params_get AcctBalance",
       "defined_out": [
         "before\u2081#0",
@@ -8916,7 +9034,7 @@
         "check%3#0"
       ]
     },
-    "1267": {
+    "1293": {
       "error": "account funded",
       "op": "assert // account funded",
       "stack_out": [
@@ -8929,7 +9047,7 @@
         "value%3#0"
       ]
     },
-    "1268": {
+    "1294": {
       "op": "uncover 2",
       "stack_out": [
         "encoded_value%0#0",
@@ -8941,7 +9059,7 @@
         "before\u2081#0"
       ]
     },
-    "1270": {
+    "1296": {
       "op": "-",
       "defined_out": [
         "got#0",
@@ -8958,7 +9076,7 @@
         "got#0"
       ]
     },
-    "1271": {
+    "1297": {
       "op": "dup",
       "defined_out": [
         "got#0",
@@ -8977,7 +9095,7 @@
         "got#0 (copy)"
       ]
     },
-    "1272": {
+    "1298": {
       "callsub": "smart_contracts/qwoop_orders/contract.algo.ts::feeOf",
       "op": "callsub feeOf",
       "defined_out": [
@@ -8997,7 +9115,7 @@
         "fee#1"
       ]
     },
-    "1275": {
+    "1301": {
       "op": "dup",
       "stack_out": [
         "encoded_value%0#0",
@@ -9010,7 +9128,7 @@
         "fee#1"
       ]
     },
-    "1276": {
+    "1302": {
       "op": "cover 4",
       "defined_out": [
         "fee#1",
@@ -9030,7 +9148,7 @@
         "fee#1"
       ]
     },
-    "1278": {
+    "1304": {
       "op": "-",
       "defined_out": [
         "fee#1",
@@ -9049,7 +9167,7 @@
         "out#1"
       ]
     },
-    "1279": {
+    "1305": {
       "op": "dup",
       "stack_out": [
         "encoded_value%0#0",
@@ -9062,7 +9180,7 @@
         "out#1"
       ]
     },
-    "1280": {
+    "1306": {
       "op": "cover 5",
       "defined_out": [
         "fee#1",
@@ -9082,7 +9200,7 @@
         "out#1"
       ]
     },
-    "1282": {
+    "1308": {
       "op": "<=",
       "defined_out": [
         "fee#1",
@@ -9101,7 +9219,7 @@
         "tmp%33#0"
       ]
     },
-    "1283": {
+    "1309": {
       "error": "below the limit",
       "op": "assert // below the limit",
       "stack_out": [
@@ -9113,10 +9231,10 @@
         "id#0"
       ]
     },
-    "1284": {
+    "1310": {
       "op": "b fill_after_if_else@9"
     },
-    "1287": {
+    "1313": {
       "subroutine": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.cancel[routing]",
       "params": {},
       "block": "cancel",
@@ -9129,7 +9247,7 @@
         "tmp%0#0"
       ]
     },
-    "1290": {
+    "1316": {
       "op": "dup",
       "defined_out": [
         "tmp%0#0",
@@ -9140,7 +9258,7 @@
         "tmp%0#0 (copy)"
       ]
     },
-    "1291": {
+    "1317": {
       "op": "len",
       "defined_out": [
         "len%0#0",
@@ -9151,7 +9269,7 @@
         "len%0#0"
       ]
     },
-    "1292": {
+    "1318": {
       "op": "intc_2 // 8",
       "defined_out": [
         "8",
@@ -9164,7 +9282,7 @@
         "8"
       ]
     },
-    "1293": {
+    "1319": {
       "op": "==",
       "defined_out": [
         "eq%0#0",
@@ -9175,14 +9293,14 @@
         "eq%0#0"
       ]
     },
-    "1294": {
+    "1320": {
       "error": "invalid number of bytes for arc4.uint64",
       "op": "assert // invalid number of bytes for arc4.uint64",
       "stack_out": [
         "tmp%0#0"
       ]
     },
-    "1295": {
+    "1321": {
       "op": "btoi",
       "defined_out": [
         "id#0"
@@ -9191,7 +9309,11 @@
         "id#0"
       ]
     },
-    "1296": {
+    "1322": {
+      "callsub": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.noRekey",
+      "op": "callsub noRekey"
+    },
+    "1325": {
       "op": "dup",
       "defined_out": [
         "id#0",
@@ -9202,7 +9324,7 @@
         "id#0 (copy)"
       ]
     },
-    "1297": {
+    "1326": {
       "op": "itob",
       "defined_out": [
         "encoded_value%0#0",
@@ -9213,7 +9335,7 @@
         "encoded_value%0#0"
       ]
     },
-    "1298": {
+    "1327": {
       "op": "bytec_0 // \"o\"",
       "defined_out": [
         "\"o\"",
@@ -9226,7 +9348,7 @@
         "\"o\""
       ]
     },
-    "1299": {
+    "1328": {
       "op": "dig 1",
       "defined_out": [
         "\"o\"",
@@ -9241,7 +9363,7 @@
         "encoded_value%0#0 (copy)"
       ]
     },
-    "1301": {
+    "1330": {
       "op": "concat",
       "defined_out": [
         "encoded_value%0#0",
@@ -9254,7 +9376,7 @@
         "map_prefixed_key%0#0"
       ]
     },
-    "1302": {
+    "1331": {
       "op": "dup",
       "defined_out": [
         "encoded_value%0#0",
@@ -9269,7 +9391,7 @@
         "map_prefixed_key%0#0 (copy)"
       ]
     },
-    "1303": {
+    "1332": {
       "op": "box_len",
       "defined_out": [
         "_%0#0",
@@ -9286,7 +9408,7 @@
         "maybe_exists%0#0"
       ]
     },
-    "1304": {
+    "1333": {
       "op": "bury 1",
       "stack_out": [
         "id#0",
@@ -9295,7 +9417,7 @@
         "maybe_exists%0#0"
       ]
     },
-    "1306": {
+    "1335": {
       "error": "unknown order",
       "op": "assert // unknown order",
       "stack_out": [
@@ -9304,7 +9426,7 @@
         "map_prefixed_key%0#0"
       ]
     },
-    "1307": {
+    "1336": {
       "op": "box_get",
       "defined_out": [
         "aggregate%box_get%1#0",
@@ -9319,7 +9441,7 @@
         "aggregate%box_get%1#0"
       ]
     },
-    "1308": {
+    "1337": {
       "op": "pop",
       "stack_out": [
         "id#0",
@@ -9327,7 +9449,7 @@
         "rec#0"
       ]
     },
-    "1309": {
+    "1338": {
       "op": "txn Sender",
       "defined_out": [
         "encoded_value%0#0",
@@ -9342,7 +9464,7 @@
         "tmp%0#1"
       ]
     },
-    "1311": {
+    "1340": {
       "op": "dig 1",
       "defined_out": [
         "encoded_value%0#0",
@@ -9359,7 +9481,7 @@
         "rec#0 (copy)"
       ]
     },
-    "1313": {
+    "1342": {
       "op": "extract 0 32",
       "defined_out": [
         "aggregate%extract%0#0",
@@ -9376,7 +9498,7 @@
         "aggregate%extract%0#0"
       ]
     },
-    "1316": {
+    "1345": {
       "op": "==",
       "defined_out": [
         "encoded_value%0#0",
@@ -9391,7 +9513,7 @@
         "tmp%2#0"
       ]
     },
-    "1317": {
+    "1346": {
       "error": "only the owner",
       "op": "assert // only the owner",
       "stack_out": [
@@ -9400,7 +9522,7 @@
         "rec#0"
       ]
     },
-    "1318": {
+    "1347": {
       "op": "uncover 2",
       "stack_out": [
         "encoded_value%0#0",
@@ -9408,7 +9530,7 @@
         "id#0"
       ]
     },
-    "1320": {
+    "1349": {
       "op": "swap",
       "stack_out": [
         "encoded_value%0#0",
@@ -9416,7 +9538,7 @@
         "rec#0"
       ]
     },
-    "1321": {
+    "1350": {
       "callsub": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.close",
       "op": "callsub close",
       "stack_out": [
@@ -9424,7 +9546,7 @@
         "rec#0"
       ]
     },
-    "1324": {
+    "1353": {
       "op": "intc_3 // 10000",
       "defined_out": [
         "10000",
@@ -9437,7 +9559,7 @@
         "10000"
       ]
     },
-    "1325": {
+    "1354": {
       "callsub": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.refund",
       "op": "callsub refund",
       "stack_out": [
@@ -9445,7 +9567,7 @@
         "rec#0"
       ]
     },
-    "1328": {
+    "1357": {
       "op": "extract 0 32",
       "defined_out": [
         "aggregate%extract%1#0",
@@ -9456,7 +9578,7 @@
         "aggregate%extract%1#0"
       ]
     },
-    "1331": {
+    "1360": {
       "op": "concat",
       "defined_out": [
         "aggregate%head%1#0"
@@ -9465,7 +9587,7 @@
         "aggregate%head%1#0"
       ]
     },
-    "1332": {
+    "1361": {
       "op": "pushbytes 0x00",
       "defined_out": [
         "0x00",
@@ -9476,7 +9598,7 @@
         "0x00"
       ]
     },
-    "1335": {
+    "1364": {
       "op": "concat",
       "defined_out": [
         "aggregate%head%2#0"
@@ -9485,7 +9607,7 @@
         "aggregate%head%2#0"
       ]
     },
-    "1336": {
+    "1365": {
       "op": "bytec 10 // method \"OrderClosed(uint64,address,bool)\"",
       "defined_out": [
         "Method(OrderClosed(uint64,address,bool))",
@@ -9496,14 +9618,14 @@
         "Method(OrderClosed(uint64,address,bool))"
       ]
     },
-    "1338": {
+    "1367": {
       "op": "swap",
       "stack_out": [
         "Method(OrderClosed(uint64,address,bool))",
         "aggregate%head%2#0"
       ]
     },
-    "1339": {
+    "1368": {
       "op": "concat",
       "defined_out": [
         "event%0#0"
@@ -9512,11 +9634,11 @@
         "event%0#0"
       ]
     },
-    "1340": {
+    "1369": {
       "op": "log",
       "stack_out": []
     },
-    "1341": {
+    "1370": {
       "op": "intc_1 // 1",
       "defined_out": [
         "1"
@@ -9525,11 +9647,11 @@
         "1"
       ]
     },
-    "1342": {
+    "1371": {
       "op": "return",
       "stack_out": []
     },
-    "1343": {
+    "1372": {
       "subroutine": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.expire[routing]",
       "params": {},
       "block": "expire",
@@ -9542,7 +9664,7 @@
         "tmp%0#0"
       ]
     },
-    "1346": {
+    "1375": {
       "op": "dup",
       "defined_out": [
         "tmp%0#0",
@@ -9553,7 +9675,7 @@
         "tmp%0#0 (copy)"
       ]
     },
-    "1347": {
+    "1376": {
       "op": "len",
       "defined_out": [
         "len%0#0",
@@ -9564,7 +9686,7 @@
         "len%0#0"
       ]
     },
-    "1348": {
+    "1377": {
       "op": "intc_2 // 8",
       "defined_out": [
         "8",
@@ -9577,7 +9699,7 @@
         "8"
       ]
     },
-    "1349": {
+    "1378": {
       "op": "==",
       "defined_out": [
         "eq%0#0",
@@ -9588,14 +9710,14 @@
         "eq%0#0"
       ]
     },
-    "1350": {
+    "1379": {
       "error": "invalid number of bytes for arc4.uint64",
       "op": "assert // invalid number of bytes for arc4.uint64",
       "stack_out": [
         "tmp%0#0"
       ]
     },
-    "1351": {
+    "1380": {
       "op": "btoi",
       "defined_out": [
         "id#0"
@@ -9604,7 +9726,11 @@
         "id#0"
       ]
     },
-    "1352": {
+    "1381": {
+      "callsub": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.noRekey",
+      "op": "callsub noRekey"
+    },
+    "1384": {
       "op": "dup",
       "defined_out": [
         "id#0",
@@ -9615,7 +9741,7 @@
         "id#0 (copy)"
       ]
     },
-    "1353": {
+    "1385": {
       "op": "itob",
       "defined_out": [
         "encoded_value%0#0",
@@ -9626,7 +9752,7 @@
         "encoded_value%0#0"
       ]
     },
-    "1354": {
+    "1386": {
       "op": "bytec_0 // \"o\"",
       "defined_out": [
         "\"o\"",
@@ -9639,7 +9765,7 @@
         "\"o\""
       ]
     },
-    "1355": {
+    "1387": {
       "op": "dig 1",
       "defined_out": [
         "\"o\"",
@@ -9654,7 +9780,7 @@
         "encoded_value%0#0 (copy)"
       ]
     },
-    "1357": {
+    "1389": {
       "op": "concat",
       "defined_out": [
         "encoded_value%0#0",
@@ -9667,7 +9793,7 @@
         "map_prefixed_key%0#0"
       ]
     },
-    "1358": {
+    "1390": {
       "op": "dup",
       "defined_out": [
         "encoded_value%0#0",
@@ -9682,7 +9808,7 @@
         "map_prefixed_key%0#0 (copy)"
       ]
     },
-    "1359": {
+    "1391": {
       "op": "box_len",
       "defined_out": [
         "_%0#0",
@@ -9699,7 +9825,7 @@
         "maybe_exists%0#0"
       ]
     },
-    "1360": {
+    "1392": {
       "op": "bury 1",
       "stack_out": [
         "id#0",
@@ -9708,7 +9834,7 @@
         "maybe_exists%0#0"
       ]
     },
-    "1362": {
+    "1394": {
       "error": "unknown order",
       "op": "assert // unknown order",
       "stack_out": [
@@ -9717,7 +9843,7 @@
         "map_prefixed_key%0#0"
       ]
     },
-    "1363": {
+    "1395": {
       "op": "box_get",
       "defined_out": [
         "aggregate%box_get%1#0",
@@ -9732,7 +9858,7 @@
         "aggregate%box_get%1#0"
       ]
     },
-    "1364": {
+    "1396": {
       "op": "pop",
       "stack_out": [
         "id#0",
@@ -9740,7 +9866,7 @@
         "rec#0"
       ]
     },
-    "1365": {
+    "1397": {
       "op": "global LatestTimestamp",
       "defined_out": [
         "encoded_value%0#0",
@@ -9755,7 +9881,7 @@
         "tmp%0#1"
       ]
     },
-    "1367": {
+    "1399": {
       "op": "dig 1",
       "defined_out": [
         "encoded_value%0#0",
@@ -9772,7 +9898,7 @@
         "rec#0 (copy)"
       ]
     },
-    "1369": {
+    "1401": {
       "op": "pushint 64",
       "defined_out": [
         "64",
@@ -9791,7 +9917,7 @@
         "64"
       ]
     },
-    "1371": {
+    "1403": {
       "op": "extract_uint64",
       "defined_out": [
         "encoded_value%0#0",
@@ -9808,7 +9934,7 @@
         "tmp%1#1"
       ]
     },
-    "1372": {
+    "1404": {
       "op": ">=",
       "defined_out": [
         "encoded_value%0#0",
@@ -9823,7 +9949,7 @@
         "tmp%2#0"
       ]
     },
-    "1373": {
+    "1405": {
       "error": "not expired",
       "op": "assert // not expired",
       "stack_out": [
@@ -9832,7 +9958,7 @@
         "rec#0"
       ]
     },
-    "1374": {
+    "1406": {
       "op": "uncover 2",
       "stack_out": [
         "encoded_value%0#0",
@@ -9840,7 +9966,7 @@
         "id#0"
       ]
     },
-    "1376": {
+    "1408": {
       "op": "swap",
       "stack_out": [
         "encoded_value%0#0",
@@ -9848,7 +9974,7 @@
         "rec#0"
       ]
     },
-    "1377": {
+    "1409": {
       "callsub": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.close",
       "op": "callsub close",
       "stack_out": [
@@ -9856,7 +9982,7 @@
         "rec#0"
       ]
     },
-    "1380": {
+    "1412": {
       "op": "intc_0 // 0",
       "defined_out": [
         "0",
@@ -9869,7 +9995,7 @@
         "0"
       ]
     },
-    "1381": {
+    "1413": {
       "callsub": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.refund",
       "op": "callsub refund",
       "stack_out": [
@@ -9877,10 +10003,10 @@
         "rec#0"
       ]
     },
-    "1384": {
+    "1416": {
       "op": "itxn_begin"
     },
-    "1385": {
+    "1417": {
       "op": "txn Sender",
       "defined_out": [
         "encoded_value%0#0",
@@ -9893,7 +10019,7 @@
         "inner_txn_params%0%%param_Receiver_idx_0#0"
       ]
     },
-    "1387": {
+    "1419": {
       "op": "intc_3 // 10000",
       "defined_out": [
         "10000",
@@ -9908,7 +10034,7 @@
         "10000"
       ]
     },
-    "1388": {
+    "1420": {
       "op": "itxn_field Amount",
       "stack_out": [
         "encoded_value%0#0",
@@ -9916,14 +10042,14 @@
         "inner_txn_params%0%%param_Receiver_idx_0#0"
       ]
     },
-    "1390": {
+    "1422": {
       "op": "itxn_field Receiver",
       "stack_out": [
         "encoded_value%0#0",
         "rec#0"
       ]
     },
-    "1392": {
+    "1424": {
       "op": "intc_1 // 1",
       "defined_out": [
         "1",
@@ -9936,14 +10062,14 @@
         "1"
       ]
     },
-    "1393": {
+    "1425": {
       "op": "itxn_field TypeEnum",
       "stack_out": [
         "encoded_value%0#0",
         "rec#0"
       ]
     },
-    "1395": {
+    "1427": {
       "op": "intc_0 // 0",
       "stack_out": [
         "encoded_value%0#0",
@@ -9951,17 +10077,17 @@
         "0"
       ]
     },
-    "1396": {
+    "1428": {
       "op": "itxn_field Fee",
       "stack_out": [
         "encoded_value%0#0",
         "rec#0"
       ]
     },
-    "1398": {
+    "1430": {
       "op": "itxn_submit"
     },
-    "1399": {
+    "1431": {
       "op": "extract 0 32",
       "defined_out": [
         "aggregate%extract%1#0",
@@ -9972,7 +10098,7 @@
         "aggregate%extract%1#0"
       ]
     },
-    "1402": {
+    "1434": {
       "op": "concat",
       "defined_out": [
         "aggregate%head%1#0"
@@ -9981,7 +10107,7 @@
         "aggregate%head%1#0"
       ]
     },
-    "1403": {
+    "1435": {
       "op": "pushbytes 0x80",
       "defined_out": [
         "0x80",
@@ -9992,7 +10118,7 @@
         "0x80"
       ]
     },
-    "1406": {
+    "1438": {
       "op": "concat",
       "defined_out": [
         "aggregate%head%2#0"
@@ -10001,7 +10127,7 @@
         "aggregate%head%2#0"
       ]
     },
-    "1407": {
+    "1439": {
       "op": "bytec 10 // method \"OrderClosed(uint64,address,bool)\"",
       "defined_out": [
         "Method(OrderClosed(uint64,address,bool))",
@@ -10012,14 +10138,14 @@
         "Method(OrderClosed(uint64,address,bool))"
       ]
     },
-    "1409": {
+    "1441": {
       "op": "swap",
       "stack_out": [
         "Method(OrderClosed(uint64,address,bool))",
         "aggregate%head%2#0"
       ]
     },
-    "1410": {
+    "1442": {
       "op": "concat",
       "defined_out": [
         "event%0#0"
@@ -10028,346 +10154,21 @@
         "event%0#0"
       ]
     },
-    "1411": {
+    "1443": {
       "op": "log",
       "stack_out": []
     },
-    "1412": {
+    "1444": {
       "op": "intc_1 // 1",
       "stack_out": [
         "1"
       ]
     },
-    "1413": {
+    "1445": {
       "op": "return",
       "stack_out": []
     },
-    "1414": {
-      "subroutine": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.reserve",
-      "params": {},
-      "block": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.reserve",
-      "stack_in": [],
-      "op": "global CurrentApplicationAddress"
-    },
-    "1416": {
-      "op": "dupn 2",
-      "defined_out": [
-        "self#0",
-        "self#0 (copy)"
-      ],
-      "stack_out": [
-        "self#0",
-        "self#0",
-        "self#0 (copy)"
-      ]
-    },
-    "1418": {
-      "op": "acct_params_get AcctBalance",
-      "defined_out": [
-        "check%0#0",
-        "self#0",
-        "value%0#0"
-      ],
-      "stack_out": [
-        "self#0",
-        "self#0",
-        "value%0#0",
-        "check%0#0"
-      ]
-    },
-    "1420": {
-      "error": "account funded",
-      "op": "assert // account funded",
-      "stack_out": [
-        "self#0",
-        "self#0",
-        "value%0#0"
-      ]
-    },
-    "1421": {
-      "op": "swap",
-      "stack_out": [
-        "self#0",
-        "value%0#0",
-        "self#0"
-      ]
-    },
-    "1422": {
-      "op": "acct_params_get AcctMinBalance",
-      "defined_out": [
-        "check%1#0",
-        "self#0",
-        "value%0#0",
-        "value%1#0"
-      ],
-      "stack_out": [
-        "self#0",
-        "value%0#0",
-        "value%1#0",
-        "check%1#0"
-      ]
-    },
-    "1424": {
-      "error": "account funded",
-      "op": "assert // account funded",
-      "stack_out": [
-        "self#0",
-        "value%0#0",
-        "value%1#0"
-      ]
-    },
-    "1425": {
-      "op": ">",
-      "defined_out": [
-        "self#0",
-        "tmp%1#0"
-      ],
-      "stack_out": [
-        "self#0",
-        "tmp%1#0"
-      ]
-    },
-    "1426": {
-      "op": "bz smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.reserve_ternary_false@6",
-      "stack_out": [
-        "self#0"
-      ]
-    },
-    "1429": {
-      "op": "dup",
-      "stack_out": [
-        "self#0",
-        "self#0 (copy)"
-      ]
-    },
-    "1430": {
-      "op": "acct_params_get AcctBalance",
-      "defined_out": [
-        "check%2#0",
-        "self#0",
-        "value%2#0"
-      ],
-      "stack_out": [
-        "self#0",
-        "value%2#0",
-        "check%2#0"
-      ]
-    },
-    "1432": {
-      "error": "account funded",
-      "op": "assert // account funded",
-      "stack_out": [
-        "self#0",
-        "value%2#0"
-      ]
-    },
-    "1433": {
-      "op": "swap",
-      "stack_out": [
-        "value%2#0",
-        "self#0"
-      ]
-    },
-    "1434": {
-      "op": "acct_params_get AcctMinBalance",
-      "defined_out": [
-        "check%3#0",
-        "value%2#0",
-        "value%3#0"
-      ],
-      "stack_out": [
-        "value%2#0",
-        "value%3#0",
-        "check%3#0"
-      ]
-    },
-    "1436": {
-      "error": "account funded",
-      "op": "assert // account funded",
-      "stack_out": [
-        "value%2#0",
-        "value%3#0"
-      ]
-    },
-    "1437": {
-      "op": "-",
-      "defined_out": [
-        "free#0"
-      ],
-      "stack_out": [
-        "free#0"
-      ]
-    },
-    "1438": {
-      "block": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.reserve_ternary_merge@7",
-      "stack_in": [
-        "free#0"
-      ],
-      "op": "intc_0 // 0",
-      "defined_out": [
-        "0"
-      ],
-      "stack_out": [
-        "free#0",
-        "0"
-      ]
-    },
-    "1439": {
-      "op": "bytec_1 // \"e\"",
-      "defined_out": [
-        "\"e\"",
-        "0"
-      ],
-      "stack_out": [
-        "free#0",
-        "0",
-        "\"e\""
-      ]
-    },
-    "1440": {
-      "op": "app_global_get_ex",
-      "defined_out": [
-        "maybe_exists%0#0",
-        "maybe_value%0#0"
-      ],
-      "stack_out": [
-        "free#0",
-        "maybe_value%0#0",
-        "maybe_exists%0#0"
-      ]
-    },
-    "1441": {
-      "error": "check GlobalState exists",
-      "op": "assert // check GlobalState exists",
-      "stack_out": [
-        "free#0",
-        "maybe_value%0#0"
-      ]
-    },
-    "1442": {
-      "op": "dig 1",
-      "defined_out": [
-        "free#0 (copy)",
-        "maybe_value%0#0"
-      ],
-      "stack_out": [
-        "free#0",
-        "maybe_value%0#0",
-        "free#0 (copy)"
-      ]
-    },
-    "1444": {
-      "op": "<",
-      "defined_out": [
-        "tmp%1#0"
-      ],
-      "stack_out": [
-        "free#0",
-        "tmp%1#0"
-      ]
-    },
-    "1445": {
-      "op": "bz smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.reserve_ternary_false@2",
-      "stack_out": [
-        "free#0"
-      ]
-    },
-    "1448": {
-      "op": "intc_0 // 0",
-      "stack_out": [
-        "free#0",
-        "0"
-      ]
-    },
-    "1449": {
-      "op": "bytec_1 // \"e\"",
-      "stack_out": [
-        "free#0",
-        "0",
-        "\"e\""
-      ]
-    },
-    "1450": {
-      "op": "app_global_get_ex",
-      "defined_out": [
-        "maybe_exists%1#0",
-        "maybe_value%1#0"
-      ],
-      "stack_out": [
-        "free#0",
-        "maybe_value%1#0",
-        "maybe_exists%1#0"
-      ]
-    },
-    "1451": {
-      "error": "check GlobalState exists",
-      "op": "assert // check GlobalState exists",
-      "defined_out": [
-        "free#0",
-        "maybe_value%1#0"
-      ],
-      "stack_out": [
-        "free#0",
-        "maybe_value%1#0"
-      ]
-    },
-    "1452": {
-      "op": "-",
-      "defined_out": [
-        "ternary_result%0#0"
-      ],
-      "stack_out": [
-        "ternary_result%0#0"
-      ]
-    },
-    "1453": {
-      "retsub": true,
-      "op": "retsub"
-    },
-    "1454": {
-      "block": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.reserve_ternary_false@2",
-      "stack_in": [
-        "free#0"
-      ],
-      "op": "pop",
-      "defined_out": [],
-      "stack_out": []
-    },
-    "1455": {
-      "op": "intc_0 // 0",
-      "defined_out": [
-        "ternary_result%0#0"
-      ],
-      "stack_out": [
-        "ternary_result%0#0"
-      ]
-    },
-    "1456": {
-      "retsub": true,
-      "op": "retsub"
-    },
-    "1457": {
-      "block": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.reserve_ternary_false@6",
-      "stack_in": [
-        "self#0"
-      ],
-      "op": "pop",
-      "defined_out": [],
-      "stack_out": []
-    },
-    "1458": {
-      "op": "intc_0 // 0",
-      "defined_out": [
-        "free#0"
-      ],
-      "stack_out": [
-        "free#0"
-      ]
-    },
-    "1459": {
-      "op": "b smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.reserve_ternary_merge@7"
-    },
-    "1462": {
+    "1446": {
       "subroutine": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.record",
       "params": {
         "side#0": "uint64",
@@ -10380,7 +10181,7 @@
       "stack_in": [],
       "op": "proto 5 1"
     },
-    "1465": {
+    "1449": {
       "op": "intc_0 // 0",
       "defined_out": [
         "0"
@@ -10389,7 +10190,7 @@
         "0"
       ]
     },
-    "1466": {
+    "1450": {
       "op": "bytec 4 // \"n\"",
       "defined_out": [
         "\"n\"",
@@ -10400,7 +10201,7 @@
         "\"n\""
       ]
     },
-    "1468": {
+    "1452": {
       "op": "app_global_get_ex",
       "defined_out": [
         "id#0",
@@ -10411,14 +10212,14 @@
         "maybe_exists%0#0"
       ]
     },
-    "1469": {
+    "1453": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
         "id#0"
       ]
     },
-    "1470": {
+    "1454": {
       "op": "dup",
       "defined_out": [
         "id#0",
@@ -10429,7 +10230,7 @@
         "id#0 (copy)"
       ]
     },
-    "1471": {
+    "1455": {
       "op": "itob",
       "defined_out": [
         "encoded_value%0#0",
@@ -10440,7 +10241,7 @@
         "encoded_value%0#0"
       ]
     },
-    "1472": {
+    "1456": {
       "op": "bytec_0 // \"o\"",
       "defined_out": [
         "\"o\"",
@@ -10453,7 +10254,7 @@
         "\"o\""
       ]
     },
-    "1473": {
+    "1457": {
       "op": "dig 1",
       "defined_out": [
         "\"o\"",
@@ -10468,7 +10269,7 @@
         "encoded_value%0#0 (copy)"
       ]
     },
-    "1475": {
+    "1459": {
       "op": "concat",
       "defined_out": [
         "encoded_value%0#0",
@@ -10481,7 +10282,7 @@
         "map_prefixed_key%0#0"
       ]
     },
-    "1476": {
+    "1460": {
       "op": "dup",
       "defined_out": [
         "encoded_value%0#0",
@@ -10496,7 +10297,7 @@
         "map_prefixed_key%0#0 (copy)"
       ]
     },
-    "1477": {
+    "1461": {
       "op": "box_len",
       "defined_out": [
         "_%0#0",
@@ -10513,7 +10314,7 @@
         "maybe_exists%1#0"
       ]
     },
-    "1478": {
+    "1462": {
       "op": "bury 1",
       "stack_out": [
         "id#0",
@@ -10522,7 +10323,7 @@
         "maybe_exists%1#0"
       ]
     },
-    "1480": {
+    "1464": {
       "op": "!",
       "defined_out": [
         "encoded_value%0#0",
@@ -10537,7 +10338,7 @@
         "tmp%0#0"
       ]
     },
-    "1481": {
+    "1465": {
       "error": "order id taken",
       "op": "assert // order id taken",
       "stack_out": [
@@ -10546,7 +10347,7 @@
         "map_prefixed_key%0#0"
       ]
     },
-    "1482": {
+    "1466": {
       "op": "txn Sender",
       "defined_out": [
         "encoded_value%0#0",
@@ -10561,7 +10362,7 @@
         "tmp%1#0"
       ]
     },
-    "1484": {
+    "1468": {
       "op": "global LatestTimestamp",
       "defined_out": [
         "encoded_value%0#0",
@@ -10578,7 +10379,7 @@
         "tmp%2#0"
       ]
     },
-    "1486": {
+    "1470": {
       "op": "frame_dig -5",
       "defined_out": [
         "encoded_value%0#0",
@@ -10597,7 +10398,7 @@
         "side#0 (copy)"
       ]
     },
-    "1488": {
+    "1472": {
       "op": "itob",
       "defined_out": [
         "aggregate%val_as_bytes%0#0",
@@ -10616,7 +10417,7 @@
         "aggregate%val_as_bytes%0#0"
       ]
     },
-    "1489": {
+    "1473": {
       "op": "uncover 2",
       "stack_out": [
         "id#0",
@@ -10627,7 +10428,7 @@
         "tmp%1#0"
       ]
     },
-    "1491": {
+    "1475": {
       "op": "dig 1",
       "defined_out": [
         "aggregate%val_as_bytes%0#0",
@@ -10648,7 +10449,7 @@
         "aggregate%val_as_bytes%0#0 (copy)"
       ]
     },
-    "1493": {
+    "1477": {
       "op": "concat",
       "defined_out": [
         "aggregate%head%1#0",
@@ -10667,7 +10468,7 @@
         "aggregate%head%1#0"
       ]
     },
-    "1494": {
+    "1478": {
       "op": "frame_dig -4",
       "defined_out": [
         "aggregate%head%1#0",
@@ -10688,7 +10489,7 @@
         "asset#0 (copy)"
       ]
     },
-    "1496": {
+    "1480": {
       "op": "itob",
       "defined_out": [
         "aggregate%head%1#0",
@@ -10709,7 +10510,7 @@
         "aggregate%val_as_bytes%1#0"
       ]
     },
-    "1497": {
+    "1481": {
       "op": "swap",
       "stack_out": [
         "id#0",
@@ -10721,7 +10522,7 @@
         "aggregate%head%1#0"
       ]
     },
-    "1498": {
+    "1482": {
       "op": "dig 1",
       "defined_out": [
         "aggregate%head%1#0",
@@ -10744,7 +10545,7 @@
         "aggregate%val_as_bytes%1#0 (copy)"
       ]
     },
-    "1500": {
+    "1484": {
       "op": "concat",
       "defined_out": [
         "aggregate%head%2#0",
@@ -10765,7 +10566,7 @@
         "aggregate%head%2#0"
       ]
     },
-    "1501": {
+    "1485": {
       "op": "frame_dig -3",
       "defined_out": [
         "aggregate%head%2#0",
@@ -10788,7 +10589,7 @@
         "amountIn#0 (copy)"
       ]
     },
-    "1503": {
+    "1487": {
       "op": "itob",
       "defined_out": [
         "aggregate%head%2#0",
@@ -10811,7 +10612,7 @@
         "aggregate%val_as_bytes%2#0"
       ]
     },
-    "1504": {
+    "1488": {
       "op": "swap",
       "stack_out": [
         "id#0",
@@ -10824,7 +10625,7 @@
         "aggregate%head%2#0"
       ]
     },
-    "1505": {
+    "1489": {
       "op": "dig 1",
       "defined_out": [
         "aggregate%head%2#0",
@@ -10849,7 +10650,7 @@
         "aggregate%val_as_bytes%2#0 (copy)"
       ]
     },
-    "1507": {
+    "1491": {
       "op": "concat",
       "defined_out": [
         "aggregate%head%3#0",
@@ -10872,7 +10673,7 @@
         "aggregate%head%3#0"
       ]
     },
-    "1508": {
+    "1492": {
       "op": "frame_dig -2",
       "defined_out": [
         "aggregate%head%3#0",
@@ -10897,7 +10698,7 @@
         "minOut#0 (copy)"
       ]
     },
-    "1510": {
+    "1494": {
       "op": "itob",
       "defined_out": [
         "aggregate%head%3#0",
@@ -10922,7 +10723,7 @@
         "aggregate%val_as_bytes%3#0"
       ]
     },
-    "1511": {
+    "1495": {
       "op": "swap",
       "stack_out": [
         "id#0",
@@ -10936,7 +10737,7 @@
         "aggregate%head%3#0"
       ]
     },
-    "1512": {
+    "1496": {
       "op": "dig 1",
       "defined_out": [
         "aggregate%head%3#0",
@@ -10963,7 +10764,7 @@
         "aggregate%val_as_bytes%3#0 (copy)"
       ]
     },
-    "1514": {
+    "1498": {
       "op": "concat",
       "defined_out": [
         "aggregate%head%4#0",
@@ -10988,7 +10789,7 @@
         "aggregate%head%4#0"
       ]
     },
-    "1515": {
+    "1499": {
       "op": "frame_dig -1",
       "defined_out": [
         "aggregate%head%4#0",
@@ -11015,7 +10816,7 @@
         "expiresAt#0 (copy)"
       ]
     },
-    "1517": {
+    "1501": {
       "op": "itob",
       "defined_out": [
         "aggregate%head%4#0",
@@ -11042,7 +10843,7 @@
         "aggregate%val_as_bytes%4#0"
       ]
     },
-    "1518": {
+    "1502": {
       "op": "swap",
       "stack_out": [
         "id#0",
@@ -11057,7 +10858,7 @@
         "aggregate%head%4#0"
       ]
     },
-    "1519": {
+    "1503": {
       "op": "dig 1",
       "defined_out": [
         "aggregate%head%4#0",
@@ -11086,7 +10887,7 @@
         "aggregate%val_as_bytes%4#0 (copy)"
       ]
     },
-    "1521": {
+    "1505": {
       "op": "concat",
       "defined_out": [
         "aggregate%head%5#0",
@@ -11113,7 +10914,7 @@
         "aggregate%head%5#0"
       ]
     },
-    "1522": {
+    "1506": {
       "op": "uncover 6",
       "stack_out": [
         "id#0",
@@ -11128,7 +10929,7 @@
         "tmp%2#0"
       ]
     },
-    "1524": {
+    "1508": {
       "op": "itob",
       "defined_out": [
         "aggregate%head%5#0",
@@ -11155,7 +10956,7 @@
         "aggregate%val_as_bytes%5#0"
       ]
     },
-    "1525": {
+    "1509": {
       "op": "concat",
       "defined_out": [
         "aggregate%head%6#0",
@@ -11180,7 +10981,7 @@
         "aggregate%head%6#0"
       ]
     },
-    "1526": {
+    "1510": {
       "op": "uncover 6",
       "stack_out": [
         "id#0",
@@ -11194,7 +10995,7 @@
         "map_prefixed_key%0#0"
       ]
     },
-    "1528": {
+    "1512": {
       "op": "swap",
       "stack_out": [
         "id#0",
@@ -11208,7 +11009,7 @@
         "aggregate%head%6#0"
       ]
     },
-    "1529": {
+    "1513": {
       "op": "box_put",
       "stack_out": [
         "id#0",
@@ -11220,7 +11021,7 @@
         "aggregate%val_as_bytes%4#0"
       ]
     },
-    "1530": {
+    "1514": {
       "op": "dig 6",
       "stack_out": [
         "id#0",
@@ -11233,7 +11034,7 @@
         "id#0 (copy)"
       ]
     },
-    "1532": {
+    "1516": {
       "op": "intc_1 // 1",
       "defined_out": [
         "1",
@@ -11258,7 +11059,7 @@
         "1"
       ]
     },
-    "1533": {
+    "1517": {
       "op": "+",
       "defined_out": [
         "aggregate%val_as_bytes%0#0",
@@ -11281,7 +11082,7 @@
         "tmp%4#0"
       ]
     },
-    "1534": {
+    "1518": {
       "op": "bytec 4 // \"n\"",
       "stack_out": [
         "id#0",
@@ -11295,7 +11096,7 @@
         "\"n\""
       ]
     },
-    "1536": {
+    "1520": {
       "op": "swap",
       "stack_out": [
         "id#0",
@@ -11309,7 +11110,7 @@
         "tmp%4#0"
       ]
     },
-    "1537": {
+    "1521": {
       "op": "app_global_put",
       "stack_out": [
         "id#0",
@@ -11321,7 +11122,7 @@
         "aggregate%val_as_bytes%4#0"
       ]
     },
-    "1538": {
+    "1522": {
       "op": "intc_0 // 0",
       "stack_out": [
         "id#0",
@@ -11334,7 +11135,7 @@
         "0"
       ]
     },
-    "1539": {
+    "1523": {
       "op": "bytec_0 // \"o\"",
       "stack_out": [
         "id#0",
@@ -11348,7 +11149,7 @@
         "\"o\""
       ]
     },
-    "1540": {
+    "1524": {
       "op": "app_global_get_ex",
       "defined_out": [
         "aggregate%val_as_bytes%0#0",
@@ -11373,7 +11174,7 @@
         "maybe_exists%2#0"
       ]
     },
-    "1541": {
+    "1525": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
@@ -11387,7 +11188,7 @@
         "maybe_value%1#0"
       ]
     },
-    "1542": {
+    "1526": {
       "op": "intc_1 // 1",
       "stack_out": [
         "id#0",
@@ -11401,7 +11202,7 @@
         "1"
       ]
     },
-    "1543": {
+    "1527": {
       "op": "+",
       "defined_out": [
         "aggregate%val_as_bytes%0#0",
@@ -11424,7 +11225,7 @@
         "tmp%5#0"
       ]
     },
-    "1544": {
+    "1528": {
       "op": "bytec_0 // \"o\"",
       "stack_out": [
         "id#0",
@@ -11438,7 +11239,7 @@
         "\"o\""
       ]
     },
-    "1545": {
+    "1529": {
       "op": "swap",
       "stack_out": [
         "id#0",
@@ -11452,7 +11253,7 @@
         "tmp%5#0"
       ]
     },
-    "1546": {
+    "1530": {
       "op": "app_global_put",
       "stack_out": [
         "id#0",
@@ -11464,7 +11265,7 @@
         "aggregate%val_as_bytes%4#0"
       ]
     },
-    "1547": {
+    "1531": {
       "op": "txn Sender",
       "defined_out": [
         "aggregate%val_as_bytes%0#0",
@@ -11487,7 +11288,7 @@
         "tmp%6#0"
       ]
     },
-    "1549": {
+    "1533": {
       "op": "uncover 6",
       "stack_out": [
         "id#0",
@@ -11500,7 +11301,7 @@
         "encoded_value%0#0"
       ]
     },
-    "1551": {
+    "1535": {
       "op": "swap",
       "stack_out": [
         "id#0",
@@ -11513,7 +11314,7 @@
         "tmp%6#0"
       ]
     },
-    "1552": {
+    "1536": {
       "op": "concat",
       "defined_out": [
         "aggregate%head%8#0",
@@ -11534,7 +11335,7 @@
         "aggregate%head%8#0"
       ]
     },
-    "1553": {
+    "1537": {
       "op": "uncover 5",
       "stack_out": [
         "id#0",
@@ -11546,7 +11347,7 @@
         "aggregate%val_as_bytes%0#0"
       ]
     },
-    "1555": {
+    "1539": {
       "op": "concat",
       "defined_out": [
         "aggregate%head%9#0",
@@ -11565,7 +11366,7 @@
         "aggregate%head%9#0"
       ]
     },
-    "1556": {
+    "1540": {
       "op": "uncover 4",
       "stack_out": [
         "id#0",
@@ -11576,7 +11377,7 @@
         "aggregate%val_as_bytes%1#0"
       ]
     },
-    "1558": {
+    "1542": {
       "op": "concat",
       "defined_out": [
         "aggregate%head%10#0",
@@ -11593,7 +11394,7 @@
         "aggregate%head%10#0"
       ]
     },
-    "1559": {
+    "1543": {
       "op": "uncover 3",
       "stack_out": [
         "id#0",
@@ -11603,7 +11404,7 @@
         "aggregate%val_as_bytes%2#0"
       ]
     },
-    "1561": {
+    "1545": {
       "op": "concat",
       "defined_out": [
         "aggregate%head%11#0",
@@ -11618,7 +11419,7 @@
         "aggregate%head%11#0"
       ]
     },
-    "1562": {
+    "1546": {
       "op": "uncover 2",
       "stack_out": [
         "id#0",
@@ -11627,7 +11428,7 @@
         "aggregate%val_as_bytes%3#0"
       ]
     },
-    "1564": {
+    "1548": {
       "op": "concat",
       "defined_out": [
         "aggregate%head%12#0",
@@ -11640,7 +11441,7 @@
         "aggregate%head%12#0"
       ]
     },
-    "1565": {
+    "1549": {
       "op": "swap",
       "stack_out": [
         "id#0",
@@ -11648,7 +11449,7 @@
         "aggregate%val_as_bytes%4#0"
       ]
     },
-    "1566": {
+    "1550": {
       "op": "concat",
       "defined_out": [
         "aggregate%head%13#0",
@@ -11659,7 +11460,7 @@
         "aggregate%head%13#0"
       ]
     },
-    "1567": {
+    "1551": {
       "op": "pushbytes 0xfc3dbd81 // method \"OrderPlaced(uint64,address,uint64,uint64,uint64,uint64,uint64)\"",
       "defined_out": [
         "Method(OrderPlaced(uint64,address,uint64,uint64,uint64,uint64,uint64))",
@@ -11672,7 +11473,7 @@
         "Method(OrderPlaced(uint64,address,uint64,uint64,uint64,uint64,uint64))"
       ]
     },
-    "1573": {
+    "1557": {
       "op": "swap",
       "stack_out": [
         "id#0",
@@ -11680,7 +11481,7 @@
         "aggregate%head%13#0"
       ]
     },
-    "1574": {
+    "1558": {
       "op": "concat",
       "defined_out": [
         "event%0#0",
@@ -11691,17 +11492,17 @@
         "event%0#0"
       ]
     },
-    "1575": {
+    "1559": {
       "op": "log",
       "stack_out": [
         "id#0"
       ]
     },
-    "1576": {
+    "1560": {
       "retsub": true,
       "op": "retsub"
     },
-    "1577": {
+    "1561": {
       "subroutine": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.close",
       "params": {
         "id#0": "uint64",
@@ -11711,7 +11512,7 @@
       "stack_in": [],
       "op": "proto 2 1"
     },
-    "1580": {
+    "1564": {
       "op": "frame_dig -2",
       "defined_out": [
         "id#0 (copy)"
@@ -11720,7 +11521,7 @@
         "id#0 (copy)"
       ]
     },
-    "1582": {
+    "1566": {
       "op": "itob",
       "defined_out": [
         "encoded_value%0#0"
@@ -11729,7 +11530,7 @@
         "encoded_value%0#0"
       ]
     },
-    "1583": {
+    "1567": {
       "op": "bytec_0 // \"o\"",
       "defined_out": [
         "\"o\"",
@@ -11740,14 +11541,14 @@
         "\"o\""
       ]
     },
-    "1584": {
+    "1568": {
       "op": "swap",
       "stack_out": [
         "\"o\"",
         "encoded_value%0#0"
       ]
     },
-    "1585": {
+    "1569": {
       "op": "concat",
       "defined_out": [
         "map_prefixed_key%0#0"
@@ -11756,7 +11557,7 @@
         "map_prefixed_key%0#0"
       ]
     },
-    "1586": {
+    "1570": {
       "op": "box_del",
       "defined_out": [
         "{box_del}"
@@ -11765,11 +11566,11 @@
         "{box_del}"
       ]
     },
-    "1587": {
+    "1571": {
       "op": "pop",
       "stack_out": []
     },
-    "1588": {
+    "1572": {
       "op": "intc_0 // 0",
       "defined_out": [
         "0"
@@ -11778,14 +11579,14 @@
         "0"
       ]
     },
-    "1589": {
+    "1573": {
       "op": "bytec_0 // \"o\"",
       "stack_out": [
         "0",
         "\"o\""
       ]
     },
-    "1590": {
+    "1574": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%0#0",
@@ -11796,14 +11597,14 @@
         "maybe_exists%0#0"
       ]
     },
-    "1591": {
+    "1575": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
         "maybe_value%0#0"
       ]
     },
-    "1592": {
+    "1576": {
       "op": "intc_1 // 1",
       "defined_out": [
         "1",
@@ -11814,7 +11615,7 @@
         "1"
       ]
     },
-    "1593": {
+    "1577": {
       "op": "-",
       "defined_out": [
         "tmp%0#0"
@@ -11823,25 +11624,25 @@
         "tmp%0#0"
       ]
     },
-    "1594": {
+    "1578": {
       "op": "bytec_0 // \"o\"",
       "stack_out": [
         "tmp%0#0",
         "\"o\""
       ]
     },
-    "1595": {
+    "1579": {
       "op": "swap",
       "stack_out": [
         "\"o\"",
         "tmp%0#0"
       ]
     },
-    "1596": {
+    "1580": {
       "op": "app_global_put",
       "stack_out": []
     },
-    "1597": {
+    "1581": {
       "op": "frame_dig -1",
       "defined_out": [
         "rec#0 (copy)"
@@ -11850,7 +11651,7 @@
         "rec#0 (copy)"
       ]
     },
-    "1599": {
+    "1583": {
       "op": "pushint 32",
       "defined_out": [
         "32",
@@ -11861,7 +11662,7 @@
         "32"
       ]
     },
-    "1601": {
+    "1585": {
       "op": "extract_uint64",
       "defined_out": [
         "tmp%1#0"
@@ -11870,17 +11671,17 @@
         "tmp%1#0"
       ]
     },
-    "1602": {
+    "1586": {
       "op": "bnz close_else_body@2",
       "stack_out": []
     },
-    "1605": {
+    "1589": {
       "op": "intc_0 // 0",
       "stack_out": [
         "0"
       ]
     },
-    "1606": {
+    "1590": {
       "op": "bytec_1 // \"e\"",
       "defined_out": [
         "\"e\"",
@@ -11891,7 +11692,7 @@
         "\"e\""
       ]
     },
-    "1607": {
+    "1591": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%1#0",
@@ -11902,21 +11703,21 @@
         "maybe_exists%1#0"
       ]
     },
-    "1608": {
+    "1592": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
         "maybe_value%1#0"
       ]
     },
-    "1609": {
+    "1593": {
       "op": "frame_dig -1",
       "stack_out": [
         "maybe_value%1#0",
         "rec#0 (copy)"
       ]
     },
-    "1611": {
+    "1595": {
       "op": "pushint 48",
       "defined_out": [
         "48",
@@ -11929,7 +11730,7 @@
         "48"
       ]
     },
-    "1613": {
+    "1597": {
       "op": "extract_uint64",
       "defined_out": [
         "maybe_value%1#0",
@@ -11940,7 +11741,7 @@
         "tmp%3#0"
       ]
     },
-    "1614": {
+    "1598": {
       "op": "-",
       "defined_out": [
         "tmp%4#0"
@@ -11949,7 +11750,7 @@
         "tmp%4#0"
       ]
     },
-    "1615": {
+    "1599": {
       "op": "intc_3 // 10000",
       "defined_out": [
         "10000",
@@ -11960,7 +11761,7 @@
         "10000"
       ]
     },
-    "1616": {
+    "1600": {
       "op": "-",
       "defined_out": [
         "tmp%5#0"
@@ -11969,25 +11770,25 @@
         "tmp%5#0"
       ]
     },
-    "1617": {
+    "1601": {
       "op": "bytec_1 // \"e\"",
       "stack_out": [
         "tmp%5#0",
         "\"e\""
       ]
     },
-    "1618": {
+    "1602": {
       "op": "swap",
       "stack_out": [
         "\"e\"",
         "tmp%5#0"
       ]
     },
-    "1619": {
+    "1603": {
       "op": "app_global_put",
       "stack_out": []
     },
-    "1620": {
+    "1604": {
       "block": "close_after_if_else@3",
       "stack_in": [],
       "op": "frame_dig -1",
@@ -11998,11 +11799,11 @@
         "rec#0 (copy)"
       ]
     },
-    "1622": {
+    "1606": {
       "retsub": true,
       "op": "retsub"
     },
-    "1623": {
+    "1607": {
       "block": "close_else_body@2",
       "stack_in": [],
       "op": "intc_0 // 0",
@@ -12013,7 +11814,7 @@
         "0"
       ]
     },
-    "1624": {
+    "1608": {
       "op": "bytec_1 // \"e\"",
       "defined_out": [
         "\"e\"",
@@ -12024,7 +11825,7 @@
         "\"e\""
       ]
     },
-    "1625": {
+    "1609": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%2#0",
@@ -12035,14 +11836,14 @@
         "maybe_exists%2#0"
       ]
     },
-    "1626": {
+    "1610": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
         "maybe_value%2#0"
       ]
     },
-    "1627": {
+    "1611": {
       "op": "intc_3 // 10000",
       "defined_out": [
         "10000",
@@ -12053,7 +11854,7 @@
         "10000"
       ]
     },
-    "1628": {
+    "1612": {
       "op": "-",
       "defined_out": [
         "tmp%6#0"
@@ -12062,28 +11863,28 @@
         "tmp%6#0"
       ]
     },
-    "1629": {
+    "1613": {
       "op": "bytec_1 // \"e\"",
       "stack_out": [
         "tmp%6#0",
         "\"e\""
       ]
     },
-    "1630": {
+    "1614": {
       "op": "swap",
       "stack_out": [
         "\"e\"",
         "tmp%6#0"
       ]
     },
-    "1631": {
+    "1615": {
       "op": "app_global_put",
       "stack_out": []
     },
-    "1632": {
+    "1616": {
       "op": "b close_after_if_else@3"
     },
-    "1635": {
+    "1619": {
       "subroutine": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.refund",
       "params": {
         "rec#0": "bytes",
@@ -12093,7 +11894,7 @@
       "stack_in": [],
       "op": "proto 2 1"
     },
-    "1638": {
+    "1622": {
       "op": "frame_dig -2",
       "defined_out": [
         "rec#0 (copy)"
@@ -12102,7 +11903,7 @@
         "rec#0 (copy)"
       ]
     },
-    "1640": {
+    "1624": {
       "op": "pushint 32",
       "defined_out": [
         "32",
@@ -12113,7 +11914,7 @@
         "32"
       ]
     },
-    "1642": {
+    "1626": {
       "op": "extract_uint64",
       "defined_out": [
         "tmp%0#0"
@@ -12122,20 +11923,20 @@
         "tmp%0#0"
       ]
     },
-    "1643": {
+    "1627": {
       "op": "bnz refund_else_body@3",
       "stack_out": []
     },
-    "1646": {
+    "1630": {
       "op": "itxn_begin"
     },
-    "1647": {
+    "1631": {
       "op": "frame_dig -2",
       "stack_out": [
         "rec#0 (copy)"
       ]
     },
-    "1649": {
+    "1633": {
       "op": "extract 0 32",
       "defined_out": [
         "aggregate%extract%1#0"
@@ -12144,14 +11945,14 @@
         "aggregate%extract%1#0"
       ]
     },
-    "1652": {
+    "1636": {
       "op": "frame_dig -2",
       "stack_out": [
         "aggregate%extract%1#0",
         "rec#0 (copy)"
       ]
     },
-    "1654": {
+    "1638": {
       "op": "pushint 48",
       "defined_out": [
         "48",
@@ -12164,7 +11965,7 @@
         "48"
       ]
     },
-    "1656": {
+    "1640": {
       "op": "extract_uint64",
       "defined_out": [
         "aggregate%extract%1#0",
@@ -12175,7 +11976,7 @@
         "tmp%3#0"
       ]
     },
-    "1657": {
+    "1641": {
       "op": "intc 4 // 38100",
       "defined_out": [
         "38100",
@@ -12188,7 +11989,7 @@
         "38100"
       ]
     },
-    "1659": {
+    "1643": {
       "op": "+",
       "defined_out": [
         "aggregate%extract%1#0",
@@ -12199,7 +12000,7 @@
         "tmp%5#0"
       ]
     },
-    "1660": {
+    "1644": {
       "op": "frame_dig -1",
       "defined_out": [
         "aggregate%extract%1#0",
@@ -12212,7 +12013,7 @@
         "deposit#0 (copy)"
       ]
     },
-    "1662": {
+    "1646": {
       "op": "+",
       "defined_out": [
         "aggregate%extract%1#0",
@@ -12223,17 +12024,17 @@
         "inner_txn_params%0%%param_Amount_idx_0#0"
       ]
     },
-    "1663": {
+    "1647": {
       "op": "itxn_field Amount",
       "stack_out": [
         "aggregate%extract%1#0"
       ]
     },
-    "1665": {
+    "1649": {
       "op": "itxn_field Receiver",
       "stack_out": []
     },
-    "1667": {
+    "1651": {
       "op": "intc_1 // 1",
       "defined_out": [
         "1"
@@ -12242,11 +12043,11 @@
         "1"
       ]
     },
-    "1668": {
+    "1652": {
       "op": "itxn_field TypeEnum",
       "stack_out": []
     },
-    "1670": {
+    "1654": {
       "op": "intc_0 // 0",
       "defined_out": [
         "0"
@@ -12255,14 +12056,14 @@
         "0"
       ]
     },
-    "1671": {
+    "1655": {
       "op": "itxn_field Fee",
       "stack_out": []
     },
-    "1673": {
+    "1657": {
       "op": "itxn_submit"
     },
-    "1674": {
+    "1658": {
       "block": "refund_after_if_else@6",
       "stack_in": [],
       "op": "frame_dig -2",
@@ -12273,16 +12074,16 @@
         "rec#0 (copy)"
       ]
     },
-    "1676": {
+    "1660": {
       "retsub": true,
       "op": "retsub"
     },
-    "1677": {
+    "1661": {
       "block": "refund_else_body@3",
       "stack_in": [],
       "op": "itxn_begin"
     },
-    "1678": {
+    "1662": {
       "op": "frame_dig -2",
       "defined_out": [
         "rec#0 (copy)"
@@ -12291,7 +12092,7 @@
         "rec#0 (copy)"
       ]
     },
-    "1680": {
+    "1664": {
       "op": "pushint 40",
       "defined_out": [
         "40",
@@ -12302,7 +12103,7 @@
         "40"
       ]
     },
-    "1682": {
+    "1666": {
       "op": "extract_uint64",
       "defined_out": [
         "tmp%6#0"
@@ -12311,14 +12112,14 @@
         "tmp%6#0"
       ]
     },
-    "1683": {
+    "1667": {
       "op": "frame_dig -2",
       "stack_out": [
         "tmp%6#0",
         "rec#0 (copy)"
       ]
     },
-    "1685": {
+    "1669": {
       "op": "extract 0 32",
       "defined_out": [
         "aggregate%extract%4#0",
@@ -12329,7 +12130,7 @@
         "aggregate%extract%4#0"
       ]
     },
-    "1688": {
+    "1672": {
       "op": "frame_dig -2",
       "stack_out": [
         "tmp%6#0",
@@ -12337,7 +12138,7 @@
         "rec#0 (copy)"
       ]
     },
-    "1690": {
+    "1674": {
       "op": "pushint 48",
       "defined_out": [
         "48",
@@ -12352,7 +12153,7 @@
         "48"
       ]
     },
-    "1692": {
+    "1676": {
       "op": "extract_uint64",
       "defined_out": [
         "aggregate%extract%4#0",
@@ -12365,14 +12166,14 @@
         "tmp%8#0"
       ]
     },
-    "1693": {
+    "1677": {
       "op": "itxn_field AssetAmount",
       "stack_out": [
         "tmp%6#0",
         "aggregate%extract%4#0"
       ]
     },
-    "1695": {
+    "1679": {
       "op": "dup",
       "defined_out": [
         "aggregate%extract%4#0",
@@ -12385,27 +12186,27 @@
         "aggregate%extract%4#0 (copy)"
       ]
     },
-    "1696": {
+    "1680": {
       "op": "itxn_field AssetReceiver",
       "stack_out": [
         "tmp%6#0",
         "aggregate%extract%4#0"
       ]
     },
-    "1698": {
+    "1682": {
       "op": "swap",
       "stack_out": [
         "aggregate%extract%4#0",
         "tmp%6#0"
       ]
     },
-    "1699": {
+    "1683": {
       "op": "itxn_field XferAsset",
       "stack_out": [
         "aggregate%extract%4#0"
       ]
     },
-    "1701": {
+    "1685": {
       "op": "pushint 4",
       "defined_out": [
         "4",
@@ -12416,13 +12217,13 @@
         "4"
       ]
     },
-    "1703": {
+    "1687": {
       "op": "itxn_field TypeEnum",
       "stack_out": [
         "aggregate%extract%4#0"
       ]
     },
-    "1705": {
+    "1689": {
       "op": "intc_0 // 0",
       "defined_out": [
         "0",
@@ -12433,16 +12234,16 @@
         "0"
       ]
     },
-    "1706": {
+    "1690": {
       "op": "itxn_field Fee",
       "stack_out": [
         "aggregate%extract%4#0"
       ]
     },
-    "1708": {
+    "1692": {
       "op": "itxn_next"
     },
-    "1709": {
+    "1693": {
       "op": "intc 4 // 38100",
       "defined_out": [
         "38100",
@@ -12453,7 +12254,7 @@
         "38100"
       ]
     },
-    "1711": {
+    "1695": {
       "op": "frame_dig -1",
       "defined_out": [
         "38100",
@@ -12466,7 +12267,7 @@
         "deposit#0 (copy)"
       ]
     },
-    "1713": {
+    "1697": {
       "op": "+",
       "defined_out": [
         "aggregate%extract%4#0",
@@ -12477,17 +12278,17 @@
         "inner_txn_params%2%%param_Amount_idx_0#0"
       ]
     },
-    "1714": {
+    "1698": {
       "op": "itxn_field Amount",
       "stack_out": [
         "aggregate%extract%4#0"
       ]
     },
-    "1716": {
+    "1700": {
       "op": "itxn_field Receiver",
       "stack_out": []
     },
-    "1718": {
+    "1702": {
       "op": "intc_1 // 1",
       "defined_out": [
         "1"
@@ -12496,27 +12297,27 @@
         "1"
       ]
     },
-    "1719": {
+    "1703": {
       "op": "itxn_field TypeEnum",
       "stack_out": []
     },
-    "1721": {
+    "1705": {
       "op": "intc_0 // 0",
       "stack_out": [
         "0"
       ]
     },
-    "1722": {
+    "1706": {
       "op": "itxn_field Fee",
       "stack_out": []
     },
-    "1724": {
+    "1708": {
       "op": "itxn_submit"
     },
-    "1725": {
+    "1709": {
       "op": "b refund_after_if_else@6"
     },
-    "1728": {
+    "1712": {
       "subroutine": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.reserves",
       "params": {
         "pool#0": "bytes"
@@ -12525,7 +12326,7 @@
       "stack_in": [],
       "op": "proto 1 1"
     },
-    "1731": {
+    "1715": {
       "op": "intc_0 // 0",
       "defined_out": [
         "0"
@@ -12534,7 +12335,7 @@
         "0"
       ]
     },
-    "1732": {
+    "1716": {
       "op": "bytec_2 // \"tm\"",
       "defined_out": [
         "\"tm\"",
@@ -12545,7 +12346,7 @@
         "\"tm\""
       ]
     },
-    "1733": {
+    "1717": {
       "op": "app_global_get_ex",
       "defined_out": [
         "maybe_exists%0#0",
@@ -12556,14 +12357,14 @@
         "maybe_exists%0#0"
       ]
     },
-    "1734": {
+    "1718": {
       "error": "check GlobalState exists",
       "op": "assert // check GlobalState exists",
       "stack_out": [
         "tm#0"
       ]
     },
-    "1735": {
+    "1719": {
       "op": "frame_dig -1",
       "defined_out": [
         "pool#0 (copy)",
@@ -12574,7 +12375,7 @@
         "pool#0 (copy)"
       ]
     },
-    "1737": {
+    "1721": {
       "op": "dig 1",
       "defined_out": [
         "pool#0 (copy)",
@@ -12587,7 +12388,7 @@
         "tm#0 (copy)"
       ]
     },
-    "1739": {
+    "1723": {
       "op": "pushbytes \"asset_1_reserves\"",
       "defined_out": [
         "\"asset_1_reserves\"",
@@ -12602,7 +12403,7 @@
         "\"asset_1_reserves\""
       ]
     },
-    "1757": {
+    "1741": {
       "op": "app_local_get_ex",
       "defined_out": [
         "has1#0",
@@ -12615,7 +12416,7 @@
         "has1#0"
       ]
     },
-    "1758": {
+    "1742": {
       "op": "uncover 2",
       "defined_out": [
         "has1#0",
@@ -12628,7 +12429,7 @@
         "tm#0"
       ]
     },
-    "1760": {
+    "1744": {
       "op": "frame_dig -1",
       "stack_out": [
         "r1#0",
@@ -12637,7 +12438,7 @@
         "pool#0 (copy)"
       ]
     },
-    "1762": {
+    "1746": {
       "op": "swap",
       "stack_out": [
         "r1#0",
@@ -12646,7 +12447,7 @@
         "tm#0"
       ]
     },
-    "1763": {
+    "1747": {
       "op": "pushbytes \"asset_2_reserves\"",
       "defined_out": [
         "\"asset_2_reserves\"",
@@ -12663,7 +12464,7 @@
         "\"asset_2_reserves\""
       ]
     },
-    "1781": {
+    "1765": {
       "op": "app_local_get_ex",
       "defined_out": [
         "has1#0",
@@ -12678,7 +12479,7 @@
         "has2#0"
       ]
     },
-    "1782": {
+    "1766": {
       "op": "cover 3",
       "defined_out": [
         "has1#0",
@@ -12693,7 +12494,7 @@
         "r2#0"
       ]
     },
-    "1784": {
+    "1768": {
       "op": "swap",
       "stack_out": [
         "has2#0",
@@ -12702,7 +12503,7 @@
         "has1#0"
       ]
     },
-    "1785": {
+    "1769": {
       "op": "bz reserves_bool_false@5",
       "stack_out": [
         "has2#0",
@@ -12710,7 +12511,7 @@
         "r2#0"
       ]
     },
-    "1788": {
+    "1772": {
       "op": "frame_dig 0",
       "stack_out": [
         "has2#0",
@@ -12719,7 +12520,7 @@
         "has2#0"
       ]
     },
-    "1790": {
+    "1774": {
       "op": "bz reserves_bool_false@5",
       "stack_out": [
         "has2#0",
@@ -12727,7 +12528,7 @@
         "r2#0"
       ]
     },
-    "1793": {
+    "1777": {
       "op": "dig 1",
       "defined_out": [
         "has2#0",
@@ -12742,7 +12543,7 @@
         "r1#0 (copy)"
       ]
     },
-    "1795": {
+    "1779": {
       "op": "bz reserves_bool_false@5",
       "stack_out": [
         "has2#0",
@@ -12750,7 +12551,7 @@
         "r2#0"
       ]
     },
-    "1798": {
+    "1782": {
       "op": "dup",
       "defined_out": [
         "has2#0",
@@ -12765,7 +12566,7 @@
         "r2#0 (copy)"
       ]
     },
-    "1799": {
+    "1783": {
       "op": "bz reserves_bool_false@5",
       "stack_out": [
         "has2#0",
@@ -12773,7 +12574,7 @@
         "r2#0"
       ]
     },
-    "1802": {
+    "1786": {
       "op": "intc_1 // 1",
       "defined_out": [
         "and_result%0#0",
@@ -12788,7 +12589,7 @@
         "and_result%0#0"
       ]
     },
-    "1803": {
+    "1787": {
       "error": "no live Tinyman pool",
       "block": "reserves_bool_merge@6",
       "stack_in": [
@@ -12805,7 +12606,7 @@
         "r2#0"
       ]
     },
-    "1804": {
+    "1788": {
       "op": "swap",
       "defined_out": [
         "r1#0"
@@ -12816,7 +12617,7 @@
         "r1#0"
       ]
     },
-    "1805": {
+    "1789": {
       "op": "itob",
       "defined_out": [
         "aggregate%val_as_bytes%0#0"
@@ -12827,7 +12628,7 @@
         "aggregate%val_as_bytes%0#0"
       ]
     },
-    "1806": {
+    "1790": {
       "op": "swap",
       "defined_out": [
         "aggregate%val_as_bytes%0#0",
@@ -12839,7 +12640,7 @@
         "r2#0"
       ]
     },
-    "1807": {
+    "1791": {
       "op": "itob",
       "defined_out": [
         "aggregate%val_as_bytes%0#0",
@@ -12851,7 +12652,7 @@
         "aggregate%val_as_bytes%1#0"
       ]
     },
-    "1808": {
+    "1792": {
       "op": "concat",
       "defined_out": [
         "aggregate%head%1#0"
@@ -12861,14 +12662,14 @@
         "aggregate%head%1#0"
       ]
     },
-    "1809": {
+    "1793": {
       "op": "swap"
     },
-    "1810": {
+    "1794": {
       "retsub": true,
       "op": "retsub"
     },
-    "1811": {
+    "1795": {
       "block": "reserves_bool_false@5",
       "stack_in": [
         "has2#0",
@@ -12886,10 +12687,10 @@
         "and_result%0#0"
       ]
     },
-    "1812": {
+    "1796": {
       "op": "b reserves_bool_merge@6"
     },
-    "1815": {
+    "1799": {
       "subroutine": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.checkPayment",
       "params": {
         "pay#0": "uint64"
@@ -12898,7 +12699,7 @@
       "stack_in": [],
       "op": "proto 1 0"
     },
-    "1818": {
+    "1802": {
       "op": "frame_dig -1",
       "defined_out": [
         "pay#0 (copy)"
@@ -12907,7 +12708,7 @@
         "pay#0 (copy)"
       ]
     },
-    "1820": {
+    "1804": {
       "op": "gtxns Receiver",
       "defined_out": [
         "tmp%0#0"
@@ -12916,7 +12717,7 @@
         "tmp%0#0"
       ]
     },
-    "1822": {
+    "1806": {
       "op": "global CurrentApplicationAddress",
       "defined_out": [
         "tmp%0#0",
@@ -12927,7 +12728,7 @@
         "tmp%1#0"
       ]
     },
-    "1824": {
+    "1808": {
       "op": "==",
       "defined_out": [
         "tmp%2#0"
@@ -12936,18 +12737,18 @@
         "tmp%2#0"
       ]
     },
-    "1825": {
+    "1809": {
       "error": "payment must go to the app",
       "op": "assert // payment must go to the app",
       "stack_out": []
     },
-    "1826": {
+    "1810": {
       "op": "frame_dig -1",
       "stack_out": [
         "pay#0 (copy)"
       ]
     },
-    "1828": {
+    "1812": {
       "op": "gtxns Sender",
       "defined_out": [
         "tmp%3#0"
@@ -12956,7 +12757,7 @@
         "tmp%3#0"
       ]
     },
-    "1830": {
+    "1814": {
       "op": "txn Sender",
       "defined_out": [
         "tmp%3#0",
@@ -12967,7 +12768,7 @@
         "tmp%4#0"
       ]
     },
-    "1832": {
+    "1816": {
       "op": "==",
       "defined_out": [
         "tmp%5#0"
@@ -12976,18 +12777,18 @@
         "tmp%5#0"
       ]
     },
-    "1833": {
+    "1817": {
       "error": "payment must come from the caller",
       "op": "assert // payment must come from the caller",
       "stack_out": []
     },
-    "1834": {
+    "1818": {
       "op": "frame_dig -1",
       "stack_out": [
         "pay#0 (copy)"
       ]
     },
-    "1836": {
+    "1820": {
       "op": "gtxns CloseRemainderTo",
       "defined_out": [
         "tmp%6#0"
@@ -12996,7 +12797,7 @@
         "tmp%6#0"
       ]
     },
-    "1838": {
+    "1822": {
       "op": "global ZeroAddress",
       "defined_out": [
         "tmp%6#0",
@@ -13007,7 +12808,7 @@
         "tmp%7#0"
       ]
     },
-    "1840": {
+    "1824": {
       "op": "==",
       "defined_out": [
         "tmp%8#0"
@@ -13016,18 +12817,18 @@
         "tmp%8#0"
       ]
     },
-    "1841": {
+    "1825": {
       "error": "no close",
       "op": "assert // no close",
       "stack_out": []
     },
-    "1842": {
+    "1826": {
       "op": "frame_dig -1",
       "stack_out": [
         "pay#0 (copy)"
       ]
     },
-    "1844": {
+    "1828": {
       "op": "gtxns RekeyTo",
       "defined_out": [
         "tmp%9#0"
@@ -13036,7 +12837,7 @@
         "tmp%9#0"
       ]
     },
-    "1846": {
+    "1830": {
       "op": "global ZeroAddress",
       "defined_out": [
         "tmp%10#0",
@@ -13047,7 +12848,7 @@
         "tmp%10#0"
       ]
     },
-    "1848": {
+    "1832": {
       "op": "==",
       "defined_out": [
         "tmp%11#0"
@@ -13056,16 +12857,58 @@
         "tmp%11#0"
       ]
     },
-    "1849": {
+    "1833": {
       "error": "no rekey",
       "op": "assert // no rekey",
       "stack_out": []
     },
-    "1850": {
+    "1834": {
       "retsub": true,
       "op": "retsub"
     },
-    "1851": {
+    "1835": {
+      "subroutine": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.noRekey",
+      "params": {},
+      "block": "noRekey",
+      "stack_in": [],
+      "op": "txn RekeyTo",
+      "defined_out": [
+        "tmp%0#0"
+      ],
+      "stack_out": [
+        "tmp%0#0"
+      ]
+    },
+    "1837": {
+      "op": "global ZeroAddress",
+      "defined_out": [
+        "tmp%0#0",
+        "tmp%1#0"
+      ],
+      "stack_out": [
+        "tmp%0#0",
+        "tmp%1#0"
+      ]
+    },
+    "1839": {
+      "op": "==",
+      "defined_out": [
+        "tmp%2#0"
+      ],
+      "stack_out": [
+        "tmp%2#0"
+      ]
+    },
+    "1840": {
+      "error": "no rekey",
+      "op": "assert // no rekey",
+      "stack_out": []
+    },
+    "1841": {
+      "retsub": true,
+      "op": "retsub"
+    },
+    "1842": {
       "subroutine": "smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.checkExpiry",
       "params": {
         "expiresAt#0": "uint64"
@@ -13074,7 +12917,7 @@
       "stack_in": [],
       "op": "proto 1 0"
     },
-    "1854": {
+    "1845": {
       "op": "global LatestTimestamp",
       "defined_out": [
         "now#0"
@@ -13083,7 +12926,7 @@
         "now#0"
       ]
     },
-    "1856": {
+    "1847": {
       "op": "frame_dig -1",
       "defined_out": [
         "expiresAt#0 (copy)",
@@ -13094,7 +12937,7 @@
         "expiresAt#0 (copy)"
       ]
     },
-    "1858": {
+    "1849": {
       "op": "dig 1",
       "defined_out": [
         "expiresAt#0 (copy)",
@@ -13107,7 +12950,7 @@
         "now#0 (copy)"
       ]
     },
-    "1860": {
+    "1851": {
       "op": ">",
       "defined_out": [
         "now#0",
@@ -13118,14 +12961,14 @@
         "tmp%1#0"
       ]
     },
-    "1861": {
+    "1852": {
       "error": "expiry must be in the future",
       "op": "assert // expiry must be in the future",
       "stack_out": [
         "now#0"
       ]
     },
-    "1862": {
+    "1853": {
       "op": "pushint 2592000",
       "defined_out": [
         "2592000",
@@ -13136,7 +12979,7 @@
         "2592000"
       ]
     },
-    "1867": {
+    "1858": {
       "op": "+",
       "defined_out": [
         "tmp%2#0"
@@ -13145,14 +12988,14 @@
         "tmp%2#0"
       ]
     },
-    "1868": {
+    "1859": {
       "op": "frame_dig -1",
       "stack_out": [
         "tmp%2#0",
         "expiresAt#0 (copy)"
       ]
     },
-    "1870": {
+    "1861": {
       "op": ">=",
       "defined_out": [
         "tmp%3#0"
@@ -13161,12 +13004,12 @@
         "tmp%3#0"
       ]
     },
-    "1871": {
+    "1862": {
       "error": "expiry more than 30 days ahead",
       "op": "assert // expiry more than 30 days ahead",
       "stack_out": []
     },
-    "1872": {
+    "1863": {
       "retsub": true,
       "op": "retsub"
     }

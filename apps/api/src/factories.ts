@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { sameProgram } from '@qwoop/market'
 import v1Spec from '@qwoop/contracts/artifacts/qwoop_factory/QwoopFactory.arc56.json' with { type: 'json' }
 import v2Spec from '@qwoop/contracts/artifacts/qwoop_factory_v2/QwoopFactoryV2.arc56.json' with { type: 'json' }
 import type algosdk from 'algosdk'
@@ -37,8 +38,7 @@ export const sha256Hex = (b: Uint8Array): string => createHash('sha256').update(
 
 /** The version whose artifact has exactly this approval program, or null when none has. */
 export function factoryKindOf(approval: Uint8Array, known: readonly FactoryKind[] = FACTORY_KINDS): FactoryKind | null {
-  const h = sha256Hex(approval)
-  return known.find((k) => sha256Hex(Buffer.from(k.approvalBase64, 'base64')) === h) ?? null
+  return known.find((k) => sameProgram(approval, k.approvalBase64)) ?? null
 }
 
 /** The kind of a version this build knows. */

@@ -3,6 +3,8 @@ import type { QwoopDb } from '@qwoop/db'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { type RawBuilder, sql } from 'kysely'
 import { z } from 'zod'
+import { notHidden } from '../moderation.js'
+import { uint } from '../schemas.js'
 import { textProblem } from '@qwoop/market'
 import { factoryField, resolveFactory } from '../launch.js'
 import { SESSION_COOKIE, sessionAddress } from '../session.js'
@@ -17,8 +19,12 @@ import { address } from './public.js'
 
 export const CALL_MAX = 280
 export const NOT_HOLDING = 'Buy first, then post a call.'
-const uint = z.coerce.bigint().min(0n)
+/** An id as Postgres's bigint holds it: a bigger one would be a database error (500), not a 400. */
 const uuid = z.string().uuid()
+/** The deepest the "top" tab pages (a day's best calls): an offset costs every row before it. */
+export const TOP_MAX_OFFSET = 500
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const badCursor = () => Object.assign(new Error('invalid_cursor'), { statusCode: 400 })
 
 /** Control characters and the bidi overrides that can disguise text; newlines stay, at most one blank line. */
 export function cleanBody(raw: string): string {
@@ -33,12 +39,6 @@ export function cleanBody(raw: string): string {
     .trim()
 }
 
-/** Hidden when the latest hide/unhide in the public moderation log is a hide (the theses' rule), for the post or its writer. */
-export const notHidden = sql<boolean>`not exists (
-    select 1 from qwoop.moderation m where m.action = 'hide'
-      and ((m.target = 'post' and m.target_id = p.id::text) or (m.target = 'account' and m.target_id = p.author))
-      and m.created_at = (select max(m2.created_at) from qwoop.moderation m2
-                          where m2.target = m.target and m2.target_id = m.target_id and m2.action in ('hide', 'unhide')))`
 
 interface CallRow {
   id: string
@@ -92,14 +92,23 @@ interface Query {
   limit: number
 }
 
-function parseCursor(tab: Tab, cursor: string | undefined): { offset: number } | { at: Date; id: string } | null {
+/**
+ * A feed cursor as the API wrote it (`next`), or a 400: "o<offset>" on the top tab, at most
+ * TOP_MAX_OFFSET, else "<ms>_<uuid>" with a real time and a real UUID (anything else would reach
+ * Postgres as a bad cast, a 500).
+ */
+export function parseCursor(tab: Tab, cursor: string | undefined): { offset: number } | { at: Date; id: string } | null {
   if (cursor === undefined || cursor === '') return null
   if (tab === 'top') {
-    const m = /^o(\d{1,5})$/.exec(cursor)
-    return m ? { offset: Number(m[1]) } : null
+    const m = /^o(\d{1,4})$/.exec(cursor)
+    if (m === null || Number(m[1]) > TOP_MAX_OFFSET) throw badCursor()
+    return { offset: Number(m[1]) }
   }
   const m = /^(\d{10,16})_([0-9a-f-]{36})$/.exec(cursor)
-  return m ? { at: new Date(Number(m[1])), id: m[2]! } : null
+  if (m === null) throw badCursor()
+  const at = new Date(Number(m[1]))
+  if (Number.isNaN(at.getTime()) || !UUID.test(m[2]!)) throw badCursor()
+  return { at, id: m[2]! }
 }
 
 export async function loadCalls(db: QwoopDb, q: Query): Promise<{ calls: CallItem[]; next: string | null }> {
@@ -135,7 +144,7 @@ export async function loadCalls(db: QwoopDb, q: Query): Promise<{ calls: CallIte
   const rows = r.rows.slice(0, q.limit)
   const positions = await positionsFor(db, rows.map((x) => ({ address: x.author, factory: x.factory_app_id, launchId: x.launch_id })))
   const last = rows.at(-1)
-  const next = !more || last === undefined ? null : q.tab === 'top' ? `o${offset + rows.length}` : `${last.created_at.getTime()}_${last.id}`
+  const next = !more || last === undefined ? null : q.tab === 'top' ? (offset + rows.length >= TOP_MAX_OFFSET ? null : `o${offset + rows.length}`) : `${last.created_at.getTime()}_${last.id}`
   return {
     next,
     calls: rows.map((x) => ({
@@ -154,6 +163,20 @@ export async function loadCalls(db: QwoopDb, q: Query): Promise<{ calls: CallIte
       position: positions.get(positionKey(x.author, x.factory_app_id, x.launch_id)) ?? null,
     })),
   }
+}
+
+/**
+ * The author of a call the feed shows (loadCalls' rules: a top-level post, its writer not banned, neither
+ * hidden, its launch indexed), or null. One row by its key: the like route needs no prices or positions.
+ */
+export async function shownCallAuthor(db: QwoopDb, id: string): Promise<string | null> {
+  const r = await sql<{ author: string }>`
+    select p.author from qwoop.posts p
+    join qwoop.accounts a on a.address = p.author
+    join qwoop.launches l on l.factory_app_id = p.factory_app_id and l.launch_id = p.launch_id
+    join qwoop.curves c on c.factory_app_id = p.factory_app_id and c.launch_id = p.launch_id
+    where p.id = ${id}::uuid and p.parent_id is null and a.banned_at is null and ${notHidden}`.execute(db)
+  return r.rows[0]?.author ?? null
 }
 
 function publicCache(reply: FastifyReply, me: string | null, seconds: number): void {
@@ -177,7 +200,8 @@ export const callsRoutes: FastifyPluginAsync = async (app) => {
   const { db } = app.deps
   const factories = app.deps.config.factoryAppIds
 
-  app.get('/calls', async (req, reply) => {
+  // its own limit under the global one: every read runs the feed query (likes, positions, prices)
+  app.get('/calls', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) => {
     const q = feedQuery.parse(req.query)
     const factory = q.launchId !== undefined ? resolveFactory(factories, q.factory) : undefined
     const me = req.cookies[SESSION_COOKIE] !== undefined ? await sessionAddress(db, req) : null
@@ -205,7 +229,7 @@ export const callsMeRoutes: FastifyPluginAsync = async (app) => {
     req.caller = who
   })
 
-  app.get('/calls/following', async (req) => {
+  app.get('/calls/following', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
     const q = feedQuery.omit({ tab: true }).parse(req.query)
     const factory = q.launchId !== undefined ? resolveFactory(factories, q.factory) : undefined
     return loadCalls(db, { ...q, factory, tab: 'following', me: req.caller })
@@ -250,15 +274,18 @@ export const callsMeRoutes: FastifyPluginAsync = async (app) => {
   const likes = async (id: string) =>
     (await db.selectFrom('reactions').select(sql<number>`count(*)::int`.as('n')).where('post_id', '=', id).where('kind', '=', 'like').executeTakeFirstOrThrow()).n
 
-  app.post('/calls/:id/like', async (req, reply) => {
+  // likes order the top tab: a limit of their own, and none on one's own call
+  const likeLimit = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }
+  app.post('/calls/:id/like', likeLimit, async (req, reply) => {
     const { id } = z.object({ id: uuid }).parse(req.params)
-    const { calls } = await loadCalls(db, { tab: 'all', me: req.caller, ids: [id], limit: 1 })
-    if (calls.length === 0) return reply.code(404).send({ error: 'call_not_found' })
+    const author = await shownCallAuthor(db, id)
+    if (author === null) return reply.code(404).send({ error: 'call_not_found' })
+    if (author === req.caller) return reply.code(400).send({ error: 'like_own_call', message: 'You cannot like your own call.' })
     await db.insertInto('reactions').values({ post_id: id, address: req.caller, kind: 'like', created_at: new Date() }).onConflict((oc) => oc.columns(['post_id', 'address', 'kind']).doNothing()).execute()
     return { liked: true, likes: await likes(id) }
   })
 
-  app.delete('/calls/:id/like', async (req) => {
+  app.delete('/calls/:id/like', likeLimit, async (req) => {
     const { id } = z.object({ id: uuid }).parse(req.params)
     await db.deleteFrom('reactions').where('post_id', '=', id).where('address', '=', req.caller).where('kind', '=', 'like').execute()
     return { liked: false, likes: await likes(id) }

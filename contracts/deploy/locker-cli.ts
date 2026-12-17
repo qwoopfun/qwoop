@@ -17,9 +17,14 @@ import { APP_ACCOUNT_MBR, deployLocker } from './locker'
  *
  * Mainnet is refused: this script is for LocalNet and the private testnet rehearsal only. A
  * mainnet deploy needs --yes-mainnet AND QWOOP_MAINNET_OK=1 (the owner's explicit OK), and even
- * then it refuses to overwrite deployments/locker-mainnet.json without --force.
- * Writes deploy/deployments/locker-<network>.json (app id, address, code hash, git commit).
+ * then it refuses to overwrite deployments/locker-v2-mainnet.json without --force.
+ * Writes deploy/deployments/locker-v2-<network>.json (app id, address, code hash, git commit).
+ * Version 1 (qwoop-locker/1, testnet app 781582293) keeps its own record, locker-testnet.json: a
+ * new version is a new app, never a replacement of the old one's record.
  */
+
+/** The version this script deploys; the record's file name carries it. */
+const VERSION = 'qwoop-locker/2'
 
 /** Create fee + the app account MBR + the funding fee, with room to spare. */
 const MIN_DEPLOYER_SPENDABLE = 200_000n
@@ -40,9 +45,9 @@ const algorand =
   network === 'localnet' ? AlgorandClient.defaultLocalNet() : network === 'testnet' ? AlgorandClient.testNet() : AlgorandClient.mainNet()
 
 async function main() {
-  const outFile = new URL(`./deployments/locker-${network}.json`, import.meta.url)
+  const outFile = new URL(`./deployments/locker-v2-${network}.json`, import.meta.url)
   if (network !== 'localnet' && existsSync(outFile) && !process.argv.includes('--force')) {
-    throw new Error(`deployments/locker-${network}.json already exists: a locker was deployed. Refused (pass --force to deploy a new one on purpose)`)
+    throw new Error(`deployments/locker-v2-${network}.json already exists: a locker v2 was deployed. Refused (pass --force to deploy a new one on purpose)`)
   }
   const git = gitState()
   if (git.dirty) console.warn(`warning: the worktree is not clean; the record will say dirty: true for commit ${git.commit}`)
@@ -69,11 +74,12 @@ async function main() {
   // read back what is on chain before anything is announced
   const acct = await algorand.account.getInformation(locker.appAddress)
   if (acct.balance.microAlgo !== APP_ACCOUNT_MBR) throw new Error(`locker account holds ${acct.balance.microAlgo}, expected ${APP_ACCOUNT_MBR}`)
-  if ((await locker.send.version()).return !== 'qwoop-locker/1') throw new Error('locker version mismatch')
+  if ((await locker.send.version()).return !== VERSION) throw new Error(`locker version mismatch: expected ${VERSION}`)
   const code = await verifyCode(locker.appId)
 
   const out = {
     network,
+    version: VERSION,
     deployedAt: new Date().toISOString(),
     startRound: startRound.toString(),
     deployer: deployer.toString(),

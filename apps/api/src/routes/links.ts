@@ -1,6 +1,7 @@
 import type { QwoopDb } from '@qwoop/db'
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
+import { assetIdField } from '../schemas.js'
 import { sessionAddress } from '../session.js'
 import { TG_USER, X_HANDLE, cleanWebsite, handleOf } from './profiles.js'
 import { cache } from './public.js'
@@ -67,7 +68,7 @@ export async function linksEditor(db: QwoopDb, assetId: bigint): Promise<string 
   return asset.creator
 }
 
-const assetParam = z.object({ assetId: z.coerce.bigint().min(1n) })
+const assetParam = z.object({ assetId: assetIdField })
 /** The links a form sends: left out, the stored value stays; null or "" clears it. */
 export const linksBody = z.object({
   website: z.string().max(200).nullable().optional(),
@@ -106,12 +107,13 @@ export function cleanLinks(d: z.infer<typeof linksBody>): { set: Partial<TokenLi
 }
 
 /** Stores a token's links (only the ones in `set`), as set by `who`. */
-export async function writeTokenLinks(db: QwoopDb, assetId: bigint, set: Partial<TokenLinks>, who: string): Promise<void> {
+export async function writeTokenLinks(db: QwoopDb, assetId: bigint, set: Partial<TokenLinks>, who: string, o: { keep?: boolean } = {}): Promise<void> {
   const now = new Date()
   await db
     .insertInto('token_links')
     .values({ asset_id: assetId, ...set, updated_by: who, updated_at: now })
-    .onConflict((oc) => oc.column('asset_id').doUpdateSet({ ...set, updated_by: who, updated_at: now }))
+    // keep: links already saved stay as they are (a launch's links written after a late confirmation)
+    .onConflict((oc) => (o.keep ? oc.column('asset_id').doNothing() : oc.column('asset_id').doUpdateSet({ ...set, updated_by: who, updated_at: now })))
     .execute()
 }
 

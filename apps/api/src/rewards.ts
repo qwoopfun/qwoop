@@ -11,9 +11,8 @@ import {
   effectiveRoots,
   toHex,
 } from '@qwoop/market'
-import rewardsV2Spec from '@qwoop/contracts/artifacts/qwoop_rewards_v2/QwoopRewardsV2.arc56.json' with { type: 'json' }
 import type algosdk from 'algosdk'
-import { type RetryOptions, sameProgram, withRetry } from './startup.js'
+import { isNotFound } from './algod.js'
 
 /** What /v1/rewards/:address returns: everything the claim card needs. */
 export interface RewardsView {
@@ -101,8 +100,7 @@ export class RewardsService {
       for (const b of v) n = (n << 8n) | BigInt(b)
       return { claimed: n, firstClaim: false }
     } catch (e) {
-      const status = (e as { response?: { status?: number } }).response?.status
-      if (status === 404) return { claimed: 0n, firstClaim: true }
+      if (isNotFound(e)) return { claimed: 0n, firstClaim: true }
       throw e
     }
   }
@@ -316,18 +314,4 @@ export class RewardsSet {
     const all = await Promise.all(this.services.map(async (s) => ({ appId: s.appId, args: await s.claimArgs(address) })))
     return all.filter((c): c is { appId: bigint; args: ClaimArgs } => c.args !== null)
   }
-}
-
-/**
- * Before serving: QWOOP_REWARDS_V2_APP_ID must be this build's QwoopRewardsV2. A wrong id would have
- * the API build claims to another app and read its lookalike state as the cashback. Throws with the reason.
- */
-export async function rewardsV2StartupCheck(algod: Pick<algosdk.Algodv2, 'getApplicationByID'>, appId: bigint, retry?: RetryOptions): Promise<void> {
-  let approval: Uint8Array | undefined
-  try {
-    approval = (await withRetry(() => algod.getApplicationByID(appId).do(), retry)).params?.approvalProgram
-  } catch (e) {
-    throw new Error(`rewards v2 ${appId} (QWOOP_REWARDS_V2_APP_ID) could not be read from the node: ${(e as Error).message}`)
-  }
-  if (approval === undefined || !sameProgram(approval, rewardsV2Spec.byteCode!.approval)) throw new Error(`rewards v2 ${appId} (QWOOP_REWARDS_V2_APP_ID) runs other code than this build's QwoopRewardsV2 artifact`)
 }

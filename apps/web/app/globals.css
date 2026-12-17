@@ -1003,6 +1003,13 @@ span.pera-flag { cursor: help; }
 .chart-nav-gap { width: 6px; }
 @media (hover: none) { .chart-nav { opacity: .85; bottom: 30px; } .chart-nav button { width: 30px; height: 30px; } }
 .chart-marks { position: absolute; inset: 0; pointer-events: none; }
+/* the limit line's grab strip (components/Chart.tsx): the chart draws the line, this 28 px strip over it takes the drag */
+.limit-grab { position: absolute; top: 0; left: 0; height: 28px; z-index: 2; cursor: ns-resize; touch-action: none; user-select: none; -webkit-user-select: none; visibility: hidden; --lg: var(--up); }
+.limit-grab.sell { --lg: var(--dn); }
+.limit-grab-tab { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); padding: 2px 8px 2px 20px; border-radius: 99px; font-size: 11px; font-weight: 800; line-height: 16px; color: var(--bg); background: var(--lg); box-shadow: 0 0 0 2px var(--bg); transition: transform .12s ease, box-shadow .12s ease; }
+.limit-grab-tab::before { content: ''; position: absolute; left: 8px; top: 4px; width: 6px; height: 8px; border-top: 2px solid currentColor; border-bottom: 2px solid currentColor; }
+.limit-grab:hover .limit-grab-tab, .limit-grab.on .limit-grab-tab { transform: translateY(-50%) scale(1.08); box-shadow: 0 0 0 2px var(--bg), 0 0 0 5px color-mix(in srgb, var(--lg) 35%, transparent); }
+@media (prefers-reduced-motion: reduce) { .limit-grab-tab { transition: none; } }
 .cmark { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; z-index: 1; }
 .cmark:hover, .cmark:focus-within { z-index: 3; }
 .cmark-btn { position: relative; display: block; width: 24px; height: 24px; padding: 0; border-radius: 50%; box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--sky); transition: transform .15s ease; }
@@ -1246,6 +1253,21 @@ a.ntb:hover { border-color: var(--up); }
 .tag.comp-utility { color: var(--up); background: rgba(61, 255, 176, .1); }
 .tag.comp-meme { color: var(--warn); background: rgba(255, 197, 61, .1); }
 
+/* governance (/vote) */
+.gov-power { font-size: 38px; font-weight: 1000; letter-spacing: -.03em; color: var(--up); margin: 4px 0 6px; }
+.gov-body { white-space: pre-wrap; line-height: 1.5; }
+.gov-options { display: grid; gap: 10px; list-style: none; padding: 0; margin: 8px 0 12px; }
+.gov-options li { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 14px; border-radius: 12px; background: var(--s2); overflow: hidden; }
+.gov-options li.mine { outline: 1px solid var(--up); }
+.gov-bar { position: absolute; inset: 0 auto 0 0; background: rgba(61, 255, 176, .12); pointer-events: none; }
+.gov-label { position: relative; flex: 1; font-weight: 700; min-width: 140px; }
+.gov-num { position: relative; color: var(--mut); font-size: 14px; white-space: nowrap; }
+.gov-options .btn { position: relative; }
+.gov-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+.gov-table th, .gov-table td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+.gov-table th { color: var(--mut); font-weight: 600; }
+.gov .panel { margin-top: 14px; }
+.gov .page-head + .fine { margin-bottom: 4px; }
 /* /vestige: paste a Vestige link or an asset ID */
 .vj { margin-top: 22px; }
 .vj label { display: block; font-weight: 800; margin-bottom: 8px; }

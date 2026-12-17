@@ -1,6 +1,7 @@
 'use client'
 
 import { cleanLabel } from '@qwoop/market'
+import type { Algodv2 } from 'algosdk'
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type MarketToken, NETWORK } from '@/lib/api'
@@ -14,6 +15,7 @@ import {
   EXPIRY_PRESETS,
   MIN_LIMIT_PRICE,
   MIN_ORDER_ALGO,
+  OPT_IN_COST,
   ORDER_FEE_BPS,
   PLACE_COST,
   PRICE_MAX_DECIMALS,
@@ -33,6 +35,7 @@ import {
   sellMinOut,
 } from '@/lib/orders'
 import type { OrdersMarket } from '@/lib/ordersGuard'
+import { type LimitDraftApi, type LimitOrderLine } from '@/lib/limitLine'
 import { GroupRefused } from '@/lib/refused'
 import { maxBuyText, useAlgoBalance } from '@/lib/useAlgoBalance'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
@@ -64,13 +67,15 @@ function OrderTxNote({ tx, done }: { tx: Tx; done: string }) {
 /**
  * The token's decimals and its Tinyman v2 pool, read from a public node (lib/ordersGuard.ts, loaded
  * with algosdk here, not with the page), never from the API: they set the order's minimum out. LocalNet
- * has no public node, so there (and only there) the API's numbers stand in, as for every other trade.
+ * has no public node, so there (and only there) the API's numbers stand in, as for every other trade,
+ * and whether the orders contract holds the token is asked of the wallet's own algod.
  */
-async function readMarket(t: MarketToken): Promise<OrdersMarket> {
+async function readMarket(t: MarketToken, algod?: Algodv2 | null): Promise<OrdersMarket> {
   if (NETWORK === 'localnet') {
     if (t.decimals === null) throw new GroupRefused('The token could not be read. Nothing was sent.')
     const pool = t.reserveAlgo !== null && t.reserveAsset !== null ? { reserveAlgo: BigInt(t.reserveAlgo), reserveAsset: BigInt(t.reserveAsset), feeBps: TINYMAN_FEE_BPS } : null
-    return { decimals: t.decimals, pool }
+    const appOptedIn = algod ? await (await import('@/lib/ordersGuard')).readAppOptedInVia(algod, BigInt(t.assetId)) : undefined
+    return { decimals: t.decimals, pool, ...(appOptedIn !== undefined ? { appOptedIn } : {}) }
   }
   const { readOrdersMarket } = await import('@/lib/ordersGuard')
   return readOrdersMarket(NETWORK, BigInt(t.assetId)).catch((e) => {
@@ -87,14 +92,19 @@ async function readMarket(t: MarketToken): Promise<OrdersMarket> {
  * the pool could fill right now is signed with a minimum out of at least 99% of the pool's quote
  * (lib/orders.ts protectMinOut): a price typed through the market fills at about the market price,
  * never at whatever a bot sandwiching the fill leaves it.
+ *
+ * The side and the price live in the page's limit draft (lib/limitLine.ts), shared with the chart: the
+ * chart draws the price as a line the user can drag, and a drag writes the price field.
  */
-export function LimitOrderPanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: string | null; onDone: () => void }) {
+export function LimitOrderPanel({ t, buyHeld, onDone, limit }: { t: MarketToken; buyHeld: string | null; onDone: () => void; limit: LimitDraftApi }) {
   const { activeAddress, algodClient } = useWallet()
   const falcon = useIsFalcon()
   const tx = useTx()
-  const [side, setSide] = useState<'buy' | 'sell'>('buy')
+  const { draft, dispatch } = limit
+  const { side, price } = draft
+  const setPrice = useCallback((text: string) => dispatch({ type: 'type', text }), [dispatch])
+  const setSide = (s: 'buy' | 'sell') => dispatch({ type: 'side', side: s })
   const [amount, setAmount] = useState('')
-  const [price, setPrice] = useState('')
   const [expiry, setExpiry] = useState(DEFAULT_EXPIRY)
   const [held, setHeld] = useState<bigint | null>(null)
   const [bump, setBump] = useState(0)
@@ -103,15 +113,17 @@ export function LimitOrderPanel({ t, buyHeld, onDone }: { t: MarketToken; buyHel
   // the token as the chain has it, read again every 15 s while the page is visible
   const [chain, setChain] = useState<OrdersMarket | 'failed' | null>(null)
   const tRef = useRef(t)
+  const algodRef = useRef(algodClient)
   useEffect(() => {
     tRef.current = t
-  }, [t])
+    algodRef.current = algodClient
+  }, [t, algodClient])
   useEffect(() => {
     let live = true
     setChain(null)
     const load = () => {
       if (document.visibilityState !== 'visible') return
-      readMarket(tRef.current).then(
+      readMarket(tRef.current, algodRef.current).then(
         (m) => live && setChain(m),
         () => live && setChain((c) => (c === null ? 'failed' : c)),
       )
@@ -126,9 +138,21 @@ export function LimitOrderPanel({ t, buyHeld, onDone }: { t: MarketToken; buyHel
   const onChain = chain !== null && chain !== 'failed' ? chain : null
   const decimals = onChain?.decimals ?? null
   const pool = onChain?.pool ?? null
+  // the first order on a token pays the orders contract's opt-in to it (qwoop-orders/2): known only once read
+  const firstOnToken = onChain?.appOptedIn === false
   // the pool's own price, from its reserves on chain (not the API's last price)
   const market = pool !== null && decimals !== null ? poolPrice(pool, decimals) : null
   const tooSmall = market !== null && market < MIN_LIMIT_PRICE
+  // the chart turns the side when the line is dragged across this price
+  useEffect(() => {
+    dispatch({ type: 'market', market })
+  }, [dispatch, market])
+  // the amount is ALGO on a buy and tokens on a sell: a side turned on the chart starts it again
+  const lastSide = useRef(side)
+  useEffect(() => {
+    if (lastSide.current !== side) setAmount('')
+    lastSide.current = side
+  }, [side])
 
   const loadBalance = useCallback(async () => {
     if (!activeAddress || !algodClient) return setHeld(null)
@@ -148,6 +172,16 @@ export function LimitOrderPanel({ t, buyHeld, onDone }: { t: MarketToken; buyHel
     if (price === '' && market !== null && market > 0) setPrice(plainPrice(market))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [market])
+
+  // the wallet's open orders on this token go on the chart too (thin lines); none without a wallet
+  const onRows = useCallback(
+    (rows: readonly AccountOrderRow[]) =>
+      dispatch({ type: 'orders', orders: rows.flatMap((o): LimitOrderLine[] => (o.decimals === null ? [] : [{ id: o.orderId, side: o.side, price: orderPrice(o, o.decimals) }])) }),
+    [dispatch],
+  )
+  useEffect(() => {
+    if (!activeAddress) dispatch({ type: 'orders', orders: [] })
+  }, [activeAddress, dispatch])
 
   const { reset, phase } = tx
   useEffect(() => {
@@ -197,7 +231,7 @@ export function LimitOrderPanel({ t, buyHeld, onDone }: { t: MarketToken; buyHel
     const r = await tx.run(
       'placeOrder',
       async () => {
-        const m = await readMarket(t)
+        const m = await readMarket(t, algodClient)
         if (m.decimals !== typed.decimals) throw new GroupRefused("The token's decimals on chain are not the ones shown. Nothing was sent; check the order again.")
         if (m.pool === null) throw new GroupRefused('This token has no Tinyman v2 pool for an order to fill on. Nothing was sent.')
         const final = protectMinOut(typed.userMinOut, fillQuote(typed.side, typed.inBase, m.pool)).minOut
@@ -265,14 +299,14 @@ export function LimitOrderPanel({ t, buyHeld, onDone }: { t: MarketToken; buyHel
           )}
         </span>
         <span className="pay-row">
-          <input id={`lo-px-${t.assetId}`} inputMode="decimal" placeholder="0" autoComplete="off" value={price} onChange={(e) => setPrice(e.target.value.replace(',', '.').replace(/[^0-9.]/g, ''))} aria-label="Price in ALGO per token" />
+          <input id={`lo-px-${t.assetId}`} inputMode="decimal" placeholder="0" autoComplete="off" value={price} onChange={(e) => setPrice(e.target.value)} aria-label="Price in ALGO per token" />
           <b>ALGO</b>
         </span>
       </div>
       {market !== null && (
         <div className="preset-row" role="group" aria-label="Price presets">
           {(side === 'buy' ? [-5, -10, -25, -50] : [5, 10, 25, 100]).map((pct) => (
-            <button key={pct} type="button" onClick={() => setPrice(plainPrice(market * (1 + pct / 100)))}>
+            <button key={pct} type="button" onClick={() => dispatch({ type: 'preset', market, pct })}>
               {pct > 0 ? `+${pct}%` : `${pct}%`}
             </button>
           ))}
@@ -296,6 +330,12 @@ export function LimitOrderPanel({ t, buyHeld, onDone }: { t: MarketToken; buyHel
         <dd>on the fill only; cancelling is free</dd>
         <dt title={`${fmtAlgo(Number(DEFAULT_BOX_MBR) / 1e6)} ALGO for the order's storage comes back when it closes; ${fmtAlgo(Number(EXEC_DEPOSIT) / 1e6)} ALGO pays whoever fills or expires it, and comes back if you cancel`}>Deposit</dt>
         <dd>{fmtAlgo(Number(PLACE_COST) / 1e6)} ALGO, mostly back</dd>
+        {firstOnToken && (
+          <>
+            <dt title="The orders contract must hold a token before it can take orders on it. Algorand keeps 0.1 ALGO in the contract for that holding, for good: it does not come back when the order closes">First order on this token</dt>
+            <dd>+{fmtAlgo(Number(OPT_IN_COST) / 1e6)} ALGO, once, not refunded</dd>
+          </>
+        )}
         <dt>Expires</dt>
         <dd>{fmtWhen(until)}</dd>
       </dl>
@@ -307,6 +347,11 @@ export function LimitOrderPanel({ t, buyHeld, onDone }: { t: MarketToken; buyHel
       {immediate && !clamped && <p className="fine">At this price the pool already pays you: the order fills within seconds, at your price or better.</p>}
       {far && !immediate && <p className="fine">This price is far from the pool&apos;s price on chain. The order may never fill before it expires.</p>}
       {tooSmall && <p className="fine dn">This token&apos;s price is under 0.000000000001 ALGO per token, too small to type exactly. Limit orders are off for it; a Market trade still works.</p>}
+      {firstOnToken && (
+        <p className="fine">
+          No limit order has been placed on {label} yet. Yours also pays {fmtAlgo(Number(OPT_IN_COST) / 1e6)} ALGO, once, for the Qwoop orders contract to hold {label}. That 0.1 ALGO stays in the contract for good (Algorand keeps it for the holding), and it opens {label} to limit orders for everyone after you.
+        </p>
+      )}
       {side === 'buy' && held === 0n && <p className="fine">Your first order on {label} also opts your wallet in to it: Algorand keeps 0.1 ALGO of yours as the deposit for holding a token.</p>}
       {side === 'buy' && (t.flags.freeze || t.flags.clawback) && <p className="fine dn">This token has a {t.flags.clawback ? 'clawback' : 'freeze'} address. Your ALGO is safe in the contract (cancel always pays it back), but the tokens you buy can be {t.flags.clawback ? 'taken back' : 'frozen'} by that address.</p>}
       {side === 'sell' && sellsOff && <p className="fine dn">Limit sells are off for this token: its {t.flags.clawback ? 'clawback' : 'freeze'} address could reach the tokens in the contract. Limit buys still work.</p>}
@@ -318,7 +363,7 @@ export function LimitOrderPanel({ t, buyHeld, onDone }: { t: MarketToken; buyHel
         Fills are best effort: our bot fills the order once the pool pays your price, and anyone else may too. A price that only touches yours for a moment may not fill it. A buy that waits for a price far below can fill after a crash: pick the expiry with that in mind.{' '}
         <Link href="/risks#orders">Risks</Link>
       </p>
-      {activeAddress && <OwnOrders address={activeAddress} asset={t.assetId} bump={bump} onChange={() => (void loadBalance(), reloadAlgo())} />}
+      {activeAddress && <OwnOrders address={activeAddress} asset={t.assetId} bump={bump} onChange={() => (void loadBalance(), reloadAlgo())} onRows={onRows} />}
     </section>
   )
 }
@@ -327,9 +372,15 @@ export function LimitOrderPanel({ t, buyHeld, onDone }: { t: MarketToken; buyHel
  * A wallet's open limit orders (one token's, or all of them), each with Cancel. Read from the
  * contract's boxes through the API: a filled, cancelled or expired order leaves the list.
  */
-export function OwnOrders({ address, asset, bump = 0, onChange, title }: { address: string; asset?: string; bump?: number; onChange?: () => void; title?: string }) {
+export function OwnOrders({ address, asset, bump = 0, onChange, onRows, title }: { address: string; asset?: string; bump?: number; onChange?: () => void; onRows?: (rows: readonly AccountOrderRow[]) => void; title?: string }) {
   const tx = useTx()
   const [rows, setRows] = useState<AccountOrderRow[] | null>(null)
+  // the rows also go up to the page (the chart's order lines), through a ref so the poll does not restart
+  const onRowsRef = useRef(onRows)
+  onRowsRef.current = onRows
+  useEffect(() => {
+    if (rows !== null) onRowsRef.current?.(rows)
+  }, [rows])
   const [tick, setTick] = useState(0)
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000))
   const [cancelling, setCancelling] = useState<string | null>(null)

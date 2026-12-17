@@ -24,8 +24,16 @@ import { sizeOf } from '@algorandfoundation/algorand-typescript/arc4'
 import { tinymanPoolAddress } from '../lib/tinyman.algo'
 
 /**
- * QwoopOrders (`qwoop-orders/1`): limit orders on Tinyman v2 (asset, ALGO) pools, for anyone, on
+ * QwoopOrders (`qwoop-orders/2`): limit orders on Tinyman v2 (asset, ALGO) pools, for anyone, on
  * any asset with such a pool. Plan and decisions: docs/LIMIT-ORDERS.md (Lucian, Dec 15, 2026).
+ *
+ * Version 2 (Dec 16, after the second review, review notes of 16 Dec O1, O2):
+ * the opt-in to a new asset is paid by its caller, exactly the holding's minimum balance, in the same
+ * group. Version 1 paid it from a reserve (ALGO above the orders' funds), which anyone could drain for
+ * ~0.4 ALGO of fees by opting the app in to existing pools (O1), and which would also have spent a
+ * surplus left by a fall in the box minimum balance that the fixed refunds still owe (O2). There is no
+ * reserve any more: no method spends ALGO that is not an order's, and ALGO sent here by plain payments
+ * stays here. Every state-changing call also refuses to rekey its sender. Everything else is as in v1.
  *
  *  - `placeBuy`: the owner sends ALGO; the order buys the asset with it once that gives at least
  *    `minOut` base units of the asset (the limit price is minOut / ALGO in, after the 1% fee).
@@ -42,9 +50,10 @@ import { tinymanPoolAddress } from '../lib/tinyman.algo'
  *  - `cancel`: the owner, at any time: everything back (funds, box refund, deposit). No fee.
  *  - `expire`: anyone, once the order expired: funds and box refund to the owner, the deposit to
  *    the caller.
- *  - `optIn`: anyone, once per asset with a live Tinyman v2 pool: the app opts in, paying the 0.1
- *    ALGO holding minimum from its reserve (ALGO sent here by plain payments, the treasury's 20
- *    ALGO at the start), never from the funds of the orders.
+ *  - `optIn`: anyone, once per asset with a live Tinyman v2 pool: the caller pays the holding's
+ *    minimum balance (`Global.assetOptInMinBalance`, 0.1 ALGO today) to the app in the same group,
+ *    exactly, and the app opts in. The app's free ALGO is unchanged by it; the orders' funds are never
+ *    touched. The first order on a new asset carries this opt-in (the API builds it into the group).
  *
  * Expiry: the owner picks it, at most MAX_ORDER_SECONDS (30 days) ahead (the UI offers 7 days by
  * default). The fee is FEE_BPS (1%), taken only on a fill: a buy pays it on the ALGO in, a sell on
@@ -52,11 +61,13 @@ import { tinymanPoolAddress } from '../lib/tinyman.algo'
  *
  * Invariant, checked by the tests: the app's ALGO above its minimum balance never falls below
  * `escrowedAlgo` (the ALGO of open buy orders plus every open order's deposit), and its holding of
- * each asset never falls below the tokens of its open sell orders.
+ * each asset never falls below the tokens of its open sell orders. ALGO above `escrowedAlgo` (plain
+ * payments, a surplus from a lower box minimum) is never spent by any method.
  *
  * Immutable: no update, no delete, no admin; after the create nobody has any power over the app.
  * ALGO and tokens leave only to an order's owner, to the pool in a fill, to the treasury (the fee),
- * to a fill's or an expiry's caller (the deposit), or as the 0-amount opt-in to itself.
+ * to a fill's or an expiry's caller (the deposit), or as the 0-amount opt-in to itself (paid for by
+ * its caller).
  *
  * Caveats (the UI and the keeper show or check them):
  *  - An owner who opted out of the asset gets no tokens: a buy cannot fill and a sell cannot be
@@ -148,7 +159,7 @@ export class QwoopOrders extends Contract {
   orderCount = GlobalState<uint64>({ key: 'n', initialValue: 0 })
   /** Orders still open. */
   openOrders = GlobalState<uint64>({ key: 'o', initialValue: 0 })
-  /** ALGO held for open orders: buy amounts plus deposits. The reserve is what sits above it. */
+  /** ALGO held for open orders: buy amounts plus deposits. Nothing ever spends what sits above it. */
   escrowedAlgo = GlobalState<uint64>({ key: 'e', initialValue: 0 })
   /** Lifetime totals, for the stats page. */
   filledCount = GlobalState<uint64>({ key: 'fc', initialValue: 0 })
@@ -170,7 +181,7 @@ export class QwoopOrders extends Contract {
   /** Contract name and version, for indexers and wallets. */
   @readonly
   version(): string {
-    return 'qwoop-orders/1'
+    return 'qwoop-orders/2'
   }
 
   /** What a place payment adds on top of a buy's ALGO (all of a sell's payment): box MBR + deposit. */
@@ -179,11 +190,10 @@ export class QwoopOrders extends Contract {
     return orderBoxMbr() + EXEC_DEPOSIT
   }
 
-  /** ALGO above the minimum balance and the orders' funds: what pays for opt-ins. */
+  /** The exact payment `optIn` takes: the minimum balance of one asset holding (0.1 ALGO today). */
   @readonly
-  reserve(): uint64 {
-    const free = this.free()
-    return free > this.escrowedAlgo.value ? free - this.escrowedAlgo.value : 0
+  optInCost(): uint64 {
+    return Global.assetOptInMinBalance
   }
 
   @readonly
@@ -199,13 +209,18 @@ export class QwoopOrders extends Contract {
 
   // ------------------------------------------------------------ methods
 
-  /** Opts this app into an asset with a live Tinyman v2 pool, paid from the reserve. Anyone. */
-  optIn(asset: Asset): void {
+  /**
+   * Opts this app into an asset with a live Tinyman v2 pool. Anyone; `pay` brings exactly the
+   * holding's minimum balance, so the app's free ALGO is the same after the call as before it.
+   */
+  optIn(pay: gtxn.PaymentTxn, asset: Asset): void {
+    this.noRekey()
+    this.checkPayment(pay)
+    assert(pay.amount === Global.assetOptInMinBalance, 'payment must be exactly optInCost')
     const self = Global.currentApplicationAddress
     assert(!self.isOptedIn(asset), 'already opted in')
-    // a junk asset without a pool cannot drain the reserve: a pool costs its maker more than 0.1 ALGO
+    // only assets an order can trade: a holding the app never fills on would be paid for nothing
     this.reserves(tinymanPoolAddress(this.tinyman.value.id, asset.id))
-    assert(this.reserve() >= Global.assetOptInMinBalance, 'reserve too low: send ALGO to the app first')
     itxn.assetTransfer({ xferAsset: asset, assetReceiver: self, assetAmount: 0, fee: 0 }).submit()
     emit<AssetOptedIn>({ asset: asset.id })
   }
@@ -215,6 +230,7 @@ export class QwoopOrders extends Contract {
    * least `minOut` base units of `asset`. Returns the order id.
    */
   placeBuy(pay: gtxn.PaymentTxn, asset: Asset, minOut: uint64, expiresAt: uint64): uint64 {
+    this.noRekey()
     this.checkPayment(pay)
     assert(pay.amount >= this.placeCost() + MIN_ORDER_ALGO, 'buy below the minimum')
     const amountIn: uint64 = pay.amount - this.placeCost()
@@ -231,6 +247,7 @@ export class QwoopOrders extends Contract {
    * the owner at least `minOut` microALGO after the fee. Returns the order id.
    */
   placeSell(axfer: gtxn.AssetTransferTxn, pay: gtxn.PaymentTxn, minOut: uint64, expiresAt: uint64): uint64 {
+    this.noRekey()
     const self = Global.currentApplicationAddress
     assert(axfer.assetReceiver === self, 'tokens must go to the app')
     assert(axfer.sender === Txn.sender, 'tokens must come from the caller')
@@ -252,6 +269,7 @@ export class QwoopOrders extends Contract {
 
   /** Fills a live order at its limit or better. Anyone; a top-level call with no other app call in the group. */
   fill(id: uint64): void {
+    this.noRekey()
     assert(Global.callerApplicationId === 0, 'call it directly, not from an app')
     for (let i: uint64 = 0; i < Global.groupSize; i++) {
       if (i !== Txn.groupIndex) assert(op.GTxn.typeEnum(i) !== TransactionType.ApplicationCall, 'no other app call in the group')
@@ -301,6 +319,7 @@ export class QwoopOrders extends Contract {
 
   /** The owner closes an order at any time and gets everything back: funds, box MBR, deposit. */
   cancel(id: uint64): void {
+    this.noRekey()
     assert(this.orders(id).exists, 'unknown order')
     const rec = clone(this.orders(id).value)
     assert(Txn.sender === rec.owner, 'only the owner')
@@ -311,6 +330,7 @@ export class QwoopOrders extends Contract {
 
   /** Anyone, once an order expired: funds and box MBR back to the owner, the deposit to the caller. */
   expire(id: uint64): void {
+    this.noRekey()
     assert(this.orders(id).exists, 'unknown order')
     const rec = clone(this.orders(id).value)
     assert(Global.latestTimestamp >= rec.expiresAt, 'not expired')
@@ -407,14 +427,14 @@ export class QwoopOrders extends Contract {
     assert(pay.rekeyTo === Global.zeroAddress, 'no rekey')
   }
 
+  /** Hygiene: no call here hands its sender's account to another key. */
+  private noRekey(): void {
+    assert(Txn.rekeyTo === Global.zeroAddress, 'no rekey')
+  }
+
   private checkExpiry(expiresAt: uint64): void {
     const now = Global.latestTimestamp
     assert(expiresAt > now, 'expiry must be in the future')
     assert(expiresAt <= now + MAX_ORDER_SECONDS, 'expiry more than 30 days ahead')
-  }
-
-  private free(): uint64 {
-    const self = Global.currentApplicationAddress
-    return self.balance > self.minBalance ? self.balance - self.minBalance : 0
   }
 }

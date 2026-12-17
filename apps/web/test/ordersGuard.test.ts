@@ -5,6 +5,7 @@ import { GroupRefused } from '../lib/guard'
 import { tinymanOut } from '../lib/market'
 import {
   MIN_LIMIT_PRICE,
+  OPT_IN_COST,
   PLACE_COST,
   buyMinOut,
   fillQuote,
@@ -29,7 +30,7 @@ import { ORDERS_SELECTOR, type OrdersIntent, type OrdersMarket, checkOrdersGroup
  */
 const GH = new Uint8Array(32).fill(7)
 const GH_B64 = btoa(String.fromCharCode(...GH))
-const params = (fee = 0n): algosdk.SuggestedParams => ({ fee, flatFee: true, minFee: 1000n, firstValid: 1n, lastValid: 100n, genesisHash: GH, genesisID: 'test' })
+const params = (fee = 0n): algosdk.SuggestedParams => ({ fee, flatFee: true, minFee: 1000n, firstValid: 1n, lastValid: 21n, genesisHash: GH, genesisID: 'test' })
 const me = algosdk.generateAccount().addr.toString()
 const thief = algosdk.generateAccount().addr.toString()
 const sponsor = algosdk.generateAccount().addr.toString()
@@ -39,6 +40,8 @@ const appAddr = algosdk.getApplicationAddress(ORDERS).toString()
 const ASSET = 88n
 const EXPIRES = 1_900_000_000n
 const COST = 48_100n
+/** The contract's opt-in to a new token, paid by the first order on it (qwoop-orders/2). */
+const OPT = 100_000n
 const u64 = (v: bigint) => algosdk.bigIntToBytes(v, 8)
 
 const pay = (receiver: string, amount: bigint, extra: Partial<{ sender: string; closeRemainderTo: string; rekeyTo: string; fee: bigint }> = {}) =>
@@ -51,6 +54,8 @@ const carrier = () => pay(sponsor, 0n, { sender: sponsor, fee: 5_000n })
 
 const ownerOptIn = (asset = ASSET) => axfer(me, 0n, { assetIndex: asset })
 const appOptIn = (asset = ASSET) => call([ORDERS_SELECTOR.optIn, u64(asset)])
+/** The user's payment that the contract's optIn takes as its argument, right before it. */
+const optPay = (amount = OPT) => pay(appAddr, amount)
 const buyPay = (amount = 5_000_000n + COST) => pay(appAddr, amount)
 const buyCall = (o: Partial<{ asset: bigint; minOut: bigint; expiresAt: bigint }> = {}) => call([ORDERS_SELECTOR.placeBuy, u64(o.asset ?? ASSET), u64(o.minOut ?? 1_000_000n), u64(o.expiresAt ?? EXPIRES)])
 const sellAxfer = (amount = 7_000_000n, assetIndex = ASSET) => axfer(appAddr, amount, { assetIndex })
@@ -74,13 +79,13 @@ const buyMarket: OrdersMarket = { decimals: 6, pool: BUY_POOL }
 const sellMarket: OrdersMarket = { decimals: 6, pool: SELL_POOL }
 
 /** Groups the transactions (a sponsor carrier last unless told not to) and runs the guard; null when it lets them through. */
-function run(txns: algosdk.Transaction[], intent: OrdersIntent, sign?: number[], o: { carrier?: boolean; orders?: bigint | null; group?: boolean; market?: OrdersMarket | null | 'none' } = {}) {
+function run(txns: algosdk.Transaction[], intent: OrdersIntent, sign?: number[], o: { carrier?: boolean; orders?: bigint | null; group?: boolean; market?: OrdersMarket | null | 'none'; round?: bigint } = {}) {
   const all = o.carrier === false ? txns : [...txns, carrier()]
   if (o.group !== false) algosdk.assignGroupID(all)
   const signIndexes = sign ?? txns.map((_, i) => i)
   const market = o.market === 'none' ? undefined : o.market !== undefined ? o.market : intent.kind === 'placeSell' ? sellMarket : buyMarket
   try {
-    checkOrdersGroup(all.map((t) => algosdk.encodeUnsignedTransaction(t)), signIndexes, me, intent, { orders: o.orders === undefined ? ORDERS : o.orders, genesisHash: GH_B64, ...(market !== undefined ? { market } : {}) })
+    checkOrdersGroup(all.map((t) => algosdk.encodeUnsignedTransaction(t)), signIndexes, me, intent, { orders: o.orders === undefined ? ORDERS : o.orders, genesisHash: GH_B64, ...(market !== undefined ? { market } : {}), ...(o.round !== undefined ? { round: o.round } : {}) })
     return null
   } catch (e) {
     expect(e).toBeInstanceOf(GroupRefused)
@@ -99,8 +104,8 @@ describe('the orders selectors', () => {
 
 describe('a limit buy', () => {
   it('lets the API shapes through: with the owner opt-in and the contract opt-in, with either, with none, sponsored or not', () => {
-    expect(run([ownerOptIn(), appOptIn(), buyPay(), buyCall()], buy)).toBeNull()
-    expect(run([appOptIn(), buyPay(), buyCall()], buy)).toBeNull()
+    expect(run([ownerOptIn(), optPay(), appOptIn(), buyPay(), buyCall()], buy)).toBeNull()
+    expect(run([optPay(), appOptIn(), buyPay(), buyCall()], buy)).toBeNull()
     expect(run([ownerOptIn(), buyPay(), buyCall()], buy)).toBeNull()
     expect(run([buyPay(), buyCall()], buy)).toBeNull()
     expect(run([buyPay(), buyCall()], buy, undefined, { carrier: false })).toBeNull()
@@ -111,7 +116,7 @@ describe('a limit buy', () => {
     expect(run([buyPay(), buyCall({ minOut: 1n })], buy)).toMatch(/different price/)
     expect(run([buyPay(), buyCall({ asset: 89n })], buy)).toMatch(/different token/)
     expect(run([buyPay(), buyCall({ expiresAt: EXPIRES + 86_400n })], buy)).toMatch(/different expiry/)
-    expect(run([appOptIn(89n), buyPay(), buyCall()], buy)).toMatch(/opts the orders contract in to a different token/)
+    expect(run([optPay(), appOptIn(89n), buyPay(), buyCall()], buy)).toMatch(/opts the orders contract in to a different token/)
   })
 
   it('refuses another amount, and asks for exactly the ALGO typed plus placeCost', () => {
@@ -139,7 +144,7 @@ describe('a limit buy', () => {
     expect(run([buyPay(), call([ORDERS_SELECTOR.placeBuy, u64(ASSET), u64(1_000_000n), u64(EXPIRES)], { appIndex: OTHER_APP })], buy)).toMatch(/not to the Qwoop orders contract/)
     expect(run([buyPay(), call([ORDERS_SELECTOR.placeBuy, u64(ASSET), u64(1_000_000n), u64(EXPIRES)], { onComplete: algosdk.OnApplicationComplete.OptInOC })], buy)).toMatch(/more than a plain call/)
     expect(run([buyPay(), buyCall(), cancelCall()], buy)).toMatch(/exactly one limit buy/)
-    expect(run([appOptIn(), appOptIn(), buyPay(), buyCall()], buy)).toMatch(/more than once/)
+    expect(run([optPay(), appOptIn(), optPay(), appOptIn(), buyPay(), buyCall()], buy)).toMatch(/more than once/)
   })
 
   it('refuses a group that is not bound together, a stranger in it, or a build without the app id', () => {
@@ -149,9 +154,45 @@ describe('a limit buy', () => {
   })
 })
 
+describe("the contract's opt-in, paid by the first order on a token (qwoop-orders/2)", () => {
+  it('is exactly 0.1 ALGO, the constant the site shows', () => {
+    expect(OPT).toBe(OPT_IN_COST)
+  })
+
+  it('refuses an optIn without its payment right before it, or with the payment elsewhere in the group', () => {
+    expect(run([appOptIn(), buyPay(), buyCall()], buy)).toMatch(/opt-in to this token is missing/)
+    expect(run([appOptIn(), optPay(), buyPay(), buyCall()], buy)).toMatch(/opt-in to this token is missing/)
+    expect(run([optPay(), ownerOptIn(), appOptIn(), buyPay(), buyCall()], buy)).toMatch(/opt-in to this token is missing/)
+    expect(run([appOptIn(), sellAxfer(), sellPay(), sellCall()], sell)).toMatch(/opt-in to this token is missing/)
+  })
+
+  it('refuses any other amount for it: more, less, nothing, or the order payment standing in', () => {
+    expect(run([optPay(OPT + 1n), appOptIn(), buyPay(), buyCall()], buy)).toMatch(/not the 0.1 ALGO it takes/)
+    expect(run([optPay(OPT - 1n), appOptIn(), buyPay(), buyCall()], buy)).toMatch(/not the 0.1 ALGO it takes/)
+    expect(run([optPay(0n), appOptIn(), buyPay(), buyCall()], buy)).toMatch(/not the 0.1 ALGO it takes/)
+    expect(run([optPay(1_000_000n), appOptIn(), sellAxfer(), sellPay(), sellCall()], sell)).toMatch(/not the 0.1 ALGO it takes/)
+    // the order's own payment cannot double as the opt-in's: the placeBuy then has no payment before it
+    expect(run([buyPay(), appOptIn(), buyCall()], buy)).toMatch(/not the 0.1 ALGO it takes|missing or goes elsewhere/)
+  })
+
+  it('refuses the payment going anywhere but the contract, or one the user does not sign', () => {
+    expect(run([pay(thief, OPT), appOptIn(), buyPay(), buyCall()], buy)).toMatch(/not the Qwoop orders contract/)
+    // a payment by someone else in the group is not the user's: the opt-in has no payment of its own
+    expect(run([pay(appAddr, OPT, { sender: sponsor }), appOptIn(), buyPay(), buyCall()], buy, [1, 2, 3])).toMatch(/not the fee sponsor|opt-in to this token is missing/)
+  })
+
+  it('takes 0.1 ALGO only tied to an optIn of the order token, never on its own or in a cancel', () => {
+    expect(run([optPay(), buyPay(), buyCall()], buy)).toMatch(/pays more than one order takes/)
+    expect(run([optPay(), appOptIn(), buyPay(), buyCall(), optPay()], buy)).toMatch(/pays more than one order takes/)
+    expect(run([optPay(), sellAxfer(), sellPay(), sellCall()], sell)).toMatch(/moves more than one order takes/)
+    expect(run([optPay(), appOptIn(), cancelCall()], cancel)).toMatch(/not the cancel you asked for/)
+    expect(run([optPay(), cancelCall()], cancel)).toMatch(/should not pay/)
+  })
+})
+
 describe('a limit sell', () => {
   it('lets the API shapes through, with or without the contract opt-in', () => {
-    expect(run([appOptIn(), sellAxfer(), sellPay(), sellCall()], sell)).toBeNull()
+    expect(run([optPay(), appOptIn(), sellAxfer(), sellPay(), sellCall()], sell)).toBeNull()
     expect(run([sellAxfer(), sellPay(), sellCall()], sell)).toBeNull()
   })
 
@@ -237,6 +278,22 @@ describe('the pool quote and the 99% floor', () => {
     expect(protectMinOut(500_000n, 900_000n)).toEqual({ minOut: 891_000n, clamped: true })
     expect(protectMinOut(1n, 0n)).toEqual({ minOut: 1n, clamped: false }) // an empty pool sets no floor
     expect(guardMinOutFloor(1_000_000n)).toBe(985_000n)
+  })
+})
+
+describe('the validity window', () => {
+  // the API builds every orders group valid for 20 rounds from now (routes/tx.ts VALIDITY_ROUNDS)
+  const at = (firstValid: bigint, lastValid: bigint) => (ts: algosdk.Transaction[]) => ts.map((t) => Object.assign(t, { firstValid, lastValid }))
+  it('lets a group valid only for the next 20 rounds through', () => {
+    expect(run(at(1n, 21n)([cancelCall()]), cancel, undefined, { round: 3n })).toBeNull()
+  })
+  it('refuses a group that stays valid too long, starts later, has expired or carries a lease', () => {
+    expect(run(at(1n, 1001n)([cancelCall()]), cancel)).toMatch(/longer than a trade needs/)
+    expect(run(at(500n, 520n)([cancelCall()]), cancel, undefined, { round: 3n })).toMatch(/only becomes valid later/)
+    expect(run(at(1n, 21n)([cancelCall()]), cancel, undefined, { round: 30n })).toMatch(/already expired/)
+    const leased = cancelCall()
+    Object.assign(leased, { lease: new Uint8Array(32).fill(1) })
+    expect(run([leased], cancel)).toMatch(/lease/)
   })
 })
 

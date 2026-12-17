@@ -264,13 +264,4 @@ export function claimPayout(total: bigint, claimed: bigint, firstClaim: boolean)
   return owed > mbr ? owed - mbr : 0n
 }
 
-export function toHex(b: Uint8Array): string {
-  return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
-}
-
-export function fromHex(s: string): Uint8Array {
-  if (s.length % 2 !== 0 || /[^0-9a-f]/i.test(s)) throw new Error('not hex')
-  const out = new Uint8Array(s.length / 2)
-  for (let i = 0; i < out.length; i++) out[i] = Number.parseInt(s.slice(i * 2, i * 2 + 2), 16)
-  return out
-}
+export { fromHex, toHex } from './bytes.js'

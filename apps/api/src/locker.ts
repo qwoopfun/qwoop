@@ -3,9 +3,9 @@ import type { AppClient } from '@algorandfoundation/algokit-utils/types/app-clie
 import lockerSpec from '@qwoop/contracts/artifacts/qwoop_locker/QwoopLocker.arc56.json' with { type: 'json' }
 import algosdk from 'algosdk'
 import { z } from 'zod'
+import { abiReturnU64, appCounter, chainNow, isNotFound, isSetAddress } from './algod.js'
 import type { LaunchRef } from './launch.js'
-import { address } from './routes/public.js'
-import { type RetryOptions, sameProgram, withRetry } from './startup.js'
+import { address, assetIdField, u64 as u64Field, uint, unixSeconds } from './schemas.js'
 
 /**
  * QwoopLocker through the transaction builder (routes/tx.ts): the groups for a lock, a withdrawal
@@ -15,7 +15,8 @@ import { type RetryOptions, sameProgram, withRetry } from './startup.js'
  *
  * The locker (contracts/smart_contracts/qwoop_locker) is immutable and has no admin: nobody, the
  * owner and Qwoop included, can take tokens out before the unlock time, and only the owner can
- * after it. The groups:
+ * after it. Version 2 refuses an ASA with a clawback address or frozen by default; a lock of one is
+ * refused here first, in plain words. The groups:
  *   lock, first lock of an ASA:  [pay optInCost, optIn(asset), axfer amount, pay lockBoxMbr, lock(unlockAt)]
  *   lock, next locks of it:      [axfer amount, pay lockBoxMbr, lock(unlockAt)]
  *   withdrawLock:                [opt-in to the ASA, if the owner left it,] withdraw(id)
@@ -71,33 +72,8 @@ export const lockBoxName = (id: bigint): Uint8Array => new Uint8Array([0x6c, ...
 /** The per-asset total box, there once the locker holds the ASA: "t" + the asset id. */
 export const totalBoxName = (asset: bigint): Uint8Array => new Uint8Array([0x74, ...algosdk.bigIntToBytes(asset, 8)])
 
-const ABI_RETURN = Buffer.from('151f7c75', 'hex')
-/** A uint64 ABI return value (the new lock's id), or null. */
-function returnU64(r: algosdk.modelsv2.PendingTransactionResponse): bigint | null {
-  const last = (r.logs ?? []).at(-1)
-  if (last === undefined || last.length !== 12 || !Buffer.from(last.slice(0, 4)).equals(ABI_RETURN)) return null
-  return algosdk.bytesToBigInt(last.slice(4))
-}
-
 /** UTC date and time, for the messages a refusal shows. */
 export const utc = (s: bigint) => new Date(Number(s) * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
-
-/** Whether an app runs this build's locker code (the API refuses to start otherwise: startupChecks in main.ts). */
-export const isLockerProgram = (onChain: Uint8Array): boolean => sameProgram(onChain, lockerSpec.byteCode.approval)
-
-/**
- * Before serving: QWOOP_LOCKER_APP_ID must be this build's locker. A wrong id would have the API
- * build groups that pay another app, and show its lookalike events as locks. Throws with the reason.
- */
-export async function lockerStartupCheck(algod: Pick<algosdk.Algodv2, 'getApplicationByID'>, appId: bigint, retry?: RetryOptions): Promise<void> {
-  let approval: Uint8Array | undefined
-  try {
-    approval = (await withRetry(() => algod.getApplicationByID(appId).do(), retry)).params?.approvalProgram
-  } catch (e) {
-    throw new Error(`locker ${appId} (QWOOP_LOCKER_APP_ID) could not be read from the node: ${(e as Error).message}`)
-  }
-  if (approval === undefined || !isLockerProgram(approval)) throw new Error(`locker ${appId} (QWOOP_LOCKER_APP_ID) runs other code than this build's QwoopLocker artifact`)
-}
 
 export interface LockerDeps {
   algorand: AlgorandClient
@@ -181,32 +157,15 @@ export class LockerReader {
     }
   }
 
-  /**
-   * The latest block's timestamp (unix seconds): what the contract compares unlock times with
-   * (Global.latestTimestamp). It trails the wall clock by a few seconds; the wall clock stands in when
-   * the node does not answer. Two algod reads, only when a locker group is built.
-   */
-  async chainNow(): Promise<bigint> {
-    try {
-      const algod = this.algorand.client.algod
-      const s = await algod.status().do()
-      return BigInt((await algod.block(s.lastRound).headerOnly(true).do()).block.header.timestamp)
-    } catch {
-      return BigInt(Math.floor(Date.now() / 1000))
-    }
+  /** The chain's clock (chainNow): what the contract compares unlock times with. */
+  chainNow(): Promise<bigint> {
+    return chainNow(this.algorand.client.algod)
   }
 
   /** The locker's counter (global "n"): the id the next lock gets. */
-  async lockCount(): Promise<bigint> {
-    const a = await this.algorand.client.algod.getApplicationByID(this.appId).do()
-    for (const kv of a.params?.globalState ?? []) if (Buffer.from(kv.key).toString() === 'n') return BigInt(kv.value.uint)
-    return 0n
+  lockCount(): Promise<bigint> {
+    return appCounter(this.algorand.client.algod, this.appId)
   }
-}
-
-function isNotFound(e: unknown): boolean {
-  const o = e as { status?: unknown; response?: { status?: unknown } } | null
-  return Number(o?.response?.status ?? o?.status) === 404
 }
 
 /** Box MBR: 2,500 + 400 x (key + value) microAlgo (the protocol's current numbers). */
@@ -221,11 +180,6 @@ export const PROTOCOL_COSTS = { lockBoxMbr: boxMbr(1n + 8n + 64n), optInCost: 10
 /** Lock boxes a lock group names: the id the quote saw and the next ones, so locks sent by others meanwhile do not break it. */
 const LOCK_BOX_REFS = 4
 
-const uint = (max: bigint) => z.coerce.bigint().min(0n).max(max)
-const assetField = z.coerce.bigint().min(1n).max(2n ** 63n - 1n)
-const lockIdField = uint(2n ** 63n - 1n)
-const unixField = z.coerce.bigint().min(1n).max(2n ** 40n)
-
 /**
  * The plans of the three locker methods. Checks the request against the chain before anything is
  * simulated, so the common mistakes get a plain answer; the contract checks it all again.
@@ -238,13 +192,28 @@ export function lockerPlanner(d: LockerDeps): { reader: LockerReader; plan: (met
   const carry = (g: ReturnType<AlgorandClient['newGroup']>, carrier: { sender: string; fee: bigint } | null) => {
     if (carrier) g.addPayment({ sender: carrier.sender, receiver: carrier.sender, amount: microAlgo(0), ...fee(carrier.fee) })
   }
+  /** Whether the account holds the ASA: algod's 404 means no; any other failure is an error, not a no. */
   const optedIn = async (who: string, asset: bigint): Promise<boolean> => {
     try {
       await algorand.client.algod.accountAssetInformation(who, asset).do()
       return true
-    } catch {
-      return false
+    } catch (e) {
+      if (isNotFound(e)) return false
+      throw e
     }
+  }
+  /** Refuses a token the locker refuses at optIn (version 2): one with a clawback address, or frozen by default. */
+  const lockable = async (asset: bigint): Promise<void> => {
+    let p: algosdk.modelsv2.AssetParams | undefined
+    try {
+      p = (await algorand.client.algod.getAssetByID(asset).do()).params
+    } catch (e) {
+      if (isNotFound(e)) throw refuse('This token does not exist on chain.')
+      throw e
+    }
+    if (p === undefined) throw new Error(`asset ${asset} has no parameters`)
+    if (isSetAddress(p.clawback)) throw refuse('This token has a clawback address, so the locker does not accept it: its creator could take locked tokens back out at any time.')
+    if (p.defaultFrozen === true) throw refuse('This token is frozen by default, so the locker does not accept it: a lock of it might never be withdrawable.')
   }
   const unlockWindow = async (unlockAt: bigint) => {
     const t = await now()
@@ -261,8 +230,9 @@ export function lockerPlanner(d: LockerDeps): { reader: LockerReader; plan: (met
   async function plan(method: LockerMethod, body: unknown): Promise<LockerPlan> {
     switch (method) {
       case 'lock': {
-        const b = z.object({ sender: address, assetId: assetField, amount: z.coerce.bigint().min(1n).max(2n ** 64n - 1n), unlockAt: unixField }).parse(body)
+        const b = z.object({ sender: address, assetId: assetIdField, amount: u64Field, unlockAt: unixSeconds }).parse(body)
         await unlockWindow(b.unlockAt)
+        await lockable(b.assetId)
         const [ready, costs, n] = await Promise.all([reader.isOptedIn(b.assetId), reader.exactCosts(b.sender), reader.lockCount()])
         if (!(await optedIn(b.sender, b.assetId))) throw refuse('This wallet does not hold this token.')
         const boxReferences = [...Array.from({ length: LOCK_BOX_REFS }, (_, k) => ({ appId: d.appId, name: lockBoxName(n + BigInt(k)) })), { appId: d.appId, name: totalBoxName(b.assetId) }]
@@ -274,15 +244,16 @@ export function lockerPlanner(d: LockerDeps): { reader: LockerReader; plan: (met
           }
           const axfer = await algorand.createTransaction.assetTransfer({ sender: b.sender, receiver: app, assetId: b.assetId, amount: b.amount, ...fee(0n) })
           const pay = await algorand.createTransaction.payment({ sender: b.sender, receiver: app, amount: microAlgo(costs.lockBoxMbr), ...fee(0n) })
-          g.addAppCallMethodCall(await reader.client.params.call({ method: 'lock', args: [axfer, pay, b.unlockAt], sender: b.sender, boxReferences, ...fee(mainFee) }))
+          // lock reads the locker's holding of the ASA (version 2): the asset is named on the call itself
+          g.addAppCallMethodCall(await reader.client.params.call({ method: 'lock', args: [axfer, pay, b.unlockAt], sender: b.sender, assetReferences: [b.assetId], boxReferences, ...fee(mainFee) }))
           carry(g, carrier)
           const { transactions } = await g.buildTransactions()
           return { txns: transactions, mainIdx: ready ? 2 : 4 }
         }
-        return { compose, trade: () => null, slippage: false, output: returnU64, launch: null }
+        return { compose, trade: () => null, slippage: false, output: abiReturnU64, launch: null }
       }
       case 'withdrawLock': {
-        const b = z.object({ sender: address, lockId: lockIdField }).parse(body)
+        const b = z.object({ sender: address, lockId: uint }).parse(body)
         const rec = await ownLock(b.lockId, b.sender)
         if (rec.unlockAt > (await now())) throw refuse(`Still locked until ${utc(rec.unlockAt)}. Nobody can withdraw it before then.`)
         // the tokens go back to the owner's wallet, which must hold the ASA (an owner who left it opts in again here)
@@ -298,7 +269,7 @@ export function lockerPlanner(d: LockerDeps): { reader: LockerReader; plan: (met
         return { compose, trade: () => null, slippage: false, output: () => null, launch: null }
       }
       case 'extendLock': {
-        const b = z.object({ sender: address, lockId: lockIdField, unlockAt: unixField }).parse(body)
+        const b = z.object({ sender: address, lockId: uint, unlockAt: unixSeconds }).parse(body)
         const rec = await ownLock(b.lockId, b.sender)
         if (b.unlockAt <= rec.unlockAt) throw refuse(`The new date must be later than the current one, ${utc(rec.unlockAt)}. A lock can only be extended, never shortened.`)
         await unlockWindow(b.unlockAt)

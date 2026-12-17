@@ -10,8 +10,10 @@ import { emulatorEvent, selectorHex } from './helpers'
 /**
  * Offline tests for QwoopLocker, on the algorand-typescript emulator: every method, every
  * rejection, the events, and a model check over random lock / withdraw / extend sequences.
- * The emulator does not move balances or bind group positions: the real holdings, the MBR and
- * the group attacks are checked on LocalNet (integration/locker*.localnet.test.ts).
+ * The emulator does not move balances or bind group positions: the harness sets the locker's
+ * holding of each ASA itself (what the transfer before a lock and the withdrawal would do), and the
+ * real holdings, the MBR and the group attacks are checked on LocalNet
+ * (integration/locker*.localnet.test.ts).
  */
 
 const ctx = new TestExecutionContext()
@@ -40,6 +42,8 @@ function rejects(fn: () => unknown, re: RegExp): void {
 class Harness {
   readonly l: QwoopLocker
   readonly app: Application
+  /** The locker's holding of each ASA, as the chain would have it (the emulator moves no balance). */
+  readonly held = new Map<bigint, bigint>()
 
   constructor() {
     this.l = ctx.contract.create(QwoopLocker)
@@ -76,19 +80,42 @@ class Harness {
     return ctx.any.txn.assetTransfer({ sender, assetReceiver: this.app.address, xferAsset: asset, assetAmount: Uint64(amount), ...extra })
   }
 
+  /** Sets the locker's holding of `asset` (opting it in, in the emulator's ledger). */
+  hold(asset: Asset, amount: bigint): void {
+    this.held.set(n(asset.id), amount)
+    ctx.ledger.updateAssetHolding(this.app.address, asset, Uint64(amount))
+  }
+
+  holding(asset: Asset): bigint {
+    return this.held.get(n(asset.id)) ?? 0n
+  }
+
   optIn(who: Account, asset: Asset): void {
     ctx.defaultSender = who
     this.l.optIn(this.pay(who, OPT_IN_COST), asset)
+    // the inner 0-amount transfer opts the locker in on chain
+    this.hold(asset, 0n)
   }
 
+  /** A lock as the chain runs it: the transfer before the call lands first, and is undone if the call fails. */
   lock(who: Account, asset: Asset, amount: bigint, unlockAt: bigint): bigint {
     ctx.defaultSender = who
-    return n(this.l.lock(this.axfer(who, asset, amount), this.pay(who, LOCK_BOX_MBR), Uint64(unlockAt)))
+    const before = this.holding(asset)
+    const opted = this.held.has(n(asset.id))
+    if (opted) this.hold(asset, before + amount)
+    try {
+      return n(this.l.lock(this.axfer(who, asset, amount), this.pay(who, LOCK_BOX_MBR), Uint64(unlockAt)))
+    } catch (e) {
+      if (opted) this.hold(asset, before)
+      throw e
+    }
   }
 
   withdraw(who: Account, id: bigint): void {
     ctx.defaultSender = who
+    const rec = this.l.locks(Uint64(id)).exists ? this.record(id) : null
     this.l.withdraw(Uint64(id))
+    if (rec !== null) this.hold(ctx.ledger.getAsset(Uint64(rec.asset)), this.held.get(rec.asset)! - rec.amount)
   }
 
   extend(who: Account, id: bigint, to: bigint): void {
@@ -124,7 +151,7 @@ afterEach(() => ctx.reset())
 
 describe('QwoopLocker views', () => {
   it('names its version and quotes the exact payments', () => {
-    expect(h.l.version()).toBe('qwoop-locker/1')
+    expect(h.l.version()).toBe('qwoop-locker/2')
     expect(n(h.l.lockBoxMbr())).toBe(LOCK_BOX_MBR)
     expect(LOCK_BOX_MBR).toBe(31_700n)
     expect(n(h.l.optInCost())).toBe(OPT_IN_COST)
@@ -158,6 +185,32 @@ describe('QwoopLocker.optIn', () => {
     expect(h.l.isOptedIn(token)).toBe(true)
     expect(h.total(token)).toBe(0n)
     expect(emulatorEvent(logs[0], { asset: 'u64' })).toEqual({ asset: n(token.id) })
+  })
+
+  it('refuses an ASA with a clawback address (finding L1: the issuer could claw back and drain other locks)', () => {
+    const claw = ctx.any.asset({ total: Uint64(10n ** 15n), clawback: bob })
+    ctx.defaultSender = alice
+    rejects(() => h.l.optIn(h.pay(alice, OPT_IN_COST), claw), /asset has a clawback address: refused/)
+    expect(h.l.isOptedIn(claw)).toBe(false)
+    // the issuer itself as clawback: refused the same
+    const own = ctx.any.asset({ total: Uint64(10n ** 15n), clawback: alice })
+    rejects(() => h.l.optIn(h.pay(alice, OPT_IN_COST), own), /asset has a clawback address: refused/)
+  })
+
+  it('refuses an ASA frozen by default (finding L2: a re-opted-in owner could never withdraw)', () => {
+    const frozen = ctx.any.asset({ total: Uint64(10n ** 15n), defaultFrozen: true })
+    ctx.defaultSender = alice
+    rejects(() => h.l.optIn(h.pay(alice, OPT_IN_COST), frozen), /asset is frozen by default: refused/)
+    expect(h.l.isOptedIn(frozen)).toBe(false)
+    // frozen by default AND with a clawback: refused too (the clawback check comes first)
+    const both = ctx.any.asset({ total: Uint64(10n ** 15n), defaultFrozen: true, clawback: bob })
+    rejects(() => h.l.optIn(h.pay(alice, OPT_IN_COST), both), /refused/)
+  })
+
+  it('accepts an ASA with only a freeze or a manager address (not frozen by default)', () => {
+    const f = ctx.any.asset({ total: Uint64(10n ** 15n), freeze: bob, manager: bob })
+    h.optIn(alice, f)
+    expect(h.l.isOptedIn(f)).toBe(true)
   })
 
   it('refuses a second opt-in to the same ASA', () => {
@@ -260,6 +313,23 @@ describe('QwoopLocker.lock', () => {
     rejects(() => h.l.lock(ax(), h.pay(bob, LOCK_BOX_MBR), at), /come from the caller/)
     rejects(() => h.l.lock(ax(), h.pay(alice, LOCK_BOX_MBR, { closeRemainderTo: bob }), at), /no close/)
     rejects(() => h.l.lock(ax(), h.pay(alice, LOCK_BOX_MBR, { rekeyTo: bob }), at), /no rekey/)
+  })
+
+  it('refuses a lock the locker\'s holding does not cover (defence in depth: the transfer must have landed)', () => {
+    h.lock(alice, token, 1_000n, NOW + DAY)
+    ctx.defaultSender = bob
+    const at = Uint64(NOW + DAY)
+    // the holding holds the 1,000 already locked, not the new 500
+    rejects(() => h.l.lock(h.axfer(bob, token, 500n), h.pay(bob, LOCK_BOX_MBR), at), /locker holds less than its locks/)
+    // one short of the new total: still refused
+    h.hold(token, 1_499n)
+    rejects(() => h.l.lock(h.axfer(bob, token, 500n), h.pay(bob, LOCK_BOX_MBR), at), /locker holds less than its locks/)
+    // exactly the new total, or more (stray tokens sent outside lock): accepted
+    h.hold(token, 1_500n)
+    h.l.lock(h.axfer(bob, token, 500n), h.pay(bob, LOCK_BOX_MBR), at)
+    h.hold(token, 9_999n)
+    h.l.lock(h.axfer(bob, token, 500n), h.pay(bob, LOCK_BOX_MBR), at)
+    expect(h.total(token)).toBe(2_000n)
   })
 
   it('refuses an ASA the locker was never opted into', () => {
@@ -390,6 +460,31 @@ describe('QwoopLocker.extend', () => {
   it('refuses anyone but the owner, and unknown ids', () => {
     rejects(() => h.extend(bob, 0n, unlockAt + DAY), /only the owner/)
     rejects(() => h.extend(alice, 9n, unlockAt + DAY), /unknown lock/)
+    expect(h.record(0n).unlockAt).toBe(unlockAt)
+  })
+})
+
+describe('QwoopLocker: an app call that rekeys the caller', () => {
+  const unlockAt = NOW + 7n * DAY
+  /** Runs `fn` as the app call of `sender`, with RekeyTo set on that call. */
+  const rekeying = (sender: Account, fn: () => unknown, before: unknown[] = []) =>
+    ctx.txn
+      .createScope([...(before as never[]), ctx.any.txn.applicationCall({ appId: h.app, sender, rekeyTo: bob })], before.length)
+      .execute(fn)
+
+  it('is refused on every method that changes state: optIn, lock, withdraw, extend', () => {
+    const p = h.pay(alice, OPT_IN_COST)
+    rejects(() => rekeying(alice, () => h.l.optIn(p, token), [p]), /no rekey/)
+    h.optIn(alice, token)
+    h.lock(alice, token, 10n, unlockAt)
+    h.hold(token, 20n)
+    const ax = h.axfer(alice, token, 10n)
+    const bp = h.pay(alice, LOCK_BOX_MBR)
+    rejects(() => rekeying(alice, () => h.l.lock(ax, bp, Uint64(unlockAt)), [ax, bp]), /no rekey/)
+    rejects(() => rekeying(alice, () => h.l.extend(Uint64(0), Uint64(unlockAt + DAY))), /no rekey/)
+    h.at(unlockAt)
+    rejects(() => rekeying(alice, () => h.l.withdraw(Uint64(0))), /no rekey/)
+    expect(n(h.l.lockCount.value)).toBe(1n)
     expect(h.record(0n).unlockAt).toBe(unlockAt)
   })
 })

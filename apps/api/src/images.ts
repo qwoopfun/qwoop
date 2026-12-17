@@ -1,7 +1,9 @@
+import { randomUUID } from 'node:crypto'
 import type { QwoopDb } from '@qwoop/db'
-import { isCid } from '@qwoop/market'
+import { DEFAULT_IPFS_GATEWAYS, fetchGateway, isCid, readCapped } from '@qwoop/market'
 import { sql } from 'kysely'
 import sharp from 'sharp'
+import { notHiddenSql } from './moderation.js'
 
 /**
  * Token images. Two jobs:
@@ -28,42 +30,27 @@ export function sniffImage(b: Uint8Array): ImageKind | null {
 }
 
 export const MAX_UPLOAD_BYTES = 2_000_000
-/** One frame (or a still image), as for the thumbnail. */
+/** A still image (a phone photo is 12 to 48 MP), as for the thumbnail. */
 export const MAX_FRAME_PIXELS = 40_000_000
-/** Frames of an animated GIF or WebP that is pinned. */
-export const MAX_FRAMES = 300
 /**
- * All frames of an animation together: 60 M (a 640 x 640 animation of ~145 frames). Decoding holds
- * ~4 bytes a pixel, so one clean takes at most ~240 MB, and cleans run one at a time (cleanSlot).
+ * One frame of an animated GIF or WebP that is pinned: 1024 x 1024. An animation is a token logo
+ * or an avatar, shown at 256 px at most; a bigger one only costs memory while it is decoded.
  */
-export const MAX_ANIMATION_PIXELS = 60_000_000
+export const MAX_ANIMATED_FRAME_PIXELS = 1024 * 1024
+/** Frames of an animated GIF or WebP that is pinned (a few seconds of a looping logo). */
+export const MAX_FRAMES = 120
+/**
+ * All frames of an animation together: 20 M (a 512 x 512 animation of 76 frames, or 400 x 400 of
+ * 120). Decoding holds ~4 bytes a pixel, so one clean takes at most ~80 MB, and cleans run one at a
+ * time (cleanSlot).
+ */
+export const MAX_ANIMATION_PIXELS = 20_000_000
+/** Decodes waiting for the one decode slot, the running one included; past it a request is answered 503 busy. */
+export const MAX_DECODE_QUEUE = 8
 const MAX_GATEWAY_BYTES = 5_000_000
 const THUMB = 256
 
-/** A response body read up to `max` bytes; null (and the rest left unread) when it is longer. */
-export async function readCapped(r: Response, max: number): Promise<Uint8Array | null> {
-  if (r.body === null) return new Uint8Array(0)
-  const reader = r.body.getReader()
-  const parts: Uint8Array[] = []
-  let size = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    size += value.length
-    if (size > max) {
-      await reader.cancel().catch(() => {})
-      return null
-    }
-    parts.push(value)
-  }
-  const out = new Uint8Array(size)
-  let at = 0
-  for (const p of parts) {
-    out.set(p, at)
-    at += p.length
-  }
-  return out
-}
+export { readCapped }
 
 /** The smaller copies lists ask for (?s=64 or ?s=128): a token row shows its logo at 16 to 48 px. */
 export const SMALL_SIZES = [64, 128] as const
@@ -73,15 +60,61 @@ export const smallSize = (q: unknown): SmallSize | null => {
   const n = Number((q as { s?: unknown } | null)?.s)
   return (SMALL_SIZES as readonly number[]).includes(n) ? (n as SmallSize) : null
 }
-const smallMemo = new Map<string, Buffer>()
-/** The 256 px copy made smaller, kept in memory per key (a few KB each, the oldest dropped past 2,000). */
+/** Image bytes kept in memory, the least recently used dropped first, bounded in entries and in bytes. */
+export class BytesLru {
+  private readonly m = new Map<string, Buffer>()
+  private held = 0
+  constructor(
+    private readonly maxEntries: number,
+    private readonly maxBytes: number,
+  ) {}
+  get(k: string): Buffer | undefined {
+    const v = this.m.get(k)
+    if (v !== undefined) {
+      this.m.delete(k)
+      this.m.set(k, v)
+    }
+    return v
+  }
+  set(k: string, v: Buffer): void {
+    const old = this.m.get(k)
+    if (old !== undefined) {
+      this.held -= old.length
+      this.m.delete(k)
+    }
+    this.m.set(k, v)
+    this.held += v.length
+    while (this.m.size > this.maxEntries || this.held > this.maxBytes) {
+      const first = this.m.keys().next().value as string
+      this.held -= this.m.get(first)!.length
+      this.m.delete(first)
+    }
+  }
+  get size(): number {
+    return this.m.size
+  }
+  get bytes(): number {
+    return this.held
+  }
+}
+/** The smaller and the PNG copies of the 256 px thumbnails: a few KB each (a PNG up to ~200 KB), 2,000 or 48 MB at most. */
+const copyMemo = new BytesLru(2000, 48_000_000)
+/** The 256 px copy made smaller, kept in memory per key. */
 export async function smallCopy(key: string, thumb: Buffer, size: SmallSize): Promise<Buffer> {
   const k = `${key}|${size}`
-  const hit = smallMemo.get(k)
+  const hit = copyMemo.get(k)
   if (hit) return hit
   const out = await sharp(thumb).resize(size, size, { fit: 'cover' }).webp({ quality: 80 }).toBuffer()
-  smallMemo.set(k, out)
-  if (smallMemo.size > 2000) smallMemo.delete(smallMemo.keys().next().value as string)
+  copyMemo.set(k, out)
+  return out
+}
+/** The 256 px copy as a PNG (the share cards' renderer reads PNG, not WebP), kept in memory per key. */
+export async function pngCopy(key: string, thumb: Buffer): Promise<Buffer> {
+  const k = `${key}|png`
+  const hit = copyMemo.get(k)
+  if (hit) return hit
+  const out = await sharp(thumb).png().toBuffer()
+  copyMemo.set(k, out)
   return out
 }
 
@@ -96,40 +129,36 @@ export function makeThumb(bytes: Uint8Array): Promise<Buffer> {
   )
 }
 
+/** The decode queue is full: a 503 busy (the error handler reads statusCode and publicError), retry later. */
+export class DecodeBusy extends Error {
+  readonly statusCode = 503
+  readonly publicError = 'busy'
+  constructor() {
+    super('image decoding is busy, try again in a moment')
+  }
+}
+let decodesPending = 0
+/** Decodes queued or running now (for tests). */
+export const decodeQueueLength = (): number => decodesPending
+
 /**
  * Runs a decode of untrusted image bytes in the one decode slot: thumbnails, banners and cleans
  * never decode in parallel, so many large uploads at once cannot add up in memory (the API also
- * builds the trades). Never call it from inside another decode: it would wait for itself.
+ * builds the trades). At most MAX_DECODE_QUEUE wait or run: past that the decode is refused with
+ * DecodeBusy at once, so a flood of uploads or new images cannot queue without end, each holding
+ * its bytes. Never call it from inside another decode: it would wait for itself.
  */
 export function oneDecode<T>(decode: () => Promise<T>): Promise<T> {
+  if (decodesPending >= MAX_DECODE_QUEUE) return Promise.reject(new DecodeBusy())
+  decodesPending++
   const run = cleanSlot.then(decode)
   cleanSlot = run.then(
     () => undefined,
     () => undefined,
   )
-  return run
-}
-
-/**
- * A GET on an IPFS gateway that follows a redirect only inside that gateway (its own host, or a
- * <cid>.ipfs.<host> / <cid>.ipns.<host> subdomain, on the same scheme), at most 3 hops. A directory's
- * _redirects file can send a gateway anywhere; the API must not follow it to another host (an
- * internal address, for one). A redirect it does not follow comes back as the 3xx, which is not ok.
- */
-export async function fetchGateway(fetchFn: typeof fetch, url: string, signal: AbortSignal): Promise<Response> {
-  const start = new URL(url)
-  let u = start
-  for (let hop = 0; ; hop++) {
-    const r = await fetchFn(u.toString(), { signal, redirect: 'manual' })
-    const loc = r.status >= 300 && r.status < 400 ? r.headers.get('location') : null
-    if (loc === null || hop === 3) return r
-    const next = new URL(loc, u)
-    const h = next.hostname
-    const inside = h === start.hostname || h.endsWith(`.ipfs.${start.hostname}`) || h.endsWith(`.ipns.${start.hostname}`)
-    if (next.protocol !== start.protocol || !inside || next.username !== '' || next.password !== '') return r
-    await r.body?.cancel()
-    u = next
-  }
+  return run.finally(() => {
+    decodesPending--
+  })
 }
 
 /**
@@ -151,6 +180,7 @@ async function cleanOne(bytes: Uint8Array, kind: ImageKind): Promise<Buffer> {
   const frame = (meta.width ?? 0) * (meta.pageHeight ?? meta.height ?? 0)
   const pages = animated ? Math.max(1, meta.pages ?? 1) : 1
   if (frame > MAX_FRAME_PIXELS) throw new ImageError('too_large', `images up to ${MAX_FRAME_PIXELS / 1_000_000} megapixels`)
+  if (pages > 1 && frame > MAX_ANIMATED_FRAME_PIXELS) throw new ImageError('too_large', 'animations up to 1024 x 1024 pixels')
   if (pages > MAX_FRAMES) throw new ImageError('too_large', `too many frames: animations up to ${MAX_FRAMES} frames`)
   if (frame * pages > MAX_ANIMATION_PIXELS) throw new ImageError('too_large', `animation too large: up to ${MAX_ANIMATION_PIXELS / 1_000_000} megapixels over all frames`)
   const img = sharp(bytes, { limitInputPixels: Math.max(1, frame * pages), animated })
@@ -187,9 +217,9 @@ export class ImageService {
     private readonly db: QwoopDb,
     private readonly o: ImageOptions = {},
   ) {
-    // Pinata first: it pins the uploads, and it served images ipfs.io and dweb.link refused with 429
-    // from Railway's addresses (Dec 10: ~1,200 failed /v1/img requests a day for one launch image)
-    this.gateways = o.gateways && o.gateways.length > 0 ? o.gateways : ['https://gateway.pinata.cloud', 'https://ipfs.io', 'https://dweb.link']
+    // Pinata first (DEFAULT_IPFS_GATEWAYS): ipfs.io and dweb.link refused images with 429 from Railway's
+    // addresses (Dec 10: ~1,200 failed /v1/img requests a day for one launch image)
+    this.gateways = o.gateways && o.gateways.length > 0 ? o.gateways : DEFAULT_IPFS_GATEWAYS
     this.fetchFn = o.fetchFn ?? fetch
     this.now = o.now ?? Date.now
   }
@@ -198,15 +228,19 @@ export class ImageService {
     return (this.o.pinataJwt ?? '') !== ''
   }
 
-  /** True when a launch points to this CID and the moderation log does not hide that launch. */
+  /**
+   * True when a launch points to this CID and the moderation log does not hide that launch. The
+   * launch's CID is launches.image_cid, which the indexer fills from the URL with the same cidOfUrl
+   * the site uses to ask for it (so ipfs://ipfs/<cid>/ and a gateway URL with a trailing slash count
+   * too); a row without one (written before 4 Dec) is matched on its URL as before. The URL patterns
+   * only run on those rows: the LIKE no longer reads every launch's URL.
+   */
   async served(cid: string): Promise<boolean> {
     const r = await sql<{ ok: number }>`
       select 1 as ok from qwoop.launches l
-      where (l.url = ${`ipfs://${cid}`} or l.url = ${`ipfs://${cid}/`} or l.url = ${`ipfs://ipfs/${cid}`} or l.url like ${`https://%/ipfs/${cid}`})
-        and not exists (
-          select 1 from qwoop.moderation m where m.target = 'launch' and m.target_id = l.asset_id::text and m.action = 'hide'
-            and m.created_at = (select max(m2.created_at) from qwoop.moderation m2
-                                where m2.target = 'launch' and m2.target_id = l.asset_id::text and m2.action in ('hide', 'unhide')))
+      where (l.image_cid = ${cid}
+          or (l.image_cid is null and (l.url = ${`ipfs://${cid}`} or l.url = ${`ipfs://${cid}/`} or l.url = ${`ipfs://ipfs/${cid}`} or l.url like ${`https://%/ipfs/${cid}`})))
+        and ${notHiddenSql('launch', sql`l.asset_id::text`)}
       union all
       -- a wallet's profile picture, unless the wallet is banned
       select 1 as ok from qwoop.profiles p join qwoop.accounts a on a.address = p.address
@@ -241,12 +275,15 @@ export class ImageService {
         if (bytes === null || sniffImage(bytes) === null) break
         const thumb = await makeThumb(bytes)
         await this.db.insertInto('images').values({ cid, thumb, source: 'gateway', uploader: null }).onConflict((c) => c.column('cid').doNothing()).execute()
-        if (this.misses.size > 10_000) this.misses.clear()
         return thumb
-      } catch {
+      } catch (e) {
+        // a full decode queue says nothing about the image: not a miss, the next request tries again
+        if (e instanceof DecodeBusy) throw e
         // next gateway
       }
     }
+    // the map only grows here: a flood of failing CIDs is dropped in one go, never without end
+    if (this.misses.size >= 10_000) this.misses.clear()
     this.misses.set(cid, this.now())
     throw new ImageError('gateway_failed', 'no gateway gave an image for this CID')
   }
@@ -267,7 +304,7 @@ export class ImageService {
       thumb = await makeThumb(bytes)
       clean = await cleanImage(bytes, kind)
     } catch (e) {
-      if (e instanceof ImageError) throw e
+      if (e instanceof ImageError || e instanceof DecodeBusy) throw e
       throw new ImageError('not_an_image', 'the file does not open as an image')
     }
     if (clean.length > MAX_UPLOAD_BYTES) throw new ImageError('too_large', `images up to ${MAX_UPLOAD_BYTES / 1_000_000} MB`)
@@ -292,31 +329,50 @@ export class ImageService {
     return { cid }
   }
 
-  /** Uploads ever pinned by this service. Pinata's free plan holds 500 files for the life of the account, and nothing is unpinned. */
-  async uploadsAll(): Promise<number> {
-    const r = await this.db.selectFrom('images').select(sql<number>`count(*)::int`.as('n')).where('source', '=', 'upload').executeTakeFirstOrThrow()
-    return r.n
+  /**
+   * Takes an upload slot for this wallet, or says which cap is full: the wallet's day (every slot,
+   * refused images too), all uploads ever (Pinata's free plan holds 500 files, and nothing is
+   * unpinned) and everyone's day (spreads the plan over days). One transaction under one lock, so
+   * uploads sent at the same moment cannot all pass the count; taken before anything is decoded.
+   */
+  async reserveUpload(uploader: string, caps: UploadCaps): Promise<{ id: string } | { full: 'wallet' | 'total' | 'day' }> {
+    return this.db.transaction().execute(async (trx) => {
+      await sql`select pg_advisory_xact_lock(${sql.raw(UPLOAD_SLOTS_LOCK.toString())})`.execute(trx)
+      const r = await sql<{ mine: number; day: number; total: number }>`
+        select count(*) filter (where uploader = ${uploader} and created_at > now() - interval '1 day')::int as mine,
+               count(*) filter (where state <> 'refused' and created_at > now() - interval '1 day')::int as day,
+               count(*) filter (where state <> 'refused')::int as total
+        from qwoop.image_uploads`.execute(trx)
+      const n = r.rows[0]!
+      if (n.mine >= caps.perWalletDay) return { full: 'wallet' as const }
+      if (n.total >= caps.total) return { full: 'total' as const }
+      if (n.day >= caps.perDay) return { full: 'day' as const }
+      const id = randomUUID()
+      await trx.insertInto('image_uploads').values({ id, uploader }).execute()
+      return { id }
+    })
   }
 
-  /** Uploads by everyone in the last day (spreads the plan over days). */
-  async uploadsTodayAll(): Promise<number> {
-    const r = await this.db
-      .selectFrom('images')
-      .select(sql<number>`count(*)::int`.as('n'))
-      .where('source', '=', 'upload')
-      .where('created_at', '>', sql<Date>`now() - interval '1 day'`)
-      .executeTakeFirstOrThrow()
-    return r.n
+  /** The slot's upload is pinned, or the image was refused (it still counts for the wallet's day). */
+  async settleUpload(id: string, state: 'pinned' | 'refused'): Promise<void> {
+    await this.db.updateTable('image_uploads').set({ state }).where('id', '=', id).execute()
   }
 
-  /** Uploads by one address in the last day (the daily cap). */
-  async uploadsToday(address: string): Promise<number> {
-    const r = await this.db
-      .selectFrom('images')
-      .select(sql<number>`count(*)::int`.as('n'))
-      .where('uploader', '=', address)
-      .where('created_at', '>', sql<Date>`now() - interval '1 day'`)
-      .executeTakeFirstOrThrow()
-    return r.n
+  /** Gives the slot back: only when Pinata or the network failed, or the decode queue was full (nothing was tried). */
+  async releaseUpload(id: string): Promise<void> {
+    await this.db.deleteFrom('image_uploads').where('id', '=', id).execute()
   }
 }
+
+/** The caps an upload slot is taken under. */
+export interface UploadCaps {
+  /** Slots one wallet takes in a day, refused images included. */
+  perWalletDay: number
+  /** Uploads by everyone in a day. */
+  perDay: number
+  /** Uploads ever. */
+  total: number
+}
+
+/** The advisory lock the upload slots are counted and taken under (any 64-bit number unique to it). */
+const UPLOAD_SLOTS_LOCK = 7_142_019_377n

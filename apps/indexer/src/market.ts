@@ -1,8 +1,7 @@
-import { getSubscribedTransactions } from '@algorandfoundation/algokit-subscriber'
-import type { SubscribedTransaction } from '@algorandfoundation/algokit-subscriber/types/subscription'
 import { type MarketTrade, type QwoopDb, assetsToFetch, priceDecimal, recordMarketTrade } from '@qwoop/db'
 import type algosdk from 'algosdk'
 import { decodeSwap, flatten, isTinymanSwap, signerOf } from './events.js'
+import { type ChainTxn, capWatermark, matching, merge, searchApp } from './scan.js'
 
 /** The Terminal's default rounds per catch-up request (QWOOP_MARKET_MAX_ROUNDS overrides it in main.ts). */
 export const MARKET_MAX_ROUNDS = 300
@@ -27,6 +26,85 @@ export interface MarketIndexerOptions {
   tipLagRounds?: number
   /** Rounds before the watermark read again on every pass (default 8); see QwoopIndexer. */
   rescanRounds?: number
+  /**
+   * The Tinyman swaps the launchpad's pass already read (main.ts gives both indexers the same feed):
+   * the rounds it holds are taken from it, not downloaded a second time. Default: none.
+   */
+  feed?: SwapFeed
+}
+
+const roundOf = (t: ChainTxn): bigint => t.confirmedRound ?? 0n
+
+/**
+ * The Tinyman swaps the launchpad's pass just read. QwoopIndexer searches every Tinyman swap (the
+ * pools of graduated launches are among them) and the Terminal reads the very same search, so the
+ * launchpad hands what it read over here and the Terminal takes the rounds it needs from it instead
+ * of downloading them again.
+ *
+ * Only rounds every page of the launchpad's pass had seen are held (its lowest current-round), so
+ * what the Terminal takes is complete. The feed is a hand-over, never a dependency: the Terminal
+ * searches by itself whenever the feed does not hold the round it starts from, or has not been fed
+ * for freshMs (a launchpad pass that fails before its search publishes nothing). Each indexer keeps
+ * its own watermark; a failure of one never stops the other.
+ */
+export class SwapFeed {
+  private from = 0n
+  private to = -1n
+  private txns: ChainTxn[] = []
+  private fedAt = Number.NEGATIVE_INFINITY
+  private readonly keep: bigint
+  private readonly freshMs: number
+  private readonly now: () => number
+
+  constructor(o: { keepRounds?: bigint; freshMs?: number; now?: () => number } = {}) {
+    this.keep = o.keepRounds ?? 1_000n
+    this.freshMs = o.freshMs ?? 30_000
+    this.now = o.now ?? Date.now
+  }
+
+  /** The rounds held, [from, to] (empty when to < from). */
+  get held(): { from: bigint; to: bigint; txns: number } {
+    return { from: this.from, to: this.to, txns: this.txns.length }
+  }
+
+  /**
+   * A pass read every matching Tinyman transaction of rounds [from, to], all of it complete (`to`
+   * is already no further than the pass's lowest current-round). A read that starts inside or right
+   * after what is held extends it (it replaces the rounds it read again); any other starts afresh.
+   */
+  publish(from: bigint, to: bigint, txns: readonly ChainTxn[]): void {
+    this.fedAt = this.now()
+    if (to < from) return
+    const fresh = txns.filter((t) => roundOf(t) >= from && roundOf(t) <= to)
+    if (this.to >= this.from && from >= this.from && from <= this.to + 1n) {
+      this.txns = [...this.txns.filter((t) => roundOf(t) < from), ...fresh, ...this.txns.filter((t) => roundOf(t) > to)]
+      if (to > this.to) this.to = to
+    } else {
+      this.from = from
+      this.to = to
+      this.txns = fresh
+    }
+    // a long catch-up pass is not kept whole: only its last keepRounds
+    if (this.to - this.from + 1n > this.keep) this.forget(this.to - this.keep + 1n)
+  }
+
+  /** Drops the rounds before `round` (the Terminal has them). */
+  forget(round: bigint): void {
+    if (round <= this.from) return
+    this.from = round
+    this.txns = this.txns.filter((t) => roundOf(t) >= round)
+  }
+
+  /**
+   * The transactions of rounds [from, at most `last`], when the feed is fresh and holds `from`; `to`
+   * is the last round given (below `from` when the feed holds nothing past it yet). Null otherwise.
+   */
+  take(from: bigint, last: bigint): { to: bigint; txns: ChainTxn[] } | null {
+    if (this.now() - this.fedAt > this.freshMs) return null
+    if (this.to < this.from || from < this.from || from > this.to + 1n) return null
+    const to = last < this.to ? last : this.to
+    return { to, txns: this.txns.filter((t) => roundOf(t) >= from && roundOf(t) <= to) }
+  }
 }
 
 /**
@@ -36,7 +114,7 @@ export interface MarketIndexerOptions {
  * The price after the swap comes from those reserves; without them, from the swap itself.
  */
 export function marketTradeOf(
-  tx: SubscribedTransaction,
+  tx: ChainTxn,
   at: { txid: string; round: bigint; offset: number; time: Date; signer: MarketTrade['signer'] },
   tinyman: bigint,
 ): MarketTrade | null {
@@ -72,8 +150,8 @@ export function marketTradeOf(
   }
 }
 
-/** Every market trade in what the subscriber returned, deduplicated, in chain order. */
-export function decodeMarketTrades(txns: readonly SubscribedTransaction[], tinyman: bigint): MarketTrade[] {
+/** Every market trade in what the Tinyman search matched, deduplicated, in chain order. */
+export function decodeMarketTrades(txns: readonly ChainTxn[], tinyman: bigint): MarketTrade[] {
   const seen = new Set<string>()
   const out: MarketTrade[] = []
   for (const top of txns) {
@@ -103,7 +181,9 @@ export function decodeMarketTrades(txns: readonly SubscribedTransaction[], tinym
  * market_candles and market_pools, then the parameters of each asset it has not seen before. Its
  * own watermark (indexer_state 'market') and its own start round, so it can carry days of history
  * and a failure here never holds back the launchpad's indexer. Same rules as QwoopIndexer: the
- * trades and the watermark go in one transaction, and a round applied twice changes nothing.
+ * trades and the watermark go in one transaction, a round applied twice changes nothing, and the
+ * watermark never passes the lowest current-round of the search's pages (scan.ts). The rounds the
+ * launchpad's pass already read come from the SwapFeed, when there is one.
  */
 export class MarketIndexer {
   readonly name: string
@@ -123,26 +203,35 @@ export class MarketIndexer {
     return t > 0n ? t : 0n
   }
 
-  async syncOnce(): Promise<{ from: bigint; to: bigint; trades: number }> {
+  async syncOnce(): Promise<{ from: bigint; to: bigint; trades: number; requests: number }> {
     const watermark = await this.watermark()
-    const tip = await this.tip()
-    if (tip <= watermark) return { from: watermark, to: watermark, trades: 0 }
     const floor = this.o.startRound - 1n
     const rescan = BigInt(Math.max(0, this.o.rescanRounds ?? 8))
     const from = watermark - rescan > floor ? watermark - rescan : floor
-    const r = await getSubscribedTransactions(
-      {
-        filters: [{ name: 'market', filter: { appId: this.o.tinyman, customFilter: (t) => isTinymanSwap(t.applicationTransaction?.applicationArgs) } }],
-        watermark: from < watermark ? from : watermark,
-        currentRound: tip,
-        syncBehaviour: 'catchup-with-indexer',
-        maxRoundsToSync: 0,
-        maxIndexerRoundsToSync: this.o.maxIndexerRoundsToSync ?? MARKET_MAX_ROUNDS,
-      },
-      this.o.algod,
-      this.o.indexer,
-    )
-    const trades = decodeMarketTrades(r.subscribedTransactions, this.o.tinyman)
+    // rounds [first, synced], at most maxIndexerRoundsToSync of them
+    const first = (from < watermark ? from : watermark) + 1n
+    const chunk = BigInt(this.o.maxIndexerRoundsToSync ?? MARKET_MAX_ROUNDS)
+    let matched: ChainTxn[]
+    let next: bigint
+    let requests = 0
+    const fed = this.o.feed?.take(first, first + chunk - 1n) ?? null
+    if (fed !== null) {
+      // the launchpad's pass read these rounds: nothing to download (it has read no further yet: wait for it)
+      if (fed.to <= watermark) return { from: watermark, to: watermark, trades: 0, requests }
+      matched = merge([fed.txns])
+      next = fed.to
+    } else {
+      const tip = await this.tip()
+      requests++
+      if (tip <= watermark) return { from: watermark, to: watermark, trades: 0, requests }
+      const synced = tip - first + 1n > chunk ? first + chunk - 1n : tip
+      const s = await searchApp(this.o.indexer, this.o.tinyman, first, synced)
+      requests += s.requests
+      matched = merge([matching(s.items, { appId: this.o.tinyman, test: (t) => isTinymanSwap(t.applicationTransaction?.applicationArgs) })])
+      // never past a round the node behind any page had not ingested yet: those are read again next time
+      next = capWatermark(watermark, synced, s.upTo)
+    }
+    const trades = decodeMarketTrades(matched, this.o.tinyman)
     let added = 0
     await this.o.db.transaction().execute(async (trx) => {
       const current = await trx.selectFrom('indexer_state').select('last_round').where('name', '=', this.name).forUpdate().executeTakeFirst()
@@ -150,11 +239,13 @@ export class MarketIndexer {
       for (const t of trades) if (await recordMarketTrade(trx, t)) added++
       await trx
         .insertInto('indexer_state')
-        .values({ name: this.name, last_round: r.newWatermark, updated_at: new Date(), heartbeat_at: new Date() })
-        .onConflict((oc) => oc.column('name').doUpdateSet({ last_round: r.newWatermark, updated_at: new Date(), heartbeat_at: new Date() }))
+        .values({ name: this.name, last_round: next, updated_at: new Date(), heartbeat_at: new Date() })
+        .onConflict((oc) => oc.column('name').doUpdateSet({ last_round: next, updated_at: new Date(), heartbeat_at: new Date() }))
         .execute()
     })
-    return { from: watermark, to: r.newWatermark, trades: added }
+    // the feed keeps only what the next sync reads again (its rescan) or has not read yet
+    this.o.feed?.forget(next - rescan + 1n)
+    return { from: watermark, to: next, trades: added, requests }
   }
 
   /**

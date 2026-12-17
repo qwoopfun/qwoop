@@ -95,8 +95,8 @@ export default function RisksPage() {
           <p>What a lock cannot guarantee:</p>
           <ul>
             <li>
-              <b>Clawback and freeze.</b> If a token has a clawback address, it can take tokens out of the locker as out of any account. A freeze address can freeze the locker&apos;s holding, and withdrawals fail
-              until it is unfrozen. Qwoop launches have neither; the token page warns when a token has one.
+              <b>Clawback and freeze.</b> The locker does not accept a token with a clawback address, which could take tokens out of the locker as out of any account, nor a token frozen by default. A
+              freeze address can still freeze the locker&apos;s holding, and withdrawals fail until it is unfrozen. Qwoop launches have neither; the token page warns when a token has one.
             </li>
             <li>
               <b>Lost keys.</b> If the wallet that made a lock is lost, nobody can ever withdraw those tokens. When you withdraw, the site adds the opt-in to the token if your wallet left it.

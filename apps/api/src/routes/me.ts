@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { z } from 'zod'
-import { factoryField, launchKey, resolveFactory } from '../launch.js'
+import { factoryField, resolveFactory } from '../launch.js'
+import { uint } from '../schemas.js'
 import { sessionAddress } from '../session.js'
 import { listLaunches } from '../views.js'
 
@@ -31,12 +32,12 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
   app.get('/watchlist', async (req) => {
     const ids = await db.selectFrom('watchlists').select(['factory_app_id', 'launch_id']).where('address', '=', req.account).orderBy('created_at', 'desc').execute()
     if (ids.length === 0) return { launches: [] }
-    const all = await listLaunches(db, { sort: 'new', limit: 100, offset: 0 })
-    const want = new Set(ids.map((i) => launchKey(i.factory_app_id, i.launch_id)))
-    return { launches: all.filter((l) => want.has(launchKey(l.factoryAppId, l.launchId))) }
+    // exactly the watched launches (at most 200, the PUT's cap), newest first, however old they are
+    const only = ids.map((i) => ({ factory: i.factory_app_id, launchId: i.launch_id }))
+    return { launches: await listLaunches(db, { sort: 'new', limit: only.length, offset: 0, only }) }
   })
 
-  const launchParam = z.object({ launchId: z.coerce.bigint().min(0n) })
+  const launchParam = z.object({ launchId: uint })
   /** `/watchlist/:launchId?factory=<app id>`; without `factory`, a launch of the current factory. */
   const launchRef = (req: FastifyRequest) => ({
     factory: resolveFactory(factories, z.object({ factory: factoryField }).parse(req.query).factory),

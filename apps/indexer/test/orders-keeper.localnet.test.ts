@@ -6,17 +6,22 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { QwoopOrdersFactory, type QwoopOrdersClient } from '../../../contracts/clients/QwoopOrdersClient'
 import { type Signer, deployTinymanLocal } from '../../../contracts/deploy/deploy'
 import type { Alert } from '../src/alert.js'
-import { OrdersKeeper, type OrderOutcome, SKIP, feeOf, quoteOut, sellPoolMin } from '../src/orders.js'
+import ordersSpec from '@qwoop/contracts/artifacts/qwoop_orders/QwoopOrders.arc56.json' with { type: 'json' }
+import { OrdersKeeper, type OrderOutcome, SKIP, feeOf, ordersProblem, quoteOut, sellPoolMin } from '../src/orders.js'
 
 /**
- * The limit-order keeper on AlgoKit LocalNet against the Tinyman v2 mainnet bytecode: it fills a buy
- * and a sell once the pool pays their limit, leaves the others, holds a buy in a pool the reserve
- * watch flagged (and fills it once the flag is gone), skips a buy whose owner cannot receive the
- * tokens, expires an order past its date, and is never out of pocket: each order's deposit pays its
- * fees. Then the security review's attacks (16 Dec, findings 3, 6, 8, 9): sell orders that can never
- * expire, frozen holdings, a low reserve and an empty treasury do not hold back a fillable order, cost
- * a bounded number of algod reads, and raise one alert per reason per window. No database: the
- * reserve watch's verdict is handed in.
+ * The limit-order keeper on AlgoKit LocalNet against the Tinyman v2 mainnet bytecode and QwoopOrders
+ * qwoop-orders/2 (each opt-in paid by its caller): it fills a buy and a sell once the pool pays their
+ * limit, leaves the others, holds a buy in a pool the reserve watch flagged (and fills it once the
+ * flag is gone), skips a buy whose owner cannot receive the tokens, expires an order past its date,
+ * and is never out of pocket: each order's deposit pays its fees. Then the security reviews' attacks
+ * (16 Dec, findings 3, 6, 9, and Gemini 4 Neon's keeper findings): sell orders that can never expire,
+ * frozen holdings and an empty treasury do not hold back a fillable order, cost a bounded number of
+ * algod reads, and raise one alert per reason per window; one token's failing sends do not stop
+ * another token's; blocked orders queue behind new ones for the holding reads; a fill re-reads its
+ * pool before the next fill on it; algod errors other than 404 are never taken for "not opted in" or
+ * "no pool", and a box closed between the list and its read does not break the tick. No database:
+ * the reserve watch's verdict is handed in.
  *
  * Run: npx vitest run test/orders-keeper.localnet.test.ts (in apps/indexer, LocalNet up)
  */
@@ -138,6 +143,53 @@ async function placeSell(who: Signer, asset: bigint, amount: bigint, minOut: big
 
 const byId = (rs: OrderOutcome[], id: bigint) => rs.find((r) => r.id === id)
 
+/** qwoop-orders/2: the app opts in to `asset`, `who` paying the holding's minimum (0.1 ALGO) in the same group. */
+async function appOptIn(app: QwoopOrdersClient, who: Signer, asset: bigint): Promise<void> {
+  await app.send.optIn({
+    sender: who,
+    args: { pay: algorand.createTransaction.payment({ sender: who, receiver: app.appAddress, amount: microAlgo(100_000), note: note('oi') }), asset },
+    populateAppCallResources: true,
+    coverAppCallInnerTransactionFees: true,
+    maxFee: microAlgo(5_000),
+    note: note('oi'),
+  })
+}
+
+/** A fresh orders app (its own boxes, so a test's keeper sees only its own orders), with its minimum balance and these assets opted in. */
+async function freshApp(treasuryAddr: string, assets: bigint[]): Promise<QwoopOrdersClient> {
+  const app = (
+    await algorand.client.getTypedAppFactory(QwoopOrdersFactory, { defaultSender: deployer }).send.create.createApplication({
+      args: { tinyman: tinyman.appId, treasury: treasuryAddr },
+      note: `qwoop:orders:2 ${note()}`,
+    })
+  ).appClient
+  await algorand.send.payment({ sender: deployer, receiver: app.appAddress, amount: algo(0.1), note: note() })
+  for (const a of assets) await appOptIn(app, deployer, a)
+  return app
+}
+
+type AlgodRead = 'accountAssetInformation' | 'accountApplicationInformation' | 'getApplicationBoxByName'
+/**
+ * Makes algod answer `status` to the reads of `method` that `when` picks (the keeper and this test
+ * share the client); returns the undo. Plays a node that refuses (401, 403), fails (500), or a box
+ * gone between the list and its read (404).
+ */
+function algodFails(method: AlgodRead, when: (...args: unknown[]) => boolean, status: number): () => void {
+  const target = algod as unknown as Record<AlgodRead, (...args: unknown[]) => unknown>
+  const real = target[method].bind(algod)
+  target[method] = (...args: unknown[]) =>
+    when(...args)
+      ? {
+          do: async () => {
+            throw Object.assign(new Error(`Network request error. Received status ${status} (test)`), { response: { status } })
+          },
+        }
+      : real(...args)
+  return () => {
+    target[method] = real
+  }
+}
+
 beforeAll(async () => {
   dispenser = await algorand.account.localNetDispenser()
   deployer = await funded(algo(30_000).microAlgo)
@@ -163,11 +215,9 @@ beforeAll(async () => {
       note: 'qwoop:orders:1',
     })
   ).appClient
-  // the app's own minimum balance and the 20 ALGO opt-in reserve
-  await algorand.send.payment({ sender: deployer, receiver: orders.appAddress, amount: algo(20.1), note: note() })
-  for (const a of [token, flagged]) {
-    await orders.send.optIn({ sender: deployer, args: { asset: a }, populateAppCallResources: true, coverAppCallInnerTransactionFees: true, maxFee: microAlgo(5_000), note: note() })
-  }
+  // the app's own minimum balance; each opt-in is paid by its caller (qwoop-orders/2 has no reserve)
+  await algorand.send.payment({ sender: deployer, receiver: orders.appAddress, amount: algo(0.1), note: note() })
+  for (const a of [token, flagged]) await appOptIn(orders, deployer, a)
 
   keeper = new OrdersKeeper({
     algorand,
@@ -306,7 +356,7 @@ describe('cheap orders cannot stall the keeper (security review, 16 Dec)', () =>
     const buy1 = await placeBuy(alice, token, algo(2).microAlgo, await fillable(token, algo(2).microAlgo))
     let rs = await capped.tick()
     expect(byId(rs, buy1)?.state).toBe('done')
-    expect(capped.lastTick).toEqual({ lookups: 3, sends: 1, failures: 0, deferred: 15 })
+    expect(capped.lastTick).toMatchObject({ lookups: 3, sends: 1, failures: 0, deferred: 15 })
 
     // the default keeper: the fill first, every poisoned expiry skipped without a send
     const buy2 = await placeBuy(alice, token, algo(2).microAlgo, await fillable(token, algo(2).microAlgo))
@@ -322,14 +372,14 @@ describe('cheap orders cannot stall the keeper (security review, 16 Dec)', () =>
     // the next tick reads nothing for them: the holdings are cached
     rs = await k2.tick()
     expect(ids(rs, 'skipped', SKIP.notOptedIn)).toHaveLength(16)
-    expect(k2.lastTick).toEqual({ lookups: 0, sends: 0, failures: 0, deferred: 0 })
+    expect(k2.lastTick).toMatchObject({ lookups: 0, sends: 0, failures: 0, deferred: 0, boxReads: 0 })
     expect(later).toEqual([])
   })
 
   it('skips a buy whose owner is frozen, and raises one alert for a frozen app holding, whatever the orders and ticks', async () => {
     const frz = (await algorand.send.assetCreate({ sender: deployer, total: 10n ** 15n, decimals: 6, unitName: 'FRZ', freeze: deployer, manager: deployer, note: note() })).assetId
     await makePool(deployer, frz, 10n ** 12n, algo(200).microAlgo)
-    await orders.send.optIn({ sender: deployer, args: { asset: frz }, populateAppCallResources: true, coverAppCallInnerTransactionFees: true, maxFee: microAlgo(5_000), note: note() })
+    await appOptIn(orders, deployer, frz)
     const dave = await funded(algo(20).microAlgo)
     const erin = await funded(algo(20).microAlgo)
     for (const who of [dave, erin]) await algorand.send.assetOptIn({ sender: who, assetId: frz, note: note() })
@@ -364,7 +414,7 @@ describe('cheap orders cannot stall the keeper (security review, 16 Dec)', () =>
     expect(ids(rs, 'done').sort()).toEqual([daveBuy, ...erinBuys].sort())
   })
 
-  it('sends that fail have their own small budget, rest for hours, and raise one alert', async () => {
+  it("sends that fail have their own small budget per token, rest for hours, raise one alert, and never stop another token's orders", async () => {
     // four owners whose holdings are read once while they are opted in (their buys fill), who then leave the token
     const owners: Signer[] = []
     const sells: bigint[] = []
@@ -380,14 +430,18 @@ describe('cheap orders cannot stall the keeper (security review, 16 Dec)', () =>
     let rs = await k2.tick()
     expect(ids(rs, 'done')).toHaveLength(4)
     for (const who of owners) await algorand.send.assetTransfer({ sender: who, receiver: deployer, assetId: token, amount: 0n, closeAssetTo: deployer, note: note() })
+    // another token's order, placed after them and expiring with them: an expiry that goes through
+    const other = await placeBuy(bob, flagged, algo(1).microAlgo, 10n ** 15n, 60 / DAY)
     await jump(120)
 
-    // the cached holdings say "opted in": the expiries are sent and fail, three at most, after the fill
+    // the cached holdings say "opted in": the expiries are sent and fail, three at most on this token,
+    // after the fill; the other token's expiry still goes (v1 stopped the whole tick at three)
     const buy = await placeBuy(alice, token, algo(2).microAlgo, await fillable(token, algo(2).microAlgo))
     const before = later.length
     rs = await k2.tick()
     expect(byId(rs, buy)?.state).toBe('done')
-    expect(k2.lastTick).toMatchObject({ sends: 1, failures: 3 })
+    expect(byId(rs, other)).toMatchObject({ act: 'expire', state: 'done' })
+    expect(k2.lastTick).toMatchObject({ sends: 2, failures: 3 })
     const failed = ids(rs, 'failed')
     expect(failed).toEqual(sells.slice(0, 3))
     for (const id of failed) expect(byId(rs, id)?.note).toMatch(/must opt in.*resting/)
@@ -406,38 +460,32 @@ describe('cheap orders cannot stall the keeper (security review, 16 Dec)', () =>
     expect(later.slice(before).map((a) => a.kind)).toEqual(['order_fill_failed'])
   })
 
-  it('alerts once per window on a low reserve and an empty treasury, and holds small fills until the treasury can take their fee', async () => {
-    // a second orders app whose treasury was never funded, and a keeper that wants 100 ALGO of reserve
+  it('alerts once per window on an empty treasury, and holds small fills until the treasury can take their fee', async () => {
+    // a second orders app whose treasury was never funded
     const emptyTreasury = algorand.account.random()
-    const o2 = (
-      await algorand.client.getTypedAppFactory(QwoopOrdersFactory, { defaultSender: deployer }).send.create.createApplication({
-        args: { tinyman: tinyman.appId, treasury: emptyTreasury.toString() },
-        note: `qwoop:orders:1 ${note()}`,
-      })
-    ).appClient
-    await algorand.send.payment({ sender: deployer, receiver: o2.appAddress, amount: algo(20.1), note: note() })
-    await o2.send.optIn({ sender: deployer, args: { asset: token }, populateAppCallResources: true, coverAppCallInnerTransactionFees: true, maxFee: microAlgo(5_000), note: note() })
+    const o2 = await freshApp(emptyTreasury.toString(), [token])
     let t = Date.now()
     const got: Alert[] = []
-    const k3 = new OrdersKeeper({ algorand, ordersAppId: o2.appId, tinymanAppId: tinyman.appId, signer: keeperAcct, alert: (a) => got.push(a), lowReserve: algo(100).microAlgo, now: () => t })
+    const k3 = new OrdersKeeper({ algorand, ordersAppId: o2.appId, tinymanAppId: tinyman.appId, signer: keeperAcct, alert: (a) => got.push(a), now: () => t })
 
     // a 5 ALGO buy: its 0.05 ALGO fee cannot open the treasury
     const small = await placeBuy(alice, token, algo(5).microAlgo, await fillable(token, algo(5).microAlgo), 7, o2)
     let rs = await k3.tick()
     expect(byId(rs, small)).toMatchObject({ state: 'skipped', note: SKIP.treasuryEmpty })
-    expect(got.map((a) => a.kind).sort()).toEqual(['orders_reserve_low', 'orders_treasury_low'])
-    expect(got.find((a) => a.kind === 'orders_treasury_low')).toMatchObject({ balance: 0n, treasury: emptyTreasury.toString() })
+    // qwoop-orders/2 has no reserve: the treasury is the only health alert of a solvent app
+    expect(got.map((a) => a.kind)).toEqual(['orders_treasury_low'])
+    expect(got[0]).toMatchObject({ balance: 0n, treasury: emptyTreasury.toString() })
 
-    // the health read comes back every 5 minutes, the alerts only after the hour
+    // the health read comes back every 5 minutes, the alert only after the hour
     t += 6 * 60_000
     await k3.tick()
     t += 20 * 60_000
     await k3.tick()
-    expect(got).toHaveLength(2)
+    expect(got).toHaveLength(1)
     t += 40 * 60_000
     await k3.tick()
-    expect(got).toHaveLength(4)
-    expect(got.slice(2).map((a) => a.heldBack)).toEqual([2, 2])
+    expect(got).toHaveLength(2)
+    expect(got[1]!.heldBack).toBe(2)
 
     // someone sends the treasury 0.1 ALGO: the small fill goes through at the next read
     await algorand.send.payment({ sender: dispenser, receiver: emptyTreasury, amount: algo(0.1), note: note() })
@@ -445,5 +493,148 @@ describe('cheap orders cannot stall the keeper (security review, 16 Dec)', () =>
     rs = await k3.tick()
     expect(byId(rs, small)?.state).toBe('done')
     expect(await balance(emptyTreasury)).toBe(algo(0.1).microAlgo + feeOf(algo(5).microAlgo))
+  })
+})
+
+describe("the keeper's reads and turns (Gemini 4 Neon's review, 16 Dec)", () => {
+  const fillable = async (asset: bigint, algoIn: bigint, keep = 90n) => (quoteOut(await pool(asset), 'buy', algoIn - feeOf(algoIn)) * keep) / 100n
+
+  it('orders a check skipped queue behind new ones: a stuck order cannot spend the reads a new order needs', async () => {
+    const o = await freshApp(treasury.toString(), [token])
+    let t = Date.now()
+    const got: Alert[] = []
+    // two holding reads a tick: exactly what a new buy needs (its owner's and the app's)
+    const k = new OrdersKeeper({ algorand, ordersAppId: o.appId, tinymanAppId: tinyman.appId, signer: keeperAcct, alert: (a) => got.push(a), maxLookupsPerTick: 2, now: () => t })
+    // carol never opted in to the token: her fillable buy is skipped, and stays so
+    const stuck = await placeBuy(carol, token, algo(2).microAlgo, 1n, 7, o)
+    let rs = await k.tick()
+    expect(byId(rs, stuck)).toMatchObject({ state: 'skipped', note: SKIP.notOptedIn })
+
+    // the holdings are read again after 15 minutes; a new buy comes in meanwhile, with a newer id
+    t += 16 * 60_000
+    const fresh = await placeBuy(alice, token, algo(2).microAlgo, await fillable(token, algo(2).microAlgo), 7, o)
+    rs = await k.tick()
+    // v1 read carol's holding first (the older order), and the new buy waited a tick for its second read
+    expect(byId(rs, fresh)?.state).toBe('done')
+    expect(byId(rs, stuck)).toBeUndefined()
+    expect(k.lastTick).toMatchObject({ lookups: 2, sends: 1, deferred: 1 })
+    expect(got).toEqual([])
+  })
+
+  it('reads a pool again after a fill before the next fill on it: an order the fill priced out is not sent', async () => {
+    const o = await freshApp(treasury.toString(), [flagged])
+    const got: Alert[] = []
+    const k = new OrdersKeeper({ algorand, ordersAppId: o.appId, tinymanAppId: tinyman.appId, signer: keeperAcct, alert: (a) => got.push(a) })
+    // a big buy that moves the price, then a small one just inside the price now
+    const big = await placeBuy(alice, flagged, algo(100).microAlgo, await fillable(flagged, algo(100).microAlgo), 7, o)
+    const tight = await placeBuy(alice, flagged, algo(2).microAlgo, await fillable(flagged, algo(2).microAlgo, 99n), 7, o)
+    const rs = await k.tick()
+    expect(byId(rs, big)?.state).toBe('done')
+    // v1 sent it on the quote from before the big fill: Tinyman refused it, a failure and an alert later
+    expect(byId(rs, tight)).toBeUndefined()
+    expect(k.lastTick).toMatchObject({ sends: 1, failures: 0, poolReads: 2 })
+    expect(k.open.map((x) => x.id)).toEqual([tight])
+    expect(got).toEqual([])
+  })
+
+  it("algod errors other than 404 are errors: nothing is cached as 'not opted in' or 'no pool', the order waits, one alert", async () => {
+    const o = await freshApp(treasury.toString(), [token, flagged])
+    let t = Date.now()
+    const got: Alert[] = []
+    const k = new OrdersKeeper({ algorand, ordersAppId: o.appId, tinymanAppId: tinyman.appId, signer: keeperAcct, alert: (a) => got.push(a), now: () => t })
+    const onToken = await placeBuy(alice, token, algo(2).microAlgo, await fillable(token, algo(2).microAlgo), 7, o)
+    const onFlagged = await placeBuy(alice, flagged, algo(2).microAlgo, await fillable(flagged, algo(2).microAlgo), 7, o)
+
+    // the node refuses alice's holding (500, then 401): the buy waits, and is not called "not opted in"
+    for (const status of [500, 401]) {
+      const undo = algodFails('accountAssetInformation', (addr) => String(addr) === alice.toString(), status)
+      try {
+        const rs = await k.tick()
+        expect(byId(rs, onToken)).toBeUndefined()
+        expect(byId(rs, onFlagged)).toBeUndefined()
+        expect(k.lastTick).toMatchObject({ sends: 0, failures: 0, deferred: 2 })
+      } finally {
+        undo()
+      }
+    }
+    expect(got.map((a) => a.kind)).toEqual(['orders_read_failed'])
+    expect(got[0]).toMatchObject({ transient: true })
+
+    // the node refuses one pool (403): its buy waits, the other token's fills
+    const tokenPool = poolOf(token).toString()
+    const undo = algodFails('accountApplicationInformation', (addr) => String(addr) === tokenPool, 403)
+    let rs: OrderOutcome[]
+    try {
+      rs = await k.tick()
+    } finally {
+      undo()
+    }
+    expect(byId(rs, onToken)).toBeUndefined()
+    expect(byId(rs, onFlagged)?.state).toBe('done')
+    expect(k.lastTick).toMatchObject({ sends: 1, deferred: 1 })
+    // the same reason within the hour: held back, not sent again
+    expect(got).toHaveLength(1)
+
+    // the node answers again: the buy fills at once (nothing was cached from the failures)
+    rs = await k.tick()
+    expect(byId(rs, onToken)?.state).toBe('done')
+    t += 61 * 60_000
+    expect(got).toHaveLength(1)
+  })
+
+  it('a box closed between the list and its read (404) is left out, another failure is read again next tick; the tick goes on', async () => {
+    const o = await freshApp(treasury.toString(), [token])
+    const got: Alert[] = []
+    const a = await placeBuy(alice, token, algo(2).microAlgo, 10n ** 15n, 7, o)
+    const b = await placeBuy(alice, token, algo(2).microAlgo, await fillable(token, algo(2).microAlgo), 7, o)
+    const boxOf = (id: bigint) => Buffer.concat([Buffer.from('o'), Buffer.from(algosdk.bigIntToBytes(id, 8))]).toString('hex')
+    const named = (id: bigint) => (_app: unknown, name: unknown) => Buffer.from(name as Uint8Array).toString('hex') === boxOf(id)
+
+    // 404 on order a's box: as if it closed right after the list; b still fills
+    const k = new OrdersKeeper({ algorand, ordersAppId: o.appId, tinymanAppId: tinyman.appId, signer: keeperAcct, alert: (x) => got.push(x) })
+    let undo = algodFails('getApplicationBoxByName', named(a), 404)
+    let rs: OrderOutcome[]
+    try {
+      rs = await k.tick()
+    } finally {
+      undo()
+    }
+    expect(byId(rs, b)?.state).toBe('done')
+    expect(k.open.map((x) => x.id)).toEqual([])
+    expect(got).toEqual([])
+    // the box is still listed (it was not really closed): the next tick reads it
+    await k.tick()
+    expect(k.open.map((x) => x.id)).toEqual([a])
+
+    // a 500 on a new box: an alert, the tick goes on, the box is read on the next tick
+    const c = await placeBuy(alice, token, algo(2).microAlgo, 10n ** 15n, 7, o)
+    undo = algodFails('getApplicationBoxByName', named(c), 500)
+    try {
+      await k.tick()
+    } finally {
+      undo()
+    }
+    expect(k.open.map((x) => x.id)).toEqual([a])
+    expect(got.map((x) => x.kind)).toEqual(['orders_read_failed'])
+    await k.tick()
+    expect(k.open.map((x) => x.id).sort()).toEqual([a, c].sort())
+  })
+})
+
+describe('the orders app at start, and the keeper\'s readonly reads', () => {
+  it('ordersProblem: nothing for this build\'s QwoopOrders, a reason for another app or a missing one', async () => {
+    expect(await ordersProblem(algod, orders.appId)).toBeNull()
+    expect(await ordersProblem(algod, tinyman.appId)).toMatch(/runs other code than this build's QwoopOrders/)
+    expect(await ordersProblem(algod, 999_999_999n)).toMatch(/does not exist/)
+  })
+
+  it('a readonly method (version) is simulated by algokit-utils, never sent: no fee, no round', async () => {
+    // the same client the keeper builds (src/orders.ts), through the indexer's own algokit-utils
+    const app = algorand.client.getAppClientById({ appSpec: JSON.stringify(ordersSpec), appId: orders.appId, defaultSender: keeperAcct })
+    const before = await balance(keeperAcct)
+    const r = await app.send.call({ method: 'version', args: [] })
+    expect(r.return).toBe('qwoop-orders/2')
+    expect(r.confirmation.confirmedRound).toBeUndefined()
+    expect(await balance(keeperAcct)).toBe(before)
   })
 })

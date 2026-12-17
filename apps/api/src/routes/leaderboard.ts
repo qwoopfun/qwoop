@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
+import { makeMemo } from '../cache.js'
 import { type LeaderRow, PERIODS, type Period, leaderboard } from '../social.js'
 
 /**
@@ -19,21 +20,14 @@ const MEMO_ROWS = 100
  */
 export const leaderboardRoutes: FastifyPluginAsync = async (app) => {
   const { db } = app.deps
-  const memo = new Map<string, { at: number; rows: Promise<LeaderRow[]> }>()
+  const memo = makeMemo()
 
   app.get('/leaderboard', async (req, reply) => {
     const q = z
       .object({ kind: z.enum(['traders', 'creators']).default('traders'), period: z.enum(PERIODS).default('24h'), limit: z.coerce.number().int().min(1).max(100).default(50) })
       .parse(req.query)
-    const key = `${q.kind}:${q.period}`
-    let hit = memo.get(key)
-    if (hit === undefined || Date.now() - hit.at > MEMO_MS) {
-      hit = { at: Date.now(), rows: leaderboard(db, q.kind, q.period as Period, MEMO_ROWS) }
-      memo.set(key, hit)
-      // a failed read is not remembered
-      hit.rows.catch(() => memo.delete(key))
-    }
-    const rows = (await hit.rows).slice(0, q.limit)
+    // a failed read is not remembered
+    const rows = (await memo<LeaderRow[]>(`${q.kind}:${q.period}`, MEMO_MS, () => leaderboard(db, q.kind, q.period as Period, MEMO_ROWS))).slice(0, q.limit)
     reply.header('cache-control', 'public, max-age=30, s-maxage=60, stale-while-revalidate=120')
     return {
       kind: q.kind,

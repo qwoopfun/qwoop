@@ -2,7 +2,7 @@ import algosdk from 'algosdk'
 import { describe, expect, it } from 'vitest'
 import { GroupRefused, type KnownApps, checkGroup, parseFactories, tinymanPool } from '../lib/guard'
 
-const params: algosdk.SuggestedParams = { fee: 0n, minFee: 1000n, firstValid: 1n, lastValid: 100n, genesisHash: new Uint8Array(32), genesisID: 'test' }
+const params: algosdk.SuggestedParams = { fee: 0n, minFee: 1000n, firstValid: 1n, lastValid: 21n, genesisHash: new Uint8Array(32), genesisID: 'test' }
 const me = algosdk.generateAccount().addr.toString()
 const thief = algosdk.generateAccount().addr.toString()
 const apps: KnownApps = { factories: [1001n], rewards: 1002n, tinyman: 1003n, buyback: 1004n }

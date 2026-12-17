@@ -318,8 +318,8 @@ export function CallCard({ call: c, hue, now, actions, demo, compact = false }: 
           className={`call-like ${c.liked ? 'on' : ''}`}
           aria-pressed={c.liked === true}
           aria-label={`${c.liked ? 'Unlike' : 'Like'} ${name}'s call, ${c.likes} ${c.likes === 1 ? 'like' : 'likes'}`}
-          disabled={actions.onLike === null}
-          title={off ?? LIKE_HINT}
+          disabled={actions.onLike === null || (c.mine && c.liked !== true)}
+          title={off ?? (c.mine ? 'Your own call' : LIKE_HINT)}
           onClick={() => actions.onLike?.(c)}
         >
           <svg viewBox="0 0 24 24" width="16" aria-hidden>

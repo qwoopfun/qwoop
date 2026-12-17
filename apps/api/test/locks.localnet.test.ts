@@ -91,10 +91,10 @@ async function syncToChain(): Promise<void> {
   }
   throw new Error(`indexer did not reach round ${target}`)
 }
-async function createAsa(creator: algosdk.Account, o: { clawback?: boolean; freeze?: boolean } = {}): Promise<bigint> {
+async function createAsa(creator: algosdk.Account, o: { clawback?: boolean; freeze?: boolean; defaultFrozen?: boolean } = {}): Promise<bigint> {
   const r = await algorand.send.assetCreate({
     sender: creator.addr, signer: signerOf(creator), total: 10n ** 15n, decimals: 6, assetName: 'Lock Test', unitName: 'LKT', manager: creator.addr,
-    ...(o.clawback ? { clawback: creator.addr } : {}), ...(o.freeze ? { freeze: creator.addr } : {}), note: note('asa'),
+    ...(o.clawback ? { clawback: creator.addr } : {}), ...(o.freeze ? { freeze: creator.addr } : {}), ...(o.defaultFrozen ? { defaultFrozen: true } : {}), note: note('asa'),
   })
   return r.assetId
 }
@@ -204,7 +204,7 @@ describe('token locks through the API', () => {
   it('shows every lock of the token, the share of the supply, and the wallet its own', async () => {
     await syncToChain()
     const r = (await get(`/v1/locks/assets/${asset}`)).json()
-    expect(r).toMatchObject({ enabled: true, lockerAppId: lockerAppId.toString(), totalLocked: (AMOUNT + 1_000_000n).toString(), openLocks: 2 })
+    expect(r).toMatchObject({ enabled: true, lockerAppId: lockerAppId.toString(), totalLocked: (AMOUNT + 1_000_000n).toString(), openLocks: 2, activeLocks: 2, expiredLocks: 0, expiredLocked: '0', lockedTrusted: true })
     // a Qwoop launch: 1B tokens, no clawback, no freeze
     expect(r.asset).toMatchObject({ decimals: 6, supply: C.DEFAULT_PARAMS.supply.toString(), clawback: false, freeze: false, qwoop: { factoryAppId: FACTORY.toString(), launchId: '0' } })
     expect(r.lockedBps).toBe(Number(((AMOUNT + 1_000_000n) * 10_000n) / C.DEFAULT_PARAMS.supply))
@@ -228,36 +228,58 @@ describe('token locks through the API', () => {
   it('says when the ASA has a clawback or a freeze address', async () => {
     const other = await createAsa(creator, { clawback: true, freeze: true })
     const r = (await get(`/v1/locks/assets/${other}`)).json()
-    expect(r).toMatchObject({ enabled: true, totalLocked: '0', openLocks: 0, lockedBps: 0, locks: [] })
-    expect(r.asset).toMatchObject({ clawback: true, freeze: true, qwoop: null, supply: (10n ** 15n).toString(), decimals: 6 })
+    // no lock: the locker's holding is not even read, and neither is the ASA (no node request for an id
+    // nobody locked: the web reads the ASA from a public node itself)
+    expect(r).toMatchObject({ enabled: true, totalLocked: '0', openLocks: 0, lockedBps: 0, lockerHolds: null, lockedTrusted: false, locks: [] })
+    expect(r.asset).toMatchObject({ known: false, qwoop: null })
+    // once the Terminal has its copy (the indexer writes it for every pooled ASA), from that copy
+    const who = creator.addr.toString()
+    await db.insertInto('market_assets').values({ asset_id: other, name: 'Other', unit_name: 'OTH', decimals: 6, total: (10n ** 15n).toString(), creator: who, manager: who, reserve: null, freeze: who, clawback: who }).execute()
+    try {
+      const again = (await get(`/v1/locks/assets/${other}?state=all`)).json()
+      expect(again.asset).toMatchObject({ known: true, clawback: true, freeze: true, qwoop: null, supply: (10n ** 15n).toString(), decimals: 6 })
+    } finally {
+      await db.deleteFrom('market_assets').where('asset_id', '=', other).execute()
+    }
   })
 
-  it('never calls locked more than the locker holds: a clawback that takes tokens out lowers the total, and the flag says not to trust it', async () => {
+  it('refuses to build a lock of a token with a clawback address or frozen by default (the locker refuses them too)', async () => {
     const holder = await wallet(algo(2).microAlgo)
+    const at = ((await latest()) + 3_600n).toString()
     const clawed = await createAsa(creator, { clawback: true })
-    const LOCKED = 1_000n * 1_000_000n
-    await give(creator, holder, clawed, LOCKED)
-    await run('lock', holder, { assetId: clawed.toString(), amount: LOCKED.toString(), unlockAt: ((await latest()) + 3_600n).toString() })
-    await syncToChain()
-    let r = (await get(`/v1/locks/assets/${clawed}`)).json()
-    expect(r).toMatchObject({ totalLocked: LOCKED.toString(), recordedLocked: LOCKED.toString(), lockerHolds: LOCKED.toString(), lockedTrusted: false, openLocks: 1 })
+    await give(creator, holder, clawed, 1_000n)
+    expect((await post('/v1/tx/lock', { sender: holder.addr.toString(), assetId: clawed.toString(), amount: '1000', unlockAt: at })).body).toMatchObject({
+      error: 'refused',
+      message: expect.stringMatching(/^This token has a clawback address, so the locker does not accept it/),
+    })
+    const frozen = await createAsa(creator, { defaultFrozen: true, freeze: true })
+    await give(creator, holder, frozen, 0n)
+    expect((await post('/v1/tx/lock', { sender: holder.addr.toString(), assetId: frozen.toString(), amount: '1', unlockAt: at })).body).toMatchObject({
+      error: 'refused',
+      message: expect.stringMatching(/^This token is frozen by default, so the locker does not accept it/),
+    })
+    expect((await post('/v1/tx/lock', { sender: holder.addr.toString(), assetId: '999999999', amount: '1', unlockAt: at })).body).toMatchObject({ error: 'refused', message: 'This token does not exist on chain.' })
+  })
 
-    // the clawback address takes 60% back out of the locker; the lock stays open in the contract's books
-    const lockerAddr = algosdk.getApplicationAddress(lockerAppId).toString()
-    await algorand.send.assetTransfer({ sender: creator.addr, signer: signerOf(creator), assetId: clawed, amount: (LOCKED * 6n) / 10n, receiver: creator.addr, clawbackTarget: lockerAddr, note: note('clawback') })
-    // past the API's 2-second read cache and the 5-second holding cache of a clawback asset
-    await new Promise((res) => setTimeout(res, 5_200))
-    r = (await get(`/v1/locks/assets/${clawed}`)).json()
-    expect(r).toMatchObject({ totalLocked: ((LOCKED * 4n) / 10n).toString(), recordedLocked: LOCKED.toString(), lockerHolds: ((LOCKED * 4n) / 10n).toString(), lockedTrusted: false, openLocks: 1 })
-    expect(r.lockedBps).toBe(lockedBps((LOCKED * 4n) / 10n, (10n ** 15n).toString()))
-    // a token without a clawback can be trusted
-    expect((await get(`/v1/locks/assets/${asset}`)).json()).toMatchObject({ lockedTrusted: true })
+  it('counts as locked only the active locks: one past its date, not withdrawn yet, is reported apart', async () => {
+    // a lock past its date (wall clock: the SQL compares with now()), written as the indexer would
+    const past = new Date(Date.now() - 86_400_000)
+    await db.insertInto('locks').values({ locker_app_id: lockerAppId, lock_id: 900n, owner: owner.addr.toString(), asset_id: asset, amount: '777', unlock_at: past, created_at: past, lock_txid: 'X', lock_round: 1n }).execute()
+    try {
+      // past the API's 2-second read cache
+      await new Promise((res) => setTimeout(res, 2_100))
+      const r = (await get(`/v1/locks/assets/${asset}`)).json()
+      expect(r).toMatchObject({ totalLocked: (AMOUNT + 1_000_000n).toString(), recordedLocked: (AMOUNT + 1_000_000n).toString(), openLocks: 3, activeLocks: 2, expiredLocks: 1, expiredLocked: '777' })
+      expect(r.lockedBps).toBe(Number(((AMOUNT + 1_000_000n) * 10_000n) / C.DEFAULT_PARAMS.supply))
+    } finally {
+      await db.deleteFrom('locks').where('locker_app_id', '=', lockerAppId).where('lock_id', '=', 900n).execute()
+    }
 
-    // the arithmetic: the least of the recorded locks, the holding and the supply; never above 100%
+    // the arithmetic: the least of the recorded locks, the holding and the supply; null (never the unchecked sum) when the holding is unknown; never above 100%
     expect(cappedLocked(500n, 200n, '1000')).toBe(200n)
     expect(cappedLocked(500n, 900n, '1000')).toBe(500n)
-    expect(cappedLocked(500n, null, '1000')).toBe(500n)
-    expect(cappedLocked(2_000n, null, '1000')).toBe(1_000n)
+    expect(cappedLocked(2_000n, 5_000n, '1000')).toBe(1_000n)
+    expect(cappedLocked(500n, null, '1000')).toBeNull()
     expect(lockedBps(2_000n, '1000')).toBe(10_000)
     expect(lockedBps(500n, '1000')).toBe(5_000)
     expect(lockedBps(1n, null)).toBe(0)

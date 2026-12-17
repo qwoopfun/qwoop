@@ -1,15 +1,17 @@
 import { AlgorandClient, microAlgo } from '@algorandfoundation/algokit-utils'
 import { createDb, createPool, currentFactory, parseFactoryAppIds } from '@qwoop/db'
+import { nodeClient } from '@qwoop/market'
 import algosdk from 'algosdk'
 import { buildApp } from './app.js'
 import { factoryKind } from './factories.js'
 import { parsePause } from './pause.js'
 import { housekeeping } from './housekeeping.js'
 import { Sponsor, sponsorAccountFromSecret } from './sponsor.js'
-import { MAINNET_GENESIS_HASH, startupChecks, withRetry } from './startup.js'
-import { lockerStartupCheck } from './locker.js'
-import { ordersStartupCheck } from './orders.js'
-import { rewardsV2StartupCheck } from './rewards.js'
+import lockerSpec from '@qwoop/contracts/artifacts/qwoop_locker/QwoopLocker.arc56.json' with { type: 'json' }
+import ordersSpec from '@qwoop/contracts/artifacts/qwoop_orders/QwoopOrders.arc56.json' with { type: 'json' }
+import rewardsV2Spec from '@qwoop/contracts/artifacts/qwoop_rewards_v2/QwoopRewardsV2.arc56.json' with { type: 'json' }
+import { MAINNET_GENESIS_HASH, appStartupCheck, startupChecks, withRetry } from './startup.js'
+import { governanceStartupCheck, parseGovTeam } from './governance.js'
 
 /**
  * The "api" service (Railway). Everything comes from the environment:
@@ -26,6 +28,14 @@ import { rewardsV2StartupCheck } from './rewards.js'
  *                           app is not this build's QwoopRewardsV2. Needs migration 0028
  *   QWOOP_LOCKER_APP_ID     optional: QwoopLocker (token locks: the /v1/locks reads and the lock, withdrawLock
  *                           and extendLock groups); the API does not start when that app is not this build's locker
+ *   QWOOP_GOV_TEAM          optional: the team's wallets, comma-separated: their proposals open at once. Anyone
+ *                           else submits one for review with 1% of the vote token's supply locked
+ *                           (apps/api/scripts/gov-review.ts approves or rejects it)
+ *   QWOOP_PROPOSAL_MIN_LOCKED  testnet rehearsal only: the locked amount (base units) that replaces the 1% for
+ *                           a submission (refused on mainnet)
+ *                           Governance (holder voting) runs when the locker and the vote token ($QWOOP,
+ *                           QWOOP_ASSET_ID) are both set, and stays off with an error in the log when the
+ *                           token has a clawback address (src/governance.ts)
  *   QWOOP_ORDERS_APP_ID     optional: QwoopOrders (limit orders: the /v1/orders reads and the placeOrder and
  *                           cancelOrder groups); the API does not start when that app is not this build's QwoopOrders
  *   QWOOP_ORIGINS           comma-separated web origins (https://qwoop.fun,https://www.qwoop.fun)
@@ -35,13 +45,16 @@ import { rewardsV2StartupCheck } from './rewards.js'
  *   QWOOP_GENESIS_HASH      optional: the network's genesis hash, base64 (mainnet:
  *                           wGHE2Pwdvd7S12BL5FaOP20EGYesN73ktiC1qzkkit8=); the API does not start on another node
  *   QWOOP_TRUST_CF          optional, 1 behind Cloudflare: the client IP comes from CF-Connecting-IP on
- *                           requests that carry QWOOP_ORIGIN_SECRET in x-qwoop-origin (default off)
+ *                           requests that carry QWOOP_ORIGIN_SECRET in x-qwoop-origin, and every other
+ *                           request is refused (403) but Railway's healthcheck, GET /v1/status (default off)
  *   QWOOP_ORIGIN_SECRET     the secret a Cloudflare transform rule adds to every request (a Railway
  *                           secret, never in git; at least 32 characters); required with QWOOP_TRUST_CF=1
  *   QWOOP_PAUSE             optional incident switch: all, sponsor, or methods (buy,sell,...); docs/INCIDENT.md
  *   QWOOP_SIMULATE_CONCURRENCY  optional: simulations the transaction builder runs at once (default 8)
  *   QWOOP_DOMAIN            the sign-in domain (qwoop.fun)
- *   QWOOP_COOKIE_DOMAIN     optional (.qwoop.fun)
+ *   QWOOP_COOKIE_DOMAIN     optional; unset = the API host only (since 16 Dec 2026, decided by Lucian)
+ *   QWOOP_COOKIE_LEGACY_DOMAIN  optional: a domain the cookie was set on before (.qwoop.fun); its old
+ *                           copy is cleared at every sign-in and sign-out
  *   QWOOP_IP_SALT           random string; IPs are stored only hashed with it
  *   QWOOP_SPONSOR_SK        optional: the fee sponsor's raw 64-byte secret key, base64 (a Railway
  *                           secret, never in git; the account holds a week of fees). Without it,
@@ -80,8 +93,11 @@ const node = (url: string) => {
   const u = new URL(url)
   return [`${u.protocol}//${u.hostname}`, u.port] as const
 }
-const algod = new algosdk.Algodv2(process.env.ALGOD_TOKEN ?? '', ...node(env('ALGOD_SERVER')))
-const indexer = new algosdk.Indexer(process.env.INDEXER_TOKEN ?? '', ...node(env('INDEXER_SERVER')))
+// every node request has a deadline (@qwoop/market nodeClient): a stalled connection at the provider
+// ends in an error the route answers, instead of a request that never returns
+// (algosdk's types want a server next to a client of its own; it is not read then)
+const algod = new algosdk.Algodv2(nodeClient('X-Algo-API-Token', process.env.ALGOD_TOKEN ?? '', ...node(env('ALGOD_SERVER'))), env('ALGOD_SERVER'))
+const indexer = new algosdk.Indexer(nodeClient('X-Indexer-API-Token', process.env.INDEXER_TOKEN ?? '', ...node(env('INDEXER_SERVER'))))
 const algorand = AlgorandClient.fromClients({ algod, indexer })
 // retried like the checks below: a rate limit or a timeout from the node during a redeploy is not a reason to stop
 const genesisHash = Buffer.from((await withRetry(() => algod.getTransactionParams().do())).genesisHash ?? new Uint8Array()).toString('base64')
@@ -92,12 +108,26 @@ const tinymanAppId = BigInt(env('QWOOP_TINYMAN_APP_ID'))
 const factoryVersions = await startupChecks(algod, { genesisHash, expectedGenesisHash: process.env.QWOOP_GENESIS_HASH?.trim(), factoryAppIds, tinymanAppId })
 // the token locks: off until QwoopLocker is deployed and its id set
 const lockerAppId = process.env.QWOOP_LOCKER_APP_ID ? BigInt(process.env.QWOOP_LOCKER_APP_ID) : undefined
-if (lockerAppId !== undefined) await lockerStartupCheck(algod, lockerAppId)
+if (lockerAppId !== undefined) await appStartupCheck(algod, lockerAppId, lockerSpec.byteCode.approval, `locker ${lockerAppId} (QWOOP_LOCKER_APP_ID)`, 'QwoopLocker')
+// the testnet rehearsal lowers the 1% a submission needs, so a Pera test account can reach it; never on mainnet
+const proposalMinLocked = process.env.QWOOP_PROPOSAL_MIN_LOCKED ? BigInt(process.env.QWOOP_PROPOSAL_MIN_LOCKED) : undefined
+if (proposalMinLocked !== undefined && (genesisHash === MAINNET_GENESIS_HASH || proposalMinLocked <= 0n)) {
+  throw new Error('QWOOP_PROPOSAL_MIN_LOCKED is for the testnet rehearsal only, and above 0')
+}
+if (process.env.QWOOP_PROPOSAL_MIN_POWER) throw new Error('QWOOP_PROPOSAL_MIN_POWER is gone (17 Dec): the team posts, others need 1% of the supply locked (QWOOP_PROPOSAL_MIN_LOCKED on testnet)')
+// the team's wallets: their proposals open at once (a malformed address stops the start)
+const govTeam = parseGovTeam(process.env.QWOOP_GOV_TEAM)
+// $QWOOP (ASA 3802719869 on mainnet): its holders trade the Terminal at a lower fee, and its locks vote
+const qwoopAssetId = process.env.QWOOP_ASSET_ID ? BigInt(process.env.QWOOP_ASSET_ID) : genesisHash === MAINNET_GENESIS_HASH ? 3_802_719_869n : undefined
+// voting counts locks of the vote token: a clawback could take locked tokens back while they still vote
+// and its total supply (1% of it lets a wallet outside the team submit a proposal)
+const voteToken = lockerAppId !== undefined && qwoopAssetId !== undefined ? await governanceStartupCheck(algod, qwoopAssetId) : undefined
+const governanceOffReason = voteToken?.offReason ?? undefined
 // limit orders: off until QwoopOrders is deployed and its id set
 const ordersAppId = process.env.QWOOP_ORDERS_APP_ID ? BigInt(process.env.QWOOP_ORDERS_APP_ID) : undefined
-if (ordersAppId !== undefined) await ordersStartupCheck(algod, ordersAppId)
+if (ordersAppId !== undefined) await appStartupCheck(algod, ordersAppId, ordersSpec.byteCode.approval, `orders app ${ordersAppId} (QWOOP_ORDERS_APP_ID)`, 'QwoopOrders')
 const rewardsV2AppId = process.env.QWOOP_REWARDS_V2_APP_ID ? BigInt(process.env.QWOOP_REWARDS_V2_APP_ID) : undefined
-if (rewardsV2AppId !== undefined) await rewardsV2StartupCheck(algod, rewardsV2AppId)
+if (rewardsV2AppId !== undefined) await appStartupCheck(algod, rewardsV2AppId, rewardsV2Spec.byteCode!.approval, `rewards v2 ${rewardsV2AppId} (QWOOP_REWARDS_V2_APP_ID)`, 'QwoopRewardsV2')
 
 const trustCloudflare = process.env.QWOOP_TRUST_CF === '1' || process.env.QWOOP_TRUST_CF === 'true'
 const originSecret = process.env.QWOOP_ORIGIN_SECRET ?? ''
@@ -126,14 +156,18 @@ const app = await buildApp({
     tinymanAppId,
     ...(process.env.QWOOP_TERMINAL_FEE_BPS ? { terminalFeeBps: Number(process.env.QWOOP_TERMINAL_FEE_BPS) } : {}),
     ...(process.env.QWOOP_TERMINAL_FEE_TO === 'treasury' ? { terminalFeeTo: 'treasury' as const } : {}),
-    // $QWOOP (ASA 3802719869 on mainnet): its holders trade the Terminal at a lower fee
-    ...(process.env.QWOOP_ASSET_ID ? { qwoopAssetId: BigInt(process.env.QWOOP_ASSET_ID) } : genesisHash === MAINNET_GENESIS_HASH ? { qwoopAssetId: 3_802_719_869n } : {}),
+    ...(qwoopAssetId !== undefined ? { qwoopAssetId } : {}),
     ...(process.env.QWOOP_REWARDS_APP_ID ? { rewardsAppId: BigInt(process.env.QWOOP_REWARDS_APP_ID) } : {}),
     ...(rewardsV2AppId !== undefined ? { rewardsV2AppId } : {}),
     ...(lockerAppId !== undefined ? { lockerAppId } : {}),
+    ...(voteToken !== undefined ? { governanceSupply: voteToken.supply } : {}),
+    ...(proposalMinLocked !== undefined ? { proposalMinLocked } : {}),
+    govTeam,
+    ...(governanceOffReason !== undefined ? { governanceOffReason } : {}),
     ...(ordersAppId !== undefined ? { ordersAppId } : {}),
     secureCookies: true,
     ...(process.env.QWOOP_COOKIE_DOMAIN ? { cookieDomain: process.env.QWOOP_COOKIE_DOMAIN } : {}),
+    ...(process.env.QWOOP_COOKIE_LEGACY_DOMAIN ? { legacyCookieDomain: process.env.QWOOP_COOKIE_LEGACY_DOMAIN } : {}),
     ipSalt: env('QWOOP_IP_SALT'),
     trustedProxyHops: intEnv('QWOOP_PROXY_HOPS', 1, 0, 5),
     ...(trustCloudflare ? { trustCloudflare, originSecret } : {}),
@@ -148,6 +182,8 @@ const app = await buildApp({
   },
 })
 if (sponsor) app.log.info(`sponsor on, account ${sponsor.address}`)
+if (governanceOffReason !== undefined) app.log.error(`governance off: ${governanceOffReason}`)
+if (voteToken !== undefined && governanceOffReason === undefined) app.log.info(`governance on: ${govTeam.length} team wallet(s), others submit for review`)
 app.log.info(`factories ${factoryAppIds.map((f) => `${f} (v${factoryVersions.get(f)})`).join(', ')}; new launches: ${currentFactory(factoryAppIds)}`)
 
 // what the current factory says it is (a simulated readonly call, nothing is sent); a log line only

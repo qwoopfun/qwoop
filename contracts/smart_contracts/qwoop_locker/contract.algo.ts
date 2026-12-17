@@ -17,7 +17,8 @@ import { sizeOf } from '@algorandfoundation/algorand-typescript/arc4'
  *  - `extend`: the owner moves `unlockAt` later (never earlier), within the same cap from now.
  *  - `optIn`: the first lock of an ASA needs this app opted in BEFORE the tokens arrive, so the
  *    group starts with optIn (a payment of exactly optInCost: the 0.1 ALGO asset holding plus the
- *    asset's total box). Anyone may call it, once per ASA.
+ *    asset's total box). Anyone may call it, once per ASA. It refuses an ASA with a clawback address
+ *    and an ASA that is frozen by default (see "Refused ASAs" below).
  *
  * First lock of an ASA, one atomic group:
  *   [pay optInCost, optIn(asset), axfer amount, pay lockBoxMbr, lock(unlockAt)]
@@ -41,14 +42,23 @@ import { sizeOf } from '@algorandfoundation/algorand-typescript/arc4'
  *    it): no code path pays it out.
  * Its own account MBR (0.1 ALGO) is funded once by the deployer.
  *
+ * Refused ASAs (version 2; version 1 accepted them, security review 16 Dec, findings L1-L3):
+ *  - CLAWBACK: an ASA with a clawback address is refused at optIn, so it can never be locked here.
+ *    The locks of an ASA share one holding of this app: with a clawback, its issuer could lock,
+ *    claw its own tokens back out of the locker (the locks stay recorded), clear the clawback so
+ *    the token looks clean, then withdraw its expired locks with the tokens other users locked
+ *    later. A cleared clawback can never be set again (protocol rule), so an ASA that passes optIn
+ *    stays without one for good, and the app's holding can never fall below the asset's total.
+ *  - DEFAULT FROZEN: an ASA frozen by default is refused at optIn. An owner who opted out during
+ *    the lock would get a frozen holding back, and with the freeze address cleared nobody could
+ *    ever unfreeze it: the withdrawal would fail forever.
+ * Defence in depth: `lock` also checks that the app holds at least the asset's new total after the
+ * transfer, so no lock is ever recorded against tokens the app does not have.
+ *
  * Caveats (the UI must show them before a lock):
- *  - CLAWBACK: an ASA with a clawback address can be clawed back from this app by its clawback
- *    account at any time. The locker cannot stop that. A clawback here leaves the app's holding
- *    below the asset's total, and the withdrawals of that ASA that come last fail for lack of
- *    tokens. A lock of such an ASA only proves something if the clawback is empty.
- *  - FREEZE: if the freeze account freezes this app's holding of an ASA (or the ASA is default
- *    frozen), its withdrawals fail until the holding is unfrozen; the tokens stay here meanwhile.
- *    A frozen owner's holding blocks its own withdrawal the same way.
+ *  - FREEZE: if the freeze account freezes this app's holding of an ASA, its withdrawals fail until
+ *    the holding is unfrozen; the tokens stay here meanwhile. A frozen owner's holding blocks its
+ *    own withdrawal the same way.
  *  - The owner must be opted into the ASA to withdraw (an opted-out owner opts in again first).
  *  - The lock id is the counter at send time: two locks sent in the same round race for it, and
  *    the one that loses fails on its box reference (resend it).
@@ -109,7 +119,7 @@ export class QwoopLocker extends Contract {
   /** Contract name and version, for indexers and wallets. */
   @readonly
   version(): string {
-    return 'qwoop-locker/1'
+    return 'qwoop-locker/2'
   }
 
   /** Exact payment `lock` expects. */
@@ -144,11 +154,17 @@ export class QwoopLocker extends Contract {
 
   // ------------------------------------------------------------ methods
 
-  /** Opts this app into an ASA, so it can receive it. Anyone; once per ASA; `pay` is exactly optInCost. */
+  /**
+   * Opts this app into an ASA, so it can receive it. Anyone; once per ASA; `pay` is exactly optInCost.
+   * Refuses an ASA with a clawback address or frozen by default (see the header).
+   */
   optIn(pay: gtxn.PaymentTxn, asset: Asset): void {
     const self = Global.currentApplicationAddress
+    this.checkCall()
     this.checkPayment(pay)
     assert(pay.amount === optInCost(), 'payment must be exactly optInCost')
+    assert(asset.clawback === Global.zeroAddress, 'asset has a clawback address: refused')
+    assert(!asset.defaultFrozen, 'asset is frozen by default: refused')
     assert(!self.isOptedIn(asset), 'already opted in')
     assert(!this.totals(asset.id).exists, 'already opted in')
     this.totals(asset.id).value = 0
@@ -162,6 +178,7 @@ export class QwoopLocker extends Contract {
    */
   lock(axfer: gtxn.AssetTransferTxn, pay: gtxn.PaymentTxn, unlockAt: uint64): uint64 {
     const self = Global.currentApplicationAddress
+    this.checkCall()
     assert(axfer.assetReceiver === self, 'tokens must go to the locker')
     assert(axfer.sender === Txn.sender, 'tokens must come from the caller')
     // a clawback transfer moves someone else's tokens: refused, the caller locks only its own
@@ -177,6 +194,10 @@ export class QwoopLocker extends Contract {
     // the transfer above only succeeds once the app is opted in, and only optIn opts it in
     assert(this.totals(asset.id).exists, 'asset not opted in')
 
+    // defence in depth: the app holds every token its open locks of this ASA record, this one included
+    const newTotal: uint64 = this.totals(asset.id).value + axfer.assetAmount
+    assert(asset.balance(self) >= newTotal, 'locker holds less than its locks')
+
     const id = this.lockCount.value
     assert(!this.locks(id).exists, 'lock id taken')
     this.locks(id).value = {
@@ -186,7 +207,7 @@ export class QwoopLocker extends Contract {
       unlockAt: unlockAt,
       createdAt: Global.latestTimestamp,
     }
-    this.totals(asset.id).value = this.totals(asset.id).value + axfer.assetAmount
+    this.totals(asset.id).value = newTotal
     this.lockCount.value = id + 1
     this.openLocks.value = this.openLocks.value + 1
     emit<Locked>({ id: id, owner: Txn.sender, asset: asset.id, amount: axfer.assetAmount, unlockAt: unlockAt })
@@ -195,6 +216,7 @@ export class QwoopLocker extends Contract {
 
   /** The owner takes the whole lock back once it is unlocked; the box MBR is refunded to the owner. */
   withdraw(id: uint64): void {
+    this.checkCall()
     assert(this.locks(id).exists, 'unknown lock')
     const rec = clone(this.locks(id).value)
     assert(Txn.sender === rec.owner, 'only the owner')
@@ -213,6 +235,7 @@ export class QwoopLocker extends Contract {
 
   /** The owner moves the unlock time later, never earlier, at most MAX_LOCK_SECONDS from now. */
   extend(id: uint64, newUnlockAt: uint64): void {
+    this.checkCall()
     assert(this.locks(id).exists, 'unknown lock')
     const rec = clone(this.locks(id).value)
     assert(Txn.sender === rec.owner, 'only the owner')
@@ -225,6 +248,11 @@ export class QwoopLocker extends Contract {
   }
 
   // ------------------------------------------------------------ internals
+
+  /** The app call itself must not rekey the caller's account (hygiene: nothing here needs it). */
+  private checkCall(): void {
+    assert(Txn.rekeyTo === Global.zeroAddress, 'no rekey')
+  }
 
   private checkPayment(pay: gtxn.PaymentTxn): void {
     assert(pay.receiver === Global.currentApplicationAddress, 'payment must go to the locker')

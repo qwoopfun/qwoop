@@ -226,7 +226,8 @@ export interface CreatorView {
 /** An address's Terminal referrals (apps/api/src/routes/referrals.ts). */
 export interface ReferralView {
   address: string
-  code: string
+  /** Null until the wallet has a link: it is made by api.myReferralCode() once the wallet signed in (the read never makes one). */
+  code: string | null
   levels: { level: number; shareBps: number; traders: number; earnedMicro: Micro; trades: number }[]
   earnedMicro: Micro
   recent: { txid: string; level: number; trader: string; amountMicro: Micro; round: string; at: string }[]
@@ -269,6 +270,8 @@ export interface TxQuote {
   minOut: Micro | null
   /** The Terminal fee (1%) in this group, microALGO; null when there is none (absent on an older API). */
   terminalFeeMicro?: Micro | null
+  /** A first limit order on a token: what it pays for the orders contract's opt-in to it (0.1 ALGO); absent otherwise. */
+  contractOptInMicro?: Micro
   /** The author of the call this trader liked, paid part of the Terminal fee in this group (absent: none). */
   callAuthor?: string
   /** That author's part of the Terminal fee, microALGO. */
@@ -464,6 +467,8 @@ export const api = {
   creator: (address: string) => call<CreatorView>(`/v1/creators/${address}`),
   rewards: (address: string) => call<RewardsView>(`/v1/rewards/${address}`),
   referrals: (address: string) => call<ReferralView>(`/v1/referrals/${address}`),
+  /** The signed-in wallet's link code, made on its first call (the session cookie). */
+  myReferralCode: () => call<{ address: string; code: string }>('/v1/referrals/code', { method: 'POST', credentials: 'include' }),
   referralCode: (code: string) => call<{ code: string; address: string }>(`/v1/referrals/code/${encodeURIComponent(code)}`),
   poolQuote: (r: LaunchRef, side: 'buy' | 'sell', amount: string, signal?: AbortSignal) =>
     call<{ amountOut?: Micro; tokensOut?: Micro; algoOut?: Micro }>(

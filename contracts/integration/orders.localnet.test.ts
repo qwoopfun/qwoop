@@ -2,16 +2,17 @@ import { AlgorandClient, Config, algo, microAlgo } from '@algorandfoundation/alg
 import { nullLogger } from '@algorandfoundation/algokit-utils/types/logging'
 import algosdk from 'algosdk'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { QwoopOrdersFactory, type QwoopOrdersClient } from '../clients/QwoopOrdersClient'
+import { APP_SPEC, QwoopOrdersFactory, type QwoopOrdersClient } from '../clients/QwoopOrdersClient'
 import { type Signer, deployTinymanLocal } from '../deploy/deploy'
 import { POOL_BOOTSTRAP_FUNDING, eventLogs, poolProgram, u64, utf8 } from './helpers'
 
 /**
- * QwoopOrders on a real chain (AlgoKit LocalNet, dev mode) against the original Tinyman v2
- * bytecode: limit buys and sells that fill at their limit or better and never below it, cancel and
- * expiry, the opt-in reserve that never touches the orders' funds, and the attacks: a swap around a
- * fill in the same group, two fills in one group, a sell order on a freezable asset, a non-owner
- * cancel, a fill after expiry, an update or delete of the app.
+ * QwoopOrders (qwoop-orders/2) on a real chain (AlgoKit LocalNet, dev mode) against the original
+ * Tinyman v2 bytecode: limit buys and sells that fill at their limit or better and never below it,
+ * cancel and expiry, the opt-in its caller pays exactly (v2, review notes of 16 Dec O1, O2),
+ * and the attacks: the v1 drain of the opt-in reserve (nothing left to drain), a rekey from an app
+ * call, a swap around a fill in the same group, two fills in one group, a sell order on a freezable
+ * asset, a non-owner cancel, a fill after expiry, an update or delete of the app.
  *
  * Run: npm run test:localnet -w @qwoop/contracts -- orders
  */
@@ -21,6 +22,8 @@ const BPS = 10_000n
 const EXEC_DEPOSIT = 10_000n
 const DAY = 86_400
 const BOX_MBR = 2_500n + 400n * (1n + 8n + 32n + 8n * 6n)
+/** Global.assetOptInMinBalance on chain: what optIn takes, exactly. */
+const OPT_IN_COST = 100_000n
 
 Config.configure({ logger: nullLogger })
 const algorand = AlgorandClient.defaultLocalNet()
@@ -62,6 +65,11 @@ async function jump(seconds: number): Promise<void> {
 const balance = async (a: string | algosdk.Address) => (await algorand.account.getInformation(a)).balance.microAlgo
 const tokens = async (a: string | algosdk.Address, id: bigint) => (await algorand.asset.getAccountInformation(a, id)).balance
 
+/** The contract's assert messages by program counter (ARC-56 source info): algod reports only the pc. */
+const ERRORS = new Map<number, string>()
+for (const i of APP_SPEC.sourceInfo?.approval?.sourceInfo ?? []) if (i.errorMessage) for (const pc of i.pc) ERRORS.set(pc, i.errorMessage)
+
+/** The attempt fails, and the contract's own message (looked up from the pc) or the error matches `re`. */
 async function refused(attempt: Promise<unknown>, re: RegExp): Promise<void> {
   let err: unknown
   try {
@@ -70,7 +78,10 @@ async function refused(attempt: Promise<unknown>, re: RegExp): Promise<void> {
     err = e
   }
   expect(err, 'the call went through').toBeDefined()
-  expect(err instanceof Error ? err.message : String(err)).toMatch(re)
+  const msg = err instanceof Error ? err.message : String(err)
+  const pc = /app=(\d+), pc=(\d+)/.exec(msg)
+  const ours = pc !== null && BigInt(pc[1]!) === orders?.appId ? ERRORS.get(Number(pc[2])) : undefined
+  expect(ours !== undefined ? `${ours} (${msg})` : msg).toMatch(re)
 }
 
 // ---------------------------------------------------------------- Tinyman
@@ -165,6 +176,23 @@ async function placeSell(who: Signer, asset: bigint, amount: bigint, minOut: big
   return res.return!
 }
 
+/** The app opts in to `asset`, `who` paying `amount` (exactly OPT_IN_COST unless an attack says otherwise). */
+const optIn = (who: Signer, asset: bigint, amount = OPT_IN_COST) =>
+  orders.send.optIn({
+    sender: who,
+    args: { pay: algorand.createTransaction.payment({ sender: who, receiver: orders.appAddress, amount: microAlgo(amount), note: note('oi') }), asset },
+    populateAppCallResources: true,
+    coverAppCallInnerTransactionFees: true,
+    maxFee: microAlgo(5_000),
+    note: note('oi'),
+  })
+
+/** The app's ALGO above its minimum balance: v2 never spends what sits above the orders' funds. */
+const free = async () => {
+  const info = await algorand.account.getInformation(orders.appAddress)
+  return info.balance.microAlgo - info.minBalance.microAlgo
+}
+
 const fill = (who: Signer, id: bigint) =>
   orders.send.fill({ sender: who, args: { id }, populateAppCallResources: true, coverAppCallInnerTransactionFees: true, maxFee: microAlgo(20_000), note: note('fill') })
 
@@ -218,26 +246,33 @@ beforeAll(async () => {
 }, 300_000)
 
 describe('QwoopOrders on LocalNet', () => {
-  it('is qwoop-orders/1 and cannot be updated or deleted', async () => {
-    expect((await orders.send.version({ args: [] })).return).toBe('qwoop-orders/1')
+  it('is qwoop-orders/2 and cannot be updated or deleted', async () => {
+    expect((await orders.send.version({ args: [] })).return).toBe('qwoop-orders/2')
     const program = new Uint8Array([0x0a, 0x81, 0x01, 0x43]) // #pragma version 10; int 1; return
     await refused(algorand.send.appUpdate({ sender: deployer, appId: orders.appId, approvalProgram: program, clearStateProgram: program, note: note() }), /logic eval error|rejected|err/i)
     await refused(algorand.send.appDelete({ sender: deployer, appId: orders.appId, note: note() }), /logic eval error|rejected|err/i)
   })
 
-  it('opts in only to assets with a live pool, and only from the reserve', async () => {
+  it('opts in only to assets with a live pool, on exactly optInCost from the caller', async () => {
+    expect((await orders.send.optInCost({ sender: keeper, args: [] })).return).toBe(OPT_IN_COST)
     const lonely = (await algorand.send.assetCreate({ sender: deployer, total: 1_000n, unitName: 'NOP', note: note() })).assetId
-    await refused(orders.send.optIn({ sender: keeper, args: { asset: lonely }, populateAppCallResources: true, coverAppCallInnerTransactionFees: true, maxFee: microAlgo(5_000), note: note() }), /no live Tinyman pool|logic eval/i)
-    // no reserve yet: the app holds only its own minimum balance
-    await refused(orders.send.optIn({ sender: keeper, args: { asset: token }, populateAppCallResources: true, coverAppCallInnerTransactionFees: true, maxFee: microAlgo(5_000), note: note() }), /reserve too low|logic eval/i)
-    // the treasury's reserve
-    await algorand.send.payment({ sender: deployer, receiver: orders.appAddress, amount: algo(20), note: note() })
+    // no pool: the app finds no reserves (algod may refuse to read the missing local state first)
+    await refused(optIn(keeper, lonely), /no live Tinyman pool|cannot fetch key/i)
+    // the v1 call (no payment) is gone, and a payment of anything but the holding's minimum is refused
+    await refused(optIn(keeper, token, 0n), /exactly optInCost/i)
+    await refused(optIn(keeper, token, OPT_IN_COST - 1n), /exactly optInCost/i)
+    await refused(optIn(keeper, token, OPT_IN_COST + 1n), /exactly optInCost/i)
+    const before = await free()
+    const keeperBefore = await balance(keeper)
     for (const a of [token, freezy]) {
-      await orders.send.optIn({ sender: keeper, args: { asset: a }, populateAppCallResources: true, coverAppCallInnerTransactionFees: true, maxFee: microAlgo(5_000), note: note() })
+      await optIn(keeper, a)
       expect((await orders.send.isOptedIn({ sender: keeper, args: { asset: a } })).return).toBe(true)
     }
-    await refused(orders.send.optIn({ sender: keeper, args: { asset: token }, populateAppCallResources: true, coverAppCallInnerTransactionFees: true, maxFee: microAlgo(5_000), note: note() }), /already opted in|logic eval/i)
-    expect((await orders.send.reserve({ sender: keeper, args: [] })).return).toBe(algo(20).microAlgo - 200_000n)
+    // the app's free ALGO is what it was: each holding's minimum came from the caller
+    expect(await free()).toBe(before)
+    // the caller paid the two holdings and the fees (the call and its inner opt-in), nothing else
+    expect(keeperBefore - (await balance(keeper))).toBe(2n * (OPT_IN_COST + 2_000n + 1_000n))
+    await refused(optIn(keeper, token), /already opted in/i)
     await assertSolvent()
   })
 
@@ -251,16 +286,16 @@ describe('QwoopOrders on LocalNet', () => {
         populateAppCallResources: true,
         note: note(),
       })
-    await refused(buy(999_999n, await expiresIn(1)), /buy below the minimum|logic eval/i)
-    await refused(buy(algo(5).microAlgo, await expiresIn(31)), /more than 30 days|logic eval/i)
-    await refused(buy(algo(5).microAlgo, BigInt(await latest())), /in the future|logic eval/i)
-    await refused(buy(algo(5).microAlgo, await expiresIn(1), alice), /must go to the app|logic eval/i)
+    await refused(buy(999_999n, await expiresIn(1)), /buy below the minimum/i)
+    await refused(buy(algo(5).microAlgo, await expiresIn(31)), /more than 30 days/i)
+    await refused(buy(algo(5).microAlgo, BigInt(await latest())), /in the future/i)
+    await refused(buy(algo(5).microAlgo, await expiresIn(1), alice), /must go to the app/i)
     const other = (await algorand.send.assetCreate({ sender: deployer, total: 1_000n, unitName: 'OTH', note: note() })).assetId
-    await refused(buy(algo(5).microAlgo, await expiresIn(1), orders.appAddress, other), /not opted in|logic eval/i)
+    await refused(buy(algo(5).microAlgo, await expiresIn(1), orders.appAddress, other), /not opted in/i)
     // a sell order on an asset whose issuer can freeze or claw back the tokens held here
-    await refused(placeSell(bob, freezy, 10n ** 8n, algo(1).microAlgo), /can be frozen|logic eval/i)
+    await refused(placeSell(bob, freezy, 10n ** 8n, algo(1).microAlgo), /can be frozen/i)
     // a sell asking for less than 1 ALGO
-    await refused(placeSell(bob, token, 10n ** 6n, 999_999n), /sell below the minimum|logic eval/i)
+    await refused(placeSell(bob, token, 10n ** 6n, 999_999n), /sell below the minimum/i)
     expect((await orders.state.global.openOrders()) ?? 0n).toBe(0n)
   })
 
@@ -272,7 +307,7 @@ describe('QwoopOrders on LocalNet', () => {
     const minOut = (now * 105n) / 100n
     const id = await placeBuy(alice, token, algoIn, minOut)
     await assertSolvent()
-    await refused(fill(keeper, id), /below the limit|logic eval/i)
+    await refused(fill(keeper, id), /below the limit|inner tx 1 failed/i) // Tinyman refuses its minimum out first, or the app its limit
 
     // a whale sells: the price falls past the limit
     await swapSell(whale, token, 100n * 10n ** 9n)
@@ -292,7 +327,7 @@ describe('QwoopOrders on LocalNet', () => {
     expect(await balance(keeper)).toBeGreaterThanOrEqual(keeperAlgo)
     const ev = eventLogs(res.confirmation.logs, 'OrderFilled(uint64,address,uint64,uint64,uint64,uint64,uint64,address)')
     expect(ev).toHaveLength(1)
-    await refused(fill(keeper, id), /unknown order|logic eval/i)
+    await refused(fill(keeper, id), /unknown order/i)
     await assertSolvent()
   })
 
@@ -302,7 +337,7 @@ describe('QwoopOrders on LocalNet', () => {
     const minOut = (gross * 99n * 105n) / (100n * 100n) // 5% above what it gives now, after the fee
     const id = await placeSell(bob, token, amount, minOut)
     await assertSolvent()
-    await refused(fill(keeper, id), /below the limit|logic eval/i)
+    await refused(fill(keeper, id), /below the limit|inner tx 1 failed/i) // Tinyman refuses its minimum out first, or the app its limit
 
     // buyers lift the price past the limit
     await swapBuy(whale, token, algo(3_000).microAlgo)
@@ -320,7 +355,7 @@ describe('QwoopOrders on LocalNet', () => {
   it('a sell order on a freezable asset is refused, a buy of it is allowed and can always be cancelled', async () => {
     const id = await placeBuy(alice, freezy, algo(2).microAlgo, 1n)
     const before = await balance(alice)
-    await refused(orders.send.cancel({ sender: bob, args: { id }, populateAppCallResources: true, coverAppCallInnerTransactionFees: true, maxFee: microAlgo(5_000), note: note() }), /only the owner|logic eval/i)
+    await refused(orders.send.cancel({ sender: bob, args: { id }, populateAppCallResources: true, coverAppCallInnerTransactionFees: true, maxFee: microAlgo(5_000), note: note() }), /only the owner/i)
     await orders.send.cancel({ sender: alice, args: { id }, populateAppCallResources: true, coverAppCallInnerTransactionFees: true, maxFee: microAlgo(5_000), note: note() })
     // everything back: the ALGO, the box, the deposit; less only the fee of the cancel call itself
     expect((await balance(alice)) - before).toBe(algo(2).microAlgo + BOX_MBR + EXEC_DEPOSIT - 2_000n)
@@ -335,9 +370,9 @@ describe('QwoopOrders on LocalNet', () => {
     expect((await tokens(bob, token)) - bobTokens).toBe(amount)
 
     const late = await placeBuy(alice, token, algo(3).microAlgo, 10n ** 15n, 1)
-    await refused(orders.send.expire({ sender: keeper, args: { id: late }, populateAppCallResources: true, coverAppCallInnerTransactionFees: true, maxFee: microAlgo(5_000), note: note() }), /not expired|logic eval/i)
+    await refused(orders.send.expire({ sender: keeper, args: { id: late }, populateAppCallResources: true, coverAppCallInnerTransactionFees: true, maxFee: microAlgo(5_000), note: note() }), /not expired/i)
     await jump(DAY + 60)
-    await refused(fill(keeper, late), /order expired|logic eval/i)
+    await refused(fill(keeper, late), /order expired/i)
     const aliceAlgo = await balance(alice)
     const keeperAlgo = await balance(keeper)
     await orders.send.expire({ sender: keeper, args: { id: late }, populateAppCallResources: true, coverAppCallInnerTransactionFees: true, maxFee: microAlgo(5_000), note: note() })
@@ -357,7 +392,7 @@ describe('QwoopOrders on LocalNet', () => {
         .addAppCall({ sender: whale, appId: tinyman.appId, args: [utf8('swap'), utf8('fixed-input'), u64(1n)], accountReferences: [tokenPool], assetReferences: [token, 0n], staticFee: microAlgo(2_000), note: note('front') })
         .addAppCallMethodCall(fillTxn)
         .send({ populateAppCallResources: true }),
-      /no other app call|logic eval/i,
+      /no other app call/i,
     )
     const id2 = await placeBuy(alice, token, algo(10).microAlgo, 1n)
     await refused(
@@ -366,7 +401,7 @@ describe('QwoopOrders on LocalNet', () => {
         .addAppCallMethodCall(await orders.params.fill({ sender: keeper, args: { id }, staticFee: microAlgo(12_000), note: note('f1') }))
         .addAppCallMethodCall(await orders.params.fill({ sender: keeper, args: { id: id2 }, staticFee: microAlgo(12_000), note: note('f2') }))
         .send({ populateAppCallResources: true }),
-      /no other app call|logic eval/i,
+      /no other app call/i,
     )
     // alone, both fill
     await fill(keeper, id)
@@ -376,29 +411,78 @@ describe('QwoopOrders on LocalNet', () => {
     await assertSolvent()
   })
 
-  it('the reserve pays opt-ins only from what sits above the orders', async () => {
-    // an order holds 900 ALGO; the reserve is still what it was
-    const reserve = (await orders.send.reserve({ sender: keeper, args: [] })).return!
+  it('the v1 drain has nothing to drain: opt-ins cost their caller, never the app, and a surplus stays put', async () => {
+    // an order holds 900 ALGO, and 5 ALGO sit above the orders' funds (a plain payment, or what a lower
+    // box minimum would leave): v1 called that the reserve and spent it on anyone's opt-ins
     const id = await placeBuy(alice, token, algo(900).microAlgo, 10n ** 15n)
-    expect((await orders.send.reserve({ sender: keeper, args: [] })).return).toBe(reserve)
-    // drain the reserve with opt-ins to fresh pooled assets until it refuses: the order's ALGO stays
-    let refusedOnce = false
-    for (let i = 0; i < 250 && !refusedOnce; i++) {
+    await algorand.send.payment({ sender: deployer, receiver: orders.appAddress, amount: algo(5), note: note() })
+    const escrowed = (await orders.state.global.escrowedAlgo()) ?? 0n
+    const surplus = (await free()) - escrowed
+    expect(surplus).toBeGreaterThanOrEqual(algo(5).microAlgo)
+
+    // Mallory walks existing pools, as in the Neon review: without paying, every opt-in is refused
+    const mallory = await funded(algo(10).microAlgo)
+    const pooled: bigint[] = []
+    for (let i = 0; i < 5; i++) {
       const a = (await algorand.send.assetCreate({ sender: deployer, total: 10n ** 12n, unitName: `J${i}`, note: note() })).assetId
       await makePool(deployer, a, 10n ** 9n, algo(1).microAlgo)
-      try {
-        await orders.send.optIn({ sender: keeper, args: { asset: a }, populateAppCallResources: true, coverAppCallInnerTransactionFees: true, maxFee: microAlgo(5_000), note: note() })
-      } catch (e) {
-        expect(String(e)).toMatch(/reserve too low|logic eval/i)
-        refusedOnce = true
-      }
-      if (i % 20 === 0) await assertSolvent()
+      pooled.push(a)
+      await refused(optIn(mallory, a, 0n), /exactly optInCost/i)
     }
-    expect(refusedOnce).toBe(true)
+    expect((await free()) - escrowed).toBe(surplus)
+    // paying, each opt-in costs her 0.1 ALGO and the fees; the app's free ALGO does not move
+    const malloryBefore = await balance(mallory)
+    for (const a of pooled) await optIn(mallory, a)
+    expect(malloryBefore - (await balance(mallory))).toBe(5n * (OPT_IN_COST + 3_000n))
+    expect((await free()) - escrowed).toBe(surplus)
     await assertSolvent()
+
+    // nor more than the holding: an order-sized payment cannot ride in on an opt-in
+    const a = (await algorand.send.assetCreate({ sender: deployer, total: 10n ** 12n, unitName: 'JX', note: note() })).assetId
+    await makePool(deployer, a, 10n ** 9n, algo(1).microAlgo)
+    const cost = (await orders.send.placeCost({ sender: mallory, args: [] })).return!
+    await refused(
+      algorand
+        .newGroup()
+        .addAppCallMethodCall(
+          await orders.params.optIn({
+            sender: mallory,
+            args: { pay: algorand.createTransaction.payment({ sender: mallory, receiver: orders.appAddress, amount: microAlgo(algo(1).microAlgo + cost), note: note() }), asset: a },
+            staticFee: microAlgo(3_000),
+            note: note(),
+          }),
+        )
+        .send({ populateAppCallResources: true }),
+      /exactly optInCost/i,
+    )
+
     const before = await balance(alice)
     await orders.send.cancel({ sender: alice, args: { id }, populateAppCallResources: true, coverAppCallInnerTransactionFees: true, maxFee: microAlgo(5_000), note: note() })
     expect((await balance(alice)) - before).toBe(algo(900).microAlgo + BOX_MBR + EXEC_DEPOSIT - 2_000n)
+    expect((await free()) - ((await orders.state.global.escrowedAlgo()) ?? 0n)).toBe(surplus)
     await assertSolvent()
-  }, 900_000)
+  }, 300_000)
+
+  it('refuses an app call that would rekey its sender', async () => {
+    const id = await placeBuy(alice, token, algo(2).microAlgo, 10n ** 15n)
+    await refused(
+      orders.send.cancel({ sender: alice, args: { id }, rekeyTo: bob, populateAppCallResources: true, coverAppCallInnerTransactionFees: true, maxFee: microAlgo(5_000), note: note() }),
+      /no rekey/i,
+    )
+    const cost = (await orders.send.placeCost({ sender: alice, args: [] })).return!
+    await refused(
+      orders.send.placeBuy({
+        sender: alice,
+        args: { pay: algorand.createTransaction.payment({ sender: alice, receiver: orders.appAddress, amount: microAlgo(algo(2).microAlgo + cost), note: note() }), asset: token, minOut: 1n, expiresAt: await expiresIn(1) },
+        rekeyTo: bob,
+        populateAppCallResources: true,
+        note: note(),
+      }),
+      /no rekey/i,
+    )
+    // alice still controls her account: she cancels the order herself
+    await orders.send.cancel({ sender: alice, args: { id }, populateAppCallResources: true, coverAppCallInnerTransactionFees: true, maxFee: microAlgo(5_000), note: note() })
+    expect((await algod.accountInformation(alice).do()).authAddr).toBeUndefined()
+    await assertSolvent()
+  })
 })

@@ -61,9 +61,21 @@ export interface AssetLocks {
     qwoop: { factoryAppId: string; launchId: string } | null
     known: boolean
   }
-  totalLocked?: string
+  /** The active locks' sum, capped at the locker's holding on chain; null when the API could not read that holding. */
+  totalLocked?: string | null
+  recordedLocked?: string
+  lockerHolds?: string | null
+  /** False when the asset is unknown, has a clawback, or its holding could not be checked. */
+  lockedTrusted?: boolean
+  /** Every lock not withdrawn yet: the active ones and the expired ones. */
   openLocks?: number
-  lockedBps?: number
+  /** Locks whose date is still ahead: the only ones counted as locked. */
+  activeLocks?: number
+  /** Locks past their date, not withdrawn yet: they can leave at any moment. */
+  expiredLocks?: number
+  expiredLocked?: string
+  /** The active locks' share of the supply; null when the total could not be checked. */
+  lockedBps?: number | null
   locks?: AssetLockRow[]
 }
 
@@ -184,6 +196,31 @@ export function fromBase(v: bigint, decimals: number): string {
 export const tokens = (v: string | bigint, decimals: number | null): number => Number(v) / 10 ** (decimals ?? 0)
 
 /**
+ * The `amount` of algod's account-asset answer, read from the raw JSON text: an ASA's holding can
+ * reach 2^64 - 1, and JSON.parse would round anything above 2^53 (a lock of "all" would then be off).
+ * null when the answer has no holding; undefined when it cannot be read.
+ */
+export function holdingAmount(text: string): bigint | null | undefined {
+  let b: unknown
+  try {
+    b = JSON.parse(text)
+  } catch {
+    return undefined
+  }
+  if (typeof b !== 'object' || b === null) return undefined
+  const h = (b as Record<string, unknown>)['asset-holding']
+  if (h === undefined) return null
+  if (typeof h !== 'object' || h === null) return undefined
+  // a node that leaves zero values out: no amount is 0
+  if (!('amount' in h)) return 0n
+  // the holding object is flat: its amount, exactly as the node wrote it
+  const m = /"asset-holding"\s*:\s*\{[^{}]*?"amount"\s*:\s*"?(\d{1,20})"?\s*[,}]/.exec(text)
+  if (m === null) return undefined
+  const v = BigInt(m[1]!)
+  return v < 2n ** 64n ? v : undefined
+}
+
+/**
  * The wallet's holding of an ASA, read from the public node (not the API), in base units; null when
  * the wallet holds none (not opted in) and undefined when it cannot be read (LocalNet has no public node).
  */
@@ -194,9 +231,7 @@ export async function readHolding(address: string, asset: string): Promise<bigin
     const r = await fetch(`${base}/v2/accounts/${address}/assets/${asset}`, { cache: 'no-store' })
     if (r.status === 404) return null
     if (!r.ok) return undefined
-    const b = (await r.json()) as { 'asset-holding'?: { amount?: number | string; 'is-frozen'?: boolean } }
-    const a = b['asset-holding']?.amount
-    return a === undefined ? null : BigInt(a)
+    return holdingAmount(await r.text())
   } catch {
     return undefined
   }
@@ -207,14 +242,17 @@ export interface ChainAssetFacts {
   decimals: number
   clawback: boolean
   freeze: boolean
+  /** New holdings start frozen. QwoopLocker v2 refuses such a token, as it refuses one with a clawback. */
+  defaultFrozen: boolean
 }
 
 const ZERO_ADDRESS = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ'
 
 /**
- * The token's decimals and whether it has a clawback or freeze address, from the public node (never the
- * API: a lock's amount is typed in whole tokens and becomes base units with these decimals). null when
- * the ASA is gone (algod answers 404); undefined when there is no public node (LocalNet) or it did not answer.
+ * The token's decimals, whether it has a clawback or freeze address and whether it is frozen by
+ * default, from the public node (never the API: a lock's amount is typed in whole tokens and becomes
+ * base units with these decimals). null when the ASA is gone (algod answers 404); undefined when there
+ * is no public node (LocalNet) or it did not answer.
  */
 export async function readAssetFacts(asset: string): Promise<ChainAssetFacts | null | undefined> {
   const base = ALGOD[NETWORK]
@@ -223,11 +261,11 @@ export async function readAssetFacts(asset: string): Promise<ChainAssetFacts | n
     const r = await fetch(`${base}/v2/assets/${asset}`, { cache: 'no-store' })
     if (r.status === 404) return null
     if (!r.ok) return undefined
-    const b = (await r.json()) as { params?: { decimals?: number; clawback?: string; freeze?: string } }
+    const b = (await r.json()) as { params?: { decimals?: number; clawback?: string; freeze?: string; 'default-frozen'?: boolean } }
     const d = b.params?.decimals
     if (typeof d !== 'number' || !Number.isInteger(d) || d < 0 || d > 19) return undefined
     const set = (a?: string) => typeof a === 'string' && a !== '' && a !== ZERO_ADDRESS
-    return { decimals: d, clawback: set(b.params?.clawback), freeze: set(b.params?.freeze) }
+    return { decimals: d, clawback: set(b.params?.clawback), freeze: set(b.params?.freeze), defaultFrozen: b.params?.['default-frozen'] === true }
   } catch {
     return undefined
   }
@@ -243,6 +281,8 @@ export function humanLocker(m: string): string {
     [/more than 10 years ahead/i, 'The unlock date can be at most 10 years from now.'],
     [/nothing to lock/i, 'Enter an amount to lock.'],
     [/unknown lock/i, 'This lock does not exist, or it was already withdrawn.'],
+    [/clawback address: refused/i, 'The locker does not accept tokens with a clawback address: their creator could take locked tokens back out.'],
+    [/frozen by default: refused/i, 'The locker does not accept tokens that are frozen by default.'],
     [/frozen/i, 'This token is frozen in one of the accounts involved, so it cannot move right now.'],
     [/locker_disabled/i, 'Token locks are not switched on here yet.'],
   ]

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { QwoopBuybackClient } from '../clients/QwoopBuybackClient'
 import { QwoopFactoryClient } from '../clients/QwoopFactoryClient'
 import { QwoopRewardsClient } from '../clients/QwoopRewardsClient'
-import { type V2Progress, type V2SetParams, confirmTyped, deployV2Set, v2WiringProblems, verifyAppCode } from './deploy'
+import { BUYBACK_V2_MIN_SPEND, type V2Progress, type V2SetParams, buybackV2PoolDepth, confirmTyped, deployV2Set, v2WiringProblems, verifyAppCode } from './deploy'
 
 /**
  * npm run deploy:v2 -w @qwoop/contracts -- <testnet|mainnet> [--dry-run] [--yes-mainnet]
@@ -134,6 +134,14 @@ async function main() {
   if (asa.unitName !== 'QWOOP') throw new Error(`ASA ${params.asset} has unit ${asa.unitName ?? '(none)'}, not QWOOP`)
   if (asa.creator !== v1.factory.address) throw new Error(`ASA ${params.asset} was created by ${asa.creator}, not by the v1 factory`)
 
+  // the buyback v2 refuses to start on a pool where a poke could never spend MIN_SPEND
+  const depth = await buybackV2PoolDepth(algorand, params.tinyman, params.asset)
+  if (!depth.deepEnough) {
+    throw new Error(
+      `the $QWOOP pool holds ${depth.algoReserve} microAlgo at ${depth.feeBps} bps: a poke cap of ${depth.cap}, below the buyback v2's minimum spend ${BUYBACK_V2_MIN_SPEND}. setToken would refuse it: nothing was sent`,
+    )
+  }
+
   console.info(`v2 set on ${network}, next to v1 (buyback ${v1.buyback.appId}, factory ${v1.factory.appId}, rewards ${v1.rewards.appId})`)
   console.info('immutable parameters (fixed forever once deployed), read from the v1 apps on chain:')
   console.info(`  treasury          ${params.treasury}`)
@@ -142,6 +150,7 @@ async function main() {
   console.info(`  $QWOOP            ASA ${params.asset} (${asa.assetName ?? ''}, unit ${asa.unitName})`)
   console.info(`  BurnVault         ${params.burnVault}`)
   console.info(`  Tinyman           ${params.tinyman}`)
+  console.info(`  $QWOOP pool       ${depth.algoReserve} microAlgo at ${depth.feeBps} bps: first poke cap ${depth.cap} (minimum ${BUYBACK_V2_MIN_SPEND})`)
   console.info(`  NFD registry      ${params.nfdRegistry}`)
   console.info(`  node operator     ${params.nodeOperator}`)
   console.info(`  rewards poster    ${params.rewardsPoster}`)

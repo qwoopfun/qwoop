@@ -6,11 +6,23 @@
  *
  *   npx tsx apps/api/scripts/rehearsal.ts accounts   test accounts into .env.rehearsal (once)
  *   npx tsx apps/api/scripts/rehearsal.ts status     their testnet balances
+ *   npx tsx apps/api/scripts/rehearsal.ts topup      keeper, sponsor and test treasury topped up from the deployer
  *   npx tsx apps/api/scripts/rehearsal.ts db         the Postgres container, migrations, login roles
  *   npx tsx apps/api/scripts/rehearsal.ts deploy     the contracts on testnet (contracts/deploy/cli.ts)
  *   npx tsx apps/api/scripts/rehearsal.ts deploy-locker   QwoopLocker on testnet (contracts/deploy/locker-cli.ts)
  *   npx tsx apps/api/scripts/rehearsal.ts deploy-orders   QwoopOrders on testnet (contracts/deploy/orders-cli.ts)
  *   npx tsx apps/api/scripts/rehearsal.ts up         indexer + keeper + API on :8787, until Ctrl+C
+ *   npx tsx apps/api/scripts/rehearsal.ts gov ...    the governance review command (below)
+ *
+ * Governance (QwoopLocker and holder voting): after deploy-locker, "up" also turns the locker on, and
+ * QWOOP_REHEARSAL_GOV_ASSET=<asa> names the test token that stands in for $QWOOP (votes count its locks).
+ * QWOOP_REHEARSAL_GOV_TEAM=<address,...> are the team's wallets (their proposals open at once); anyone
+ * else submits one for review with 1,000 tokens locked there instead of 1% of the supply, and
+ *   npx tsx apps/api/scripts/rehearsal.ts gov list | show <id> | approve <id> | reject <id> "<reason>" | propose <file.json>
+ * reviews them against the rehearsal database and testnet (scripts/gov-review.ts, same environment as "up").
+ *
+ * QWOOP_REHEARSAL_ENV=<path> reads the accounts from another checkout's .env.rehearsal (a git worktree
+ * of a branch under test uses the main checkout's accounts instead of making new ones).
  *
  * With --localnet the same steps run on AlgoKit LocalNet (accounts funded by its dispenser, files
  * suffixed .localnet): a full check of this tooling and of the production entry points, for free.
@@ -33,9 +45,12 @@ const NET = LOCAL
   : { name: 'testnet', genesis: 'testnet-v1.0', algod: 'https://testnet-api.4160.nodely.dev', algodToken: '', indexer: 'https://testnet-idx.4160.nodely.dev', indexerToken: '', envFile: `${ROOT}.env.rehearsal`, dbPort: 54330, dbContainer: 'qwoop-db-rehearsal-dec16', volume: 'qwoop-rehearsal-data-dec16', nfd: 'https://api.testnet.nf.domains' }
 // The testnet database follows the deployed set: the set of 16 Dec (factory 1.1) indexes into its own
 // container and volume; the 4 Dec set's (qwoop-db-rehearsal, qwoop-rehearsal-data) stays as it was.
-const ENV_FILE = NET.envFile
+const ENV_FILE = process.env.QWOOP_REHEARSAL_ENV ?? NET.envFile
 const DEPLOYMENT = `${ROOT}contracts/deploy/deployments/${NET.name}.json`
+const LOCKER_DEPLOYMENT = `${ROOT}contracts/deploy/deployments/locker-${NET.name}.json`
 const ORDERS_DEPLOYMENT = `${ROOT}contracts/deploy/deployments/orders-${NET.name}.json`
+/** What a submission needs locked on the rehearsal: 1,000 tokens of 6 decimals (mainnet: 1% of the $QWOOP supply). */
+const REHEARSAL_PROPOSAL_MIN_LOCKED = '1000000000'
 const DB_PORT = NET.dbPort
 const DB_CONTAINER = NET.dbContainer
 const DOCKER = process.platform === 'win32' ? 'C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe' : 'docker'
@@ -130,6 +145,43 @@ async function status(): Promise<void> {
   }
   console.info(short === 0 ? 'every account is funded' : `${short} account(s) still need testnet ALGO`)
   if (existsSync(DEPLOYMENT)) console.info(`deployed: ${readFileSync(DEPLOYMENT, 'utf8').match(/"factory": \{\s*"appId": "(\d+)"/)?.[1] ?? '?'} (factory app id)`)
+}
+
+/**
+ * Tops the keeper, the sponsor and the test treasury up to what they need, from the deployer (the
+ * faucet gives only 10 ALGO at a time, so the deployer is where testnet ALGO lands). Testnet only:
+ * the node's genesis is checked. Only the deployer's spendable ALGO is used (its balance above the
+ * minimum its created apps lock), it keeps a 0.5 ALGO margin, and an account that does not fit is
+ * skipped and named. Order: keeper (fills and expiries), treasury (receives fees), sponsor.
+ */
+async function topup(): Promise<void> {
+  if (LOCAL) throw new Error('topup is for testnet; on LocalNet "accounts" funds everything from the dispenser')
+  const algod = await chainNode()
+  const e = readEnv()
+  const a = addresses(e)
+  const deployer = algosdk.mnemonicToSecretKey(e.DEPLOYER_MNEMONIC!)
+  const info = async (addr: string) => algod.accountInformation(addr).do()
+  const micro = (n: number) => BigInt(Math.round(n * 1e6))
+  const d = await info(a.deployer)
+  let spendable = BigInt(d.amount) - BigInt(d.minBalance) - 500_000n
+  let sent = 0
+  for (const k of ['keeper', 'treasury', 'sponsor'] as const) {
+    const gap = micro(NEEDS[k]) - BigInt((await info(a[k])).amount)
+    if (gap <= 0n) continue
+    if (gap + 1_000n > spendable) {
+      console.info(`  ${k.padEnd(8)} skipped: needs ${(Number(gap) / 1e6).toFixed(3)} ALGO, the deployer can spare ${(Number(spendable > 0n ? spendable : 0n) / 1e6).toFixed(3)}`)
+      continue
+    }
+    const to = a[k]
+    const sp = await algod.getTransactionParams().do()
+    const txn = algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender: deployer.addr, receiver: to, amount: gap, suggestedParams: sp })
+    const { txid } = await algod.sendRawTransaction(txn.signTxn(deployer.sk)).do()
+    await algosdk.waitForConfirmation(algod, txid, 8)
+    console.info(`  ${k.padEnd(8)} +${(Number(gap) / 1e6).toFixed(3)} ALGO  ${txid}`)
+    spendable -= gap + 1_000n
+    sent++
+  }
+  if (sent === 0) console.info('nothing sent')
 }
 
 function docker(...args: string[]): { ok: boolean; out: string } {
@@ -229,8 +281,8 @@ async function deployLocker(): Promise<void> {
 
 /**
  * QwoopOrders (limit orders) from the same deployer, with the rehearsal's treasury as the fee's
- * receiver and 1 ALGO of reserve for the opt-ins (10 assets). `up` then passes its id to the
- * indexer (the orders keeper), the API and the web build.
+ * receiver (qwoop-orders/2 needs no opt-in reserve: the first order on a token pays its opt-in).
+ * `up` then passes its id to the indexer (the orders keeper), the API and the web build.
  */
 async function deployOrders(): Promise<void> {
   // LocalNet resets: its record is rewritten every time
@@ -241,7 +293,7 @@ async function deployOrders(): Promise<void> {
   const r = spawnSync(process.execPath, ['--import', 'tsx', 'deploy/orders-cli.ts', NET.name], {
     cwd: `${ROOT}contracts`,
     stdio: 'inherit',
-    env: { ...process.env, ...(LOCAL ? {} : { DEPLOYER_MNEMONIC: e.DEPLOYER_MNEMONIC }), QWOOP_TREASURY: e.QWOOP_TREASURY, QWOOP_ORDERS_RESERVE: '1' },
+    env: { ...process.env, ...(LOCAL ? {} : { DEPLOYER_MNEMONIC: e.DEPLOYER_MNEMONIC }), QWOOP_TREASURY: e.QWOOP_TREASURY },
   })
   if (r.status !== 0) throw new Error('orders deploy failed')
 }
@@ -250,6 +302,36 @@ async function deployOrders(): Promise<void> {
 const ordersAppId = (): string | undefined =>
   existsSync(ORDERS_DEPLOYMENT) ? (JSON.parse(readFileSync(ORDERS_DEPLOYMENT, 'utf8')) as { orders: { appId: string } }).orders.appId : undefined
 
+/** The governance part of the API's environment (the "up" API and the "gov" command alike). */
+function govEnv(govAsset: string | undefined): Env {
+  if (!govAsset) return {}
+  const team = process.env.QWOOP_REHEARSAL_GOV_TEAM?.trim() ?? ''
+  return { QWOOP_ASSET_ID: govAsset, QWOOP_PROPOSAL_MIN_LOCKED: REHEARSAL_PROPOSAL_MIN_LOCKED, QWOOP_GOV_TEAM: team }
+}
+
+/** The review command (scripts/gov-review.ts) on the rehearsal database and testnet, as the API's login. */
+async function gov(): Promise<void> {
+  const e = readEnv()
+  const lk = existsSync(LOCKER_DEPLOYMENT) ? (JSON.parse(readFileSync(LOCKER_DEPLOYMENT, 'utf8')) as { network: string; locker: { appId: string } }) : undefined
+  if (lk === undefined || lk.network !== NET.name) throw new Error('gov needs the locker: run "deploy-locker" first')
+  const govAsset = process.env.QWOOP_REHEARSAL_GOV_ASSET?.trim()
+  if (!govAsset || !/^[1-9][0-9]{0,19}$/.test(govAsset)) throw new Error('gov needs QWOOP_REHEARSAL_GOV_ASSET, the test token "up" runs with')
+  const args = process.argv.slice(3).filter((a) => a !== '--localnet')
+  const r = spawnSync(process.execPath, ['--import', 'tsx', 'apps/api/scripts/gov-review.ts', ...args], {
+    cwd: ROOT,
+    stdio: 'inherit',
+    env: {
+      ...process.env,
+      ALGOD_SERVER: NET.algod,
+      ALGOD_TOKEN: NET.algodToken,
+      QWOOP_DATABASE_URL: loginUrl('qwoop_api_rehearsal', e.REHEARSAL_API_PASSWORD!),
+      QWOOP_LOCKER_APP_ID: lk.locker.appId,
+      ...govEnv(govAsset),
+    },
+  })
+  if (r.status !== 0) process.exitCode = r.status ?? 1
+}
+
 async function up(): Promise<void> {
   await chainNode()
   if (!existsSync(DEPLOYMENT)) throw new Error('not deployed yet: run "deploy" first')
@@ -257,6 +339,12 @@ async function up(): Promise<void> {
   const orders = ordersAppId()
   const d = JSON.parse(readFileSync(DEPLOYMENT, 'utf8')) as { network: string; startRound?: string; factory: { appId: string }; buyback: { appId: string }; rewards?: { appId: string }; tinyman: string }
   if (d.network !== NET.name || d.startRound === undefined) throw new Error(`deployments/${NET.name}.json is not a ${NET.name} deploy with a start round`)
+  const lk = existsSync(LOCKER_DEPLOYMENT) ? (JSON.parse(readFileSync(LOCKER_DEPLOYMENT, 'utf8')) as { network: string; locker: { appId: string } }) : undefined
+  if (lk !== undefined && lk.network !== NET.name) throw new Error(`deployments/locker-${NET.name}.json is not a ${NET.name} deploy`)
+  const locker = lk?.locker.appId
+  const govAsset = process.env.QWOOP_REHEARSAL_GOV_ASSET?.trim()
+  if (govAsset !== undefined && govAsset !== '' && !/^[1-9][0-9]{0,19}$/.test(govAsset)) throw new Error('QWOOP_REHEARSAL_GOV_ASSET is an ASA id')
+  if (govAsset && locker === undefined) throw new Error('QWOOP_REHEARSAL_GOV_ASSET needs the locker: run "deploy-locker" first')
   const chain = {
     ALGOD_SERVER: NET.algod,
     ALGOD_TOKEN: NET.algodToken,
@@ -269,6 +357,8 @@ async function up(): Promise<void> {
     QWOOP_TINYMAN_APP_ID: d.tinyman,
     // without it the cashback card, its claims and the stats' rewards id would go untested
     QWOOP_REWARDS_APP_ID: d.rewards?.appId ?? '',
+    // QwoopLocker, once deploy-locker has run: the indexer reads its locks, the API serves them and the votes
+    QWOOP_LOCKER_APP_ID: locker ?? '',
     // limit orders: the indexer runs the orders keeper, the API serves placeOrder / cancelOrder
     ...(orders ? { QWOOP_ORDERS_APP_ID: orders } : {}),
   }
@@ -297,6 +387,8 @@ async function up(): Promise<void> {
       QWOOP_SPONSOR_SK: e.QWOOP_SPONSOR_SK!,
       QWOOP_SPONSOR_DAILY_ALGO: '2',
       ...(NET.nfd ? { QWOOP_NFD_API: NET.nfd } : {}),
+      // governance: the test token standing in for $QWOOP, the team, and a lock a test account can reach
+      ...govEnv(govAsset),
       // image uploads to IPFS, when Lucian has put a Pinata key in .env.rehearsal (never printed)
       ...(e.QWOOP_PINATA_JWT ? { QWOOP_PINATA_JWT: e.QWOOP_PINATA_JWT } : {}),
       PORT: '8787',
@@ -304,14 +396,17 @@ async function up(): Promise<void> {
       QWOOP_HOST: '127.0.0.1',
     }),
   ]
-  console.info(`indexer + keeper + API on ${NET.name} (factory ${d.factory.appId}${orders ? `, orders ${orders}` : ''}). The web app, in another terminal:`)
+  console.info(`indexer + keeper + API on ${NET.name} (factory ${d.factory.appId}${locker ? `, locker ${locker}` : ''}${govAsset ? `, governance token ${govAsset}` : ''}${orders ? `, orders ${orders}` : ''}). The web app, in another terminal:`)
   // the same public ids as the production build, so the browser checks every group exactly as on mainnet
   const ids = [
     `NEXT_PUBLIC_QWOOP_FACTORY_APP_IDS=${d.factory.appId}`,
     `NEXT_PUBLIC_QWOOP_TINYMAN_APP_ID=${d.tinyman}`,
     `NEXT_PUBLIC_QWOOP_BUYBACK_APP_ID=${d.buyback.appId}`,
     ...(d.rewards ? [`NEXT_PUBLIC_QWOOP_REWARDS_APP_ID=${d.rewards.appId}`] : []),
+    ...(locker ? [`NEXT_PUBLIC_QWOOP_LOCKER_APP_ID=${locker}`] : []),
     ...(orders ? [`NEXT_PUBLIC_QWOOP_ORDERS_APP_ID=${orders}`] : []),
+    // the Terminal fee's receiver: without it the browser guard refuses every Terminal buy and sell
+    ...(e.QWOOP_TREASURY ? [`NEXT_PUBLIC_QWOOP_TREASURY_ADDRESS=${e.QWOOP_TREASURY}`] : []),
   ].join(' ')
   const port = new URL(WEB).port || '3000'
   console.info(`  cd apps/web && NEXT_PUBLIC_QWOOP_API=http://127.0.0.1:8787 NEXT_PUBLIC_QWOOP_NETWORK=${NET.name} ${ids} npx next build && npx next start -p ${port}`)
@@ -326,10 +421,10 @@ async function up(): Promise<void> {
 }
 
 const cmd = process.argv[2]
-const commands: Record<string, () => unknown> = { accounts, status, db, deploy, 'deploy-locker': deployLocker, 'deploy-orders': deployOrders, up }
+const commands: Record<string, () => unknown> = { accounts, status, topup, db, deploy, 'deploy-locker': deployLocker, 'deploy-orders': deployOrders, up, gov }
 const f = cmd !== undefined ? commands[cmd] : undefined
 if (!f) {
-  console.error('usage: rehearsal.ts <accounts|status|db|deploy|deploy-locker|deploy-orders|up>')
+  console.error('usage: rehearsal.ts <accounts|status|topup|db|deploy|deploy-locker|deploy-orders|up|gov>')
   process.exit(1)
 }
 try {

@@ -1,7 +1,7 @@
 import * as C from '@qwoop/curve'
 import type { QwoopDb } from '@qwoop/db'
-import { launchPrice, safetyReport } from '@qwoop/market'
-import { sql } from 'kysely'
+import { type SafetyReport, launchPrice, safetyReport } from '@qwoop/market'
+import { type RawBuilder, sql } from 'kysely'
 import { type LaunchRef, launchKey } from './launch.js'
 
 const P = C.DEFAULT_PARAMS
@@ -141,7 +141,26 @@ export interface LaunchSummary {
   stats: Record<Interval, IntervalStats>
 }
 
-function summarySql(spark: Interval = '24h') {
+/** A launch's volume over the last day and the last hour, from its 5 minute candles (l is the launch). */
+const VOLUMES = sql`select sum(volume_micro) as vol24, sum(volume_micro) filter (where start_at >= now() - interval '1 hour') as vol1h
+      from qwoop.candles where factory_app_id = l.factory_app_id and launch_id = l.launch_id and span = '5m' and start_at >= now() - interval '24 hours'`
+
+/**
+ * The last price before an interval starts, in the same pass as the interval sums: the largest
+ * (round, offset, event) among the trades before it, carrying its price. max() keeps one row in
+ * memory where array_agg(... order by ...)[1] sorted every trade of the day three times. Numbers in
+ * a numeric array compare as numbers, so the order is the trades' order; the price comes back with
+ * the scale it was stored with, so its text is the same as price_after::text.
+ */
+const lastPriceBefore = (cut: RawBuilder<unknown>) =>
+  sql`(max(array[t.round::numeric, t.intra_round_offset::numeric, t.event_index::numeric, t.price_after]) filter (where t.block_time < ${cut}))[4]::text`
+
+/**
+ * The summary of every launch in FROM. `pageVolumes`: the trending page already summed each launch's
+ * 5 minute candles of the last day to sort by them; its rows carry them (page.volume_24h,
+ * page.volume_1h) and the candles are not read again.
+ */
+function summarySql(spark: Interval = '24h', pageVolumes = false) {
   const sp = SPARK[spark]
   const supply = (P.supply / 1_000_000n).toString()
   return sql`
@@ -155,7 +174,8 @@ function summarySql(spark: Interval = '24h') {
       -- the block time of the trade that filled the curve: the exit opens 30 days after it
       (select t.block_time from qwoop.trades t where t.factory_app_id = l.factory_app_id and t.launch_id = l.launch_id and t.round = l.completed_round
         order by t.intra_round_offset desc, t.event_index desc limit 1) as completed_at,
-      coalesce(v.vol24, 0)::bigint as volume_24h, coalesce(v.vol1h, 0)::bigint as volume_1h, p.close::text as price_24h_ago,
+      ${pageVolumes ? sql`page.volume_24h` : sql`coalesce(v.vol24, 0)::bigint`} as volume_24h, ${pageVolumes ? sql`page.volume_1h` : sql`coalesce(v.vol1h, 0)::bigint`} as volume_1h,
+      p.close::text as price_24h_ago,
       (select count(*) from qwoop.holders h where h.factory_app_id = l.factory_app_id and h.launch_id = l.launch_id and h.kind = 'wallet'
          and h.balance + h.balance_asa + h.locked > 0) as holders,
       (select array_agg(s.close::text order by s.start_at) from (
@@ -168,10 +188,7 @@ function summarySql(spark: Interval = '24h') {
       s.p_5m, s.p_1h, s.p_6h
     from qwoop.launches l
     join qwoop.curves c on c.factory_app_id = l.factory_app_id and c.launch_id = l.launch_id
-    left join lateral (
-      select sum(volume_micro) as vol24, sum(volume_micro) filter (where start_at >= now() - interval '1 hour') as vol1h
-      from qwoop.candles where factory_app_id = l.factory_app_id and launch_id = l.launch_id and span = '5m' and start_at >= now() - interval '24 hours'
-    ) v on true
+    ${pageVolumes ? sql`` : sql`left join lateral (${VOLUMES}) v on true`}
     left join lateral (
       select close from qwoop.candles where factory_app_id = l.factory_app_id and launch_id = l.launch_id and span = '1h' and start_at <= now() - interval '24 hours'
       order by start_at desc limit 1
@@ -192,12 +209,9 @@ function summarySql(spark: Interval = '24h') {
         count(distinct t.trader) filter (where t.block_time >= now() - interval '1 hour') as traders_1h,
         count(distinct t.trader) filter (where t.block_time >= now() - interval '6 hours') as traders_6h,
         count(distinct t.trader) as traders_24h,
-        (array_agg(t.price_after::text order by t.round desc, t.intra_round_offset desc, t.event_index desc)
-          filter (where t.block_time < now() - interval '5 minutes'))[1] as p_5m,
-        (array_agg(t.price_after::text order by t.round desc, t.intra_round_offset desc, t.event_index desc)
-          filter (where t.block_time < now() - interval '1 hour'))[1] as p_1h,
-        (array_agg(t.price_after::text order by t.round desc, t.intra_round_offset desc, t.event_index desc)
-          filter (where t.block_time < now() - interval '6 hours'))[1] as p_6h
+        ${lastPriceBefore(sql`now() - interval '5 minutes'`)} as p_5m,
+        ${lastPriceBefore(sql`now() - interval '1 hour'`)} as p_1h,
+        ${lastPriceBefore(sql`now() - interval '6 hours'`)} as p_6h
       from qwoop.trades t where t.factory_app_id = l.factory_app_id and t.launch_id = l.launch_id and t.block_time >= now() - interval '24 hours'
     ) s on true`
 }
@@ -269,8 +283,27 @@ export function toSummary(r: SummaryRow, sparkInterval: Interval = '24h'): Launc
   }
 }
 
-export async function listLaunches(db: QwoopDb, o: { sort: Sort; limit: number; offset: number; q?: string | undefined; creator?: string | undefined; spark?: Interval | undefined; socials?: boolean | undefined }): Promise<LaunchSummary[]> {
+export async function listLaunches(
+  db: QwoopDb,
+  o: {
+    sort: Sort
+    limit: number
+    offset: number
+    q?: string | undefined
+    creator?: string | undefined
+    spark?: Interval | undefined
+    socials?: boolean | undefined
+    /** Only these launches (a watchlist): the filter runs in SQL, so the page holds exactly them. */
+    only?: readonly LaunchRef[] | undefined
+  },
+): Promise<LaunchSummary[]> {
   const where: ReturnType<typeof sql>[] = []
+  if (o.only !== undefined) {
+    if (o.only.length === 0) return []
+    const factories = o.only.map((k) => k.factory.toString())
+    const ids = o.only.map((k) => k.launchId.toString())
+    where.push(sql`(l.factory_app_id, l.launch_id) in (select * from unnest(${factories}::bigint[], ${ids}::bigint[]))`)
+  }
   if (o.sort === 'window') where.push(sql`l.status = 'window'`)
   if (o.sort === 'graduating') where.push(sql`l.status in ('curve', 'completed')`)
   if (o.sort === 'graduated') where.push(sql`l.status = 'graduated'`)
@@ -303,19 +336,18 @@ export async function listLaunches(db: QwoopDb, o: { sort: Sort; limit: number; 
   // only its rows get the summary's per-launch reads (holders, spark, ATH, the 24 h trades): those
   // used to run for every launch before the limit. Same order inside and out, ending on the unique
   // (factory, launch id), so the page and its order are what one query gave.
-  const vols =
-    o.sort === 'trending'
-      ? sql`, coalesce(v.vol24, 0)::bigint as volume_24h, coalesce(v.vol1h, 0)::bigint as volume_1h from qwoop.launches l
+  // trending sorts by the two volumes: the page sums them for every launch, and its rows keep them for
+  // the summary, which used to sum the same candles again for the page's launches
+  const trending = o.sort === 'trending'
+  const vols = trending
+    ? sql`, coalesce(v.vol24, 0)::bigint as volume_24h, coalesce(v.vol1h, 0)::bigint as volume_1h from qwoop.launches l
           join qwoop.curves c on c.factory_app_id = l.factory_app_id and c.launch_id = l.launch_id
-          left join lateral (
-            select sum(volume_micro) as vol24, sum(volume_micro) filter (where start_at >= now() - interval '1 hour') as vol1h
-            from qwoop.candles where factory_app_id = l.factory_app_id and launch_id = l.launch_id and span = '5m' and start_at >= now() - interval '24 hours'
-          ) v on true`
-      : sql` from qwoop.launches l join qwoop.curves c on c.factory_app_id = l.factory_app_id and c.launch_id = l.launch_id`
+          left join lateral (${VOLUMES}) v on true`
+    : sql` from qwoop.launches l join qwoop.curves c on c.factory_app_id = l.factory_app_id and c.launch_id = l.launch_id`
   const r = await sql<SummaryRow>`with page as (
       select l.factory_app_id as pf, l.launch_id as pl${vols} ${filter} order by ${order} limit ${o.limit} offset ${o.offset}
     )
-    ${summarySql(spark)} join page on page.pf = l.factory_app_id and page.pl = l.launch_id order by ${order}`.execute(db)
+    ${summarySql(spark, trending)} join page on page.pf = l.factory_app_id and page.pl = l.launch_id order by ${order}`.execute(db)
   return r.rows.map((row) => toSummary(row, spark))
 }
 
@@ -325,13 +357,13 @@ export async function getLaunch(db: QwoopDb, k: LaunchRef): Promise<LaunchSummar
 }
 
 /**
- * The feed's safety score, the same facts as the token page's (top 10 wallets, the creator's share,
- * the creator's launches in 24 hours) but read in one query for the whole list: only the ten largest
- * free balances and the creator's row of each launch.
+ * The safety report of each launch, for the feed and the token page alike: the top 10 wallets, the
+ * creator's share and the creator's launches in 24 hours, read in two queries for the whole list (only
+ * the ten largest free balances and the creator's row of each launch). The funding graph is not
+ * indexed yet, so no bundle signal can fire. Keyed by launchKey(factory, launch id).
  */
-/** Keyed by launchKey(factory, launch id). */
-export async function listSafety(db: QwoopDb, launches: readonly LaunchSummary[]): Promise<Map<string, { score: number; level: string }>> {
-  const out = new Map<string, { score: number; level: string }>()
+export async function safetyForLaunches(db: QwoopDb, launches: readonly Pick<LaunchSummary, 'factoryAppId' | 'launchId' | 'creator'>[]): Promise<Map<string, SafetyReport>> {
+  const out = new Map<string, SafetyReport>()
   if (launches.length === 0) return out
   const factories = launches.map((l) => l.factoryAppId.toString())
   const ids = launches.map((l) => l.launchId.toString())
@@ -363,8 +395,7 @@ export async function listSafety(db: QwoopDb, launches: readonly LaunchSummary[]
       if (h.free > 0n) balances.set(h.address, h.free)
       if (h.address === l.creator) creatorLocked += h.locked
     }
-    const r = safetyReport({ supply: P.supply, balances, creator: l.creator, creatorLocked, fundedBy: new Map(), creatorLaunches24h: perCreator.get(l.creator) ?? 0 })
-    out.set(launchKey(l.factoryAppId, l.launchId), { score: r.score, level: r.level })
+    out.set(launchKey(l.factoryAppId, l.launchId), safetyReport({ supply: P.supply, balances, creator: l.creator, creatorLocked, fundedBy: new Map(), creatorLaunches24h: perCreator.get(l.creator) ?? 0 }))
   }
   return out
 }

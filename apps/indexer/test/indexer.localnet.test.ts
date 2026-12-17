@@ -336,7 +336,11 @@ describe('the indexer on LocalNet', () => {
       harvestEveryRounds: 5n, harvestMinAlgo: 10_000n, sweepMinAlgo: 1n,
       // the buyback's token is set halfway through: look at its state on every pass
       pokeRecheckRounds: 1n,
+      // any ALGO a poke could spend counts as exposed here, so the check runs end to end
+      exposureAlertBps: 0n,
+      alert: (x) => alerts.push(x),
     })
+    const alerts: { kind: string; message: string }[] = []
     const done = (jobs: Awaited<ReturnType<QwoopKeeper['tick']>>, kind: string, id: bigint) => jobs.find((j) => j.kind === kind && j.launchId === id)
 
     // a second launch whose window closes with no trade after it
@@ -384,6 +388,9 @@ describe('the indexer on LocalNet', () => {
     await setToken(d.buyback, deployer, launchId)
     const pk = await keeper.tick()
     expect(done(pk, 'poke', -1n)?.state).toBe('done')
+    const exposed = alerts.filter((x) => x.kind === 'buyback_exposed')
+    expect(exposed).toHaveLength(1) // read before the poke, at most once an hour
+    expect(exposed[0]!.message).toMatch(/QwoopBuyback 1 could spend [0-9.]+ ALGO/)
     expect((await d.factory.state.global.platformFees()) ?? 0n).toBe(0n) // swept before the poke
     await syncToChain()
     const pokes = await db.selectFrom('pokes').selectAll().execute()

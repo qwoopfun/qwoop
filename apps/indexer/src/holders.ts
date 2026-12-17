@@ -20,10 +20,10 @@ export interface HolderSyncOptions {
   /** Tokens re-read per pass, so one pass stays short (default 10). */
   perPass?: number
   /**
-   * Wraps each snapshot, from the balance read to the write (main.ts: the lock the launchpad's
-   * batch writes take). A trade applied between the read and the write would set holders_dirty
-   * only for the write to clear it, leaving the snapshot without that trade for up to maxAge.
-   * Default: none (one loop does both, one after the other).
+   * Wraps each snapshot's write (main.ts: the lock the launchpad's batch writes take), so a batch
+   * and a snapshot's replacement of the balances never interleave. The balance read (the indexer's
+   * pages, the slow part) runs outside it: a big holder list or a slow node never holds the
+   * launchpad's writes back. Default: none (one loop does both, one after the other).
    */
   lock?: <T>(fn: () => Promise<T>) => Promise<T>
 }
@@ -100,25 +100,45 @@ export class HolderSync {
     return launches.length
   }
 
+  /**
+   * One snapshot: the balances are read from the indexer first, with no lock held, then written
+   * under the lock in one transaction. A trade the launchpad applies while the pages are read sets
+   * holders_dirty again; the write clears it only when every event of this launch that marks it
+   * due (a pool trade, a token claim, a harvest, the graduation: the rows the applier's dirty()
+   * callers write) is in the snapshot, i.e. none is at a round past the oldest one the pages were
+   * read at. Otherwise the balances are written but the launch stays due, and the next pass
+   * (minInterval later) reads it again. No version column is needed for that. Trades of other
+   * launches never keep this one due.
+   */
   async snapshot(k: { factory: bigint; launchId: bigint }, asset: bigint, pool: string | null): Promise<void> {
     const system = await this.system()
-    const take = () => this.take(k, asset, pool, system)
-    await (this.o.lock !== undefined ? this.o.lock(take) : take())
+    const read = await this.read(asset)
+    const write = () => this.write(k, pool, system, read)
+    await (this.o.lock !== undefined ? this.o.lock(write) : write())
   }
 
-  private async take(k: { factory: bigint; launchId: bigint }, asset: bigint, pool: string | null, system: Map<string, HolderKind>): Promise<void> {
+  /** Every wallet holding the asset, page by page; `round` is the first page's, `floor` the oldest any page was read at. */
+  private async read(asset: bigint): Promise<{ balances: { address: string; amount: bigint }[]; round: bigint; floor: bigint }> {
     const balances: { address: string; amount: bigint }[] = []
     let round = 0n
+    let floor = 0n
     let next: string | undefined
     do {
       let q = this.o.indexer.lookupAssetBalances(asset).currencyGreaterThan(0).limit(PAGE)
       if (next !== undefined) q = q.nextToken(next)
       const r = await q.do()
-      if (round === 0n) round = BigInt(r.currentRound)
+      const at = BigInt(r.currentRound)
+      if (round === 0n) round = at
+      // behind a load balancer a later page can come from a node a little behind the first
+      if (floor === 0n || at < floor) floor = at
       for (const b of r.balances) balances.push({ address: b.address.toString(), amount: b.amount })
       next = r.nextToken !== undefined && r.nextToken !== '' && r.balances.length === PAGE ? r.nextToken : undefined
     } while (next !== undefined)
+    return { balances, round, floor }
+  }
 
+  private async write(k: { factory: bigint; launchId: bigint }, pool: string | null, system: Map<string, HolderKind>, read: { balances: { address: string; amount: bigint }[]; round: bigint; floor: bigint }): Promise<void> {
+    const { balances, round, floor } = read
     const kindOf = (a: string): HolderKind => (a === pool ? 'pool' : (system.get(a) ?? 'wallet'))
     await this.o.db.transaction().execute(async (trx) => {
       for (let i = 0; i < balances.length; i += CHUNK) {
@@ -141,7 +161,29 @@ export class HolderSync {
         .where('balance_asa', '>', 0n)
         .where(sql<boolean>`address <> all(${present}::text[])`)
         .execute()
-      await trx.updateTable('launches').set({ holders_dirty: false, holders_round: round, holders_at: new Date() }).where('factory_app_id', '=', k.factory).where('launch_id', '=', k.launchId).execute()
+      // an event of this launch applied past the snapshot's oldest round (applied while the pages
+      // were read) may be missing from it: the launch stays due. Its rows carry their round
+      const later = (t: 'token_claims' | 'harvests' | 'graduations') =>
+        trx.selectFrom(t).select(sql<number>`1`.as('one')).where('factory_app_id', '=', k.factory).where('launch_id', '=', k.launchId).where('round', '>', floor)
+      const newer = await trx
+        .selectFrom('trades')
+        .select(sql<number>`1`.as('one'))
+        .where('factory_app_id', '=', k.factory)
+        .where('launch_id', '=', k.launchId)
+        .where('phase', '=', 'pool')
+        .where('round', '>', floor)
+        .unionAll(later('token_claims'))
+        .unionAll(later('harvests'))
+        .unionAll(later('graduations'))
+        .limit(1)
+        .executeTakeFirst()
+      const complete = newer === undefined
+      await trx
+        .updateTable('launches')
+        .set({ ...(complete ? { holders_dirty: false } : {}), holders_round: round, holders_at: new Date() })
+        .where('factory_app_id', '=', k.factory)
+        .where('launch_id', '=', k.launchId)
+        .execute()
     })
   }
 }

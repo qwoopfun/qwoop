@@ -9,12 +9,12 @@
  * writes them once, in one transaction (nothing is written with --dry-run). Cost: about one indexer
  * request per page of Tinyman calls, a few thousand for a week, against Nodely's free daily quota.
  */
-import { getSubscribedTransactions } from '@algorandfoundation/algokit-subscriber'
 import { createDb, createPool } from '@qwoop/db'
 import algosdk from 'algosdk'
 import { BACKFILL_STATE, CandleBuilder, keptAt, listedAssets, liveStartRound, writeBackfill } from '../src/backfill.js'
 import { isTinymanSwap } from '../src/events.js'
 import { decodeMarketTrades, roundsAgo } from '../src/market.js'
+import { capWatermark, scanApps } from '../src/scan.js'
 
 const args = process.argv.slice(2)
 const flag = (name: string) => args.includes(name)
@@ -38,7 +38,6 @@ const node = (url: string) => {
   return [`${u.protocol}//${u.hostname}`, u.port] as const
 }
 const indexer = new algosdk.Indexer(process.env.INDEXER_TOKEN ?? '', ...node(env('INDEXER_SERVER')))
-const algod = new algosdk.Algodv2(process.env.ALGOD_TOKEN ?? '', ...node(process.env.ALGOD_SERVER || 'https://mainnet-api.4160.nodely.dev'))
 const pool = createPool({ connectionString: env('QWOOP_DATABASE_URL'), applicationName: 'qwoop-market-backfill' })
 const db = createDb(pool)
 
@@ -56,23 +55,15 @@ try {
   let seen = 0
   const startedAt = Date.now()
   while (watermark < to) {
-    const r = await getSubscribedTransactions(
-      {
-        filters: [{ name: 'market', filter: { appId: tinyman, customFilter: (t) => isTinymanSwap(t.applicationTransaction?.applicationArgs) } }],
-        watermark,
-        currentRound: to,
-        syncBehaviour: 'catchup-with-indexer',
-        maxRoundsToSync: 0,
-        maxIndexerRoundsToSync: chunk,
-      },
-      algod,
-      indexer,
-    )
-    const trades = decodeMarketTrades(r.subscribedTransactions, tinyman)
+    const last = to - watermark > BigInt(chunk) ? watermark + BigInt(chunk) : to
+    const r = await scanApps(indexer, [{ appId: tinyman, test: (t) => isTinymanSwap(t.applicationTransaction?.applicationArgs) }], watermark + 1n, last)
+    // never past a round the node behind any page had not seen (those are read in the next chunk)
+    const next = capWatermark(watermark, last, r.upTo)
+    if (next <= watermark) throw new Error(`the watermark did not move (${watermark})`)
+    const trades = decodeMarketTrades(r.txns, tinyman).filter((t) => t.round <= next)
     seen += trades.length
     builder.add(trades)
-    if (r.newWatermark <= watermark) throw new Error(`the watermark did not move (${watermark})`)
-    watermark = r.newWatermark
+    watermark = next
     const pct = Number(((watermark - from) * 1000n) / (to - from + 1n)) / 10
     console.info(`${pct.toFixed(1)}%  round ${watermark}  swaps ${seen}  kept ${builder.trades}  candles ${builder.size}  ${Math.round((Date.now() - startedAt) / 1000)} s`)
     // gentle with the free indexer

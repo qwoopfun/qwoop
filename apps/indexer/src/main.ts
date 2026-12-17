@@ -1,20 +1,22 @@
 import { AlgorandClient } from '@algorandfoundation/algokit-utils'
+import lockerSpec from '@qwoop/contracts/artifacts/qwoop_locker/QwoopLocker.arc56.json' with { type: 'json' }
+import rewardsV2Spec from '@qwoop/contracts/artifacts/qwoop_rewards_v2/QwoopRewardsV2.arc56.json' with { type: 'json' }
 import { createDb, createPool, parseFactoryAppIds } from '@qwoop/db'
+import { MAINNET_GENESIS_HASH, NODE_WAIT_TIMEOUT_MS, nodeClient, withRetry } from '@qwoop/market'
 import algosdk from 'algosdk'
-import { CashbackJob, adoptLegacyRewardRows, factoryRewardsAddress, groupFactoriesByRewards, rewardsV2Problem } from './cashback.js'
+import { CashbackJob, adoptLegacyRewardRows, factoryRewardsAddress, groupFactoriesByRewards } from './cashback.js'
 import { HolderSync } from './holders.js'
 import { QwoopIndexer } from './indexer.js'
 import { type KeeperSigner, QwoopKeeper, buybackV2Problem } from './keeper.js'
 import { Leader } from './leader.js'
-import { OrdersKeeper, pausedFromDb } from './orders.js'
+import { OrdersKeeper, ordersProblem, pausedFromDb } from './orders.js'
 import { LogoFinder } from './logos.js'
-import { MARKET_MAX_ROUNDS, MarketIndexer, pruneMarket, roundsAgo } from './market.js'
+import { MARKET_MAX_ROUNDS, MarketIndexer, SwapFeed, pruneMarket, roundsAgo } from './market.js'
 import { alertSinkFromEnv } from './alert.js'
 import { PactIndexer } from './pact.js'
 import { PoolWatch } from './poolwatch.js'
 import type { FactoryVersion } from './factories.js'
-import { factoryVersions, readStartupFacts, startupProblems } from './startup.js'
-import { lockerProblem } from './locker.js'
+import { appProblem, factoryVersions, readStartupFacts, startupProblems } from './startup.js'
 import { SyncWatch } from './syncwatch.js'
 import { Mutex, SideLoop } from './loops.js'
 
@@ -29,7 +31,7 @@ import { Mutex, SideLoop } from './loops.js'
  *   QWOOP_BUYBACK_APP_ID, QWOOP_TINYMAN_APP_ID
  *   QWOOP_BUYBACK_V2_APP_ID optional: QwoopBuybackV2. The indexer reads its pokes (into qwoop.pokes)
  *                          and harvests (qwoop.buyback_harvests). With a keeper key, the keeper pokes it on its
- *                          pacing, harvests its locked LP's fees once a day and restarts its price
+ *                          pacing, harvests its locked LP's fees every ~4 hours and restarts its price
  *                          average when that went stale. The app must run this build's code.
  *   QWOOP_START_ROUND      the round the oldest factory was created in (one watermark for all of them)
  *   QWOOP_TIP_LAG          rounds to stay behind the indexer's tip (default 2: Nodely balances its nodes)
@@ -49,16 +51,15 @@ import { Mutex, SideLoop } from './loops.js'
  *                          the holder snapshots count its account as an app, not a wallet. Set it
  *                          before the first lock (or rebuild): rounds already passed are not read again.
  *                          The process refuses to start when that app does not run this build's locker.
- *   QWOOP_ORDERS_APP_ID    optional: QwoopOrders (qwoop-orders/1). With it and the keeper's key, the
+ *   QWOOP_ORDERS_APP_ID    optional: QwoopOrders (qwoop-orders/2); the process refuses to start when that
+ *                          app does not run this build's QwoopOrders. With it and the keeper's key, the
  *                          process that holds the keeper lock fills the limit orders the pool now pays
  *                          and expires those past their date (each pays the caller its 0.01 ALGO
  *                          deposit). Buys wait in pools the reserve watch flagged; sells never do.
  *   QWOOP_ORDERS_EVERY_S   the least seconds between two passes over the orders (default 15). With no
  *                          open order a pass is one algod request (the box list), plus three every
- *                          5 minutes for the reserve and treasury alerts.
- *   QWOOP_ORDERS_LOW_RESERVE_ALGO  under this opt-in reserve of the orders app (its balance less its
- *                          minimum balance and the orders' funds) the keeper raises orders_reserve_low
- *                          (default 2 ALGO).
+ *                          5 minutes for the solvency (orders_underfunded) and treasury alerts.
+ *                          qwoop-orders/2 keeps no opt-in reserve, so there is no reserve alert.
  *   QWOOP_ORDERS_TREASURY_LOW_ALGO under this balance of the orders app's treasury the keeper raises
  *                          orders_treasury_low (default 0.2 ALGO): an empty treasury refuses every fee
  *                          under 0.1 ALGO, so fills under 10 ALGO stop.
@@ -71,11 +72,12 @@ import { Mutex, SideLoop } from './loops.js'
  *                          the tip, 7 days). Ignored once it has a watermark.
  *   QWOOP_MARKET_MAX_ROUNDS  rounds the Terminal covers per sync while it catches up (default 300), so
  *                          its first catch-up never holds the launchpad's indexing and the keeper back.
- *   QWOOP_MARKET_EVERY_S   the least seconds between two syncs of the Terminal's pools (default 10). Each
- *                          sync is ~2 indexer requests whatever the number of rounds it covers: one per
- *                          block would be ~62,000 a day, half of Nodely's free daily quota; one per 10 s
- *                          ~17,000. A sync starts only at a launchpad pass, so with passes every ~8 s it
- *                          runs every second pass (~16 s, ~11,000 a day). The logo search keeps the same pace.
+ *   QWOOP_MARKET_EVERY_S   the least seconds between two syncs of the Terminal's pools (default 10). A
+ *                          sync takes the Tinyman swaps the launchpad's pass just read (SwapFeed): no
+ *                          indexer request at all. Only when that feed does not hold its rounds (its own
+ *                          first catch-up, a launchpad down for 30 s) does it search by itself, ~2-3
+ *                          requests. A sync starts only at a launchpad pass, so with passes every ~8 s it
+ *                          runs every second pass (~16 s). The logo search keeps the same pace.
  *   QWOOP_WATCH_PER_PASS   the reserve watch: Tinyman v2 pools read per pass (default 8; 0 turns it off).
  *                          A drained pool is an alert; several at once hold the keeper's Tinyman jobs.
  *   QWOOP_WATCH_EVERY_S    seconds between two passes of the reserve watch (default 60), run in the
@@ -88,11 +90,16 @@ import { Mutex, SideLoop } from './loops.js'
  *                          wGHE2Pwdvd7S12BL5FaOP20EGYesN73ktiC1qzkkit8=). Set, the process refuses to start
  *                          on a node of another network.
  *   QWOOP_SYNC_EVERY_S     the least time between two passes of the launchpad's indexing (default 8).
- *                          A pass costs ~5 indexer requests (one search per app, plus the indexer's
- *                          tip) whatever the number of rounds it covers: one per block (~2.8 s) is
- *                          ~155,000 a day, over Nodely's free 128,000 alone; one per 8 s is ~54,000.
- *                          So a trade or a Window close shows up at most ~8 s (plus QWOOP_TIP_LAG
- *                          rounds) after its block.
+ *                          A pass costs one indexer request for the tip plus one or two per app it
+ *                          reads (the factories, the locker, Tinyman), whatever the number of rounds it
+ *                          covers. So a trade or a Window close shows up at most ~8 s (plus
+ *                          QWOOP_TIP_LAG rounds) after its block.
+ *   QWOOP_QUIET_EVERY_S    the least seconds between two passes over the buybacks and the rewards apps
+ *                          (default 45; 0 reads them in every launchpad pass, as before). Keeper pokes,
+ *                          buyback harvests and reward claims show on the stats pages up to that much
+ *                          later; nothing a user waits for after signing is among them (the claim
+ *                          screens read the chain). Their own watermark (indexer_state '<name>-quiet'),
+ *                          never past the launchpad's, so ~4 requests every 45 s instead of every 8 s.
  *   QWOOP_DB_POOL_MAX      Postgres connections the process may open (default 7): one for the keeper's
  *                          lock, one for each loop below, so the launchpad's loop never queues for one.
  * At start it refuses to run (an alert, then exit) when the node is on another network than
@@ -103,6 +110,7 @@ import { Mutex, SideLoop } from './loops.js'
  * at least QWOOP_SYNC_EVERY_S since the pass began. Everything else runs in side loops (src/loops.ts)
  * that it ticks after each pass and never waits for:
  *   market        the Terminal's sync, its new assets, then the reserve watch when due (QWOOP_MARKET_EVERY_S)
+ *   quiet         the buybacks' and the rewards apps' events (QWOOP_QUIET_EVERY_S)
  *   logos         Tinyman's list hourly, then two tokens' logos (same pace as the market)
  *   holders       the holder snapshots that are due (every pass)
  *   keeper        the keeper's lock, its jobs, the weekly cashback once a minute (every pass)
@@ -110,7 +118,7 @@ import { Mutex, SideLoop } from './loops.js'
  * The market and logos loops are ticked only by passes that indexed (as before: a failing launchpad
  * stops the Terminal too); the others by every pass, so a stuck indexing does not stop the keeper's
  * settles, the cashback or the holders. A loop still running skips its tick; one that runs for
- * LOOP_STALL_MS is an alert. A holder snapshot and the launchpad's write of a batch never overlap
+ * LOOP_STALL_MS is an alert. A holder snapshot's write and the launchpad's write of a batch never overlap
  * (one lock). Only one process sends transactions at a time (a Postgres advisory lock); a second one
  * pointed at the same database keeps indexing and sends nothing. SIGTERM stops every loop: the
  * launchpad's after its pass, the side loops after their current run.
@@ -133,8 +141,12 @@ const node = (url: string) => {
   const u = new URL(url)
   return [`${u.protocol}//${u.hostname}`, u.port] as const
 }
-const algod = new algosdk.Algodv2(process.env.ALGOD_TOKEN ?? '', ...node(env('ALGOD_SERVER')))
-const indexer = new algosdk.Indexer(process.env.INDEXER_TOKEN ?? '', ...node(env('INDEXER_SERVER')))
+// every node request has a deadline (@qwoop/market nodeClient, 20 s; 30 s for statusAfterBlock): a
+// stalled connection at the provider ends in an error the loops log and retry, never in a loop that
+// hangs with no alert (the launchpad's wait for the next block included)
+// (algosdk's types want a server next to a client of its own; it is not read then)
+const algod = new algosdk.Algodv2(nodeClient('X-Algo-API-Token', process.env.ALGOD_TOKEN ?? '', ...node(env('ALGOD_SERVER'))), env('ALGOD_SERVER'))
+const indexer = new algosdk.Indexer(nodeClient('X-Indexer-API-Token', process.env.INDEXER_TOKEN ?? '', ...node(env('INDEXER_SERVER'))))
 const apps = {
   factories: parseFactoryAppIds(process.env.QWOOP_FACTORY_APP_IDS, process.env.QWOOP_FACTORY_APP_ID),
   buyback: BigInt(env('QWOOP_BUYBACK_APP_ID')),
@@ -154,19 +166,27 @@ let versions: Map<bigint, FactoryVersion>
 /** Whether the node is on mainnet (Pact V2 is read there only). */
 let onMainnet = false
 {
-  const facts = await readStartupFacts(algod, { expectedGenesisHash: process.env.QWOOP_GENESIS_HASH, factoryAppIds: apps.factories, tinymanAppId: apps.tinyman })
-  onMainnet = Buffer.from(facts.nodeGenesisHash).toString('base64') === 'wGHE2Pwdvd7S12BL5FaOP20EGYesN73ktiC1qzkkit8='
+  // the start's node reads are retried (withRetry: not a 404): a rate limit or a 5xx from Nodely while
+  // Railway redeploys must not turn into a crash loop
+  const facts = await readStartupFacts(algod, { expectedGenesisHash: process.env.QWOOP_GENESIS_HASH, factoryAppIds: apps.factories, tinymanAppId: apps.tinyman, retry: {} })
+  onMainnet = Buffer.from(facts.nodeGenesisHash).toString('base64') === MAINNET_GENESIS_HASH
   const problems = startupProblems(facts)
   versions = factoryVersions(facts)
   // the locker, when set, must be the real one: any app can log what looks like a Locked event
-  const lockerBad = apps.locker !== undefined ? await lockerProblem(algod, apps.locker) : null
+  const lockerAppId = apps.locker
+  const lockerBad = lockerAppId !== undefined ? await withRetry(() => appProblem(algod, lockerAppId, lockerSpec.byteCode.approval, `locker ${lockerAppId} (QWOOP_LOCKER_APP_ID)`, 'QwoopLocker')) : null
   if (lockerBad !== null) problems.push(lockerBad)
   // the second buyback, when set, must be the real one too
-  const buybackV2Bad = buybackV2AppId !== undefined ? await buybackV2Problem(algod, buybackV2AppId) : null
+  const buybackV2Bad = buybackV2AppId !== undefined ? await withRetry(() => buybackV2Problem(algod, buybackV2AppId)) : null
   if (buybackV2Bad !== null) problems.push(buybackV2Bad)
   // and so must the second rewards app: the poster posts roots to it
-  const rewardsV2Bad = apps.rewardsV2 !== undefined ? await rewardsV2Problem(algod, apps.rewardsV2) : null
+  const rewardsV2AppId = apps.rewardsV2
+  const rewardsV2Bad = rewardsV2AppId !== undefined ? await withRetry(() => appProblem(algod, rewardsV2AppId, rewardsV2Spec.byteCode!.approval, `rewards v2 ${rewardsV2AppId} (QWOOP_REWARDS_V2_APP_ID)`, 'QwoopRewardsV2')) : null
   if (rewardsV2Bad !== null) problems.push(rewardsV2Bad)
+  // and so must the orders app: the keeper pays fees to fill what it holds
+  const ordersAppId = process.env.QWOOP_ORDERS_APP_ID ? BigInt(process.env.QWOOP_ORDERS_APP_ID) : undefined
+  const ordersBad = ordersAppId !== undefined ? await withRetry(() => ordersProblem(algod, ordersAppId)) : null
+  if (ordersBad !== null) problems.push(ordersBad)
   if (problems.length > 0) {
     const message = `the indexer refuses to start: ${problems.join('; ')}`
     alert({ kind: 'indexer_start_refused', message, problems })
@@ -175,14 +195,25 @@ let onMainnet = false
     throw new Error(message)
   }
 }
-/** A holder snapshot (read, then write) and the launchpad's write of a batch with events never overlap. */
+/** A holder snapshot's write and the launchpad's write of a batch with events never overlap (the snapshot reads the balances outside it). */
 const holdersLane = new Mutex()
-const qi = new QwoopIndexer({
-  db, algod, indexer, apps, applyLock: holdersLane.run,
+const marketOn = (process.env.QWOOP_MARKET ?? 'on') !== 'off'
+/** The Tinyman swaps the launchpad's pass read, handed to the Terminal so they are downloaded once (market.ts). */
+const swapFeed = marketOn ? new SwapFeed() : undefined
+const quietEveryS = Number(process.env.QWOOP_QUIET_EVERY_S ?? '45')
+if (!Number.isFinite(quietEveryS) || quietEveryS < 0 || quietEveryS > 600) throw new Error('QWOOP_QUIET_EVERY_S must be 0..600 seconds')
+const lanes = {
+  db, algod, indexer, apps,
   startRound: BigInt(env('QWOOP_START_ROUND')),
   tipLagRounds: Number(env('QWOOP_TIP_LAG', '2')),
   rescanRounds: Number(env('QWOOP_RESCAN_ROUNDS', '8')),
+}
+const qi = new QwoopIndexer({
+  ...lanes, applyLock: holdersLane.run, lane: quietEveryS > 0 ? 'launchpad' : 'all',
+  ...(swapFeed !== undefined ? { swapFeed } : {}),
 })
+/** The buybacks and the rewards apps, in their own slower loop (none of their events takes a holder snapshot's lock). */
+const quiet = quietEveryS > 0 ? new QwoopIndexer({ ...lanes, lane: 'quiet' }) : undefined
 // the Terminal: every Tinyman v2 pool, its own watermark and start round
 let market: MarketIndexer | undefined
 let pact: PactIndexer | undefined
@@ -195,13 +226,13 @@ const watchEveryMs = Number(process.env.QWOOP_WATCH_EVERY_S ?? '60') * 1000
 const syncEveryS = Number(process.env.QWOOP_SYNC_EVERY_S ?? '8')
 if (!Number.isFinite(syncEveryS) || syncEveryS < 0 || syncEveryS > 120) throw new Error('QWOOP_SYNC_EVERY_S must be 0..120 seconds')
 const syncEveryMs = syncEveryS * 1000
-if ((process.env.QWOOP_MARKET ?? 'on') !== 'off') {
+if (marketOn) {
   const startRound = process.env.QWOOP_MARKET_START_ROUND
     ? BigInt(process.env.QWOOP_MARKET_START_ROUND)
-    : roundsAgo(BigInt((await indexer.makeHealthCheck().do()).round), Number(process.env.QWOOP_MARKET_DAYS ?? '7'))
+    : roundsAgo(BigInt((await withRetry(() => indexer.makeHealthCheck().do())).round), Number(process.env.QWOOP_MARKET_DAYS ?? '7'))
   const marketMaxRounds = Number(process.env.QWOOP_MARKET_MAX_ROUNDS ?? MARKET_MAX_ROUNDS)
   if (!Number.isInteger(marketMaxRounds) || marketMaxRounds < 1) throw new Error('QWOOP_MARKET_MAX_ROUNDS must be a whole number of rounds, at least 1')
-  market = new MarketIndexer({ db, algod, indexer, tinyman: apps.tinyman, startRound, maxIndexerRoundsToSync: marketMaxRounds, tipLagRounds: Number(env('QWOOP_TIP_LAG', '2')), rescanRounds: Number(env('QWOOP_RESCAN_ROUNDS', '8')) })
+  market = new MarketIndexer({ db, algod, indexer, tinyman: apps.tinyman, startRound, maxIndexerRoundsToSync: marketMaxRounds, ...(swapFeed !== undefined ? { feed: swapFeed } : {}), tipLagRounds: Number(env('QWOOP_TIP_LAG', '2')), rescanRounds: Number(env('QWOOP_RESCAN_ROUNDS', '8')) })
   logos = new LogoFinder({ db, algod, indexer, ...(process.env.QWOOP_IPFS_GATEWAYS ? { gateways: process.env.QWOOP_IPFS_GATEWAYS.split(',').map((g) => g.trim().replace(/\/$/, '')).filter(Boolean) } : {}) })
   const perPass = Number(process.env.QWOOP_WATCH_PER_PASS ?? '8')
   if (perPass > 0) watch = new PoolWatch({ db, algod, tinyman: apps.tinyman, perPass })
@@ -211,7 +242,7 @@ if ((process.env.QWOOP_MARKET ?? 'on') !== 'off') {
   if (onMainnet && (process.env.QWOOP_PACT ?? 'on') !== 'off') {
     const pactStart = process.env.QWOOP_PACT_START_ROUND
       ? BigInt(process.env.QWOOP_PACT_START_ROUND)
-      : roundsAgo(BigInt((await indexer.makeHealthCheck().do()).round), Number(process.env.QWOOP_PACT_DAYS ?? '2'))
+      : roundsAgo(BigInt((await withRetry(() => indexer.makeHealthCheck().do())).round), Number(process.env.QWOOP_PACT_DAYS ?? '2'))
     pact = new PactIndexer({ db, algod, indexer, startRound: pactStart, maxRounds: marketMaxRounds, tipLagRounds: Number(env('QWOOP_TIP_LAG', '2')), rescanRounds: Number(env('QWOOP_RESCAN_ROUNDS', '8')) })
     console.info(`market on: Pact V2 pools (watermark ${await pact.watermark()})`)
   }
@@ -241,7 +272,7 @@ if (keeperSigner !== undefined && process.env.QWOOP_ORDERS_APP_ID) {
   }
   orders = new OrdersKeeper({
     algorand, ordersAppId: BigInt(process.env.QWOOP_ORDERS_APP_ID), tinymanAppId: apps.tinyman, signer: keeperSigner, paused: () => pausedFromDb(db), alert,
-    lowReserve: algoEnv('QWOOP_ORDERS_LOW_RESERVE_ALGO', '2'), treasuryLow: algoEnv('QWOOP_ORDERS_TREASURY_LOW_ALGO', '0.2'),
+    treasuryLow: algoEnv('QWOOP_ORDERS_TREASURY_LOW_ALGO', '0.2'),
   })
   console.info(`orders keeper on, app ${process.env.QWOOP_ORDERS_APP_ID}`)
 }
@@ -255,7 +286,7 @@ const cashbacks: CashbackJob[] = []
 const rewardsApps = [apps.rewards, apps.rewardsV2].filter((a): a is bigint => a !== undefined)
 if (rewardsApps.length > 0 && posterSigner !== undefined) {
   const payees = new Map<bigint, string | null>()
-  for (const f of apps.factories) payees.set(f, await factoryRewardsAddress(algod, f))
+  for (const f of apps.factories) payees.set(f, await withRetry(() => factoryRewardsAddress(algod, f)))
   const { byRewards, unmatched } = groupFactoriesByRewards(rewardsApps, payees)
   if (unmatched.length > 0) alert({ kind: 'factory_rewards_unknown', message: `factories ${unmatched.join(', ')} pay a rewards app that is not configured: their traders earn no cashback`, factories: unmatched.map(String) })
   for (const rewardsAppId of rewardsApps) {
@@ -281,11 +312,14 @@ let cashbackAt = 0
 const LOOP_STALL_MS = 15 * 60_000
 
 let stopping = false
+/** Aborts the launchpad's wait for the next block on SIGTERM / SIGINT (the side loops' requests run to their end). */
+const halt = new AbortController()
 let wake: () => void = () => {}
 /** Resolves on SIGTERM / SIGINT: the launchpad's loop stops waiting and every loop winds down. */
 const stopped = new Promise<void>((res) => (wake = res))
 const stop = () => {
   stopping = true
+  halt.abort()
   wake()
 }
 process.on('SIGTERM', stop)
@@ -370,8 +404,8 @@ afterEvery.push(
     }
   }),
 )
-// the keeper acts on what was just indexed (it is ticked right after the pass); the lock is only
-// ever taken here, so two ensure() never race for it
+// the keeper acts on what was just indexed (it is ticked right after the pass); ensure() checks the
+// lock on its own connection every time (concurrent calls share one check)
 const ld = leader
 if (ld !== undefined) {
   afterEvery.push(
@@ -401,14 +435,15 @@ if (ld !== undefined) {
     }),
   )
 }
-// the limit orders: only the process that holds the keeper lock sends (the keeper loop keeps `leading`)
+// the limit orders: only the process that holds the keeper lock sends, checked live on every run (the
+// keeper loop's `leading` can be up to a pass old, and the lock's connection may have gone since)
 const ok = orders
 if (ok !== undefined) {
   // skipped orders come back every pass: their summary is logged only when it changes
   let skippedLine = ''
   afterEvery.push(
     new SideLoop('orders', Number(env('QWOOP_ORDERS_EVERY_S', '15')) * 1_000, async () => {
-      if (!leading) return
+      if (ld === undefined || !(await ld.ensure())) return
       try {
         const rs = await ok.tick()
         for (const r of rs) if (r.state !== 'refused' && r.state !== 'skipped') console.info(`orders ${r.act} #${r.id}: ${r.state}${r.txid ? ` ${r.txid}` : ''}${r.note ? ` (${r.note})` : ''}`)
@@ -443,6 +478,19 @@ afterEvery.push(
     }
   }),
 )
+// the buybacks' and the rewards apps' events: never past the launchpad's watermark, so only after a pass that indexed
+if (quiet !== undefined) {
+  afterIndexed.push(
+    new SideLoop('quiet', quietEveryS * 1000, async () => {
+      try {
+        const q = await quiet.syncOnce()
+        if (q.events > 0) console.info(`quiet rounds ${q.from}..${q.to}: ${q.events} events`)
+      } catch (e) {
+        console.error('quiet sync failed:', (e as Error).message)
+      }
+    }),
+  )
+}
 loops.push(...afterIndexed, ...afterEvery)
 
 let backoff = 1_000
@@ -491,7 +539,8 @@ while (!stopping) {
     const rest = syncEveryMs - (Date.now() - passAt)
     if (rest > 0) await sleep(rest)
     if (stopping) break
-    const status = await Promise.race([algod.statusAfterBlock(Number(r.to) + qi.lag).do(), stopped])
+    // its own deadline (a stalled wait is an error, then the backoff), and cut short by SIGTERM
+    const status = await Promise.race([algod.statusAfterBlock(Number(r.to) + qi.lag).do(undefined, { signal: halt.signal, timeoutMs: NODE_WAIT_TIMEOUT_MS }), stopped])
     if (status === undefined) break
     chainRound = BigInt(status.lastRound)
     backoff = 1_000

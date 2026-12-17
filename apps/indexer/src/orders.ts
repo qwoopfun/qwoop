@@ -2,14 +2,15 @@ import { type AlgorandClient, microAlgo } from '@algorandfoundation/algokit-util
 import type { AppClient } from '@algorandfoundation/algokit-utils/types/app-client'
 import ordersSpec from '@qwoop/contracts/artifacts/qwoop_orders/QwoopOrders.arc56.json' with { type: 'json' }
 import type { QwoopDb } from '@qwoop/db'
-import { poolProgram } from '@qwoop/market'
+import { type AppReader, decodeTinymanPoolState, isNotFound, latestBlockTime, poolProgram, tinymanSwapOut } from '@qwoop/market'
 import algosdk from 'algosdk'
 import { type Alert, type AlertSink, consoleAlert } from './alert.js'
 import { isTransient, type KeeperSigner } from './keeper.js'
 import { ALARM_POOLS, recentAlerts } from './poolwatch.js'
+import { appProblem } from './startup.js'
 
 /** The app this keeper speaks to (QwoopOrders.version()). */
-export const ORDERS_VERSION = 'qwoop-orders/1'
+export const ORDERS_VERSION = 'qwoop-orders/2'
 /** The contract's fee on a fill, in basis points (contract.algo.ts FEE_BPS). */
 export const ORDERS_FEE_BPS = 100n
 const BPS = 10_000n
@@ -35,8 +36,8 @@ export const HOLDING_TTL_MS = 5 * 60_000
 export const BLOCKED_HOLDING_TTL_MS = 15 * 60_000
 /** The same alert reason is raised at most once in this window; the next one says how many were held back. */
 export const ORDERS_ALERT_WINDOW_MS = 60 * 60_000
-/** Under this opt-in reserve (the app's balance less its minimum balance and the orders' funds) the keeper raises orders_reserve_low. */
-export const ORDERS_LOW_RESERVE = 2_000_000n
+/** Order boxes read at once (the rest of a tick's reads wait their turn), and pools read at once. */
+export const READ_PARALLEL = 4
 /** Under this balance the keeper raises orders_treasury_low: an empty treasury refuses every fee under 0.1 ALGO. */
 export const ORDERS_TREASURY_LOW = 200_000n
 /** An account's minimum balance with nothing in it: a payment that leaves a closed account under it fails. */
@@ -95,11 +96,7 @@ export interface PoolQuote {
  * Tinyman v2 fixed-input output, with its fee on the input rounded up: never more than the pool
  * pays, so an order this calls fillable is fillable unless the pool moves before the fill lands.
  */
-export function quoteOut(p: PoolQuote, side: 'buy' | 'sell', amountIn: bigint): bigint {
-  const net = amountIn - (amountIn * p.feeBps + BPS - 1n) / BPS
-  if (net <= 0n) return 0n
-  return side === 'buy' ? (p.reserveAsset * net) / (p.reserveAlgo + net) : (p.reserveAlgo * net) / (p.reserveAsset + net)
-}
+export const quoteOut = (p: PoolQuote, side: 'buy' | 'sell', amountIn: bigint): bigint => tinymanSwapOut(p, side === 'buy', amountIn, p.feeBps)
 
 export type Verdict =
   | { readonly act: 'expire' }
@@ -152,18 +149,23 @@ export interface OrdersKeeperOptions {
   /** At most this many fills and expiries that go through in one tick (default 10). */
   maxSendsPerTick?: number
   /**
-   * At most this many sends that do not go through (refused, failed, network) in one tick (default 3).
-   * Counted apart from the sends that go through, so orders that keep failing cannot use up the good
-   * orders' budget, nor make the keeper hammer algod.
+   * At most this many sends on one token's orders (its pool) that do not go through (refused, failed,
+   * network) in one tick (default 3); that token's other orders then wait for the next tick, and the
+   * other tokens go on. Counted apart from the sends that go through, so orders that keep failing
+   * cannot use up the good orders' budget.
    */
+  maxFailuresPerPool?: number
+  /** All tokens together: at most this many sends that do not go through in one tick (default 12), so the keeper never hammers algod. */
   maxFailuresPerTick?: number
   /** At most this many holding and balance reads in one tick (default 25); an order whose check would need more waits for the next tick. */
   maxLookupsPerTick?: number
-  /** Below this opt-in reserve the keeper raises orders_reserve_low (default ORDERS_LOW_RESERVE, 2 ALGO). */
-  lowReserve?: bigint
+  /** At most this many pools read in one tick (default 40), READ_PARALLEL at a time; the next tick goes on from where this one stopped. */
+  maxPoolsPerTick?: number
+  /** At most this many new order boxes read in one tick (default 200), READ_PARALLEL at a time; the rest the next ticks. */
+  maxBoxReadsPerTick?: number
   /** Below this treasury balance the keeper raises orders_treasury_low (default ORDERS_TREASURY_LOW, 0.2 ALGO). */
   treasuryLow?: bigint
-  /** The app's reserve and the treasury's balance are read at most this often (default 5 min). */
+  /** The app's solvency (its free ALGO against the orders' funds) and the treasury's balance are read at most this often (default 5 min). */
   healthEveryMs?: number
   /** The same alert reason at most once in this window (default ORDERS_ALERT_WINDOW_MS, 1 h). */
   alertWindowMs?: number
@@ -179,12 +181,18 @@ export interface OrderOutcome {
   readonly note?: string
 }
 
-/** What one tick spent: algod reads for the checks, sends that went through, sends that did not, orders left for the next tick. */
+/**
+ * What one tick spent: algod reads for the checks (holdings, the treasury), sends that went through,
+ * sends that did not, orders left for the next tick (a check this tick had no budget or no answer
+ * for), and the pool and order-box reads.
+ */
 export interface OrdersTickStats {
   lookups: number
   sends: number
   failures: number
   deferred: number
+  poolReads: number
+  boxReads: number
 }
 
 /** Contract refusals that only mean someone was faster or the pool moved: no alert, the order is read again next tick. */
@@ -221,7 +229,30 @@ interface Candidate {
   readonly quote: bigint
 }
 
+interface PoolRead {
+  readonly addr: string
+  /** null: no live pool (algod answered 404, or the pool is empty). */
+  readonly quote: PoolQuote | null
+}
+
 const backoff = (n: number) => Math.min(ORDER_REST_MS * 2 ** Math.max(0, n - 1), ORDER_REST_MAX_MS)
+
+/** Runs `fn` over `items`, at most `limit` at a time. */
+async function eachLimited<T>(items: readonly T[], limit: number, fn: (t: T) => Promise<void>): Promise<void> {
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) await fn(items[next++]!)
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+}
+
+/**
+ * What is wrong with QWOOP_ORDERS_APP_ID, in words; null when the app runs this build's QwoopOrders
+ * code. The keeper's first tick only asks the app its version, which any app can answer: a wrong id
+ * would have the keeper pay fees to fill a lookalike's "orders". The API checks the same at its start.
+ */
+export const ordersProblem = (algod: AppReader, appId: bigint): Promise<string | null> =>
+  appProblem(algod, appId, ordersSpec.byteCode.approval, `orders app ${appId} (QWOOP_ORDERS_APP_ID)`, 'QwoopOrders')
 
 /**
  * The limit-order keeper: each tick it lists the QwoopOrders boxes, reads the pools of the orders
@@ -232,16 +263,25 @@ const backoff = (n: number) => Math.min(ORDER_REST_MS * 2 ** Math.max(0, n - 1),
  * makes sure someone does. It runs in the indexer's process, behind the same leader lock as the
  * launchpad keeper.
  *
- * Cheap orders must never stall the good ones (security review 16 Dec, findings 3 and 9):
+ * Cheap orders must never stall the good ones (security review 16 Dec, findings 3 and 9; Gemini 4
+ * Neon's review the same day, review notes of 16 Dec):
  *  - fills go first, expiries after (an expiry only returns funds the owner can also take back);
+ *    within each, orders never seen blocked or failing go first, so stuck ones cannot spend the
+ *    holding reads before a new order gets its own;
  *  - before a send, the conditions that make the call fail for sure are checked (the owner not
  *    opted in to the asset or frozen in it, the app's own holding frozen, an empty treasury that a
  *    small fee cannot open) and such orders are skipped without sending. The holdings read for this
  *    are kept a few minutes, and only so many are read per tick;
- *  - sends that do not go through have their own small budget per tick, and the order then rests:
- *    hours when the reason does not change by itself, a growing pause otherwise;
+ *  - only a 404 from algod means "not opted in" or "no pool"; any other failure of a read is an
+ *    error: nothing is cached from it, the order waits for the next tick, and an alert goes out;
+ *  - sends that do not go through have a small budget per token (pool) per tick, so one token's
+ *    failing orders never hold back another's, and the order then rests: hours when the reason does
+ *    not change by itself, a growing pause otherwise;
+ *  - after a fill, the pool is read again before the next fill on it is judged;
+ *  - order boxes and pools are read a few at a time, and only so many per tick;
  *  - an alert is raised once per reason per window, never once per order per tick.
- * It also watches the app's opt-in reserve and the treasury (findings 6 and 8).
+ * It also watches the app's solvency (its free ALGO never under the orders' funds) and the treasury
+ * (finding 6). qwoop-orders/2 keeps no opt-in reserve, so there is none to watch.
  */
 export class OrdersKeeper {
   private readonly app: AppClient
@@ -252,6 +292,10 @@ export class OrdersKeeper {
   private readonly known = new Map<string, Order>()
   /** Sends in a row that did not go through, per order id, and when the order may be tried again. */
   private readonly failures = new Map<bigint, { n: number; restUntil: number }>()
+  /** Orders last skipped by a check (owner not opted in, frozen...): they queue behind the others. */
+  private readonly blocked = new Set<bigint>()
+  /** Where the next tick's pool reads start, when there are more pools than one tick reads. */
+  private poolTurn = 0
   /** (address:asset) holdings read from algod. */
   private readonly holdings = new Map<string, Holding>()
   /** Per alert reason: when it was last raised and how many were held back since. */
@@ -260,7 +304,7 @@ export class OrdersKeeper {
   private healthAt: number | undefined
   private checked = false
   private halted = false
-  private stats: OrdersTickStats = { lookups: 0, sends: 0, failures: 0, deferred: 0 }
+  private stats: OrdersTickStats = { lookups: 0, sends: 0, failures: 0, deferred: 0, poolReads: 0, boxReads: 0 }
 
   constructor(private readonly o: OrdersKeeperOptions) {
     o.algorand.setSigner(o.signer, o.signer.signer)
@@ -282,7 +326,7 @@ export class OrdersKeeper {
 
   async tick(): Promise<OrderOutcome[]> {
     const algod = this.o.algorand.client.algod
-    this.stats = { lookups: 0, sends: 0, failures: 0, deferred: 0 }
+    this.stats = { lookups: 0, sends: 0, failures: 0, deferred: 0, poolReads: 0, boxReads: 0 }
     this.halted = false
     if (!this.checked) {
       const v = (await this.app.send.call({ method: 'version', args: [] })).return as unknown as string
@@ -294,54 +338,101 @@ export class OrdersKeeper {
     if (orders.length === 0) return []
     this.sweep()
 
-    const status = await algod.status().do()
-    const now = BigInt((await algod.block(status.lastRound).do()).block.header.timestamp)
+    const now = await latestBlockTime(algod)
     const paused = this.o.paused ? await this.o.paused() : { alarm: false, pools: new Set<string>() }
-    const pools = new Map<bigint, { addr: string; quote: PoolQuote | null }>()
-    const poolOf = async (asset: bigint) => {
-      let p = pools.get(asset)
-      if (p === undefined) {
-        const addr = new algosdk.LogicSigAccount(poolProgram(this.o.tinymanAppId, asset)).address().toString()
-        p = { addr, quote: await this.readPool(addr) }
-        pools.set(asset, p)
-      }
-      return p
-    }
+    const waiting = orders.filter((o) => {
+      const f = this.failures.get(o.id)
+      return f === undefined || f.restUntil <= this.now()
+    })
+    // the pools of the orders still live, a few at a time; an order whose pool was not read waits
+    const pools = await this.readPools([...new Set(waiting.filter((o) => now < o.expiresAt).map((o) => o.asset))])
+    const pausedPool = (p: PoolRead) => paused.alarm || paused.pools.has(p.addr)
 
     const fills: Candidate[] = []
     const expiries: Candidate[] = []
-    for (const order of orders) {
-      const f = this.failures.get(order.id)
-      if (f !== undefined && f.restUntil > this.now()) continue
-      const pool = now >= order.expiresAt ? null : await poolOf(order.asset)
-      const v = judgeOrder(order, now, pool?.quote ?? null, paused.alarm || (pool !== null && paused.pools.has(pool.addr)))
+    for (const order of waiting) {
+      if (now >= order.expiresAt) {
+        expiries.push({ order, act: 'expire', quote: 0n })
+        continue
+      }
+      const pool = pools.get(order.asset)
+      if (pool === undefined) {
+        this.stats.deferred++
+        continue
+      }
+      const v = judgeOrder(order, now, pool.quote, pausedPool(pool))
       if (v.act === 'fill') fills.push({ order, act: 'fill', quote: v.quote })
-      else if (v.act === 'expire') expiries.push({ order, act: 'expire', quote: 0n })
     }
-    // orders that never failed first, then oldest first: an order placed earlier is served first when two want the same pool
-    const rank = (c: Candidate) => (this.failures.has(c.order.id) ? 1 : 0)
+    // orders never seen blocked or failing first, then those a check skipped, then those that failed;
+    // oldest first within each: an order placed earlier is served first when two want the same pool
+    const rank = (c: Candidate) => (this.failures.has(c.order.id) ? 2 : this.blocked.has(c.order.id) ? 1 : 0)
     const turn = (a: Candidate, b: Candidate) => rank(a) - rank(b) || (a.order.id < b.order.id ? -1 : a.order.id > b.order.id ? 1 : 0)
 
     const out: OrderOutcome[] = []
     const maxSends = this.o.maxSendsPerTick ?? 10
-    const maxFailures = this.o.maxFailuresPerTick ?? 3
+    const maxFailures = this.o.maxFailuresPerTick ?? 12
+    const maxPoolFailures = this.o.maxFailuresPerPool ?? 3
+    /** Sends that did not go through this tick, per token. */
+    const poolFailures = new Map<bigint, number>()
+    /** Tokens whose pool a fill moved this tick: read again before the next fill on them. */
+    const moved = new Set<bigint>()
     // fills first: a fill is what a user waits for; an expiry returns funds the owner can also take back by cancelling
-    for (const c of [...fills.sort(turn), ...expiries.sort(turn)]) {
+    for (let c of [...fills.sort(turn), ...expiries.sort(turn)]) {
       if (this.halted || this.stats.sends >= maxSends || this.stats.failures >= maxFailures) break
+      const asset = c.order.asset
+      if ((poolFailures.get(asset) ?? 0) >= maxPoolFailures) continue
+      if (c.act === 'fill' && moved.has(asset)) {
+        const fresh = (await this.readPools([asset], true)).get(asset)
+        if (fresh === undefined) continue
+        pools.set(asset, fresh)
+        moved.delete(asset)
+        const v = judgeOrder(c.order, now, fresh.quote, pausedPool(fresh))
+        if (v.act !== 'fill') continue
+        c = { ...c, quote: v.quote }
+      }
       const blocked = await this.blocker(c)
       if (blocked === 'defer') {
         this.stats.deferred++
         continue
       }
       if (blocked !== null) {
+        this.blocked.add(c.order.id)
         out.push({ id: c.order.id, act: c.act, state: 'skipped', note: blocked })
         continue
       }
+      this.blocked.delete(c.order.id)
       const r = await this.send(c.order, c.act)
       out.push(r)
-      if (r.state === 'done') this.stats.sends++
-      else this.stats.failures++
+      if (r.state === 'done') {
+        this.stats.sends++
+        if (c.act === 'fill') moved.add(asset)
+      } else {
+        this.stats.failures++
+        poolFailures.set(asset, (poolFailures.get(asset) ?? 0) + 1)
+      }
     }
+    return out
+  }
+
+  /**
+   * The pools of these tokens, READ_PARALLEL at a time and at most maxPoolsPerTick of them (taken in
+   * turn across ticks when there are more). A token missing from the answer was not read: over the
+   * cap, or algod failed (not a 404), which is raised as an alert and never taken for "no pool".
+   */
+  private async readPools(assets: readonly bigint[], again = false): Promise<Map<bigint, PoolRead>> {
+    const out = new Map<bigint, PoolRead>()
+    if (assets.length === 0) return out
+    const sorted = [...assets].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+    const cap = again ? sorted.length : Math.min(sorted.length, this.o.maxPoolsPerTick ?? 40)
+    const start = cap < sorted.length ? this.poolTurn % sorted.length : 0
+    const pick = Array.from({ length: cap }, (_, k) => sorted[(start + k) % sorted.length]!)
+    if (cap < sorted.length) this.poolTurn = (start + cap) % sorted.length
+    await eachLimited(pick, READ_PARALLEL, async (asset) => {
+      const addr = new algosdk.LogicSigAccount(poolProgram(this.o.tinymanAppId, asset)).address().toString()
+      this.stats.poolReads++
+      const quote = await this.readPool(addr, asset)
+      if (quote !== undefined) out.set(asset, { addr, quote })
+    })
     return out
   }
 
@@ -397,26 +488,51 @@ export class OrdersKeeper {
     if (h !== undefined && t - h.at < (h.optedIn && !h.frozen ? HOLDING_TTL_MS : BLOCKED_HOLDING_TTL_MS)) return h
     if (this.stats.lookups >= (this.o.maxLookupsPerTick ?? 25)) return null
     this.stats.lookups++
-    const r = await this.o.algorand.client.algod
-      .accountAssetInformation(addr, Number(asset))
-      .do()
-      .catch((e: unknown) => {
-        if (isTransient(e)) throw e
+    let r: Awaited<ReturnType<ReturnType<algosdk.Algodv2['accountAssetInformation']>['do']>> | null
+    try {
+      r = await this.o.algorand.client.algod.accountAssetInformation(addr, Number(asset)).do()
+    } catch (e) {
+      // only a 404 says "not opted in"; anything else is no answer: nothing cached, the order waits
+      if (!isNotFound(e)) {
+        this.readFailed(`holding ${addr} of asset ${asset}`, e)
         return null
-      })
+      }
+      r = null
+    }
     const fresh: Holding = { at: t, optedIn: r?.assetHolding !== undefined, frozen: r?.assetHolding?.isFrozen === true }
     this.holdings.set(key, fresh)
     return fresh
   }
 
-  /** True when the treasury holds nothing (so a fee under 0.1 ALGO fails), false when it holds something or is not known yet, null when it must be read again and this tick may read no more. */
+  /** An algod read that failed for another reason than 404: one alert per window (transient blips included: they are not "not found" either). */
+  private readFailed(what: string, e: unknown): void {
+    const msg = e instanceof Error ? e.message : String(e)
+    this.raise('read_failed', {
+      kind: 'orders_read_failed',
+      message: `orders ${this.o.ordersAppId}: algod failed to read the ${what}${isTransient(e) ? ' (a network error)' : ''}: ${msg.slice(0, 200)}; the orders it concerns wait, nothing is taken for "not opted in" or "no pool"`,
+      ordersAppId: this.o.ordersAppId,
+      transient: isTransient(e),
+      error: msg.slice(0, 500),
+    })
+  }
+
+  /**
+   * True when the treasury holds nothing (so a fee under 0.1 ALGO fails), false when it holds something
+   * or is not known yet, null when it must be read again and this tick may read no more, or algod did
+   * not answer (the order waits; one failed read never ends the whole tick).
+   */
   private async treasuryEmpty(): Promise<boolean | null> {
     const tr = this.treasury
     if (tr === undefined || tr.balance > 0n) return false
     if (this.now() - tr.at >= TREASURY_RECHECK_MS) {
       if (this.stats.lookups >= (this.o.maxLookupsPerTick ?? 25)) return null
       this.stats.lookups++
-      tr.balance = BigInt((await this.o.algorand.client.algod.accountInformation(tr.addr).exclude('all').do()).amount)
+      try {
+        tr.balance = BigInt((await this.o.algorand.client.algod.accountInformation(tr.addr).exclude('all').do()).amount)
+      } catch (e) {
+        this.readFailed(`treasury ${tr.addr}`, e)
+        return null
+      }
       tr.at = this.now()
     }
     return tr.balance === 0n
@@ -429,8 +545,9 @@ export class OrdersKeeper {
   }
 
   /**
-   * At most once every healthEveryMs: the app's opt-in reserve (its balance less its minimum balance
-   * and the orders' funds) and the treasury's balance, each with its alert. Never stops the tick.
+   * At most once every healthEveryMs: the app's solvency (its ALGO above its minimum balance must
+   * cover the orders' funds, escrowedAlgo; only a change in the network's minimum balances could
+   * break that) and the treasury's balance, each with its alert. Never stops the tick.
    */
   private async health(): Promise<void> {
     const t = this.now()
@@ -448,15 +565,13 @@ export class OrdersKeeper {
       }
       const acct = await algod.accountInformation(this.appAddress).exclude('all').do()
       const free = BigInt(acct.amount) - BigInt(acct.minBalance)
-      const reserve = free > escrowed ? free - escrowed : 0n
-      const lowReserve = this.o.lowReserve ?? ORDERS_LOW_RESERVE
-      if (reserve < lowReserve) {
-        this.raise('reserve_low', {
-          kind: 'orders_reserve_low',
-          message: `orders ${this.o.ordersAppId} has ${Number(reserve) / 1e6} ALGO of opt-in reserve (below ${Number(lowReserve) / 1e6}): new tokens cannot get limit orders once it is under 0.1 ALGO; send ALGO to ${this.appAddress}`,
+      if (free < escrowed) {
+        this.raise('underfunded', {
+          kind: 'orders_underfunded',
+          message: `orders ${this.o.ordersAppId} holds ${Number(free) / 1e6} ALGO above its minimum balance for ${Number(escrowed) / 1e6} ALGO owed to open orders: the last refunds or fills could fail (did the network raise a minimum balance?); the contract cannot be changed, a new version would be needed`,
           ordersAppId: this.o.ordersAppId,
-          reserve,
-          threshold: lowReserve,
+          free,
+          escrowed,
         })
       }
       if (treasury !== undefined) {
@@ -492,43 +607,61 @@ export class OrdersKeeper {
     this.alert(held > 0 ? { ...a, message: `${a.message} (${held} more since the last alert)`, heldBack: held } : a)
   }
 
-  /** The open orders: one box list per tick, and only boxes not seen before are read. */
+  /**
+   * The open orders: one box list per tick, and only boxes not seen before are read, READ_PARALLEL at
+   * a time and at most maxBoxReadsPerTick (the rest the next ticks). A box gone between the list and
+   * its read (404: the order closed) is left out; any other failure leaves it for the next tick.
+   */
   private async readOrders(): Promise<Order[]> {
     const algod = this.o.algorand.client.algod
-    const { boxes } = await algod.getApplicationBoxes(Number(this.o.ordersAppId)).do()
+    const appId = Number(this.o.ordersAppId)
+    const { boxes } = await algod.getApplicationBoxes(appId).do()
     const live = new Set<string>()
+    const fresh: { key: string; name: Uint8Array }[] = []
     for (const b of boxes) {
       const key = Buffer.from(b.name).toString('base64')
       live.add(key)
-      if (this.known.has(key)) continue
-      const box = await algod.getApplicationBoxByName(Number(this.o.ordersAppId), b.name).do()
-      const order = decodeOrder(b.name, box.value)
-      if (order !== null) this.known.set(key, order)
+      if (!this.known.has(key)) fresh.push({ key, name: b.name })
     }
+    await eachLimited(fresh.slice(0, this.o.maxBoxReadsPerTick ?? 200), READ_PARALLEL, async ({ key, name }) => {
+      this.stats.boxReads++
+      try {
+        const box = await algod.getApplicationBoxByName(appId, name).do()
+        const order = decodeOrder(name, box.value)
+        if (order !== null) this.known.set(key, order)
+      } catch (e) {
+        if (!isNotFound(e)) this.readFailed(`order box ${key}`, e)
+      }
+    })
     for (const key of this.known.keys()) {
       if (!live.has(key)) {
-        this.failures.delete(this.known.get(key)!.id)
+        const id = this.known.get(key)!.id
+        this.failures.delete(id)
+        this.blocked.delete(id)
         this.known.delete(key)
       }
     }
     return [...this.known.values()]
   }
 
-  private async readPool(addr: string): Promise<PoolQuote | null> {
-    const info = await this.o.algorand.client.algod
-      .accountApplicationInformation(addr, Number(this.o.tinymanAppId))
-      .do()
-      .catch((e: unknown) => {
-        if (isTransient(e)) throw e
-        return null
-      })
+  /**
+   * A pool's reserves; null when it has none (algod answered 404: the account never opted in to
+   * Tinyman, or its state is empty); undefined when algod failed otherwise (an alert, no answer).
+   */
+  private async readPool(addr: string, asset: bigint): Promise<PoolQuote | null | undefined> {
+    let info: Awaited<ReturnType<ReturnType<algosdk.Algodv2['accountApplicationInformation']>['do']>> | null
+    try {
+      info = await this.o.algorand.client.algod.accountApplicationInformation(addr, Number(this.o.tinymanAppId)).do()
+    } catch (e) {
+      if (!isNotFound(e)) {
+        this.readFailed(`Tinyman pool ${addr} of asset ${asset}`, e)
+        return undefined
+      }
+      info = null
+    }
     const kv = info?.appLocalState?.keyValue
     if (!kv) return null
-    const v = new Map<string, bigint>()
-    for (const e of kv) v.set(Buffer.from(e.key).toString('latin1'), BigInt(e.value.uint ?? 0))
-    const reserveAsset = v.get('asset_1_reserves')
-    const reserveAlgo = v.get('asset_2_reserves')
-    const feeBps = v.get('total_fee_share')
+    const { reserveAsset, reserveAlgo, feeBps } = decodeTinymanPoolState(kv)
     if (reserveAsset === undefined || reserveAlgo === undefined || feeBps === undefined || reserveAsset === 0n || reserveAlgo === 0n) return null
     return { reserveAsset, reserveAlgo, feeBps }
   }
@@ -542,6 +675,7 @@ export class OrdersKeeper {
       this.failures.delete(order.id)
       // the box is gone: forget it now, not at the next list
       for (const [key, o] of this.known) if (o.id === order.id) this.known.delete(key)
+      this.blocked.delete(order.id)
       return { id: order.id, act, state: 'done', txid: r.txIds.at(-1)! }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)

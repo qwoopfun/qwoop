@@ -7,6 +7,7 @@ import type { QwoopFactoryV2Client } from '../clients/QwoopFactoryV2Client'
 import type { QwoopRewardsV2Client } from '../clients/QwoopRewardsV2Client'
 import {
   BUYBACK_V2_FUNDING,
+  BUYBACK_V2_MIN_SPEND,
   type Deployment,
   type Signer,
   type V2Progress,
@@ -15,6 +16,7 @@ import {
   deployQwoop,
   deployRewardsV2,
   deployTinymanLocal,
+  buybackV2PoolDepth,
   graduate,
   harvestV2,
   pokeV2,
@@ -23,7 +25,7 @@ import {
   v2WiringProblems,
   verifyAppCode,
 } from '../deploy/deploy'
-import { poolProgram, u64, utf8 } from './helpers'
+import { POOL_BOOTSTRAP_FUNDING, poolProgram, u64, utf8 } from './helpers'
 
 /**
  * QwoopBuybackV2 and QwoopRewardsV2 on a real chain (AlgoKit LocalNet, dev mode) against the
@@ -188,6 +190,64 @@ describe('QwoopBuybackV2 setup', () => {
     const args = { treasury: treasury.toString(), treasuryBps: TREASURY_BPS, lpBps: LP_BPS, burnVault: v1.burnVault.appId, tinyman: tinyman.appId }
     await expect(f.send.create.createApplication({ args: { ...args, treasuryBps: 5_001n }, note: note() })).rejects.toThrow(/treasury share above 50%/)
     await expect(f.send.create.createApplication({ args: { ...args, lpBps: 5_001n }, note: note() })).rejects.toThrow(/liquidity share above 50%/)
+  })
+
+  it('refuses a pool too small for a poke, and starts once the ALGO reserve reaches the floor', async () => {
+    // floor(r × 30 / 20,000) >= MIN_SPEND (5 ALGO) needs r >= 3,333.333334 ALGO at Tinyman's 0.3%
+    const maker = await funded(algo(3_700).microAlgo)
+    const small = (
+      await algorand.send.assetCreate({ sender: maker, total: 10n ** 15n, decimals: 6, assetName: 'Small', unitName: 'SMALL', note: note('asa') })
+    ).assetId
+    await v1.burnVault.send.optIn({
+      sender: maker,
+      args: { mbrPayment: algorand.createTransaction.payment({ sender: maker, receiver: v1.burnVault.appAddress, amount: microAlgo(100_000), note: note() }), asset: small },
+      coverAppCallInnerTransactionFees: true,
+      maxFee: microAlgo(5_000),
+      note: note(),
+    })
+    const smallPool = algorand.account.logicsig(poolProgram(tinyman.appId, small))
+    await algorand
+      .newGroup()
+      .addPayment({ sender: maker, receiver: smallPool.addr, amount: microAlgo(POOL_BOOTSTRAP_FUNDING), note: note('boot') })
+      .addAppCall({ sender: smallPool, appId: tinyman.appId, onComplete: algosdk.OnApplicationComplete.OptInOC, args: [utf8('bootstrap')], assetReferences: [small, 0n], rekeyTo: tinyman.appAddress, staticFee: microAlgo(0) })
+      .addPayment({ sender: maker, receiver: maker, amount: microAlgo(0), extraFee: microAlgo(6_000), note: note('boot') })
+      .send()
+    const local = async () => {
+      const l = await algorand.app.getLocalState(tinyman.appId, smallPool.addr)
+      return (k: string) => (l[k] as { value: bigint }).value
+    }
+    const smallLp = (await local())('pool_token_asset_id')
+    await algorand.send.assetOptIn({ sender: maker, assetId: smallLp, note: note() })
+    await algorand
+      .newGroup()
+      .addAssetTransfer({ sender: maker, receiver: smallPool.addr, assetId: small, amount: 10n ** 12n, note: note('add') })
+      .addPayment({ sender: maker, receiver: smallPool.addr, amount: microAlgo(3_333_000_000n), note: note('add') })
+      .addAppCall({ sender: maker, appId: tinyman.appId, args: [utf8('add_initial_liquidity')], accountReferences: [smallPool.addr], assetReferences: [smallLp], extraFee: microAlgo(1_000), note: note('add') })
+      .send()
+    expect((await local())('total_fee_share')).toBe(30n)
+    expect((await local())('asset_2_reserves')).toBe(3_333_000_000n)
+    // the deploy's pre-check reads the same numbers (npm run deploy:v2 stops before any app exists)
+    expect(await buybackV2PoolDepth(algorand, tinyman.appId, small)).toEqual({ algoReserve: 3_333_000_000n, feeBps: 30n, cap: 4_999_500n, deepEnough: false })
+
+    // its own creator: the main buyback below is created by `deployer` with the same note and args
+    const b = await deployBuybackV2(algorand, { deployer: maker, treasury: treasury.toString(), treasuryBps: TREASURY_BPS, lpBps: LP_BPS, burnVault: v1.burnVault.appId, tinyman: tinyman.appId })
+    await expect(setTokenV2(b, maker, small)).rejects.toThrow(/pool too small for a poke/)
+    expect(await b.state.global.tokenSet()).toBeFalsy()
+
+    // a trader buys 10 ALGO of it: the reserve passes the floor and the same call goes through
+    await algorand
+      .newGroup()
+      .addPayment({ sender: maker, receiver: smallPool.addr, amount: algo(10), note: note('buy') })
+      .addAppCall({ sender: maker, appId: tinyman.appId, args: [utf8('swap'), utf8('fixed-input'), u64(1n)], accountReferences: [smallPool.addr], assetReferences: [small, 0n], staticFee: microAlgo(2_000), note: note('buy') })
+      .send()
+    const reserve = (await local())('asset_2_reserves')
+    expect(reserve).toBeGreaterThan(3_333_333_334n)
+    const depth = await buybackV2PoolDepth(algorand, tinyman.appId, small)
+    expect(depth.deepEnough).toBe(true)
+    expect(depth.cap).toBeGreaterThanOrEqual(BUYBACK_V2_MIN_SPEND)
+    await setTokenV2(b, maker, small)
+    expect(await b.state.global.tokenSet()).toBeTruthy()
+    expect(await b.state.global.anchor()).toBe(reserve)
   })
 
   it('is deployed, wired to a new factory and given $QWOOP once, by the creator only', async () => {

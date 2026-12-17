@@ -4,6 +4,7 @@
  */
 
 import { sha512_256 } from '@noble/hashes/sha2.js'
+import { base32 } from './bytes.js'
 
 export type AbiType = 'uint64' | 'address' | 'bool'
 
@@ -16,24 +17,6 @@ export class AbiError extends Error {
   }
 }
 
-const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
-
-function base32NoPad(bytes: Uint8Array): string {
-  let out = ''
-  let buffer = 0
-  let bits = 0
-  for (const b of bytes) {
-    buffer = (buffer << 8) | b
-    bits += 8
-    while (bits >= 5) {
-      out += BASE32[(buffer >>> (bits - 5)) & 31]
-      bits -= 5
-    }
-  }
-  if (bits > 0) out += BASE32[(buffer << (5 - bits)) & 31]
-  return out
-}
-
 /** Algorand address string of a 32-byte public key: base32(pk + last 4 bytes of sha512/256(pk)). */
 export function encodeAddress(publicKey: Uint8Array): string {
   if (publicKey.length !== 32) throw new AbiError('a public key has 32 bytes')
@@ -41,7 +24,7 @@ export function encodeAddress(publicKey: Uint8Array): string {
   const full = new Uint8Array(36)
   full.set(publicKey, 0)
   full.set(checksum, 32)
-  return base32NoPad(full)
+  return base32(full)
 }
 
 /** ARC-28 event selector: first 4 bytes of sha512/256("Name(type,type,...)"). */

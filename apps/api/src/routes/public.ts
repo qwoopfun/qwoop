@@ -1,10 +1,12 @@
-import algosdk from 'algosdk'
 import * as C from '@qwoop/curve'
 import { type CandleSpan, currentFactory } from '@qwoop/db'
-import { safetyReport } from '@qwoop/market'
+import { TINYMAN_DEFAULT_FEE_BPS, tinymanSwapOut } from '@qwoop/market'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { sql } from 'kysely'
 import { z } from 'zod'
+import { registerReadCache } from '../cache.js'
+import { notHiddenSql } from '../moderation.js'
+import { UNIX_MAX, address, uint } from '../schemas.js'
 import { verifiedAssets } from '../verified.js'
 import { factoryKind } from '../factories.js'
 import { type LaunchRef, factoryField, launchKey, resolveFactory } from '../launch.js'
@@ -12,18 +14,13 @@ import { lockedLaunchPositions, withLocker } from '../locks-db.js'
 import { positionKey, positionsFor } from '../social.js'
 import { listTokenLinks, readTokenLinks } from './links.js'
 import { tinymanAlarm } from '../poolwatch.js'
-import { INTERVALS, SORTS, exitOpensAt, getLaunch, launchOfAsset, listLaunches, listSafety } from '../views.js'
+import { INTERVALS, SORTS, exitOpensAt, getLaunch, launchOfAsset, listLaunches, safetyForLaunches } from '../views.js'
 
 const P = C.DEFAULT_PARAMS
 const F = C.DEFAULT_FEES
-/** Tinyman v2's default total fee on a swap (poolers + protocol), in bps. */
-const TINYMAN_FEE_BPS = 30n
 
-export const address = z.string().regex(/^[A-Z2-7]{58}$/, 'an Algorand address').refine((v) => algosdk.isValidAddress(v), 'an Algorand address (bad checksum)')
-// ids and rounds fit a Postgres bigint: a bigger number is a bad request, not a server error
-const uint = z.coerce.bigint().min(0n).max(9_223_372_036_854_775_807n)
-// unix seconds up to the year 2100: past that a Date is invalid and the query would fail
-const UNIX_MAX = 4_102_444_800
+// the routes' shared fields: address is imported from here by many of them
+export { address }
 const idParam = z.object({ launchId: uint })
 const factoryQuery = z.object({ factory: factoryField })
 /** /v1/status is built at most this often per process. */
@@ -38,33 +35,20 @@ function notFound(reply: FastifyReply, what = 'launch') {
   return reply.code(404).send({ error: `${what}_not_found` })
 }
 
-/** The public reads every token page repeats on each block: one database read per URL and data version. */
-const CACHED_ROUTES = new Set(['/launches', '/launches/:launchId', '/launches/:launchId/trades', '/launches/:launchId/candles', '/launches/:launchId/holders', '/launches/:launchId/theses'])
+/**
+ * The public reads every token page repeats on each block: one database read per URL and data version.
+ * Paths as declared in this plugin; req.routeOptions.url carries the plugin's prefix (/v1), so they are
+ * matched with app.prefix in front.
+ */
+const CACHED_ROUTES = ['/launches', '/launches/:launchId', '/launches/:launchId/trades', '/launches/:launchId/candles', '/launches/:launchId/holders', '/launches/:launchId/theses']
 /** An answer is reused only while the indexer has written nothing new, and never longer than this. */
 const READ_CACHE_MS = 2_000
 const READ_CACHE_MAX = 2_000
 
 export const publicRoutes: FastifyPluginAsync = async (app) => {
-  const reads = new Map<string, { at: number; body: string; cc: string | undefined }>()
-  const readKey = (req: FastifyRequest): string | null =>
-    req.method === 'GET' && CACHED_ROUTES.has(req.routeOptions.url ?? '') ? `${app.hub?.version ?? 0}|${req.url}` : null
-  app.addHook('onRequest', async (req, reply) => {
-    const k = readKey(req)
-    if (k === null) return
-    const c = reads.get(k)
-    if (c === undefined || Date.now() - c.at > READ_CACHE_MS) return
-    if (c.cc !== undefined) reply.header('cache-control', c.cc)
-    reply.header('x-qwoop-cache', 'hit').type('application/json; charset=utf-8').send(c.body)
-    return reply
-  })
-  app.addHook('onSend', async (req, reply, payload) => {
-    const k = readKey(req)
-    if (k === null || reply.statusCode !== 200 || typeof payload !== 'string' || reply.getHeader('x-qwoop-cache') === 'hit') return payload
-    if (reads.size >= READ_CACHE_MAX) reads.clear()
-    const cc = reply.getHeader('cache-control')
-    reads.set(k, { at: Date.now(), body: payload, cc: typeof cc === 'string' ? cc : undefined })
-    return payload
-  })
+  const cachedRoutes = new Set(CACHED_ROUTES.map((r) => `${app.prefix}${r}`))
+  // tests that change the data between reads set readCacheMs 0 (the live hub is not running there)
+  registerReadCache(app, { ttlMs: app.deps.config.readCacheMs ?? READ_CACHE_MS, max: READ_CACHE_MAX, cacheable: (req) => cachedRoutes.has(req.routeOptions.url ?? '') })
   const { db, algorand } = app.deps
   const factories = app.deps.config.factoryAppIds
   /** `/launches/:launchId?factory=<app id>`; without `factory`, a launch of the current factory. */
@@ -126,8 +110,30 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
     if (Date.now() - status.at >= STATUS_TTL_MS) refreshStatus().catch(() => undefined)
     return status.body
   }
-  /** The indexer's round, sent with the lists so pages need no separate /status call for countdowns. */
-  const indexedRound = () => currentStatus().then((s) => s.indexedRound ?? null, () => null)
+  /**
+   * The indexer's round (the indexedRound of /status), sent with the lists so pages need no separate
+   * /status call for countdowns. Read from the database alone, at most once every STATUS_TTL_MS
+   * (concurrent reads share one query): a list must not cost an algod call, which /status makes.
+   */
+  let round: { at: number; value: bigint | null } | null = null
+  let roundRead: Promise<bigint | null> | null = null
+  const indexedRound = async (): Promise<bigint | null> => {
+    if (round !== null && Date.now() - round.at < STATUS_TTL_MS) return round.value
+    roundRead ??= db
+      .selectFrom('indexer_state')
+      .select('last_round')
+      .where('name', '=', 'main')
+      .executeTakeFirst()
+      .then((r) => {
+        round = { at: Date.now(), value: r?.last_round ?? null }
+        return round.value
+      })
+      .finally(() => {
+        roundRead = null
+      })
+    // a failed read keeps the last good round
+    return roundRead.catch(() => round?.value ?? null)
+  }
   app.get('/status', async (_req, reply) => {
     cache(reply, 2)
     return currentStatus()
@@ -140,8 +146,9 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
     cache(reply, 2)
     const [launches, round] = await Promise.all([listLaunches(db, { ...q, socials: q.socials === '1' }), indexedRound()])
     // the creator's website and socials, for the icons on each row (7 Dec, a community request)
-    const [safety, links] = await Promise.all([listSafety(db, launches), listTokenLinks(db, launches.map((l) => l.assetId))])
-    return { indexedRound: round, launches: launches.map((l) => ({ ...l, safety: safety.get(launchKey(l.factoryAppId, l.launchId)) ?? null, links: links.get(l.assetId.toString()) ?? null })) }
+    const [safety, links] = await Promise.all([safetyForLaunches(db, launches), listTokenLinks(db, launches.map((l) => l.assetId))])
+    const score = (r: { score: number; level: string } | undefined) => (r === undefined ? null : { score: r.score, level: r.level })
+    return { indexedRound: round, launches: launches.map((l) => ({ ...l, safety: score(safety.get(launchKey(l.factoryAppId, l.launchId))), links: links.get(l.assetId.toString()) ?? null })) }
   })
 
   // A5 (7 Dec): tickers are not unique (anyone can launch any name), so the launch form warns when one is
@@ -182,34 +189,18 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
     const k = launchRef(req)
     const launch = await getLaunch(db, k)
     if (launch === undefined) return notFound(reply)
-    const [settlement, graduation, holders, creatorLaunches24h, round, links, verified] = await Promise.all([
+    const [settlement, graduation, safety, round, links, verified] = await Promise.all([
       db.selectFrom('window_settlements').selectAll().where('factory_app_id', '=', k.factory).where('launch_id', '=', k.launchId).executeTakeFirst(),
       db.selectFrom('graduations').selectAll().where('factory_app_id', '=', k.factory).where('launch_id', '=', k.launchId).executeTakeFirst(),
       // the score reads only the ten biggest wallets and the creator (no funding graph yet): not every holder
-      sql<{ address: string; balance: bigint; balance_asa: bigint; locked: bigint }>`
-        select address, balance, balance_asa, locked from (
-          select address, balance, balance_asa, locked,
-            row_number() over (order by balance + balance_asa desc, address) as rn
-          from qwoop.holders
-          where factory_app_id = ${k.factory} and launch_id = ${k.launchId} and kind = 'wallet'
-        ) t where rn <= 10 or address = ${launch.creator}`
-        .execute(db)
-        .then((r) => r.rows),
-      db.selectFrom('launches').select(sql<number>`count(*)::int`.as('n')).where('creator', '=', launch.creator).where('launched_at', '>=', sql<Date>`now() - interval '24 hours'`).executeTakeFirstOrThrow(),
+      safetyForLaunches(db, [launch]),
       indexedRound(),
       // the creator's website, X, Telegram and Discord (routes/links.ts): the page needs no extra request
       readTokenLinks(db, launch.assetId),
       // checked by hand by the Qwoop team (routes/verify.ts): the latest label in the public moderation log
       verifiedAssets(db, [launch.assetId]),
     ])
-    const balances = new Map<string, bigint>()
-    let creatorLocked = 0n
-    for (const h of holders) {
-      const free = h.balance + h.balance_asa
-      if (free > 0n) balances.set(h.address, free)
-      if (h.address === launch.creator) creatorLocked += h.locked
-    }
-    const report = safetyReport({ supply: P.supply, balances, creator: launch.creator, creatorLocked, fundedBy: new Map(), creatorLaunches24h: creatorLaunches24h.n })
+    const report = safety.get(launchKey(launch.factoryAppId, launch.launchId))!
     // the factory's version (found from its code on chain at start): on qwoop-factory/2 a Window
     // share vests from the settlement's block time, 25% at once and the rest linearly over 48 h
     const factoryVersion = app.deps.config.factoryVersions?.get(k.factory) ?? null
@@ -316,10 +307,7 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
       .where('factory_app_id', '=', k.factory).where('launch_id', '=', k.launchId)
       .where((eb) => eb.or([eb('kind', 'in', ['launch', 'window']), eb('algo_micro', '>=', q.minAlgo)]))
       // hidden when the latest hide/unhide in the public moderation log is a hide
-      .where(sql<boolean>`not exists (
-        select 1 from qwoop.moderation m where m.target = 'thesis' and m.target_id = theses.txid and m.action = 'hide'
-          and m.created_at = (select max(m2.created_at) from qwoop.moderation m2
-                              where m2.target = 'thesis' and m2.target_id = theses.txid and m2.action in ('hide', 'unhide')))`)
+      .where(notHiddenSql('thesis', sql`theses.txid`))
       .orderBy('round', 'desc')
       .limit(q.limit)
       .execute()
@@ -375,9 +363,7 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
     const rAlgo = last?.real_algo_after ?? grad?.pool_algo
     const rTok = last?.token_reserve_after ?? grad?.pool_tokens
     if (rAlgo == null || rTok == null) return reply.code(503).send({ error: 'pool_unknown' })
-    const [rin, rout] = q.side === 'buy' ? [rAlgo, rTok] : [rTok, rAlgo]
-    const inAfterFee = (q.amount * (10_000n - TINYMAN_FEE_BPS)) / 10_000n
-    const out = (rout * inAfterFee) / (rin + inAfterFee)
+    const out = tinymanSwapOut({ reserveAlgo: rAlgo, reserveAsset: rTok }, q.side === 'buy', q.amount, TINYMAN_DEFAULT_FEE_BPS)
     return { phase: 'pool', side: q.side, amountIn: q.amount, amountOut: out, exact: false, note: 'Estimate from the last indexed pool state; the wallet shows the exact amount.' }
   })
 

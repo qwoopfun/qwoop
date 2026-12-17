@@ -1,4 +1,4 @@
-import { poolProgram } from '@qwoop/market'
+import { decodeTinymanPoolState, poolProgram } from '@qwoop/market'
 import algosdk from 'algosdk'
 import type { FastifyPluginAsync } from 'fastify'
 import { sql } from 'kysely'
@@ -33,7 +33,7 @@ const POKE_INTERVAL = 300n
 
 const query = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
-  before: z.coerce.bigint().positive().optional(),
+  before: z.coerce.bigint().positive().max(2n ** 63n - 1n).optional(),
 })
 
 /**
@@ -66,15 +66,10 @@ export const burnsRoutes: FastifyPluginAsync = async (app) => {
         algod.accountApplicationInformation(pool, tinyman).do(),
         algod.accountAssetInformation(algosdk.getApplicationAddress(appId), lpAsset).do(),
       ])
-      let r1 = 0n
-      let r2 = 0n
-      let issued = 0n
-      for (const kv of ls.appLocalState?.keyValue ?? []) {
-        const k = Buffer.from(kv.key).toString()
-        if (k === 'asset_1_reserves') r1 = BigInt(kv.value.uint)
-        if (k === 'asset_2_reserves') r2 = BigInt(kv.value.uint)
-        if (k === 'issued_pool_tokens') issued = BigInt(kv.value.uint)
-      }
+      const s = decodeTinymanPoolState(ls.appLocalState?.keyValue)
+      const r1 = s.reserveAsset ?? 0n
+      const r2 = s.reserveAlgo ?? 0n
+      const issued = s.issued ?? 0n
       const lpHeld = BigInt(holding.assetHolding?.amount ?? 0)
       value = {
         lpAsset, pool, lpHeld,

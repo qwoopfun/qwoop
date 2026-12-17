@@ -1,8 +1,8 @@
-import { falcon1024 } from '@algorandfoundation/falcon-wasm'
 import algosdk from 'algosdk'
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
-import { NONCE_MINUTES, clearSessionCookie, createSession, ed25519Verify, hashIp, newNonce, revokeSession, sessionAddress, setSessionCookie, signInNote } from '../session.js'
+import { NONCE_MINUTES, clearSessionCookie, createSession, hashIp, newNonce, revokeSession, sessionAddress, setSessionCookie, signInNote } from '../session.js'
+import { accountSigner, signatureCheck } from '../signature.js'
 import { address } from './public.js'
 
 /**
@@ -11,47 +11,29 @@ import { address } from './public.js'
  * the nonce in the note. With fee 0 it can never enter a block on its own, so a leaked one is
  * harmless; every wallet can sign it (Pera, Defly, Lute), unlike ARC-60 signData.
  * Rekeyed accounts sign with their auth address, which is read from algod.
- * Falcon accounts (Pera Quantum, native Falcon-1024 since go-algorand v5) sign with a pqsig: the
- * scheme, salt and public key travel with the signature. The address the key derives to must be the
- * account's signer (its own address, or its auth address when an old account was upgraded), and the
- * signature is checked with the Algorand Foundation's Falcon library (14 Dec).
+ * Falcon accounts (Pera Quantum) sign with a pqsig, checked as src/signature.ts says (14 Dec); votes
+ * use the same check.
  */
 export const OTHER_LATER = 'Sign in with a standard or a Falcon account; multisig and logicsig sign-in come later. Trading works with every account.'
 
-/** msgpack: a map (0x80–0x8f) whose first key is the 5-letter string "pqsig" (0xa5 'pqsig'). */
-const PQSIG = Buffer.from([0xa5, 0x70, 0x71, 0x73, 0x69, 0x67])
-export function isFalconSigned(bytes: Buffer): boolean {
-  return bytes.length > 7 && ((bytes[0] ?? 0) & 0xf0) === 0x80 && bytes.subarray(1, 7).equals(PQSIG)
-}
-
-/**
- * Whether a signed transaction's signature is the signer's: ed25519 against the signer's key, or a
- * Falcon-1024 pqsig whose key derives to the signer's address and whose signature checks. A pqsig of
- * another scheme, a multisig or a logicsig is 'unsupported'.
- */
-export function signatureCheck(stxn: algosdk.SignedTransaction, signer: algosdk.Address): 'ok' | 'invalid' | 'unsupported' {
-  const msg = stxn.txn.bytesToSign()
-  if (stxn.sig !== undefined) return ed25519Verify(signer.publicKey, msg, stxn.sig) ? 'ok' : 'invalid'
-  const pq = stxn.pqsig
-  if (pq === undefined) return 'unsupported'
-  if (!Buffer.from(pq.sch).equals(Buffer.from(algosdk.FALCON_1024_SCHEME))) return 'unsupported'
-  let derived: algosdk.Address
-  try {
-    derived = algosdk.addressFromPQSig(pq)
-  } catch {
-    return 'invalid' // a salt that is not the canonical one
-  }
-  if (!derived.equals(signer)) return 'invalid'
-  try {
-    return falcon1024.verifyCompressed(pq.pk, pq.sig, msg) ? 'ok' : 'invalid'
-  } catch {
-    return 'invalid' // the library throws on a signature that does not verify or does not parse
-  }
-}
+/** How long /nonce reuses the node's suggested params: the sign-in transaction is never sent, its rounds only have to look real. */
+export const NONCE_PARAMS_MS = 20_000
 
 export const authRoutes: FastifyPluginAsync = async (app) => {
   const { db, algorand, config } = app.deps
   const limit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }
+  // one node call per NONCE_PARAMS_MS for every sign-in together (concurrent ones share it), not one per nonce
+  let params: { at: number; p: Promise<algosdk.SuggestedParams> } | null = null
+  const suggestedParams = (): Promise<algosdk.SuggestedParams> => {
+    if (params !== null && Date.now() - params.at < NONCE_PARAMS_MS) return params.p
+    const p = algorand.client.algod.getTransactionParams().do()
+    const entry = { at: Date.now(), p }
+    params = entry
+    p.catch(() => {
+      if (params === entry) params = null
+    })
+    return p
+  }
 
   app.post('/nonce', limit, async (req) => {
     const body = z.object({ address }).parse(req.body)
@@ -59,7 +41,7 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
     const expiresAt = new Date(Date.now() + NONCE_MINUTES * 60_000)
     await db.insertInto('auth_nonces').values({ nonce, address: body.address, domain: config.domain, expires_at: expiresAt }).execute()
     const note = signInNote(config.domain, body.address, nonce)
-    const sp = await algorand.client.algod.getTransactionParams().do()
+    const sp = await suggestedParams()
     const txn = algosdk.makePaymentTxnWithSuggestedParamsFromObject({
       sender: body.address,
       receiver: body.address,
@@ -110,7 +92,11 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
       rekey: t.rekeyTo === undefined,
       fee: t.fee === 0n,
       genesis: Buffer.from(t.genesisHash ?? new Uint8Array()).toString('base64') === config.genesisHash,
-      note: new TextDecoder().decode(t.note) === signInNote(config.domain, row.address, row.nonce),
+      // byte for byte: a text decode would let other bytes through (a BOM, invalid UTF-8 read as U+FFFD)
+      note: Buffer.from(t.note).equals(Buffer.from(signInNote(config.domain, row.address, row.nonce), 'utf8')),
+      // a sign-in is one transaction on its own: no group, no lease (neither is in what the API built)
+      group: t.group === undefined || t.group.every((b) => b === 0),
+      lease: t.lease === undefined || t.lease.every((b) => b === 0),
     }
     const failed = Object.keys(checks).filter((k) => !checks[k])
     if (failed.length > 0) return refuse(401, 'sign_in_txn_mismatch', { failed, fee: String(t.fee) })
@@ -119,20 +105,19 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
       return refuse(401, 'account_type_unsupported', { msig: stxn.msig !== undefined, lsig: stxn.lsig !== undefined }, OTHER_LATER)
 
     // a rekeyed account signs with its auth address
-    let signer = t.sender
-    try {
-      const info = await algorand.client.algod.accountInformation(t.sender).do()
-      if (info.authAddr !== undefined) signer = info.authAddr
-    } catch (e) {
-      // an account that never received ALGO does not exist on chain: its own key signs. Any other
-      // error (a node limit, a timeout) refuses: an old key of a rekeyed account must not get in.
-      const status = (e as { response?: { status?: number }; status?: number }).response?.status ?? (e as { status?: number }).status
-      if (status !== 404) return refuse(503, 'busy', { algod: status ?? 'error' }, 'Could not check the account right now. Try again.')
-    }
+    // an account that never received ALGO does not exist on chain: its own key signs. Any other
+    // error (a node limit, a timeout) refuses: an old key of a rekeyed account must not get in.
+    const who = await accountSigner(algorand.client.algod, t.sender)
+    if (!who.ok) return refuse(503, 'busy', { algod: who.status ?? 'error' }, 'Could not check the account right now. Try again.')
+    const signer = who.signer
     const verdict = signatureCheck(stxn, signer)
     const kind = stxn.pqsig !== undefined ? 'falcon' : 'ed25519'
     if (verdict === 'unsupported') return refuse(401, 'account_type_unsupported', { kind, scheme: stxn.pqsig ? Buffer.from(stxn.pqsig.sch).toString('hex') : null }, OTHER_LATER)
     if (verdict === 'invalid') return refuse(401, 'signature_invalid', { kind, rekeyed: signer.toString() !== t.sender.toString() })
+
+    // a banned account gets no session (sessionAddress refuses it anyway; this keeps it from being made)
+    const banned = await db.selectFrom('accounts').select('banned_at').where('address', '=', row.address).where('banned_at', 'is not', null).executeTakeFirst()
+    if (banned !== undefined) return refuse(403, 'account_banned', {}, 'This account cannot sign in.')
 
     // the nonce is spent exactly once, even under two concurrent requests
     const used = await db.updateTable('auth_nonces').set({ used_at: new Date() }).where('nonce', '=', row.nonce).where('used_at', 'is', null).executeTakeFirst()

@@ -11,28 +11,26 @@ import type { Signer } from './deploy'
 /** Minimum balance of an app account with nothing in it. */
 export const APP_ACCOUNT_MBR = 100_000n
 
-/** What one asset opt-in takes from the reserve (the asset holding minimum). */
-export const OPT_IN_RESERVE = 100_000n
-
-export const ORDERS_VERSION = 'qwoop-orders/1'
+export const ORDERS_VERSION = 'qwoop-orders/2'
 
 /**
- * Creates the orders app with its two fixed parameters, then funds its account: the app MBR plus
- * `reserve` microALGO for the asset opt-ins (one per asset ever traded, 0.1 ALGO each). More
- * reserve can be sent later by a plain payment from anyone (on mainnet, the treasury).
+ * Creates the orders app with its two fixed parameters, then funds its account with its own
+ * minimum balance and nothing more. qwoop-orders/2 keeps no reserve: each asset opt-in is paid
+ * (0.1 ALGO, exactly) by whoever places the first order on that asset, in the same group, so ALGO
+ * sent here beyond the minimum would only sit idle (no method spends it).
  */
 export async function deployOrders(
   algorand: AlgorandClient,
-  p: { deployer: Signer; tinyman: bigint; treasury: string; reserve: bigint; note?: string; onCreated?: (appId: bigint) => void },
+  p: { deployer: Signer; tinyman: bigint; treasury: string; note?: string; onCreated?: (appId: bigint) => void },
 ): Promise<QwoopOrdersClient> {
   const orders = (
     await algorand.client.getTypedAppFactory(QwoopOrdersFactory, { defaultSender: p.deployer }).send.create.createApplication({
       args: { tinyman: p.tinyman, treasury: p.treasury },
-      note: p.note ?? 'qwoop:orders:1',
+      note: p.note ?? 'qwoop:orders:2',
     })
   ).appClient
   p.onCreated?.(orders.appId)
-  await algorand.send.payment({ sender: p.deployer, receiver: orders.appAddress, amount: microAlgo(APP_ACCOUNT_MBR + p.reserve) })
+  await algorand.send.payment({ sender: p.deployer, receiver: orders.appAddress, amount: microAlgo(APP_ACCOUNT_MBR) })
   return orders
 }
 
@@ -40,7 +38,7 @@ export async function deployOrders(
 export async function checkOrders(
   algorand: AlgorandClient,
   orders: QwoopOrdersClient,
-  want: { tinyman: bigint; treasury: string; reserve: bigint },
+  want: { tinyman: bigint; treasury: string },
 ): Promise<void> {
   const g = await orders.state.global.getAll()
   if (g.tinyman !== want.tinyman) throw new Error(`orders: Tinyman is ${g.tinyman}, expected ${want.tinyman}`)
@@ -49,5 +47,5 @@ export async function checkOrders(
   const version = (await orders.send.version({ args: [] })).return
   if (version !== ORDERS_VERSION) throw new Error(`orders: version ${version}, expected ${ORDERS_VERSION}`)
   const acct = await algorand.account.getInformation(orders.appAddress)
-  if (acct.balance.microAlgo < APP_ACCOUNT_MBR + want.reserve) throw new Error(`orders: the app holds ${acct.balance.microAlgo}, expected at least ${APP_ACCOUNT_MBR + want.reserve}`)
+  if (acct.balance.microAlgo < APP_ACCOUNT_MBR) throw new Error(`orders: the app holds ${acct.balance.microAlgo}, expected at least ${APP_ACCOUNT_MBR}`)
 }

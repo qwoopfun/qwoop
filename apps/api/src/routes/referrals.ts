@@ -2,15 +2,19 @@ import type { FastifyPluginAsync } from 'fastify'
 import { sql } from 'kysely'
 import { z } from 'zod'
 import { REF_LEVEL_BPS, addressOfCode, ensureCode, isRefCode } from '../referrals.js'
+import { sessionAddress } from '../session.js'
 import { address } from './public.js'
 
 /**
- * GET /v1/referrals/:address   an address's link code, how many traders it brought in on each level,
- *                              and what its levels earned (microAlgo, from confirmed groups)
+ * GET /v1/referrals/:address   an address's link code (null until it has one), how many traders it
+ *                              brought in on each level, and what its levels earned (microAlgo, from
+ *                              confirmed groups). A read only: it never creates a code.
  * GET /v1/referrals/code/:code whether a link code is known (the site shows "invited by" before a trade)
+ * POST /v1/referrals/code      the signed-in wallet's link code, created on its first call (a session)
  *
  * Who brought whom and what was paid are public on chain anyway (the payments carry qwoop/ref/<level>),
- * so neither needs a session.
+ * so the reads need no session. Creating a code is a write: only for the wallet that signed in, so a
+ * scraper walking addresses cannot fill referral_codes (review 16 Dec, package 2).
  */
 export const referralsRoutes: FastifyPluginAsync = async (app) => {
   const { db } = app.deps
@@ -26,7 +30,7 @@ export const referralsRoutes: FastifyPluginAsync = async (app) => {
 
   app.get('/referrals/:address', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
     const { address: who } = z.object({ address }).parse(req.params)
-    const code = await ensureCode(db, who)
+    const code = (await db.selectFrom('referral_codes').select('code').where('address', '=', who).executeTakeFirst())?.code ?? null
     const counts = await sql<{ l1: number; l2: number; l3: number }>`
       with l1 as (select trader from qwoop.referrals where referrer = ${who}),
            l2 as (select r.trader from qwoop.referrals r join l1 on r.referrer = l1.trader),
@@ -52,5 +56,12 @@ export const referralsRoutes: FastifyPluginAsync = async (app) => {
       earnedMicro: byLevel.reduce((t, l) => t + BigInt(l.earnedMicro), 0n).toString(),
       recent: recent.map((r) => ({ txid: r.txid, level: r.level, trader: r.trader, amountMicro: r.amount.toString(), round: r.round.toString(), at: r.created_at })),
     }
+  })
+
+  app.post('/referrals/code', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
+    reply.header('cache-control', 'private, no-store')
+    const who = await sessionAddress(db, req)
+    if (who === null) return reply.code(401).send({ error: 'sign_in_required' })
+    return { address: who, code: await ensureCode(db, who) }
   })
 }

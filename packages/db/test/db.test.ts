@@ -1,5 +1,5 @@
 import pg from 'pg'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   CANDLE_SPANS,
   TABLE_WRITERS,
@@ -392,5 +392,42 @@ describe('priceDecimal', () => {
     expect(priceDecimal(2n, 3n)).toBe('0.666666666666666667')
     expect(priceDecimal(10n, 2n)).toBe('5')
     expect(() => priceDecimal(1n, 0n)).toThrow()
+  })
+})
+
+describe('createPool and a connection the server drops', () => {
+  it("hands an idle client's error to onIdleError instead of throwing it", () => {
+    const seen: string[] = []
+    const p = createPool({ connectionString: URL, onIdleError: (e) => seen.push(e.message) })
+    // with no 'error' listener an EventEmitter throws the error: in the api or the indexer, an uncaught exception
+    expect(() => p.emit('error', new Error('Connection terminated unexpectedly'))).not.toThrow()
+    expect(seen).toEqual(['Connection terminated unexpectedly'])
+    // the default listener logs it
+    const quiet = createPool({ connectionString: URL })
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect(() => quiet.emit('error', new Error('idle disconnect'))).not.toThrow()
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('idle disconnect'))
+    } finally {
+      log.mockRestore()
+    }
+    return Promise.all([p.end(), quiet.end()])
+  })
+
+  it('keeps going after the server ends an idle connection (Supavisor idle disconnect, maintenance)', async () => {
+    const seen: Error[] = []
+    const p = createPool({ connectionString: URL, max: 1, applicationName: 'qwoop-db-test-idle', onIdleError: (e) => seen.push(e) })
+    try {
+      const pid = (await p.query<{ pid: number }>('select pg_backend_pid() as pid')).rows[0]!.pid
+      // the client is idle in the pool now; the server ends it
+      await pool.query('select pg_terminate_backend($1)', [pid])
+      const end = Date.now() + 5_000
+      while (seen.length === 0 && Date.now() < end) await new Promise((r) => setTimeout(r, 20))
+      expect(seen).toHaveLength(1)
+      // pg dropped that client: the next query opens a new connection
+      expect((await p.query<{ pid: number }>('select pg_backend_pid() as pid')).rows[0]!.pid).not.toBe(pid)
+    } finally {
+      await p.end()
+    }
   })
 })

@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync, FastifyReply } from 'fastify'
 import { z } from 'zod'
-import { CAP_MARGIN_SECONDS, EXEC_DEPOSIT, FEE_BPS, MAX_ORDER_SECONDS, MIN_ORDER_AHEAD_SECONDS, MIN_ORDER_ALGO, ORDER_BOX_MBR, PROTOCOL_PLACE_COST, ordersReader } from '../orders.js'
+import { CAP_MARGIN_SECONDS, EXEC_DEPOSIT, FEE_BPS, MAX_ORDER_SECONDS, MIN_ORDER_AHEAD_SECONDS, MIN_ORDER_ALGO, ORDER_BOX_MBR, PROTOCOL_OPT_IN_COST, PROTOCOL_PLACE_COST, ordersReader } from '../orders.js'
+import { assetIdField } from '../schemas.js'
 import { address, cache } from './public.js'
 
 /**
@@ -52,6 +53,8 @@ export const ordersRoutes: FastifyPluginAsync = async (app) => {
       placeCost: (await reader.knownPlaceCost()) ?? PROTOCOL_PLACE_COST,
       boxMbr: ORDER_BOX_MBR,
       execDeposit: EXEC_DEPOSIT,
+      // paid once per token, by the first order on it: the contract's holding of the token (qwoop-orders/2)
+      optInCost: PROTOCOL_OPT_IN_COST,
       feeBps: FEE_BPS,
       minOrderAlgo: MIN_ORDER_ALGO,
       maxOrderSeconds: MAX_ORDER_SECONDS - CAP_MARGIN_SECONDS,
@@ -62,7 +65,7 @@ export const ordersRoutes: FastifyPluginAsync = async (app) => {
   app.get('/orders/accounts/:address', async (req, reply) => {
     if (reader === null) return disabled(reply)
     const { address: owner } = z.object({ address }).parse(req.params)
-    const { asset } = z.object({ asset: z.coerce.bigint().min(1n).max(2n ** 63n - 1n).optional() }).parse(req.query)
+    const { asset } = z.object({ asset: assetIdField.optional() }).parse(req.query)
     const mine = (await reader.open()).filter((o) => o.owner === owner && (asset === undefined || o.asset === asset)).reverse().slice(0, LIST_MAX)
     const names = await labels([...new Set(mine.map((o) => o.asset))])
     cache(reply, 3)
@@ -91,7 +94,7 @@ export const ordersRoutes: FastifyPluginAsync = async (app) => {
 
   app.get('/orders/assets/:assetId', async (req, reply) => {
     if (reader === null) return disabled(reply)
-    const { assetId } = z.object({ assetId: z.coerce.bigint().min(1n).max(2n ** 63n - 1n) }).parse(req.params)
+    const { assetId } = z.object({ assetId: assetIdField }).parse(req.params)
     const open = (await reader.open()).filter((o) => o.asset === assetId)
     cache(reply, 5)
     return { enabled: true, ordersAppId: reader.appId, assetId, buys: open.filter((o) => o.side === 'buy').length, sells: open.filter((o) => o.side === 'sell').length }

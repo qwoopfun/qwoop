@@ -1,8 +1,8 @@
 import algosdk from 'algosdk'
-import { type ChainPool, readAssetDecimals, readPoolOrNull } from './chain'
+import { type ChainPool, readAssetDecimals, readOptedIn, readPoolOrNull } from './chain'
 import { decodeExact } from './exactTxn'
-import { GroupRefused, KNOWN_APPS, checkWhole, tinymanPool } from './guard'
-import { IMMEDIATE_KEEP_BPS, ORDERS_APP, PLACE_COST, fillQuote, guardMinOutFloor } from './orders'
+import { GroupRefused, KNOWN_APPS, checkValidity, checkWhole, tinymanPool } from './guard'
+import { IMMEDIATE_KEEP_BPS, OPT_IN_COST, ORDERS_APP, PLACE_COST, fillQuote, guardMinOutFloor } from './orders'
 
 /**
  * The guard for QwoopOrders groups (place a limit buy or sell, cancel an order), the same line of
@@ -12,13 +12,17 @@ import { IMMEDIATE_KEEP_BPS, ORDERS_APP, PLACE_COST, fillQuote, guardMinOutFloor
  *   - be sent by the connected account, never rekey it, never close it out or close out an asset;
  *   - be a payment, an asset transfer or an app call, and call only the orders app, with NoOp;
  *   - pay ALGO only to the orders app's address: exactly a buy's ALGO plus the contract's placeCost
- *     (the order's storage and execution deposit), or exactly placeCost for a sell;
+ *     (the order's storage and execution deposit), or exactly placeCost for a sell, and, on the first
+ *     order on a token, exactly OPT_IN_COST (0.1 ALGO) right before the contract's optIn of that token;
  *   - send tokens only to the orders app (a sell: the token and amount typed), or opt the account
  *     itself in to the token of the order (0 tokens, to itself); never a clawback;
  * and the group must do exactly what was asked: one placeBuy or placeSell with the token, amount,
- * minimum out and expiry the form shows (at most one optIn of that token by the contract, which it
- * pays from its own reserve), or one cancel of the order the button belongs to. The group id,
- * network, fee carrier and total fee are checked as for any group (checkWhole).
+ * minimum out and expiry the form shows (at most one optIn of that token by the contract, carried by
+ * the user's payment of exactly OPT_IN_COST: qwoop-orders/2 has no reserve, and a payment of 0.1 ALGO
+ * to the contract goes through only tied to that optIn), or one cancel of the order the button belongs
+ * to. The group id,
+ * network, fee carrier and total fee are checked as for any group (checkWhole), and so is the short
+ * validity window (checkValidity, against the round lib/txGuard.ts reads).
  *
  * The minimum out is the limit itself: a compromised API that lowered it would fill the order at a
  * worse price than the one typed, so it must equal what the form computed, to the unit.
@@ -42,6 +46,12 @@ export type OrdersIntent =
 export interface OrdersMarket {
   decimals: number
   pool: ChainPool | null
+  /**
+   * Whether the orders contract holds the token already; false: the next order pays its opt-in
+   * (OPT_IN_COST). Left out when not read (LocalNet, tests). For the form only: the guard does not
+   * need it (the contract refuses an optIn it holds, and a group without one it needs).
+   */
+  appOptedIn?: boolean
 }
 
 /**
@@ -51,13 +61,33 @@ export interface OrdersMarket {
 export async function readOrdersMarket(network: string, asset: bigint): Promise<OrdersMarket> {
   const tinyman = KNOWN_APPS.tinyman
   if (tinyman === null) throw new GroupRefused('This site was built without the Tinyman app id, so it cannot price this order. Nothing was sent.')
-  const [decimals, pool] = await Promise.all([readAssetDecimals(network, asset), readPoolOrNull(network, tinyman, tinymanPool(tinyman, asset), asset)])
-  return { decimals, pool }
+  const orders = ORDERS_APP
+  const [decimals, pool, appOptedIn] = await Promise.all([
+    readAssetDecimals(network, asset),
+    readPoolOrNull(network, tinyman, tinymanPool(tinyman, asset), asset),
+    orders === null ? Promise.resolve(undefined) : readOptedIn(network, algosdk.getApplicationAddress(orders).toString(), asset),
+  ])
+  return { decimals, pool, ...(appOptedIn !== undefined ? { appOptedIn } : {}) }
+}
+
+/**
+ * LocalNet only (no public node): whether the orders contract holds the token, through the wallet's
+ * own algod. Undefined when it cannot tell. For the form's note on the opt-in cost, nothing else.
+ */
+export async function readAppOptedInVia(algod: algosdk.Algodv2, asset: bigint): Promise<boolean | undefined> {
+  if (ORDERS_APP === null) return undefined
+  try {
+    await algod.accountAssetInformation(algosdk.getApplicationAddress(ORDERS_APP).toString(), asset).do()
+    return true
+  } catch (e) {
+    const status = Number((e as { response?: { status?: unknown }; status?: unknown } | null)?.response?.status ?? (e as { status?: unknown } | null)?.status)
+    return status === 404 ? false : undefined
+  }
 }
 
 const sel = (sig: string) => algosdk.ABIMethod.fromSignature(sig).getSelector()
 export const ORDERS_SELECTOR = {
-  optIn: sel('optIn(uint64)void'),
+  optIn: sel('optIn(pay,uint64)void'),
   placeBuy: sel('placeBuy(pay,uint64,uint64,uint64)uint64'),
   placeSell: sel('placeSell(axfer,pay,uint64,uint64)uint64'),
   cancel: sel('cancel(uint64)void'),
@@ -71,6 +101,8 @@ export interface OrdersGuardOpts {
   orders?: bigint | null
   /** base64 genesis hash every transaction must carry; undefined on LocalNet. */
   genesisHash?: string
+  /** The current round read from a public node (lib/chain.ts readRound); undefined on LocalNet (only the window's width and the lease are checked). */
+  round?: bigint
   /**
    * The token read from the chain (readOrdersMarket) for a placed order; null only on LocalNet, which
    * has no public node. Left out, a placed order is refused.
@@ -113,6 +145,7 @@ export function checkOrdersGroup(blobs: Uint8Array[], signIndexes: number[], me:
     return t
   })
   checkWhole(txns, signIndexes, me, opts.genesisHash)
+  checkValidity(txns, opts.round)
   const app = algosdk.getApplicationAddress(orders).toString()
 
   const mine = signIndexes.map((i) => {
@@ -160,11 +193,19 @@ export function checkOrdersGroup(blobs: Uint8Array[], signIndexes: number[], me:
   const signed = new Set(signIndexes)
   /** The transaction an ABI call takes as an argument: right before it in the group, and signed by the user. */
   const before = (i: number, k: number) => (signed.has(i - k) ? txns[i - k] : undefined)
-  /** The contract's own opt-in to the token, at most once, before the order. */
+  /**
+   * The contract's own opt-in to the token, at most once, before the order, carried by the user's
+   * payment of exactly OPT_IN_COST right before it (the optIn's pay argument). Returns how many (0 or 1).
+   */
   const appOptIns = () => {
     const o = calls.filter((c) => eq(args(c)[0], ORDERS_SELECTOR.optIn))
     if (o.length > 1) throw refuse('This group opts the orders contract in more than once.')
-    for (const c of o) if (argU64(args(c)[1]) !== intent.asset) throw refuse('This group opts the orders contract in to a different token than the order.')
+    for (const c of o) {
+      if (argU64(args(c)[1]) !== intent.asset) throw refuse('This group opts the orders contract in to a different token than the order.')
+      const p = before(c.i, 1)
+      if (p === undefined || p.type !== algosdk.TransactionType.pay || p.payment!.receiver.toString() !== app) throw refuse("The payment for the orders contract's opt-in to this token is missing or goes elsewhere.")
+      if (p.payment!.amount !== OPT_IN_COST) throw refuse(`This group pays ${Number(p.payment!.amount) / 1e6} ALGO for the orders contract to hold this token, not the ${Number(OPT_IN_COST) / 1e6} ALGO it takes.`)
+    }
     return o.length
   }
   /** The order against the chain: the form's decimals, and a minimum out not far under the pool's quote now. */
@@ -182,7 +223,8 @@ export function checkOrdersGroup(blobs: Uint8Array[], signIndexes: number[], me:
   switch (intent.kind) {
     case 'placeBuy': {
       const place = calls.filter((c) => eq(args(c)[0], ORDERS_SELECTOR.placeBuy))
-      if (place.length !== 1 || calls.length !== 1 + appOptIns()) throw refuse('This group should hold exactly one limit buy.')
+      const opted = appOptIns()
+      if (place.length !== 1 || calls.length !== 1 + opted) throw refuse('This group should hold exactly one limit buy.')
       const c = place[0]!
       const a = args(c)
       if (argU64(a[1]) !== intent.asset) throw refuse('This order is for a different token than the one on screen.')
@@ -192,7 +234,8 @@ export function checkOrdersGroup(blobs: Uint8Array[], signIndexes: number[], me:
       if (p === undefined || p.type !== algosdk.TransactionType.pay || p.payment!.receiver.toString() !== app) throw refuse('The payment for this order is missing or goes elsewhere.')
       const amt = p.payment!.amount
       if (amt !== intent.algoIn + PLACE_COST) throw refuse(`This order would take ${Number(amt) / 1e6} ALGO, not the ${Number(intent.algoIn) / 1e6} you typed and its ${Number(PLACE_COST) / 1e6} ALGO deposit.`)
-      if (pays.length !== 1) throw refuse('This group pays more than one order takes.')
+      // the order's payment, and the opt-in's when the group opts the contract in (checked above)
+      if (pays.length !== 1 + opted) throw refuse('This group pays more than one order takes.')
       // a buy sends no tokens: at most the account's own opt-in to the token it buys
       if (axfers.length !== optIns.length || optIns.length > 1) throw refuse('A limit buy does not send tokens out of your wallet.')
       againstChain('buy', intent.algoIn, intent.minOut, intent.decimals)
@@ -200,7 +243,8 @@ export function checkOrdersGroup(blobs: Uint8Array[], signIndexes: number[], me:
     }
     case 'placeSell': {
       const place = calls.filter((c) => eq(args(c)[0], ORDERS_SELECTOR.placeSell))
-      if (place.length !== 1 || calls.length !== 1 + appOptIns()) throw refuse('This group should hold exactly one limit sell.')
+      const opted = appOptIns()
+      if (place.length !== 1 || calls.length !== 1 + opted) throw refuse('This group should hold exactly one limit sell.')
       const c = place[0]!
       const a = args(c)
       if (argU64(a[1]) !== intent.minOut) throw refuse('This order has a different price than the one you typed.')
@@ -211,7 +255,7 @@ export function checkOrdersGroup(blobs: Uint8Array[], signIndexes: number[], me:
       if (x.assetTransfer!.amount !== intent.tokensIn) throw refuse('This order sells a different amount than you typed.')
       if (p === undefined || p.type !== algosdk.TransactionType.pay) throw refuse('The deposit for this order is missing.')
       if (p.payment!.amount !== PLACE_COST) throw refuse(`The deposit of this order is ${Number(p.payment!.amount) / 1e6} ALGO, not the ${Number(PLACE_COST) / 1e6} ALGO an order takes.`)
-      if (pays.length !== 1 || axfers.length !== 1) throw refuse('This group moves more than one order takes.')
+      if (pays.length !== 1 + opted || axfers.length !== 1) throw refuse('This group moves more than one order takes.')
       againstChain('sell', intent.tokensIn, intent.minOut, intent.decimals)
       return
     }

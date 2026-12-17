@@ -2,7 +2,7 @@ import { API, ApiError, type Micro, humanError } from './api'
 import { tinymanOut } from './market'
 
 /**
- * Limit orders (QwoopOrders, qwoop-orders/1) in the browser. An order holds what it sells (ALGO for
+ * Limit orders (QwoopOrders, qwoop-orders/2) in the browser. An order holds what it sells (ALGO for
  * a buy, the token for a sell) in the contract until anyone fills it at its limit or better on the
  * token's Tinyman v2 pool, its owner cancels it, or it expires. The contract is immutable and has no
  * admin. The site shows limit orders only when the build names the app
@@ -32,6 +32,8 @@ export interface OrdersConfig {
   address?: string
   /** Paid with every order on top of a buy's ALGO: the order's storage (refunded at the end) and the execution deposit. */
   placeCost?: Micro
+  /** Paid once per token, by the first order on it: the contract's holding of the token (qwoop-orders/2). */
+  optInCost?: Micro
   boxMbr?: Micro
   execDeposit?: Micro
   feeBps?: string
@@ -76,9 +78,16 @@ export const ordersApi = {
 /**
  * What every order pays on top of a buy's ALGO (all of a sell's payment): the contract's placeCost(),
  * its box MBR (38,100) plus the execution deposit (10,000). A constant of the immutable contract
- * (qwoop-orders/1); the guard asks for exactly this, never the API's word.
+ * (qwoop-orders/2, as /1); the guard asks for exactly this, never the API's word.
  */
 export const PLACE_COST = 48_100n
+/**
+ * What the first order on a token pays on top, once: the contract's optInCost(), an asset holding's
+ * minimum balance (0.1 ALGO), for the contract to hold the token. It stays in the contract for good
+ * (an app cannot leave a token): the cost of opening the token to limit orders, for everyone after.
+ * qwoop-orders/2 has no reserve to pay it from; the guard asks for exactly this, never the API's word.
+ */
+export const OPT_IN_COST = 100_000n
 export const DEFAULT_BOX_MBR = 38_100n
 export const EXEC_DEPOSIT = 10_000n
 export const ORDER_FEE_BPS = 100n
@@ -242,7 +251,8 @@ export function humanOrders(m: string): string {
     [/sell below the minimum/i, 'A limit sell must bring at least 1 ALGO.'],
     [/no minimum out/i, 'Enter a price.'],
     [/asset can be frozen|clawback|frozen by default/i, 'Limit sells are off for this token: it has a freeze or clawback address. Limit buys still work.'],
-    [/reserve too low/i, 'The orders contract cannot take on a new token right now. Try again later.'],
+    [/exactly optInCost/i, 'The first order on this token pays 0.1 ALGO for the orders contract to hold it, exactly. Build the order again.'],
+    [/already opted in/i, 'Someone just opened this token to limit orders. Build the order again: it no longer pays the 0.1 ALGO.'],
     [/no live Tinyman pool/i, 'This token has no live Tinyman v2 pool for an order to fill on.'],
   ]
   return words.find(([r]) => r.test(m))?.[1] ?? m

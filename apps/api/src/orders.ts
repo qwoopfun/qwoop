@@ -3,12 +3,12 @@ import type { AppClient } from '@algorandfoundation/algokit-utils/types/app-clie
 import ordersSpec from '@qwoop/contracts/artifacts/qwoop_orders/QwoopOrders.arc56.json' with { type: 'json' }
 import algosdk from 'algosdk'
 import { z } from 'zod'
+import { abiReturnU64, appCounter, chainNow, isNotFound, isSetAddress } from './algod.js'
 import type { LaunchRef } from './launch.js'
-import { address } from './routes/public.js'
-import { type RetryOptions, sameProgram, withRetry } from './startup.js'
+import { address, assetIdField, u64 as u64Field, uint, unixSeconds } from './schemas.js'
 
 /**
- * QwoopOrders (limit orders, qwoop-orders/1) through the transaction builder (routes/tx.ts): the
+ * QwoopOrders (limit orders, qwoop-orders/2) through the transaction builder (routes/tx.ts): the
  * groups that place and cancel an order, built here, then kept, checked and sent there like every
  * other group (the same byte-for-byte check, quote caps and fee sponsor). Off (the methods answer
  * 404) until QWOOP_ORDERS_APP_ID is set.
@@ -17,19 +17,21 @@ import { type RetryOptions, sameProgram, withRetry } from './startup.js'
  * holds what it sells (ALGO for a buy, the token for a sell) until anyone fills it at its limit or
  * better on the token's Tinyman v2 pool (the keeper in apps/indexer does, src/orders.ts there), its
  * owner cancels it, or it expires. The groups:
- *   placeOrder, buy:   [owner opt-in to the token,] [optIn(asset),] pay amountIn + placeCost, placeBuy(asset, minOut, expiresAt)
- *   placeOrder, sell:  [optIn(asset),] axfer amountIn, pay placeCost, placeSell(minOut, expiresAt)
+ *   placeOrder, buy:   [owner opt-in to the token,] [pay optInCost, optIn(asset),] pay amountIn + placeCost, placeBuy(asset, minOut, expiresAt)
+ *   placeOrder, sell:  [pay optInCost, optIn(asset),] axfer amountIn, pay placeCost, placeSell(minOut, expiresAt)
  *   cancelOrder:       [owner opt-in to the token, a sell whose owner left it,] cancel(id)
  * then the sponsor's fee carrier when it pays. optIn is the contract's own holding of a token it has
- * never traded, paid from its reserve (never by the user, never from the orders' funds). The owner's
- * opt-in on a buy is where the fill sends the tokens: without it the keeper could never fill it.
+ * never traded: since qwoop-orders/2 the user placing the first order on that token pays it, exactly
+ * optInCost (the holding's minimum balance, 0.1 ALGO), in the same group; the build answer says so
+ * (contractOptInMicro) and the site shows it before signing. The contract keeps no reserve. The
+ * owner's opt-in on a buy is where the fill sends the tokens: without it the keeper could never fill it.
  */
 
 export const ORDERS_METHODS = ['placeOrder', 'cancelOrder'] as const
 export type OrdersMethod = (typeof ORDERS_METHODS)[number]
 export const isOrdersMethod = (m: string): m is OrdersMethod => (ORDERS_METHODS as readonly string[]).includes(m)
 
-/** The contract's limits (qwoop-orders/1). */
+/** The contract's limits (qwoop-orders/2, the same as qwoop-orders/1). */
 export const MAX_ORDER_SECONDS = 2_592_000n
 export const MIN_ORDER_ALGO = 1_000_000n
 export const EXEC_DEPOSIT = 10_000n
@@ -50,6 +52,8 @@ const boxMbr = (bytes: bigint) => 2_500n + 400n * bytes
 /** An order's box ("o" + 8-byte id, an 80-byte OrderRecord) plus the execution deposit: what placeCost() returns today. */
 export const PROTOCOL_PLACE_COST = boxMbr(1n + 8n + 80n) + EXEC_DEPOSIT
 export const ORDER_BOX_MBR = boxMbr(1n + 8n + 80n)
+/** An asset holding's minimum balance: what optInCost() returns today, paid by the first order on a token. */
+export const PROTOCOL_OPT_IN_COST = 100_000n
 
 type Compose = (o: { minOut: bigint; out?: bigint | null; mainFee: bigint; carrier: { sender: string; fee: bigint } | null }) => Promise<{ txns: algosdk.Transaction[]; mainIdx: number }>
 export interface OrdersPlan {
@@ -58,6 +62,8 @@ export interface OrdersPlan {
   slippage: boolean
   output: (r: algosdk.modelsv2.PendingTransactionResponse) => bigint | null
   launch: LaunchRef | null
+  /** What the user pays the contract for its opt-in to the token (the first order on it), or undefined. */
+  contractOptIn?: bigint
 }
 
 export type OrderSide = 'buy' | 'sell'
@@ -91,36 +97,6 @@ export function orderIdOf(name: Uint8Array): bigint | null {
   return name.length === 9 && name[0] === 0x6f ? algosdk.bytesToBigInt(name.subarray(1)) : null
 }
 
-const ABI_RETURN = Buffer.from('151f7c75', 'hex')
-/** A uint64 ABI return value (the new order's id), or null. */
-function returnU64(r: algosdk.modelsv2.PendingTransactionResponse): bigint | null {
-  const last = (r.logs ?? []).at(-1)
-  if (last === undefined || last.length !== 12 || !Buffer.from(last.slice(0, 4)).equals(ABI_RETURN)) return null
-  return algosdk.bytesToBigInt(last.slice(4))
-}
-
-/** Whether an app runs this build's QwoopOrders code. */
-export const isOrdersProgram = (onChain: Uint8Array): boolean => sameProgram(onChain, ordersSpec.byteCode.approval)
-
-/**
- * Before serving: QWOOP_ORDERS_APP_ID must be this build's QwoopOrders. A wrong id would have the API
- * build groups that pay another app, and list its lookalike boxes as orders. Throws with the reason.
- */
-export async function ordersStartupCheck(algod: Pick<algosdk.Algodv2, 'getApplicationByID'>, appId: bigint, retry?: RetryOptions): Promise<void> {
-  let approval: Uint8Array | undefined
-  try {
-    approval = (await withRetry(() => algod.getApplicationByID(appId).do(), retry)).params?.approvalProgram
-  } catch (e) {
-    throw new Error(`orders app ${appId} (QWOOP_ORDERS_APP_ID) could not be read from the node: ${(e as Error).message}`)
-  }
-  if (approval === undefined || !isOrdersProgram(approval)) throw new Error(`orders app ${appId} (QWOOP_ORDERS_APP_ID) runs other code than this build's QwoopOrders artifact`)
-}
-
-function isNotFound(e: unknown): boolean {
-  const o = e as { status?: unknown; response?: { status?: unknown } } | null
-  return Number(o?.response?.status ?? o?.status) === 404
-}
-
 /** How long placeCost is kept: it changes only with the network's minimum balances. */
 const COST_TTL_MS = 3_600_000
 /** The open-order list is read again after this long (one algod call; only new boxes are read). */
@@ -132,10 +108,11 @@ export interface OpenOrder extends OrderRecord {
   id: bigint
 }
 
-/** Reads QwoopOrders' chain state (its boxes, counter, placeCost) for the builder and the routes. */
+/** Reads QwoopOrders' chain state (its boxes, counter, placeCost, optInCost) for the builder and the routes. */
 export class OrdersReader {
   readonly client: AppClient
   private cost: { at: number; v: Promise<bigint> } | null = null
+  private optCost: { at: number; v: Promise<bigint> } | null = null
   /** Open orders by id: an order's box never changes while it exists, and an id is never reused. */
   private readonly book = new Map<bigint, OrderRecord>()
   private listed: { at: number; v: Promise<OpenOrder[]> } | null = null
@@ -163,20 +140,37 @@ export class OrdersReader {
    */
   placeCost(sender: string): Promise<bigint> {
     if (this.cost !== null && Date.now() - this.cost.at < COST_TTL_MS) return this.cost.v
-    const v = (async () => {
-      const r = await this.algorand
-        .newGroup()
-        .addAppCallMethodCall(await this.client.params.call({ method: 'placeCost', args: [], sender, staticFee: microAlgo(1_000) }))
-        .simulate({ skipSignatures: true, allowUnnamedResources: true })
-      const c = r.returns?.[0]?.returnValue
-      if (typeof c !== 'bigint') throw new Error('the orders app returned no placeCost')
-      return c
-    })()
+    const v = this.readU64('placeCost', sender)
     this.cost = { at: Date.now(), v }
     v.catch(() => {
       if (this.cost?.v === v) this.cost = null
     })
     return v
+  }
+
+  /**
+   * optInCost(), the exact payment the contract's opt-in to a new token takes from the user placing
+   * the first order on it (an asset holding's minimum balance), from the contract itself like placeCost.
+   */
+  optInCost(sender: string): Promise<bigint> {
+    if (this.optCost !== null && Date.now() - this.optCost.at < COST_TTL_MS) return this.optCost.v
+    const v = this.readU64('optInCost', sender)
+    this.optCost = { at: Date.now(), v }
+    v.catch(() => {
+      if (this.optCost?.v === v) this.optCost = null
+    })
+    return v
+  }
+
+  /** A readonly uint64 method of the contract, simulated (nothing is sent; `sender` must be able to pay its fee). */
+  private async readU64(method: 'placeCost' | 'optInCost', sender: string): Promise<bigint> {
+    const r = await this.algorand
+      .newGroup()
+      .addAppCallMethodCall(await this.client.params.call({ method, args: [], sender, staticFee: microAlgo(1_000) }))
+      .simulate({ skipSignatures: true, allowUnnamedResources: true })
+    const c = r.returns?.[0]?.returnValue
+    if (typeof c !== 'bigint') throw new Error(`the orders app returned no ${method}`)
+    return c
   }
 
   /** Whether the contract holds the token already: no optIn in the group then. */
@@ -202,24 +196,13 @@ export class OrdersReader {
   }
 
   /** The contract's counter (global "n"): the id the next order gets. */
-  async orderCount(): Promise<bigint> {
-    const a = await this.algorand.client.algod.getApplicationByID(this.appId).do()
-    for (const kv of a.params?.globalState ?? []) if (Buffer.from(kv.key).toString() === 'n') return BigInt(kv.value.uint)
-    return 0n
+  orderCount(): Promise<bigint> {
+    return appCounter(this.algorand.client.algod, this.appId)
   }
 
-  /**
-   * The latest block's timestamp (unix seconds): the clock the contract checks expiries against. The
-   * wall clock stands in when the node does not answer.
-   */
-  async chainNow(): Promise<bigint> {
-    try {
-      const algod = this.algorand.client.algod
-      const s = await algod.status().do()
-      return BigInt((await algod.block(s.lastRound).headerOnly(true).do()).block.header.timestamp)
-    } catch {
-      return BigInt(Math.floor(Date.now() / 1000))
-    }
+  /** The chain's clock (chainNow): what the contract checks expiries against. */
+  chainNow(): Promise<bigint> {
+    return chainNow(this.algorand.client.algod)
   }
 
   /** Drops the open-order list, so the next read goes to the chain (after an order this API sent confirmed). */
@@ -291,11 +274,6 @@ export interface OrdersDeps {
 /** Order boxes a place group names: the id the quote saw and the next ones, so orders placed by others meanwhile do not break it. */
 const ORDER_BOX_REFS = 4
 
-const assetField = z.coerce.bigint().min(1n).max(2n ** 63n - 1n)
-const u64Field = z.coerce.bigint().min(1n).max(2n ** 64n - 1n)
-const orderIdField = z.coerce.bigint().min(0n).max(2n ** 63n - 1n)
-const unixField = z.coerce.bigint().min(1n).max(2n ** 40n)
-
 /**
  * The plans of the two order methods. Checks the request against the chain before anything is
  * simulated, so the common mistakes get a plain answer; the contract checks it all again.
@@ -323,7 +301,7 @@ export function ordersPlanner(d: OrdersDeps): { reader: OrdersReader; plan: (met
   async function plan(method: OrdersMethod, body: unknown): Promise<OrdersPlan> {
     switch (method) {
       case 'placeOrder': {
-        const b = z.object({ sender: address, assetId: assetField, side: z.enum(['buy', 'sell']), amountIn: u64Field, minOut: u64Field, expiresAt: unixField }).parse(body)
+        const b = z.object({ sender: address, assetId: assetIdField, side: z.enum(['buy', 'sell']), amountIn: u64Field, minOut: u64Field, expiresAt: unixSeconds }).parse(body)
         const t = await now()
         if (b.expiresAt < t + MIN_ORDER_AHEAD_SECONDS) throw refuse('The expiry must be in the future.')
         if (b.expiresAt > t + MAX_ORDER_SECONDS - CAP_MARGIN_SECONDS) throw refuse('An order can last at most 30 days.')
@@ -340,23 +318,28 @@ export function ordersPlanner(d: OrdersDeps): { reader: OrdersReader; plan: (met
           // the contract refuses these too: said plainly before any simulation
           const a = (await algod.getAssetByID(b.assetId).do()).params
           if (a === undefined) throw refuse('This token could not be read from the chain.')
-          const set = (v: unknown) => v !== undefined && v !== null && String(v) !== '' && String(v) !== algosdk.ALGORAND_ZERO_ADDRESS_STRING
-          if (set(a.freeze)) throw refuse('This token has a freeze address, which could freeze every sell order in the contract. Limit sells are off for it; limit buys still work.')
-          if (set(a.clawback)) throw refuse('This token has a clawback address, which could take the tokens out of the contract. Limit sells are off for it; limit buys still work.')
+          if (isSetAddress(a.freeze)) throw refuse('This token has a freeze address, which could freeze every sell order in the contract. Limit sells are off for it; limit buys still work.')
+          if (isSetAddress(a.clawback)) throw refuse('This token has a clawback address, which could take the tokens out of the contract. Limit sells are off for it; limit buys still work.')
           if (a.defaultFrozen === true) throw refuse('This token is frozen by default. Limit sells are off for it; limit buys still work.')
           const h = await holding(b.sender, b.assetId)
           if (h === null || h.amount < b.amountIn) throw refuse('That is more than you hold of this token.')
           if (h.frozen) throw refuse('Your holding of this token is frozen, so it cannot move.')
         }
         const [cost, ready, n, ownerIn] = await Promise.all([reader.placeCost(b.sender), reader.isOptedIn(b.assetId), reader.orderCount(), buy ? holding(b.sender, b.assetId) : Promise.resolve(null)])
+        // the first order on a token pays the contract's holding of it (qwoop-orders/2: no reserve)
+        const optInCost = ready ? null : await reader.optInCost(b.sender)
         // a filled buy sends the tokens to the owner, who must hold the token for that
         const ownerOptIn = buy && ownerIn === null
         const boxReferences = Array.from({ length: ORDER_BOX_REFS }, (_, k) => ({ appId: d.appId, name: orderBoxName(n + BigInt(k)) }))
         const compose: Compose = async ({ mainFee, carrier }) => {
           const g = algorand.newGroup()
           if (ownerOptIn) g.addAssetOptIn({ sender: b.sender, assetId: b.assetId, ...fee(0n) })
-          // the contract's own holding of a new token, paid from its reserve (an inner transaction the main fee covers)
-          if (!ready) g.addAppCallMethodCall(await reader.client.params.call({ method: 'optIn', args: [b.assetId], sender: b.sender, assetReferences: [b.assetId], ...fee(0n) }))
+          // the contract's own holding of a new token: the user pays its minimum balance, exactly, right before
+          // the call (its inner opt-in is covered by the main fee)
+          if (optInCost !== null) {
+            const optPay = await algorand.createTransaction.payment({ sender: b.sender, receiver: app, amount: microAlgo(optInCost), ...fee(0n) })
+            g.addAppCallMethodCall(await reader.client.params.call({ method: 'optIn', args: [optPay, b.assetId], sender: b.sender, assetReferences: [b.assetId], ...fee(0n) }))
+          }
           if (buy) {
             const pay = await algorand.createTransaction.payment({ sender: b.sender, receiver: app, amount: microAlgo(b.amountIn + cost), ...fee(0n) })
             g.addAppCallMethodCall(await reader.client.params.call({ method: 'placeBuy', args: [pay, b.assetId, b.minOut, b.expiresAt], sender: b.sender, assetReferences: [b.assetId], boxReferences, ...fee(mainFee) }))
@@ -367,13 +350,13 @@ export function ordersPlanner(d: OrdersDeps): { reader: OrdersReader; plan: (met
           }
           carry(g, carrier)
           const { transactions } = await g.buildTransactions()
-          return { txns: transactions, mainIdx: (ownerOptIn ? 1 : 0) + (ready ? 0 : 1) + (buy ? 1 : 2) }
+          return { txns: transactions, mainIdx: (ownerOptIn ? 1 : 0) + (optInCost !== null ? 2 : 0) + (buy ? 1 : 2) }
         }
         // nothing is traded yet: the sponsor treats it as a non-trade group (its daily cap per address)
-        return { compose, trade: () => null, slippage: false, output: returnU64, launch: null }
+        return { compose, trade: () => null, slippage: false, output: abiReturnU64, launch: null, ...(optInCost !== null ? { contractOptIn: optInCost } : {}) }
       }
       case 'cancelOrder': {
-        const b = z.object({ sender: address, orderId: orderIdField }).parse(body)
+        const b = z.object({ sender: address, orderId: uint }).parse(body)
         const rec = await reader.order(b.orderId)
         if (rec === null) throw refuse('This order is not open any more: it was filled, cancelled or expired.')
         if (rec.owner !== b.sender) throw refuse('Only the wallet that placed this order can cancel it.')

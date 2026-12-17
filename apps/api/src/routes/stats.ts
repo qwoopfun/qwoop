@@ -1,15 +1,17 @@
 import type { FastifyPluginAsync } from 'fastify'
+import { makeMemo } from '../cache.js'
 import { type ChainFacts, buildStats, bucketLists, chainFacts, firstActivity, type StatsBody } from '../stats.js'
 import { bucketQuery, resolvePeriod, statsQuery } from '../stats-period.js'
 import { cache } from './public.js'
 import { concurrencyLimit } from './tx.js'
 
 /**
- * The stats queries aggregate whole tables, and anyone can ask with any custom range: at most 2 run
- * at once (the API's pool has 5 connections, which sign-in and trades need), a few more wait, past
- * that the answer is 503 busy. Each IP gets 20 a minute.
+ * The stats queries aggregate whole tables, and anyone can ask with any custom range. The API's pool
+ * has 5 connections, which sign-in and trades need: one answer is built at a time, its own queries at
+ * most STATS_QUERIES_AT_ONCE together (src/stats.ts), so stats never hold more than 2 connections.
+ * A few more wait, past that the answer is 503 busy. Each IP gets 20 a minute.
  */
-const heavy = concurrencyLimit(2, 6)
+const heavy = concurrencyLimit(1, 4)
 const STATS_RATE = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }
 
 /** One answer per query is reused this long in the process (the CDN keeps it as long again). */
@@ -29,7 +31,7 @@ export const statsRoutes: FastifyPluginAsync = async (app) => {
   const { db, algorand, config } = app.deps
   const apps = { factories: config.factoryAppIds, buyback: config.buybackAppId, rewards: [config.rewardsAppId, config.rewardsV2AppId].filter((a): a is bigint => a !== undefined) }
 
-  const memo = new Map<string, { at: number; body: Promise<StatsBody> }>()
+  const memo = makeMemo()
   let chain: { at: number; facts: Promise<ChainFacts> } | null = null
   const liveFacts = (): Promise<ChainFacts | null> => {
     if (chain === null || Date.now() - chain.at > CHAIN_TTL_MS) {
@@ -45,17 +47,11 @@ export const statsRoutes: FastifyPluginAsync = async (app) => {
 
   app.get('/stats', STATS_RATE, async (req, reply) => {
     const q = statsQuery.parse(req.query)
-    const key = JSON.stringify(q)
-    let hit = memo.get(key)
-    if (hit === undefined || Date.now() - hit.at > MEMO_MS) {
+    const stats = memo<StatsBody>(JSON.stringify(q), MEMO_MS, () => {
       const now = new Date()
-      const body = heavy(() => firstActivity(db).then((first) => buildStats(db, resolvePeriod(q, now, first), now)))
-      hit = { at: Date.now(), body }
-      memo.set(key, hit)
-      if (memo.size > 500) for (const [k, v] of memo) if (Date.now() - v.at > MEMO_MS) memo.delete(k)
-      body.catch(() => memo.delete(key))
-    }
-    const [body, facts] = await Promise.all([hit.body, liveFacts()])
+      return heavy(() => firstActivity(db).then((first) => buildStats(db, resolvePeriod(q, now, first), now)))
+    })
+    const [body, facts] = await Promise.all([stats, liveFacts()])
     cache(reply, 60)
     return {
       ...body,

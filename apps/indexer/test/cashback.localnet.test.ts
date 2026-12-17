@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { AlgorandClient, Config, algo, microAlgo } from '@algorandfoundation/algokit-utils'
 import { nullLogger } from '@algorandfoundation/algokit-utils/types/logging'
 import { type QwoopDb, createDb, createPool, loadMigrations, migrateUp } from '@qwoop/db'
-import { CLAIM_BOX_MBR, buildRewardTree, decodeRewardsGlobals, toHex } from '@qwoop/market'
+import { CLAIM_BOX_MBR, REWARDS_CHALLENGE_SECONDS, buildRewardTree, decodeRewardsGlobals, toHex } from '@qwoop/market'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { QwoopFactoryV2Client } from '../../../contracts/clients/QwoopFactoryV2Client'
 import { type Deployment, type Signer, deployFactoryV2, deployQwoop, deployTinymanLocal } from '../../../contracts/deploy/deploy'
@@ -175,6 +175,15 @@ describe('the weekly cashback root', () => {
     const g = await globals()
     expect(g.pendingTotal).toBe(2_000_000n)
     expect(toHex(g.pendingRoot)).toBe(toHex(row.root!))
+    // the post's round, its epoch and go-live time, all from the confirmed post itself (Neon review I3)
+    let confirmedRound: bigint | undefined
+    for (let i = 0; i < 20 && confirmedRound === undefined; i++) {
+      confirmedRound = await algorand.client.indexer.lookupTransactionByID(row.txid!).do().then((r) => r.transaction.confirmedRound, () => undefined)
+      if (confirmedRound === undefined) await new Promise((r) => setTimeout(r, 500))
+    }
+    expect(row.posted_round).toBe(confirmedRound)
+    expect(row.chain_epoch).toBe(g.epoch)
+    expect(row.live_at!.getTime()).toBe(Number(g.pendingAt + REWARDS_CHALLENGE_SECONDS) * 1_000)
     expect(createHash('sha256').update(row.list_json).digest().equals(row.data_hash!)).toBe(true)
     expect((await balance(d.buyback.appAddress.toString())) - buybackBefore).toBe(row.to_buyback)
 

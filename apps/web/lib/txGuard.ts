@@ -3,20 +3,21 @@
  * this module with the first trade, so algosdk and the guards stay off pages that only show tokens).
  */
 import * as C from '@qwoop/curve'
-import { type PactPool, pactSwapOut, thesisNote } from '@qwoop/market'
+import { type PactPool, type ThesisKind, pactSwapOut, thesisNote } from '@qwoop/market'
 import algosdk from 'algosdk'
 import { NETWORK } from './api'
-import { type ChainPool, ChainUnreadable, GENESIS, readAssetDecimals, readAssetLabels, readCurve, readPactPool, readPool, readPoolOrNull, tradeState } from './chain'
+import { type ChainPool, ChainUnreadable, GENESIS, readAssetDecimals, readAssetLabels, readCurve, readLockBox, readPactPool, readPool, readPoolOrNull, readRound, tradeState } from './chain'
 import { GroupRefused, type Intent, KNOWN_APPS, checkGroup, minOutFloor, tinymanPool } from './guard'
 import { rewardsAppsOf } from './apps'
-import { isLockerMethod } from './locker'
-import { checkLockerGroup, lockerIntent } from './lockerGuard'
+import { LOCKER_APP, isLockerMethod } from './locker'
+import { type LockerGuardOpts, checkLockerGroup, lockerIntent } from './lockerGuard'
 import { isOrdersMethod } from './orders'
 import { type OrdersMarket, checkOrdersGroup, ordersIntent, readOrdersMarket } from './ordersGuard'
 import { tinymanOut } from './market'
 import { qwoopAssetKnown, qwoopDepositRefused } from './reserved'
 
 const b64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
+const utf8 = (s: string) => new TextEncoder().encode(s)
 
 /**
  * The least ALGO a Terminal pool must hold, read on chain, for the browser to sign a trade on it
@@ -90,17 +91,51 @@ export async function checkBuilt(method: string, req: Record<string, unknown>, g
     // a lock's amount is typed in whole tokens: the decimals it was worked out with are checked against the chain
     let assetDecimals: number | null = null
     if (intent.kind === 'lock' && NETWORK !== 'localnet') assetDecimals = await readAssetDecimals(NETWORK, intent.asset).catch(chainOrRefuse)
-    return checkLockerGroup(group, signIndexes, me, intent, { ...genesis, assetDecimals })
+    // an extension: the lock's own box, read from the chain (the API's lock id alone is not trusted)
+    let lockOnChain: LockerGuardOpts['lockOnChain'] = null
+    if (intent.kind === 'extendLock' && NETWORK !== 'localnet' && LOCKER_APP !== null) {
+      lockOnChain = (await readLockBox(NETWORK, LOCKER_APP, intent.lockId).catch(lockOrRefuse)) ?? 'missing'
+    }
+    const round = await currentRound()
+    return checkLockerGroup(group, signIndexes, me, intent, { ...genesis, assetDecimals, lockOnChain, ...(round !== undefined ? { round } : {}) })
   }
   if (isOrdersMethod(method)) {
     const intent = ordersIntent(method, req)
     // a placed order: the token's decimals and its pool, read here from the chain (none on LocalNet)
     let market: OrdersMarket | null = null
     if (intent.kind !== 'cancelOrder' && NETWORK !== 'localnet') market = await readOrdersMarket(NETWORK, intent.asset).catch(chainOrRefuse)
-    return checkOrdersGroup(group, signIndexes, me, intent, { ...genesis, market })
+    const round = await currentRound()
+    return checkOrdersGroup(group, signIndexes, me, intent, { ...genesis, market, ...(round !== undefined ? { round } : {}) })
   }
-  const pact = await pactPoolInGroup(method, group, assetId)
-  checkGroup(group, signIndexes, me, undefined, NETWORK !== 'localnet', assetId, { intent: await intentFor(method, req, assetId, group, pact), ...genesis, ...(pact !== null ? { pactPool: pact.app } : {}) })
+  // the round the group's validity window is checked against, read here (LocalNet has no public node)
+  const [pact, round] = await Promise.all([pactPoolInGroup(method, group, assetId), currentRound()])
+  const intent = await intentFor(method, req, assetId, group, pact)
+  checkGroup(group, signIndexes, me, undefined, NETWORK !== 'localnet', assetId, { intent, ...genesis, ...(pact !== null ? { pactPool: pact.app } : {}), ...(round !== undefined ? { round } : {}) })
+}
+
+/**
+ * The round a group's validity window is checked against (lib/guard.ts checkValidity), read from a
+ * public node, never the API; undefined on LocalNet, which has none.
+ */
+function currentRound(): Promise<bigint | undefined> {
+  if (NETWORK === 'localnet') return Promise.resolve(undefined)
+  return twice(() => readRound(NETWORK)).catch((e) => {
+    throw e instanceof ChainUnreadable ? new GroupRefused('The current round could not be read from the chain to check this. Nothing was sent; try again in a moment.') : e
+  })
+}
+
+/**
+ * One more try after a short wait: a public node that rate-limits or lags a round for a moment must
+ * not cost a deposit in a ~28 s Window.
+ */
+async function twice<T>(read: () => Promise<T>): Promise<T> {
+  try {
+    return await read()
+  } catch (e) {
+    if (!(e instanceof ChainUnreadable)) throw e
+    await new Promise((r) => setTimeout(r, 500))
+    return read()
+  }
 }
 
 /**
@@ -128,6 +163,10 @@ const big = (v: unknown, what: string): bigint => {
   throw new GroupRefused(`The site could not read the ${what} of this trade. Nothing was sent.`)
 }
 const unreadable = () => new GroupRefused('The price could not be read from the chain to check this trade. Nothing was sent; try again in a moment.')
+const lockOrRefuse = (e: unknown): never => {
+  throw e instanceof ChainUnreadable ? new GroupRefused('The lock could not be read from the chain to check this. Nothing was sent; try again in a moment.') : e
+}
+
 const chainOrRefuse = (e: unknown): never => {
   throw e instanceof ChainUnreadable ? new GroupRefused('The token could not be read from the chain to check this. Nothing was sent; try again in a moment.') : e
 }
@@ -140,9 +179,25 @@ const chainOrRefuse = (e: unknown): never => {
  */
 export async function intentFor(method: string, body: Record<string, unknown>, assetId: bigint | undefined, group: Uint8Array[], pact: PactPool | null = null): Promise<Intent> {
   const slip = typeof body.slippageBps === 'number' ? body.slippageBps : 100
+  if (!Number.isFinite(slip)) throw new GroupRefused('The site could not read the slippage of this trade. Nothing was sent.')
   const chain = NETWORK !== 'localnet'
   const launch = () => ({ factory: big(body.factoryAppId, 'factory'), launchId: big(body.launchId, 'launch') })
-  const pool = async (side: 'buy' | 'sell', amountIn: bigint, terminal = false): Promise<Intent> => {
+  // the thesis the user typed, as the API writes it in the main call's note (none when blank)
+  const thesis = (kind: ThesisKind): Uint8Array | undefined => (typeof body.thesis === 'string' && body.thesis.trim() !== '' ? thesisNote(kind, body.thesis) : undefined)
+  const withNote = (n: Uint8Array | undefined) => (n !== undefined ? { note: n } : {})
+  /**
+   * A floor from a pool estimate: an estimate of 0 (an empty pool) would give a floor of 1, which a
+   * pool filled after signing could meet at any price; refused instead.
+   */
+  const poolFloor = (est: bigint) => {
+    if (est <= 0n) throw new GroupRefused('This pool holds too little to price this trade. Nothing was sent.')
+    return minOutFloor(est, slip)
+  }
+  /**
+   * `note`: the swap call's note, as the API writes it: a Terminal trade's fixed "qwoop/terminal", a
+   * graduated launch's thesis or else "qwoop/swap".
+   */
+  const pool = async (side: 'buy' | 'sell', amountIn: bigint, terminal = false, note?: Uint8Array): Promise<Intent> => {
     if (assetId === undefined || KNOWN_APPS.tinyman === null) throw new GroupRefused('The site does not know which token this trade is for. Nothing was sent.')
     let floor = 1n
     if (chain && terminal) {
@@ -158,11 +213,11 @@ export async function intentFor(method: string, body: Record<string, unknown>, a
       if (chosen === null) throw new GroupRefused('This token has no Tinyman pool to trade on. Nothing was sent.')
       const problem = venueProblem(chosen, pact !== null ? tmQuote : null)
       if (problem !== null) throw new GroupRefused(problem)
-      floor = minOutFloor(chosen.out, slip)
+      floor = poolFloor(chosen.out)
     } else if (chain && pact !== null) {
       // a Pact pool, read fresh from the chain by pactPoolInGroup; same fee rules as below
       const est = side === 'buy' ? pactSwapOut(pact, true, amountIn - amountIn / 100n) : pactSwapOut(pact, false, amountIn)
-      floor = minOutFloor(est, slip)
+      floor = poolFloor(est)
     } else if (chain) {
       const p = await readPool(NETWORK, KNOWN_APPS.tinyman, tinymanPool(KNOWN_APPS.tinyman, assetId), assetId).catch((e) => {
         throw e instanceof ChainUnreadable ? unreadable() : e
@@ -170,9 +225,10 @@ export async function intentFor(method: string, body: Record<string, unknown>, a
       // a buy pays the Terminal fee (at most 1%) out of the ALGO given; the swap's minimum is in tokens.
       // a sell's swap minimum is the gross ALGO out, before the fee
       const est = side === 'buy' ? tinymanOut(amountIn - amountIn / 100n, p.reserveAlgo, p.reserveAsset, p.feeBps) : tinymanOut(amountIn, p.reserveAsset, p.reserveAlgo, p.feeBps)
-      floor = minOutFloor(est, slip)
+      floor = poolFloor(est)
     }
-    return side === 'buy' ? { kind: 'poolBuy', algoIn: amountIn, minOutFloor: floor } : { kind: 'poolSell', tokensIn: amountIn, minOutFloor: floor }
+    const swapNote = terminal ? utf8('qwoop/terminal') : (note ?? utf8('qwoop/swap'))
+    return side === 'buy' ? { kind: 'poolBuy', algoIn: amountIn, minOutFloor: floor, note: swapNote } : { kind: 'poolSell', tokensIn: amountIn, minOutFloor: floor, note: swapNote }
   }
   // a Qwoop launch that graduated trades on its Tinyman pool, through the same buy/sell buttons
   const callsTinyman = () => {
@@ -188,24 +244,15 @@ export async function intentFor(method: string, body: Record<string, unknown>, a
     })
   }
   // The floor of a curve trade. A trade the curve math refuses (curve complete, too small, above a
-  // cap) gets floor 1 because the contract refuses it too; a curve the browser cannot price refuses the trade.
+  // cap) is refused here too, never signed with a floor of 1: the API simulates every group before it
+  // answers, so it only builds such a trade when the chain it saw differs from the one read here (it
+  // moved, or a compromised API brought it back after the signature to fill a minimum of 1).
   const curveFloor = (quote: () => bigint): bigint => {
     try {
       return quote()
     } catch (e) {
-      if (e instanceof C.CurveError && e.code !== 'INVALID_STATE' && e.code !== 'INVALID_PARAMS') return 1n
+      if (e instanceof C.CurveError && e.code !== 'INVALID_STATE' && e.code !== 'INVALID_PARAMS') throw new GroupRefused('This trade does not fit the launch as the chain shows it now. Nothing was sent; refresh and try again.')
       throw new GroupRefused('This launch could not be priced from the chain, so the trade was not signed. Nothing was sent.')
-    }
-  }
-  // one more try after a short wait: a public node that rate-limits or lags a round for a moment must not
-  // cost a deposit in a ~28 s Window
-  const twice = async <T,>(read: () => Promise<T>): Promise<T> => {
-    try {
-      return await read()
-    } catch (e) {
-      if (!(e instanceof ChainUnreadable)) throw e
-      await new Promise((r) => setTimeout(r, 500))
-      return read()
     }
   }
   const curve = async (k: { factory: bigint; launchId: bigint }) => {
@@ -231,28 +278,34 @@ export async function intentFor(method: string, body: Record<string, unknown>, a
           throw new GroupRefused('This is not the official $QWOOP launch. Nothing was sent.')
         }
       }
-      return { kind: 'deposit', ...k, amount: big(body.amount, 'amount') }
+      return { kind: 'deposit', ...k, amount: big(body.amount, 'amount'), ...withNote(thesis('window')) }
     }
     case 'buy': {
       const k = launch()
       const algoIn = big(body.algoIn, 'amount')
       const c = await curve(k)
-      if (c?.graduated || (c === null && callsTinyman())) return pool('buy', algoIn)
+      if (c?.graduated || (c === null && callsTinyman())) return pool('buy', algoIn, false, thesis('buy'))
       let floor = 1n
       if (c !== null) floor = curveFloor(() => minOutFloor(C.quoteBuy(C.DEFAULT_PARAMS, C.DEFAULT_FEES, tradeState(c), algoIn).tokensOut, slip))
-      return { kind: 'curveBuy', ...k, algoIn, minOutFloor: floor }
+      return { kind: 'curveBuy', ...k, algoIn, minOutFloor: floor, ...withNote(thesis('buy')) }
     }
     case 'sell': {
       const k = launch()
       const tokensIn = big(body.tokensIn, 'amount')
       const c = await curve(k)
-      if (c?.graduated || (c === null && callsTinyman())) return pool('sell', tokensIn)
+      if (c?.graduated || (c === null && callsTinyman())) return pool('sell', tokensIn, false, thesis('exit'))
       let floor = 1n
       if (c !== null) floor = curveFloor(() => minOutFloor(C.quoteSell(C.DEFAULT_PARAMS, C.DEFAULT_FEES, tradeState(c), tokensIn, { exitOpen: c.completed }).algoOut, slip))
-      return { kind: 'curveSell', ...k, tokensIn, minOutFloor: floor }
+      return { kind: 'curveSell', ...k, tokensIn, minOutFloor: floor, ...withNote(thesis('exit')) }
+    }
+    case 'claimTokens': {
+      // it may opt in to the token, so the token must be known, and be the launch's own (its curve box)
+      if (assetId === undefined) throw new GroupRefused('The site does not know which token this claim is for. Nothing was sent.')
+      const k = launch()
+      await curve(k)
+      return { kind: 'claimTokens', ...k }
     }
     case 'claimWindow':
-    case 'claimTokens':
     case 'claimCreatorFees':
       return { kind: method, ...launch() }
     case 'launch': {
@@ -270,7 +323,7 @@ export async function intentFor(method: string, body: Record<string, unknown>, a
         throw new GroupRefused('The site could not read the image hash of this launch. Nothing was sent.')
       }
       if (metadataHash.length !== 32) throw new GroupRefused('The site could not read the image hash of this launch. Nothing was sent.')
-      const thesis = typeof body.thesis === 'string' && body.thesis.trim() !== '' ? body.thesis : null
+      const about = thesis('launch')
       return {
         kind: 'launch',
         creatorBuy: body.creatorBuy === undefined ? 0n : big(body.creatorBuy, 'first buy'),
@@ -278,7 +331,7 @@ export async function intentFor(method: string, body: Record<string, unknown>, a
         unitName: text(body.unitName, 'ticker').trim(),
         url: text(body.url, 'image link'),
         metadataHash,
-        ...(thesis !== null ? { note: thesisNote('launch', thesis) } : {}),
+        ...withNote(about),
       }
     }
     case 'claimRewards':

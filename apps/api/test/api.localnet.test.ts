@@ -14,7 +14,7 @@ import { QwoopIndexer } from '../../indexer/src/indexer.js'
 import { buildApp } from '../src/app.js'
 import { housekeeping } from '../src/housekeeping.js'
 import { splitTerminalFee } from '../src/callRewards.js'
-import { chainFor } from '../src/referrals.js'
+import { chainFor, ensureCode } from '../src/referrals.js'
 import { curveBoxName } from '../src/routes/tx.js'
 import { Sponsor } from '../src/sponsor.js'
 
@@ -173,6 +173,13 @@ describe('the API on LocalNet', () => {
     expect((l.body.launch as Json).ticker).toBe('APIT')
     const theses = await get(`/v1/launches/${launchId}/theses?minAlgo=0`)
     expect((theses.body.theses as Json[]).map((t) => t.body)).toContain('Built by the API.')
+    // the public moderation log hides a thesis while its latest hide/unhide is a hide (new URLs: the read cache keeps answers 2 s)
+    const txid = (theses.body.theses as Json[]).find((t) => t.body === 'Built by the API.')!.txid as string
+    const shown = async (minAlgo: number) => ((await get(`/v1/launches/${launchId}/theses?minAlgo=${minAlgo}`)).body.theses as Json[]).map((t) => t.txid)
+    await db.insertInto('moderation').values({ target: 'thesis', target_id: txid, action: 'hide', reason: 'test', moderator: creator.addr.toString(), created_at: new Date(Date.now() - 60_000) }).execute()
+    expect(await shown(1)).not.toContain(txid)
+    await db.insertInto('moderation').values({ target: 'thesis', target_id: txid, action: 'unhide', reason: 'test', moderator: creator.addr.toString(), created_at: new Date() }).execute()
+    expect(await shown(2)).toContain(txid)
   })
 
   it('deposits into the Window, with the deposit box paid on the first deposit', async () => {
@@ -315,8 +322,12 @@ describe('the API on LocalNet', () => {
     expect(q.userFeeMicro).toBe('0')
     const expected = BigInt(q.expectedOut as string)
     expect(BigInt(q.minOut as string)).toBe((expected * 9_800n) / 10_000n)
+    // the sponsor's record starts at submit, once the signatures matched (A3, 16 Dec), not at the quote
+    const requests = async () => (await db.selectFrom('sponsor_requests').select(['state', 'method']).where('quote_id', '=', q.quoteId as string).execute())
+    expect(await requests()).toEqual([])
     const r = await post('/v1/tx/submit', { quoteId: q.quoteId, signed: sign(q, buyer) })
     expect(r.status).toBe(200)
+    expect(await requests()).toEqual([{ state: 'confirmed', method: 'buy' }])
     expect(BigInt(r.body.result as string)).toBe(expected)
     // the window share was claimed by the same group
     const names = (r.body.events as Json[]).map((e) => e.name)
@@ -357,6 +368,9 @@ describe('the API on LocalNet', () => {
 
   it('refuses a group that was changed after it was built, and a quote used twice', async () => {
     const q = await quote('buy', { sender: buyer.addr.toString(), launchId: launchId.toString(), algoIn: algo(2).microAlgo.toString() })
+    // a sponsored quote leaves no row until its signatures match (A3, 16 Dec): building costs no write
+    const requests = async () => (await db.selectFrom('sponsor_requests').select('state').where('quote_id', '=', q.quoteId as string).execute()).map((x) => x.state)
+    expect(await requests()).toEqual([])
     const txns = q.txns as string[]
     const signIdx = q.signIndexes as number[]
     // the "wallet" signs a payment of 1 microAlgo more than the API built
@@ -370,10 +384,12 @@ describe('the API on LocalNet', () => {
       return Buffer.from(t.signTxn(buyer.sk)).toString('base64')
     })
     expect((await post('/v1/tx/submit', { quoteId: q.quoteId, signed: forged })).body.error).toBe('signed_txn_mismatch')
+    expect(await requests()).toEqual([])
     // another account's signature over the right bytes is rejected by algod, and costs nothing
     const other = algosdk.generateAccount()
     const wrong = await post('/v1/tx/submit', { quoteId: q.quoteId, signed: sign(q, other) })
     expect(wrong.status).toBe(422)
+    expect(await requests()).toEqual(q.sponsored === true ? ['rejected'] : [])
     expect((await post('/v1/tx/submit', { quoteId: q.quoteId, signed: sign(q, buyer) })).body.error).toBe('quote_expired')
   })
 
@@ -485,6 +501,9 @@ describe('the API on LocalNet', () => {
     // and a pool sell back
     const ps = await run('sell', { launchId: launchId.toString(), tokensIn: (got / 2n).toString() }, fresh)
     expect(ps.state).toBe('confirmed')
+    // from the launch page too, a pool trade passes the Terminal's guard: no buy that moves the price past 50%
+    const huge = await post('/v1/tx/buy', { sender: fresh.addr.toString(), launchId: launchId.toString(), algoIn: (10n ** 15n).toString() })
+    expect([huge.status, huge.body.error, huge.body.message]).toEqual([422, 'refused', 'This trade alone would move the price more than 50%: try a smaller amount.'])
     await syncToChain()
     const trades = await get(`/v1/launches/${launchId}/trades?limit=5`)
     const pool = (trades.body.trades as Json[]).filter((t) => t.phase === 'pool')
@@ -584,7 +603,10 @@ describe('the API on LocalNet', () => {
     const mid = await wallet(algo(1).microAlgo)
     const direct = await wallet(algo(1).microAlgo)
     await db.insertInto('referrals').values([{ trader: mid.addr.toString(), referrer: grand.addr.toString() }, { trader: direct.addr.toString(), referrer: mid.addr.toString() }]).execute()
-    const code = (await get(`/v1/referrals/${direct.addr}`)).body.code as string
+    // a code is made for a signed-in wallet only (POST /v1/referrals/code); here, straight in the database
+    expect((await get(`/v1/referrals/${direct.addr}`)).body.code).toBeNull()
+    const code = await ensureCode(db, direct.addr.toString())
+    expect((await get(`/v1/referrals/${direct.addr}`)).body.code).toBe(code)
     expect(code).toMatch(/^[a-z2-7]{8}$/)
     expect((await get(`/v1/referrals/code/${code}`)).body.address).toBe(direct.addr.toString())
     const before = { buyback: (await algod.accountInformation(buybackAddr).do()).amount, grand: await balance(grand), mid: await balance(mid), direct: await balance(direct) }
@@ -598,7 +620,7 @@ describe('the API on LocalNet', () => {
     expect((await balance(grand)) - before.grand).toBe(20_000n)
     expect((await algod.accountInformation(buybackAddr).do()).amount - before.buyback).toBe(250_000n)
     // the newbie is now direct's for good: another link changes nothing
-    const again = await quote('marketBuy', { sender: newbie.addr.toString(), assetId: outside.toString(), algoIn: algo(10).microAlgo.toString(), ref: (await get(`/v1/referrals/${grand.addr}`)).body.code })
+    const again = await quote('marketBuy', { sender: newbie.addr.toString(), assetId: outside.toString(), algoIn: algo(10).microAlgo.toString(), ref: await ensureCode(db, grand.addr.toString()) })
     const l1 = (again.txns as string[]).map((t) => algosdk.decodeUnsignedTransaction(Buffer.from(t, 'base64'))).find((t) => new TextDecoder().decode(t.note) === 'qwoop/ref/1')
     expect(l1?.payment?.receiver.toString()).toBe(direct.addr.toString())
     const stats = (await get(`/v1/referrals/${grand.addr}`)).body
@@ -607,13 +629,13 @@ describe('the API on LocalNet', () => {
     expect((await get(`/v1/referrals/${direct.addr}`)).body.earnedMicro).toBe('200000')
     // a referrer with an empty account gets nothing (a small payment would fail the trade), and binds nothing
     const empty = algosdk.generateAccount()
-    const emptyCode = (await get(`/v1/referrals/${empty.addr}`)).body.code as string
+    const emptyCode = await ensureCode(db, empty.addr.toString())
     const other = await wallet(algo(30).microAlgo)
     const ob = await run('marketBuy', { assetId: outside.toString(), algoIn: algo(10).microAlgo.toString(), ref: emptyCode }, other)
     expect((ob.quote as Json).signIndexes).toEqual([0, 1, 2, 3, 4])
     expect(await db.selectFrom('referrals').select('referrer').where('trader', '=', other.addr.toString()).executeTakeFirst()).toBeUndefined()
     // a link that closes a loop binds nothing, however deep: grand is above newbie, four levels up
-    const newbieCode = (await get(`/v1/referrals/${newbie.addr}`)).body.code as string
+    const newbieCode = await ensureCode(db, newbie.addr.toString())
     expect((await chainFor(db, grand.addr.toString(), newbieCode)).pending).toBeNull()
     expect((await chainFor(db, mid.addr.toString(), newbieCode)).pending).toBeNull()
     expect((await chainFor(db, other.addr.toString(), newbieCode)).pending).toBe(newbie.addr.toString())

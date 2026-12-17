@@ -12,13 +12,15 @@ import { type QwoopDb, currentFactory } from '@qwoop/db'
 import type { PactIds } from '@qwoop/market'
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify'
 import { ZodError } from 'zod'
-import { clientIp, ipGroup } from './ip.js'
+import { ORIGIN_SECRET_HEADER, clientIp, ipGroup, sameSecret } from './ip.js'
 import { toJson } from './json.js'
+import { SESSION_COOKIE } from './session.js'
 import { authRoutes } from './routes/auth.js'
 import { callsMeRoutes, callsRoutes } from './routes/calls.js'
 import { scheduledRoutes } from './routes/scheduled.js'
 import { verifyRoutes } from './routes/verify.js'
 import { competitionRoutes } from './routes/competition.js'
+import { governanceRoutes } from './routes/governance.js'
 import { leaderboardRoutes } from './routes/leaderboard.js'
 import { linksRoutes } from './routes/links.js'
 import { meRoutes } from './routes/me.js'
@@ -40,7 +42,7 @@ import type { Sponsor } from './sponsor.js'
 import { LiveHub } from './ws.js'
 
 export interface ApiConfig {
-  /** How long the market list and token reads are shared in this process, in ms (default 5 s / 3 s); tests that change the data between reads set 0. */
+  /** How long the market list, token reads and the public launch reads are shared in this process, in ms (default 5 s / 3 s / 2 s); tests that change the data between reads set 0. */
   readCacheMs?: number
   /** The incident switch (QWOOP_PAUSE, docs/INCIDENT.md): methods that build nothing, and the sponsor. */
   pause?: Pause
@@ -90,12 +92,28 @@ export interface ApiConfig {
   rewardsV2AppId?: bigint
   /** QwoopLocker (token locks); unset: the locks routes answer { enabled: false } and the lock methods 404. */
   lockerAppId?: bigint
+  /** The vote token's total supply, base units, read at start (governanceStartupCheck): 1% of it lets a wallet submit a proposal. */
+  governanceSupply?: bigint
+  /**
+   * The locked amount (base units) a wallet outside the team needs to submit a proposal; unset: 1% of
+   * governanceSupply (PROPOSAL_MIN_LOCKED_BPS). Only the testnet rehearsal sets it (main.ts refuses it on mainnet).
+   */
+  proposalMinLocked?: bigint
+  /** The team's wallets (QWOOP_GOV_TEAM): their proposals open at once; everyone else's wait for review. */
+  govTeam?: string[]
+  /**
+   * Set when the start found the vote token unsafe for voting (a clawback address: src/governance.ts,
+   * governanceStartupCheck): the governance routes then answer { enabled: false } as if it were unset.
+   */
+  governanceOffReason?: string
   /** QwoopOrders (limit orders); unset: the orders routes answer { enabled: false } and the order methods 404. */
   ordersAppId?: bigint
   /** Session cookie flags: Secure everywhere but local tests. */
   secureCookies: boolean
   /** Cookie domain (".qwoop.fun"), or undefined for the API host only. */
   cookieDomain?: string
+  /** A domain the session cookie used to be set on (".qwoop.fun"): cleared at sign-in and sign-out. */
+  legacyCookieDomain?: string
   /** Salt for hashing IPs before they are stored (rate limits, sponsor caps); never logged. */
   ipSalt: string
   /** Global request ceiling per IP per minute (public reads). */
@@ -108,7 +126,8 @@ export interface ApiConfig {
   /**
    * Behind Cloudflare: take the client IP from CF-Connecting-IP, but only on requests that carry
    * `originSecret` in the x-qwoop-origin header (a Cloudflare transform rule adds it), so nobody
-   * reaching the origin directly can choose their IP. Off: trustedProxyHops decides.
+   * reaching the origin directly can choose their IP. With both set, a request without the secret is
+   * refused (403), all but Railway's healthcheck (HEALTHCHECK_PATH). Off: trustedProxyHops decides.
    */
   trustCloudflare?: boolean
   originSecret?: string
@@ -122,7 +141,7 @@ export interface ApiConfig {
   simulateConcurrency?: number
   /** NFD API origin for name lookups (https://api.nf.domains on mainnet); unset: no names. */
   nfdApi?: string
-  /** IPFS gateways for token images, tried in order (a dedicated one first); unset: ipfs.io, dweb.link. */
+  /** IPFS gateways for token images and logos, tried in order (a dedicated one first); unset: DEFAULT_IPFS_GATEWAYS (Pinata, ipfs.io, dweb.link). */
   ipfsGateways?: string[]
   /** Pinata JWT for the creator's image upload; unset: uploads are off, the creator pastes a link. */
   pinataJwt?: string
@@ -174,6 +193,10 @@ export function requestLogFields(req: Pick<FastifyRequest, 'method' | 'url' | 'i
   return { method: req.method, url: req.url.split('?')[0], reqId: req.id }
 }
 
+/** The path Railway's healthcheck calls on the origin, without the origin secret. */
+export const HEALTHCHECK_PATH = '/v1/status'
+const isHealthcheck = (req: Pick<FastifyRequest, 'method' | 'url'>) => (req.method === 'GET' || req.method === 'HEAD') && req.url.split('?')[0] === HEALTHCHECK_PATH
+
 export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   const hops = deps.config.trustedProxyHops ?? 1
   // hop 0 is the socket peer (our proxy): trust exactly `hops` of them, never the client's own XFF entries
@@ -184,7 +207,15 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
     bodyLimit: 64 * 1024,
   })
   app.decorateRequest('clientIp', '')
-  app.addHook('onRequest', async (req) => {
+  // Behind Cloudflare, the origin answers only what came through Cloudflare (it adds the secret): a
+  // request straight to the Railway host would otherwise reach every route, past the edge's limits and
+  // firewall. Railway's healthcheck (GET /v1/status) calls the origin directly, so it stays open.
+  const gated = ipConfig.trustCloudflare && ipConfig.originSecret !== undefined && ipConfig.originSecret !== ''
+  app.addHook('onRequest', async (req, reply) => {
+    if (gated && !isHealthcheck(req)) {
+      const given = req.headers[ORIGIN_SECRET_HEADER]
+      if (typeof given !== 'string' || !sameSecret(given, ipConfig.originSecret!)) return reply.code(403).send({ error: 'forbidden' })
+    }
     req.clientIp = clientIp(req, ipConfig)
   })
   if (deps.rewards === undefined) {
@@ -208,8 +239,12 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   })
 
   await app.register(helmet, {
-    // a JSON API: no HTML, so the strictest policy costs nothing
-    contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } },
+    // a JSON API (and images): no HTML, no scripts, no styles, so the strictest policy costs nothing.
+    // useDefaults false: exactly these two directives, without helmet's defaults for HTML pages
+    // (script-src 'self', style-src 'unsafe-inline', upgrade-insecure-requests, ...)
+    contentSecurityPolicy: { useDefaults: false, directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } },
+    // nothing the API answers is ever shown in a frame, its own site's included
+    frameguard: { action: 'deny' },
     crossOriginResourcePolicy: { policy: 'cross-origin' },
     hsts: { maxAge: 31_536_000, includeSubDomains: true, preload: true },
     referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
@@ -231,11 +266,14 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   await app.register(rateLimit, { max: deps.config.rateLimitPerMinute ?? 300, timeWindow: '1 minute', keyGenerator: (req) => ipGroup(clientIp(req, ipConfig)) })
   await app.register(websocket, { options: { maxPayload: 4 * 1024 } })
 
-  // Writes that ride on the session cookie must come from our own site (CSRF).
+  // Writes that ride on the session cookie must come from our own site (CSRF). Browsers send Origin
+  // on every write; a write with the session cookie and no Origin did not come from our site's
+  // pages, so it is refused too. A write without the cookie (a public client) may leave Origin out.
   app.addHook('preHandler', async (req, reply) => {
     if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return
     const origin = req.headers.origin
     if (origin !== undefined && !deps.config.origins.includes(origin)) return reply.code(403).send({ error: 'origin_not_allowed' })
+    if (origin === undefined && req.cookies?.[SESSION_COOKIE] !== undefined) return reply.code(403).send({ error: 'origin_required' })
   })
 
   await app.register(publicRoutes, { prefix: '/v1' })
@@ -252,6 +290,7 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   await app.register(scheduledRoutes, { prefix: '/v1' })
   await app.register(verifyRoutes, { prefix: '/v1' })
   await app.register(competitionRoutes, { prefix: '/v1' })
+  await app.register(governanceRoutes, { prefix: '/v1' })
   await app.register(referralsRoutes, { prefix: '/v1' })
   await app.register(callsMeRoutes, { prefix: '/v1/me' })
   await app.register(txRoutes, { prefix: '/v1/tx' })

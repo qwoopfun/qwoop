@@ -44,17 +44,18 @@ const SUB = '₀₁₂₃₄₅₆₇₈₉'
 
 /**
  * A price per token, 4 significant digits. Below 0.0001 the run of zeros is written as a subscript
- * count, as DEX screens do: 0.0000001124 is "0.0₆1124" (six zeros after the point).
+ * count, as DEX screens do: 0.0000001124 is "0.0₆1124" (six zeros after the point). `sig` asks for
+ * more digits (the limit line shows the order form's price to its 6 digits).
  */
-export function fmtPrice(v: number): string {
+export function fmtPrice(v: number, sig = 4): string {
   if (v === 0 || !Number.isFinite(v)) return '0'
   const a = Math.abs(v)
-  if (a >= 1e-4) return new Intl.NumberFormat('en-US', { maximumSignificantDigits: 4 }).format(v)
+  if (a >= 1e-4) return new Intl.NumberFormat('en-US', { maximumSignificantDigits: sig }).format(v)
   let zeros = Math.ceil(-Math.log10(a)) - 1
-  let digits = Math.round(a * 10 ** (zeros + 4))
-  // log10 of an exact power of ten can land either side: settle on four digits
-  while (digits >= 10_000) digits = Math.round(a * 10 ** (--zeros + 4))
-  while (digits < 1_000 && zeros < 30) digits = Math.round(a * 10 ** (++zeros + 4))
+  let digits = Math.round(a * 10 ** (zeros + sig))
+  // log10 of an exact power of ten can land either side: settle on `sig` digits
+  while (digits >= 10 ** sig) digits = Math.round(a * 10 ** (--zeros + sig))
+  while (digits < 10 ** (sig - 1) && zeros < 30) digits = Math.round(a * 10 ** (++zeros + sig))
   const tail = String(digits).replace(/0+$/, '') || '0'
   return `${v < 0 ? '-' : ''}0.0${[...String(zeros)].map((c) => SUB[Number(c)]).join('')}${tail}`
 }

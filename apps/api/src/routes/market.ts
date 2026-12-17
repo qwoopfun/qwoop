@@ -1,12 +1,13 @@
-import type { CandleSpan } from '@qwoop/db'
+import type { CandleSpan, QwoopDb } from '@qwoop/db'
 import { DEFAULT_PARAMS } from '@qwoop/curve'
-import { MAINNET_MAJORS, logoLocation } from '@qwoop/market'
+import { DEFAULT_IPFS_GATEWAYS, MAINNET_MAJORS, fetchGateway, logoLocation } from '@qwoop/market'
 import type { FastifyPluginAsync, FastifyReply } from 'fastify'
 import { type RawBuilder, sql } from 'kysely'
-import sharp from 'sharp'
 import { z } from 'zod'
 import { type Holding, topHolders } from '../holders.js'
-import { fetchGateway, makeThumb, readCapped, smallCopy, smallSize, sniffImage } from '../images.js'
+import { makeMemo } from '../cache.js'
+import { UNIX_MAX, uint } from '../schemas.js'
+import { DecodeBusy, makeThumb, pngCopy, readCapped, smallCopy, smallSize, sniffImage } from '../images.js'
 import { alertView, tinymanAlarm } from '../poolwatch.js'
 import { readTokenLinks } from './links.js'
 import { cache } from './public.js'
@@ -38,10 +39,6 @@ const HOLDERS_CACHE_MAX = 500
 const HOLDERS_MISSES_PER_HOUR = 120
 /** Holders are listed for pools with this much ALGO, and for every Qwoop launch. */
 const HOLDERS_MIN_ALGO = 100n * 1_000_000n
-// ids and rounds fit a Postgres bigint: a bigger number is a bad request, not a server error
-const uint = z.coerce.bigint().min(0n).max(9_223_372_036_854_775_807n)
-// unix seconds up to the year 2100: past that a Date is invalid and the query would fail
-const UNIX_MAX = 4_102_444_800
 /** Every Qwoop launch mints the same supply (1B tokens, 6 decimals). */
 const QWOOP_SUPPLY = DEFAULT_PARAMS.supply
 
@@ -60,7 +57,7 @@ const MARKET_CAP_SQL = sql`case
     else p.price * greatest(a.total - coalesce(case when a.reserve is not null then a.reserve_balance end, 0), 0) / 1000000
   end`
 
-interface MarketRow {
+export interface MarketRow {
   asset_id: bigint
   pool: string
   amm: 'tinyman' | 'pact'
@@ -182,24 +179,161 @@ function notFound(reply: FastifyReply) {
   return reply.code(404).send({ error: 'token_not_found' })
 }
 
+// one row per token: its Tinyman pool, or else its deepest Pact pool (the venue the Terminal trades on)
+const PRIMARY_POOL = sql`not exists (select 1 from qwoop.market_pools x where x.asset_id = p.asset_id and x.pool <> p.pool
+  and ((x.amm = 'tinyman')::int, coalesce(x.reserve_algo, 0), x.pool) > ((p.amm = 'tinyman')::int, coalesce(p.reserve_algo, 0), p.pool))`
+const COLUMNS = sql`p.asset_id, p.pool, p.amm, p.app_id, a.name, a.unit_name, a.decimals, a.total::text as total, a.url, a.creator, a.reserve, a.manager, a."freeze", a.clawback,
+      a.default_frozen, p.reserve_asset::text as reserve_asset, p.reserve_algo,
+      ${wholePrice(sql`p.price`)} as price, ${wholePrice(sql`o.open`)} as price_24h_ago,
+      trim_scale(d.volume / 1000000)::text as volume_24h, d.trades as trades_24h`
+const TAIL = sql`p.first_trade_at, p.last_trade_at, l.launch_id, l.factory_app_id,
+      case when hidden.asset_id is null then g.location end as logo_location, g.verified as logo_verified,
+      case when hidden.asset_id is null then l.image_cid end as launch_image,
+      w.alert_at, w.alert_drop_bps,
+      trim_scale(round(${MARKET_CAP_SQL}, 6))::text as market_cap`
+
+/** The list's query: pool, asset, the last 24 hours, the Qwoop launch; `tr` is the traders memo. */
+export async function marketRows(
+  db: QwoopDb,
+  tr: { ids: string[]; ns: number[] },
+  where: RawBuilder<unknown>,
+  order: RawBuilder<unknown>,
+  limit: number,
+  offset: number,
+): Promise<MarketRow[]> {
+  const r = await sql<MarketRow>`
+    with day as (
+      select asset_id, sum(volume_micro) as volume, sum(buys + sells)::int as trades
+      from qwoop.market_candles where span = '1h' and start_at >= now() - interval '24 hours'
+      group by asset_id
+    ), opened as (
+      select distinct on (asset_id) asset_id, open
+      from qwoop.market_candles where span = '1h' and start_at >= now() - interval '24 hours'
+      order by asset_id, start_at
+    ), traders as (
+      select unnest(${tr.ids}::bigint[]) as asset_id, unnest(${tr.ns}::int[]) as n
+    )
+    select ${COLUMNS}, t.n as traders_24h, ${TAIL}
+    from qwoop.market_pools p
+    left join qwoop.market_assets a on a.asset_id = p.asset_id
+    left join day d on d.asset_id = p.asset_id
+    left join opened o on o.asset_id = p.asset_id
+    left join traders t on t.asset_id = p.asset_id
+    left join qwoop.launches l on l.asset_id = p.asset_id
+    left join qwoop.market_logos g on g.asset_id = p.asset_id
+    left join qwoop.market_pool_watch w on w.pool = p.pool
+    left join lateral (${HIDDEN_SQL}) hidden on true
+    where coalesce(a.deleted, false) = false and ${PRIMARY_POOL} and ${where}
+    order by ${order}
+    limit ${limit} offset ${offset}`.execute(db)
+  return r.rows
+}
+
 /**
- * Results kept for `ttl` ms and shared by everyone who asks meanwhile (the same promise while one is
- * being built). A failed build is not kept; at most 500 entries, the oldest go first.
+ * One token, the row marketRows() gives for `p.asset_id = assetId`, without the whole market: its own
+ * candles of the day (the primary key's range), its count `n` from the shared traders memo, and one
+ * pool's joins. The detail route used marketRows(), which built the day's volume and first open of
+ * every token for it.
  */
-function makeMemo() {
-  const memos = new Map<string, { at: number; value: Promise<unknown> }>()
-  return function memo<T>(key: string, ttl: number, build: () => Promise<T>): Promise<T> {
-    const hit = memos.get(key)
-    if (hit && Date.now() - hit.at < ttl) return hit.value as Promise<T>
-    const value = build()
-    memos.delete(key)
-    memos.set(key, { at: Date.now(), value })
-    value.catch(() => {
-      if (memos.get(key)?.value === value) memos.delete(key)
-    })
-    while (memos.size > 500) memos.delete(memos.keys().next().value!)
-    return value
-  }
+export async function marketTokenRow(db: QwoopDb, n: number | null, assetId: bigint): Promise<MarketRow | undefined> {
+  const r = await sql<MarketRow>`
+    select ${COLUMNS}, ${n}::int as traders_24h, ${TAIL}
+    from qwoop.market_pools p
+    left join qwoop.market_assets a on a.asset_id = p.asset_id
+    left join (
+      select sum(volume_micro) as volume, sum(buys + sells)::int as trades, count(*) as candles
+      from qwoop.market_candles where asset_id = ${assetId} and span = '1h' and start_at >= now() - interval '24 hours'
+    ) d on d.candles > 0
+    left join lateral (
+      select open from qwoop.market_candles where asset_id = ${assetId} and span = '1h' and start_at >= now() - interval '24 hours'
+      order by start_at limit 1
+    ) o on true
+    left join qwoop.launches l on l.asset_id = p.asset_id
+    left join qwoop.market_logos g on g.asset_id = p.asset_id
+    left join qwoop.market_pool_watch w on w.pool = p.pool
+    left join lateral (${HIDDEN_SQL}) hidden on true
+    where p.asset_id = ${assetId} and coalesce(a.deleted, false) = false and ${PRIMARY_POOL}
+    order by coalesce(p.reserve_algo, 0) desc
+    limit 1`.execute(db)
+  return r.rows[0]
+}
+
+/** What the holders route needs of a token's primary pool, asset and launch: no prices, no day, no logo. */
+export const marketHoldersRow = async (db: QwoopDb, assetId: bigint) =>
+  (
+    await sql<{ pool: string; reserve_algo: bigint | null; total: string | null; reserve: string | null; creator: string | null; decimals: number | null; launch_id: bigint | null }>`
+      select p.pool, p.reserve_algo, a.total::text as total, a.reserve, a.creator, a.decimals, l.launch_id
+      from qwoop.market_pools p
+      left join qwoop.market_assets a on a.asset_id = p.asset_id
+      left join qwoop.launches l on l.asset_id = p.asset_id
+      where p.asset_id = ${assetId} and coalesce(a.deleted, false) = false and ${PRIMARY_POOL}
+      order by coalesce(p.reserve_algo, 0) desc
+      limit 1`.execute(db)
+  ).rows[0]
+
+/** A row of the creator-trades feed. */
+export interface CreatorTradeRow {
+  source: 'qwoop' | 'terminal'
+  txid: string
+  event_index: number
+  round: bigint
+  intra_round_offset: number
+  block_time: Date
+  trader: string
+  side: 'buy' | 'sell'
+  phase: string | null
+  algo_micro: bigint
+  tokens: string
+  asset_id: bigint | null
+  name: string | null
+  unit_name: string | null
+  decimals: number | null
+  supply: string | null
+  launch_id: bigint | null
+  factory_app_id: bigint | null
+  held_after: string | null
+}
+
+/**
+ * The creator-trades feed, newest first. Each side picks its own newest `limit` first (the feed's are
+ * among them), so the union and its sort hold at most twice the page; the running holding still sums
+ * each launch's whole history.
+ */
+export async function creatorTrades(db: QwoopDb, q: { limit: number; sinceRound?: bigint | undefined }): Promise<CreatorTradeRow[]> {
+  const since = q.sinceRound !== undefined ? sql`and x.round > ${q.sinceRound}` : sql``
+  const newest = sql`order by x.round desc, x.intra_round_offset desc, x.event_index desc limit ${q.limit}`
+  const r = await sql<CreatorTradeRow>`
+    -- the launches and tokens shown, each checked against the moderation log once (it was once per trade)
+    with launches_shown as materialized (
+      select l.factory_app_id, l.launch_id, l.asset_id, l.name, l.unit_name, l.creator from qwoop.launches l
+      where not ${hiddenAsset(sql`l.asset_id`)}
+    ), tokens_shown as materialized (
+      select a.asset_id, a.name, a.unit_name, a.decimals, a.total, a.creator from qwoop.market_assets a
+      where a.creator is not null and coalesce(a.deleted, false) = false
+        and not exists (select 1 from qwoop.launches l where l.asset_id = a.asset_id)
+        and not ${hiddenAsset(sql`a.asset_id`)}
+        -- anyone can make an ASA and a pool for a few ALGO: a token is followed once it has real liquidity
+        and exists (select 1 from qwoop.market_pools mp where mp.asset_id = a.asset_id and mp.reserve_algo >= ${CREATOR_FEED_MIN_ALGO})
+    )
+    select * from (
+      -- every creator trade of a launch, for the running holding, then the newest of them
+      (select * from (
+        select 'qwoop' as source, t.txid, t.event_index, t.round, t.intra_round_offset, t.block_time, t.trader, t.side, t.phase, t.algo_micro, t.tokens::text as tokens,
+          l.asset_id, l.name, l.unit_name, 6 as decimals, ${QWOOP_SUPPLY.toString()}::text as supply, l.launch_id, l.factory_app_id,
+          (sum(case when t.side = 'buy' then t.tokens else -t.tokens end)
+            over (partition by t.factory_app_id, t.launch_id order by t.round, t.intra_round_offset, t.event_index))::text as held_after
+        from launches_shown l join qwoop.trades t on t.trader = l.creator and t.factory_app_id = l.factory_app_id and t.launch_id = l.launch_id
+      ) x where true ${since} ${newest})
+      union all
+      -- the creator's trades of each followed token (the trader index, not 30 days of every trade)
+      (select x.* from (
+        select 'terminal' as source, t.txid, t.event_index, t.round, t.intra_round_offset, t.block_time, t.trader, t.side, null as phase, t.algo_micro, t.tokens::text as tokens,
+          t.asset_id, a.name, a.unit_name, a.decimals, a.total::text as supply, null::bigint as launch_id, null::bigint as factory_app_id, null::text as held_after
+        from tokens_shown a join qwoop.market_trades t on t.trader = a.creator and t.asset_id = a.asset_id
+      ) x where true ${since} ${newest})
+    ) x
+    ${newest}`.execute(db)
+  return r.rows
 }
 
 export const marketRoutes: FastifyPluginAsync = async (app) => {
@@ -207,7 +341,7 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
   const memo = makeMemo()
   const shared = (ms: number) => app.deps.config.readCacheMs ?? ms
   const { db } = app.deps
-  const gateways = app.deps.config.ipfsGateways && app.deps.config.ipfsGateways.length > 0 ? app.deps.config.ipfsGateways : ['https://ipfs.io', 'https://dweb.link']
+  const gateways = app.deps.config.ipfsGateways && app.deps.config.ipfsGateways.length > 0 ? app.deps.config.ipfsGateways : DEFAULT_IPFS_GATEWAYS
   const inflight = new Map<bigint, Promise<Buffer | null>>()
   let usd: { at: number; value: number | null } = { at: 0, value: null }
   const holdersCache = new Map<bigint, { at: number; body: Promise<{ holders: Holding[]; complete: boolean }> }>()
@@ -292,7 +426,9 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
         if (bytes !== null) {
           try {
             thumb = await makeThumb(bytes)
-          } catch {
+          } catch (e) {
+            // a full decode queue is not a bad logo: nothing is written, the next request tries again
+            if (e instanceof DecodeBusy) throw e
             thumb = null
           }
         }
@@ -311,7 +447,7 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
     const thumb = await logoThumb(assetId)
     if (thumb === null) return reply.code(404).header('cache-control', 'public, max-age=600').send({ error: 'no_logo' })
     // a token's logo rarely changes; a day keeps the CDN in front of the API
-    if (format === 'png') return reply.type('image/png').header('cache-control', 'public, max-age=86400').send(await sharp(thumb).png().toBuffer())
+    if (format === 'png') return reply.type('image/png').header('cache-control', 'public, max-age=86400').send(await pngCopy(`logo:${assetId}`, thumb))
     const small = smallSize(req.query)
     return reply.type('image/webp').header('cache-control', 'public, max-age=86400').send(small === null ? thumb : await smallCopy(`logo:${assetId}`, thumb, small))
   })
@@ -327,50 +463,11 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
         select asset_id::text as asset_id, count(distinct trader)::int as n
         from qwoop.market_trades where block_time >= now() - interval '24 hours'
         group by asset_id`.execute(db)
-      return { ids: r.rows.map((x) => x.asset_id), ns: r.rows.map((x) => x.n) }
+      return { ids: r.rows.map((x) => x.asset_id), ns: r.rows.map((x) => x.n), of: new Map(r.rows.map((x) => [x.asset_id, x.n])) }
     })
 
-  /** One query for the list and the detail: pool, asset, the last 24 hours, the Qwoop launch. */
-  // one row per token: its Tinyman pool, or else its deepest Pact pool (the venue the Terminal trades on)
-  const PRIMARY_POOL = sql`not exists (select 1 from qwoop.market_pools x where x.asset_id = p.asset_id and x.pool <> p.pool
-    and ((x.amm = 'tinyman')::int, coalesce(x.reserve_algo, 0), x.pool) > ((p.amm = 'tinyman')::int, coalesce(p.reserve_algo, 0), p.pool))`
-  const rows = async (where: RawBuilder<unknown>, order: RawBuilder<unknown>, limit: number, offset: number): Promise<MarketRow[]> => {
-    const tr = await traders24h()
-    const r = await sql<MarketRow>`
-      with day as (
-        select asset_id, sum(volume_micro) as volume, sum(buys + sells)::int as trades
-        from qwoop.market_candles where span = '1h' and start_at >= now() - interval '24 hours'
-        group by asset_id
-      ), opened as (
-        select distinct on (asset_id) asset_id, open
-        from qwoop.market_candles where span = '1h' and start_at >= now() - interval '24 hours'
-        order by asset_id, start_at
-      ), traders as (
-        select unnest(${tr.ids}::bigint[]) as asset_id, unnest(${tr.ns}::int[]) as n
-      )
-      select p.asset_id, p.pool, p.amm, p.app_id, a.name, a.unit_name, a.decimals, a.total::text as total, a.url, a.creator, a.reserve, a.manager, a."freeze", a.clawback,
-        a.default_frozen, p.reserve_asset::text as reserve_asset, p.reserve_algo,
-        ${wholePrice(sql`p.price`)} as price, ${wholePrice(sql`o.open`)} as price_24h_ago,
-        trim_scale(d.volume / 1000000)::text as volume_24h, d.trades as trades_24h, t.n as traders_24h,
-        p.first_trade_at, p.last_trade_at, l.launch_id, l.factory_app_id,
-        case when hidden.asset_id is null then g.location end as logo_location, g.verified as logo_verified,
-        case when hidden.asset_id is null then l.image_cid end as launch_image,
-        w.alert_at, w.alert_drop_bps,
-        trim_scale(round(${MARKET_CAP_SQL}, 6))::text as market_cap
-      from qwoop.market_pools p
-      left join qwoop.market_assets a on a.asset_id = p.asset_id
-      left join day d on d.asset_id = p.asset_id
-      left join opened o on o.asset_id = p.asset_id
-      left join traders t on t.asset_id = p.asset_id
-      left join qwoop.launches l on l.asset_id = p.asset_id
-      left join qwoop.market_logos g on g.asset_id = p.asset_id
-      left join qwoop.market_pool_watch w on w.pool = p.pool
-      left join lateral (${HIDDEN_SQL}) hidden on true
-      where coalesce(a.deleted, false) = false and ${PRIMARY_POOL} and ${where}
-      order by ${order}
-      limit ${limit} offset ${offset}`.execute(db)
-    return r.rows
-  }
+  const rows = async (where: RawBuilder<unknown>, order: RawBuilder<unknown>, limit: number, offset: number) => marketRows(db, await traders24h(), where, order, limit, offset)
+  const tokenRow = async (assetId: bigint) => marketTokenRow(db, (await traders24h()).of.get(assetId.toString()) ?? null, assetId)
 
   // USD per ALGO alone, for the pages that show ALGO numbers in dollars (market caps, burns)
   app.get('/market/algo-usd', async (_req, reply) => {
@@ -420,7 +517,7 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
     // the links are read on every request, outside the memo: a creator who just saved them sees them at once
     const [body, links] = await Promise.all([
       memo(`token:${assetId}`, shared(3_000), async () => {
-        const [[r], usd, alarm] = await Promise.all([rows(sql`p.asset_id = ${assetId}`, sql`coalesce(p.reserve_algo, 0) desc`, 1, 0), algoUsd(), tinymanAlarm(db)])
+        const [r, usd, alarm] = await Promise.all([tokenRow(assetId), algoUsd(), tinymanAlarm(db)])
         return r === undefined ? null : { token: view(r), algoUsd: usd, alarm }
       }),
       readTokenLinks(db, assetId),
@@ -456,37 +553,12 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
   // trades) and every other Terminal token (Tinyman and Pact, kept 30 days). It is the creator wallet
   // the chain names: a creator can always trade from another wallet, and this cannot see that.
   // For a Qwoop launch, heldAfter is what the creator wallet bought minus what it sold, after this trade.
-  // a heavy read (a window over every creator trade, unioned with 30 days of Terminal trades): kept 5 s per
-  // query and rate limited on its own, so varying the query cannot keep the small database pool busy
+  // kept 5 s per query and rate limited on its own, so varying the query cannot keep the small database pool busy
   app.get('/creator-trades', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
     const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(50), sinceRound: uint.optional() }).parse(req.query)
     cache(reply, 5)
     return memo(`creator-trades:${q.limit}:${q.sinceRound ?? ''}`, shared(5_000), async () => {
-    const r = await sql<{
-      source: 'qwoop' | 'terminal'; txid: string; event_index: number; round: bigint; intra_round_offset: number; block_time: Date; trader: string; side: 'buy' | 'sell'
-      phase: string | null; algo_micro: bigint; tokens: string; asset_id: bigint | null; name: string | null; unit_name: string | null; decimals: number | null
-      supply: string | null; launch_id: bigint | null; factory_app_id: bigint | null; held_after: string | null
-    }>`
-      select * from (
-        select 'qwoop' as source, t.txid, t.event_index, t.round, t.intra_round_offset, t.block_time, t.trader, t.side, t.phase, t.algo_micro, t.tokens::text as tokens,
-          l.asset_id, l.name, l.unit_name, 6 as decimals, ${QWOOP_SUPPLY.toString()}::text as supply, l.launch_id, l.factory_app_id,
-          (sum(case when t.side = 'buy' then t.tokens else -t.tokens end)
-            over (partition by t.factory_app_id, t.launch_id order by t.round, t.intra_round_offset, t.event_index))::text as held_after
-        from qwoop.trades t join qwoop.launches l on l.factory_app_id = t.factory_app_id and l.launch_id = t.launch_id
-        where t.trader = l.creator and not ${hiddenAsset(sql`l.asset_id`)}
-        union all
-        select 'terminal', t.txid, t.event_index, t.round, t.intra_round_offset, t.block_time, t.trader, t.side, null, t.algo_micro, t.tokens::text,
-          t.asset_id, a.name, a.unit_name, a.decimals, a.total::text, null, null, null
-        from qwoop.market_trades t join qwoop.market_assets a on a.asset_id = t.asset_id
-        where t.trader = a.creator and coalesce(a.deleted, false) = false
-          and not exists (select 1 from qwoop.launches l where l.asset_id = t.asset_id)
-          and not ${hiddenAsset(sql`t.asset_id`)}
-          -- anyone can make an ASA and a pool for a few ALGO: a token is followed once it has real liquidity
-          and exists (select 1 from qwoop.market_pools mp where mp.asset_id = t.asset_id and mp.reserve_algo >= ${CREATOR_FEED_MIN_ALGO})
-      ) x
-      ${q.sinceRound !== undefined ? sql`where x.round > ${q.sinceRound}` : sql``}
-      order by x.round desc, x.intra_round_offset desc, x.event_index desc
-      limit ${q.limit}`.execute(db)
+    const r = { rows: await creatorTrades(db, q) }
     return {
       trades: r.rows.map((t) => ({
         source: t.source, txid: t.txid, eventIndex: t.event_index, round: t.round, offset: t.intra_round_offset, time: Math.floor(t.block_time.getTime() / 1000),
@@ -501,7 +573,7 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
   // each read that misses the cache costs up to 14 indexer pages: a tighter limit than the API's
   app.get('/market/tokens/:assetId/holders', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
     const { assetId } = z.object({ assetId: uint }).parse(req.params)
-    const [r] = await rows(sql`p.asset_id = ${assetId}`, sql`coalesce(p.reserve_algo, 0) desc`, 1, 0)
+    const r = await marketHoldersRow(db, assetId)
     if (r === undefined) return notFound(reply)
     if (r.total === null) return reply.code(503).send({ error: 'not_read_yet', message: 'The asset parameters are being read: try again in a minute.' })
     if (r.launch_id === null && (r.reserve_algo ?? 0n) < HOLDERS_MIN_ALGO)

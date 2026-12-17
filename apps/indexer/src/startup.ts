@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { type AppReader, type RetryOptions, checkAppApproval, isNotFound, withRetry } from '@qwoop/market'
 import type algosdk from 'algosdk'
 import { FACTORY_KINDS, type FactoryVersion } from './factories.js'
 
@@ -65,15 +66,10 @@ export function startupProblems(f: StartupFacts): string[] {
   return problems
 }
 
-const isNotFound = (e: unknown) => {
-  const o = e as { status?: unknown; response?: { status?: unknown } } | null
-  return Number(o?.response?.status ?? o?.status) === 404
-}
-
-/** The app's approval program, or null when the node says there is no such app (any other error is thrown). */
-async function approvalOf(algod: algosdk.Algodv2, appId: bigint): Promise<Uint8Array | null> {
+/** The app's approval program, or null when the node says there is no such app (any other error is retried with `retry`, then thrown). */
+async function approvalOf(algod: Pick<algosdk.Algodv2, 'getApplicationByID'>, appId: bigint, retry?: RetryOptions): Promise<Uint8Array | null> {
   try {
-    const app = await algod.getApplicationByID(appId).do()
+    const app = await (retry !== undefined ? withRetry(() => algod.getApplicationByID(appId).do(), retry) : algod.getApplicationByID(appId).do())
     return app.params?.approvalProgram ?? null
   } catch (e) {
     if (isNotFound(e)) return null
@@ -81,20 +77,42 @@ async function approvalOf(algod: algosdk.Algodv2, appId: bigint): Promise<Uint8A
   }
 }
 
-/** Reads the facts from the node: two algod requests plus one per factory, once at start. */
+/**
+ * Reads the facts from the node: two algod requests plus one per factory, once at start. With `retry`
+ * each read is tried again on anything but a 404 (withRetry), so a rate limit or a 5xx from the node
+ * during a redeploy does not stop the process.
+ */
 export async function readStartupFacts(
-  algod: algosdk.Algodv2,
-  o: { expectedGenesisHash?: string | undefined; factoryAppIds: readonly bigint[]; tinymanAppId: bigint; known?: StartupFacts['known'] },
+  algod: Pick<algosdk.Algodv2, 'getTransactionParams' | 'getApplicationByID'>,
+  o: { expectedGenesisHash?: string | undefined; factoryAppIds: readonly bigint[]; tinymanAppId: bigint; known?: StartupFacts['known']; retry?: RetryOptions },
 ): Promise<StartupFacts> {
-  const params = await algod.getTransactionParams().do()
+  const params = await (o.retry !== undefined ? withRetry(() => algod.getTransactionParams().do(), o.retry) : algod.getTransactionParams().do())
   const factories: { appId: bigint; approval: Uint8Array | null }[] = []
-  for (const appId of o.factoryAppIds) factories.push({ appId, approval: await approvalOf(algod, appId) })
+  for (const appId of o.factoryAppIds) factories.push({ appId, approval: await approvalOf(algod, appId, o.retry) })
   return {
     expectedGenesisHash: o.expectedGenesisHash,
     nodeGenesisHash: params.genesisHash ?? new Uint8Array(),
     factories,
     known: o.known ?? builtFactoryApprovals(),
     tinymanAppId: o.tinymanAppId,
-    tinymanExists: (await approvalOf(algod, o.tinymanAppId)) !== null,
+    tinymanExists: (await approvalOf(algod, o.tinymanAppId, o.retry)) !== null,
   }
+}
+
+/**
+ * What is wrong with an app id set for one of this build's contracts (the locker, the second buyback,
+ * the second rewards app, the orders app), in words; null when the app runs that contract's code (its
+ * ARC-56 byteCode.approval). Any app can log what looks like that contract's events or answer its
+ * readonly methods, and the keepers pay fees to what they call: they must never act on a lookalike.
+ * `what` names it in the reason, as `locker 123 (QWOOP_LOCKER_APP_ID)`; `artifact` is the contract's
+ * name. Not retried here (the start wraps it in withRetry); a node error other than a 404 is thrown.
+ */
+export async function appProblem(algod: AppReader, appId: bigint, approvalBase64: string, what: string, artifact: string): Promise<string | null> {
+  try {
+    if (await checkAppApproval(algod, appId, approvalBase64)) return null
+  } catch (e) {
+    if (isNotFound(e)) return `the ${what} does not exist on this node's network`
+    throw e
+  }
+  return `the ${what} runs other code than this build's ${artifact} artifact`
 }

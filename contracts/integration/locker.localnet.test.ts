@@ -2,6 +2,8 @@ import { AlgorandClient, Config, algo, microAlgo } from '@algorandfoundation/alg
 import { nullLogger } from '@algorandfoundation/algokit-utils/types/logging'
 import algosdk from 'algosdk'
 import fc from 'fast-check'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { QwoopLockerClient } from '../clients/QwoopLockerClient'
 import type { Signer } from '../deploy/deploy'
@@ -11,7 +13,8 @@ import { eventLogs, u64 } from './helpers'
 /**
  * QwoopLocker on a real chain (AlgoKit LocalNet), deployed by deploy/locker.ts (the code the deploy
  * script runs), with real ASAs: the happy paths, the attacks, the exact MBR accounting, the
- * clawback / freeze caveats, and random lock / withdraw / extend sequences checked against a model.
+ * refused ASAs (clawback, frozen by default) and the L1 theft they close, the freeze / opt-out
+ * caveats, and random lock / withdraw / extend sequences checked against a model.
  *
  * LocalNet may be shared with other test runs: the time checks keep wide margins around every
  * unlock time, and the clock only ever jumps forward by minutes.
@@ -189,7 +192,7 @@ describe('QwoopLocker deploy, on LocalNet', () => {
 
   it('holds only its account MBR, names its version and quotes the real costs', async () => {
     await expectAppAlgo(locker, 0, 0)
-    expect((await locker.send.version()).return).toBe('qwoop-locker/1')
+    expect((await locker.send.version()).return).toBe('qwoop-locker/2')
     expect((await locker.send.lockBoxMbr()).return).toBe(LOCK_BOX_MBR)
     expect((await locker.send.optInCost()).return).toBe(OPT_IN_COST)
     expect(await locker.state.global.lockCount()).toBe(0n)
@@ -443,11 +446,14 @@ describe('QwoopLocker attacks, on LocalNet', () => {
     await expect(lockRaw(locker, { sender: mallory, asset, unlockAt: await later(), axfer })).rejects.toThrow(/tokens must come from the caller/)
   })
 
-  it('lock with a clawback transfer of someone else\'s tokens: refused', async () => {
+  it('lock with a clawback transfer of someone else\'s tokens: refused (the ASA cannot even be opted in)', async () => {
     // mallory issues an ASA with herself as clawback, alice holds some; mallory tries to lock alice's tokens as her own
     const clawAsa = await createAsa(mallory, { clawback: true })
     await give(mallory, alice, clawAsa, 1_000n)
-    await lockTokens(algorand, locker, { owner: mallory, asset: clawAsa, amount: 1n, unlockAt: await later(), note: note('claw setup') })
+    await expect(lockTokens(algorand, locker, { owner: mallory, asset: clawAsa, amount: 1n, unlockAt: await later(), note: note('claw setup') })).rejects.toThrow(
+      /asset has a clawback address: refused/,
+    )
+    // the clawback transfer into the locker fails on its own: the locker never opted in
     const axfer = algorand.createTransaction.assetTransfer({
       sender: mallory,
       receiver: locker.appAddress,
@@ -455,8 +461,40 @@ describe('QwoopLocker attacks, on LocalNet', () => {
       amount: 1_000n,
       clawbackTarget: alice,
     })
-    await expect(lockRaw(locker, { sender: mallory, asset: clawAsa, unlockAt: await later(), axfer })).rejects.toThrow(/no clawback transfer/)
+    await expect(lockRaw(locker, { sender: mallory, asset: clawAsa, unlockAt: await later(), axfer })).rejects.toThrow()
     expect(await holding(alice, clawAsa)).toBe(1_000n)
+    // the contract's own 'no clawback transfer' check is covered by the unit tests
+  })
+
+  it('an app call that rekeys the caller: refused on lock, withdraw, extend and optIn', async () => {
+    const at = await later()
+    const rekey = { rekeyTo: accomplice }
+    const call = { sender: mallory, staticFee: microAlgo(LOCKER_FEES.lock), populateAppCallResources: true, ...rekey }
+    await expect(
+      locker.send.lock({
+        ...call,
+        args: {
+          axfer: algorand.createTransaction.assetTransfer({ sender: mallory, receiver: locker.appAddress, assetId: asset, amount: 10n, note: note('rk') }),
+          pay: algorand.createTransaction.payment({ sender: mallory, receiver: locker.appAddress, amount: microAlgo(LOCK_BOX_MBR), note: note('rk') }),
+          unlockAt: at,
+        },
+        note: note('rk-lock'),
+      }),
+    ).rejects.toThrow(/no rekey/)
+    const id = await lockTokens(algorand, locker, { owner: mallory, asset, amount: 10n, unlockAt: at, note: note('rk-own') })
+    await expect(locker.send.extend({ ...call, args: { id, newUnlockAt: at + 60n }, note: note('rk-ext') })).rejects.toThrow(/no rekey/)
+    await expect(locker.send.withdraw({ ...call, staticFee: microAlgo(LOCKER_FEES.withdraw), args: { id }, note: note('rk-wd') })).rejects.toThrow(/no rekey/)
+    const fresh = await createAsa(issuer)
+    await expect(
+      locker.send.optIn({
+        ...call,
+        staticFee: microAlgo(LOCKER_FEES.optIn),
+        args: { pay: algorand.createTransaction.payment({ sender: mallory, receiver: locker.appAddress, amount: microAlgo(OPT_IN_COST), note: note('rk') }), asset: fresh },
+        note: note('rk-oi'),
+      }),
+    ).rejects.toThrow(/no rekey/)
+    expect((await acct(mallory)).authAddr).toBeUndefined()
+    expect((await getLock(locker, id)).unlockAt).toBe(at)
   })
 
   it('lock with close-to or rekey on the transfer or the payment: refused', async () => {
@@ -700,30 +738,41 @@ describe('QwoopLocker caveats, on LocalNet (as documented in the contract header
     bob = await funded()
   })
 
-  it('CLAWBACK: the issuer can claw locked tokens back; the last withdrawals then fail until tokens return', async () => {
+  it('CLAWBACK cleared before the first lock: accepted, and the clawback can never come back', async () => {
     const asa = await createAsa(issuer, { clawback: true })
     await give(issuer, alice, asa, 1_000n)
-    await give(issuer, bob, asa, 500n)
-    const unlockAt = (await latest()) + 600n
-    const a = await lockTokens(algorand, locker, { owner: alice, asset: asa, amount: 1_000n, unlockAt, note: note() })
-    const b = await lockTokens(algorand, locker, { owner: bob, asset: asa, amount: 500n, unlockAt, note: note() })
-
-    // the issuer claws 700 out of the locker, before the unlock time: nothing stops it
-    await algorand.send.assetTransfer({ sender: issuer, receiver: issuer, assetId: asa, amount: 700n, clawbackTarget: locker.appAddress, note: note('claw') })
-    expect(await holding(locker.appAddress, asa)).toBe(800n)
-    expect(await total(locker, asa)).toBe(1_500n)
-
-    await reach(unlockAt)
-    // bob's 500 still fit; alice's 1,000 no longer do
-    await withdrawLock(locker, { owner: bob, id: b, note: note() })
-    expect(await holding(bob, asa)).toBe(500n)
-    await expect(withdrawLock(locker, { owner: alice, id: a, note: note() })).rejects.toThrow()
-    expect((await getLock(locker, a)).amount).toBe(1_000n)
-    // the lock stays intact: once the tokens are back, alice withdraws
-    await algorand.send.assetTransfer({ sender: issuer, receiver: locker.appAddress, assetId: asa, amount: 700n, note: note('return') })
-    await withdrawLock(locker, { owner: alice, id: a, note: note() })
+    const at = (await latest()) + 600n
+    await expect(lockTokens(algorand, locker, { owner: alice, asset: asa, amount: 1_000n, unlockAt: at, note: note() })).rejects.toThrow(/clawback address: refused/)
+    // the issuer clears the clawback (and keeps the manager): the token can be locked from now on
+    await algorand.send.assetConfig({ sender: issuer, assetId: asa, manager: issuer, note: note('clear') })
+    expect((await algorand.asset.getById(asa)).clawback).toBeUndefined()
+    const id = await lockTokens(algorand, locker, { owner: alice, asset: asa, amount: 1_000n, unlockAt: at, note: note() })
+    // the manager cannot set a clawback again: the protocol accepts the reconfiguration but keeps a
+    // cleared role cleared, so nobody can ever reach into the lock
+    await algorand.send.assetConfig({ sender: issuer, assetId: asa, manager: issuer, clawback: issuer, note: note('re-set') })
+    expect((await algorand.asset.getById(asa)).clawback).toBeUndefined()
+    await expect(
+      algorand.send.assetTransfer({ sender: issuer, receiver: issuer, assetId: asa, amount: 1n, clawbackTarget: locker.appAddress, note: note('claw') }),
+    ).rejects.toThrow()
+    await reach(at)
+    await withdrawLock(locker, { owner: alice, id, note: note() })
     expect(await holding(alice, asa)).toBe(1_000n)
-    expect(await total(locker, asa)).toBe(0n)
+  })
+
+  it('DEFAULT FROZEN: an ASA frozen by default is refused at optIn, with or without a freeze address', async () => {
+    for (const freeze of [true, false]) {
+      const asa = await createAsa(issuer, { defaultFrozen: true, freeze })
+      await expect(
+        locker.send.optIn({
+          sender: alice,
+          args: { pay: algorand.createTransaction.payment({ sender: alice, receiver: locker.appAddress, amount: microAlgo(OPT_IN_COST), note: note('df') }), asset: asa },
+          staticFee: microAlgo(LOCKER_FEES.optIn),
+          populateAppCallResources: true,
+          note: note('df-optin'),
+        }),
+      ).rejects.toThrow(/frozen by default: refused/)
+      expect((await locker.send.isOptedIn({ args: { asset: asa } })).return).toBe(false)
+    }
   })
 
   it('FREEZE: a frozen locker holding blocks withdraw until unfrozen; so does a frozen owner holding', async () => {
@@ -774,6 +823,99 @@ describe('QwoopLocker caveats, on LocalNet (as documented in the contract header
   })
 })
 
+// ------------------------------------------------------------ finding L1: clawback-then-clear theft
+
+/**
+ * Security review 16 Dec (review notes of 16 Dec, L1), step by step. Version 1 of the locker
+ * (the TEAL of commit d41a902, the code of the testnet app 781582293) lets an issuer with a clawback
+ * steal tokens other users lock later; version 2 refuses the ASA at the first step.
+ */
+describe('QwoopLocker finding L1 (clawback, then clear), on LocalNet', () => {
+  const V1_TESTNET_CODE = 'c73631fed4447a872dcb09390f699221c6859ff3eedb80f757bea49e68c0b5ee'
+  const fixture = (part: 'approval' | 'clear') => readFileSync(new URL(`./fixtures/QwoopLocker.v1.${part}.teal`, import.meta.url), 'utf8')
+
+  /** Deploys version 1 from its TEAL (same ABI as version 2) and funds its account MBR. */
+  async function deployV1(): Promise<QwoopLockerClient> {
+    const compiled = await algod.compile(fixture('approval')).do()
+    expect(createHash('sha256').update(Buffer.from(compiled.result, 'base64')).digest('hex')).toBe(V1_TESTNET_CODE)
+    const r = await algorand.send.appCreate({
+      sender: deployer,
+      approvalProgram: fixture('approval'),
+      clearStateProgram: fixture('clear'),
+      schema: { globalInts: 2, globalByteSlices: 0, localInts: 0, localByteSlices: 0 },
+      note: note('deploy v1'),
+    })
+    const v1 = algorand.client.getTypedAppClientById(QwoopLockerClient, { appId: r.appId, defaultSender: deployer })
+    await algorand.send.payment({ sender: deployer, receiver: v1.appAddress, amount: microAlgo(APP_ACCOUNT_MBR), note: note('fund v1') })
+    expect((await v1.send.version()).return).toBe('qwoop-locker/1')
+    return v1
+  }
+
+  /** The attack: mallory issues an ASA with a clawback, alice buys some. Returns what mallory ends with. */
+  async function attack(locker: QwoopLockerClient) {
+    const mallory = await funded()
+    const alice = await funded()
+    const asa = await createAsa(mallory, { clawback: true })
+    await give(mallory, alice, asa, 1_000n)
+    const start = await holding(mallory, asa)
+
+    // 1. mallory locks 1,000 of her own tokens, unlocking soon
+    const soon = (await latest()) + 300n
+    const malloryLock = await lockTokens(algorand, locker, { owner: mallory, asset: asa, amount: 1_000n, unlockAt: soon, note: note('L1 lock') })
+    // 2. she claws them straight back out of the locker: her lock stays recorded
+    await algorand.send.assetTransfer({ sender: mallory, receiver: mallory, assetId: asa, amount: 1_000n, clawbackTarget: locker.appAddress, note: note('L1 claw') })
+    expect(await holding(locker.appAddress, asa)).toBe(0n)
+    expect(await total(locker, asa)).toBe(1_000n)
+    // 3. she clears the clawback: the token now looks clean to anyone who checks
+    await algorand.send.assetConfig({ sender: mallory, assetId: asa, manager: mallory, note: note('L1 clear') })
+    expect((await algorand.asset.getById(asa)).clawback).toBeUndefined()
+    // 4. alice locks her 1,000 for a year
+    const year = (await latest()) + 365n * 86_400n
+    const aliceLock = await lockTokens(algorand, locker, { owner: alice, asset: asa, amount: 1_000n, unlockAt: year, note: note('L1 victim') })
+    // 5. mallory's lock unlocks; she withdraws it: the tokens that come out are alice's
+    await reach(soon)
+    await withdrawLock(locker, { owner: mallory, id: malloryLock, note: note('L1 withdraw') })
+    return { asa, start, end: await holding(mallory, asa), lockerHolds: await holding(locker.appAddress, asa), aliceLock, aliceRecord: await getLock(locker, aliceLock) }
+  }
+
+  it('version 1 (testnet 781582293): the issuer ends with the tokens alice locked, and alice\'s lock is empty', async () => {
+    const v1 = await deployV1()
+    const r = await attack(v1)
+    // mallory has her 1,000 back (clawed) plus alice's 1,000
+    expect(r.end - r.start).toBe(1_000n)
+    expect(r.lockerHolds).toBe(0n)
+    // alice's lock is still recorded, for 1,000 the locker no longer holds: it can never be withdrawn
+    expect(r.aliceRecord.amount).toBe(1_000n)
+    expect(await total(v1, r.asa)).toBe(1_000n)
+  })
+
+  it('version 2: refused at step 1, the optIn of an ASA with a clawback; the attack cannot start', async () => {
+    const v2 = await deployLocker(algorand, { deployer, note: note('deploy v2') })
+    await expect(attack(v2)).rejects.toThrow(/asset has a clawback address: refused/)
+  })
+
+  it('version 2: clearing the clawback first does not help the issuer (no clawback, nothing to claw)', async () => {
+    const v2 = await deployLocker(algorand, { deployer, note: note('deploy v2') })
+    const mallory = await funded()
+    const alice = await funded()
+    const asa = await createAsa(mallory, { clawback: true })
+    await give(mallory, alice, asa, 1_000n)
+    await algorand.send.assetConfig({ sender: mallory, assetId: asa, manager: mallory, note: note('clear first') })
+    const soon = (await latest()) + 300n
+    const m = await lockTokens(algorand, v2, { owner: mallory, asset: asa, amount: 1_000n, unlockAt: soon, note: note() })
+    await expect(
+      algorand.send.assetTransfer({ sender: mallory, receiver: mallory, assetId: asa, amount: 1_000n, clawbackTarget: v2.appAddress, note: note('claw') }),
+    ).rejects.toThrow()
+    const a = await lockTokens(algorand, v2, { owner: alice, asset: asa, amount: 1_000n, unlockAt: (await latest()) + 86_400n, note: note() })
+    await reach(soon)
+    await withdrawLock(v2, { owner: mallory, id: m, note: note() })
+    // mallory got exactly her own 1,000 back; alice's 1,000 are still in the locker, under her lock
+    expect(await holding(v2.appAddress, asa)).toBe(1_000n)
+    expect(await total(v2, asa)).toBe(1_000n)
+    expect((await getLock(v2, a)).amount).toBe(1_000n)
+  })
+})
+
 // ------------------------------------------------------------ property: random sequences
 
 describe('QwoopLocker random sequences against a model, on LocalNet', () => {
@@ -799,7 +941,7 @@ describe('QwoopLocker random sequences against a model, on LocalNet', () => {
       const locker = await deployLocker(algorand, { deployer, note: note(`deploy ${seed}`) })
       const issuer = await funded()
       const people = [await funded(), await funded(), await funded()]
-      const assets = [await createAsa(issuer), await createAsa(issuer), await createAsa(issuer, { clawback: true })]
+      const assets = [await createAsa(issuer), await createAsa(issuer), await createAsa(issuer, { freeze: true })]
       const START = 100_000_000n
       for (const p of people) for (const a of assets) await give(issuer, p, a, START)
 

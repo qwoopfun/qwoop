@@ -9,15 +9,16 @@ import { QwoopOrdersFactory, type QwoopOrdersClient } from '../../../contracts/c
 import { type Signer, deployTinymanLocal } from '../../../contracts/deploy/deploy'
 import { checkOrdersGroup, ordersIntent } from '../../web/lib/ordersGuard'
 import { buildApp } from '../src/app.js'
-import { PROTOCOL_PLACE_COST } from '../src/orders.js'
+import { PROTOCOL_OPT_IN_COST, PROTOCOL_PLACE_COST } from '../src/orders.js'
 import { Sponsor } from '../src/sponsor.js'
 
 /**
- * Limit orders through the API on LocalNet: QwoopOrders and the Tinyman v2 mainnet bytecode deployed
- * here, the API building the placeOrder / cancelOrder groups (the fee sponsor paying them), every
- * group checked by the browser's own guard (apps/web/lib/ordersGuard.ts) before it is signed, and the
- * open-order reads on top, straight from the contract's boxes. The refusals a user meets most get a
- * plain answer before anything is simulated.
+ * Limit orders through the API on LocalNet: QwoopOrders (qwoop-orders/2) and the Tinyman v2 mainnet
+ * bytecode deployed here, the API building the placeOrder / cancelOrder groups (the fee sponsor paying
+ * them), every group checked by the browser's own guard (apps/web/lib/ordersGuard.ts) before it is
+ * signed, and the open-order reads on top, straight from the contract's boxes. The first order on a
+ * token carries the user's 0.1 ALGO for the contract's opt-in (no reserve since v2). The refusals a
+ * user meets most get a plain answer before anything is simulated.
  *
  * Run: npx vitest run test/orders.localnet.test.ts (in apps/api; LocalNet up, the test database on 54329)
  */
@@ -84,6 +85,11 @@ async function refused(method: string, who: algosdk.Account, body: Json): Promis
   return String(q.body.message)
 }
 const balance = async (a: algosdk.Account) => (await algorand.account.getInformation(a.addr)).balance.microAlgo
+/** The orders app's ALGO above its minimum balance. */
+const free = async () => {
+  const i = await algorand.account.getInformation(orders.appAddress)
+  return i.balance.microAlgo - i.minBalance.microAlgo
+}
 const tokens = async (a: string | algosdk.Address, id: bigint) => (await algorand.asset.getAccountInformation(a, id)).balance
 const optedIn = async (a: algosdk.Account, id: bigint) => algorand.asset.getAccountInformation(a.addr, id).then(() => true, () => false)
 const latest = async () => {
@@ -138,8 +144,8 @@ beforeAll(async () => {
       note: 'qwoop:orders:1',
     })
   ).appClient
-  // the app's own minimum balance and the opt-in reserve; it holds no token yet: the first order of each opts it in
-  await algorand.send.payment({ sender: deployer, receiver: orders.appAddress, amount: algo(5.1), note: note() })
+  // the app's own minimum balance only (qwoop-orders/2 has no reserve); it holds no token yet: the first order on each pays its opt-in
+  await algorand.send.payment({ sender: deployer, receiver: orders.appAddress, amount: algo(0.1), note: note() })
 
   const sponsorAcct = await wallet(algo(10).microAlgo)
   const sponsor = new Sponsor(db, algorand, { addr: sponsorAcct.addr, sign: (t) => t.signTxn(sponsorAcct.sk) }, { nonTradePerAddressDaily: 20 })
@@ -170,9 +176,11 @@ describe('limit orders through the API', () => {
     expect(String(c.appId)).toBe(orders.appId.toString())
     expect(String(c.placeCost)).toBe(PROTOCOL_PLACE_COST.toString())
     expect(BigInt(String(c.placeCost))).toBe((await orders.send.placeCost({ sender: deployer, args: [] })).return)
+    expect(String(c.optInCost)).toBe(PROTOCOL_OPT_IN_COST.toString())
+    expect(BigInt(String(c.optInCost))).toBe((await orders.send.optInCost({ sender: deployer, args: [] })).return)
   })
 
-  it('places a first limit buy with the owner opt-in and the contract opt-in in the group, checked by the browser guard', async () => {
+  it('places a first limit buy with the owner opt-in and the contract opt-in (paid by alice) in the group, checked by the browser guard', async () => {
     alice = await wallet(algo(100).microAlgo)
     bob = await wallet(algo(10).microAlgo)
     await algorand.send.assetOptIn({ sender: bob.addr, signer: signerOf(bob), assetId: token, note: note() })
@@ -180,18 +188,27 @@ describe('limit orders through the API', () => {
     expect(await optedIn(alice, token)).toBe(false)
     expiresAt = (await latest()) + 7 * DAY
     const before = await balance(alice)
+    const appFree = await free()
     // 10 ALGO for at least 900,000 tokens: 0.0000111 ALGO a token, above the pool's 0.00001
     const body = { assetId: token.toString(), side: 'buy', amountIn: '10000000', minOut: '900000000000', expiresAt: String(expiresAt) }
     const { q, s } = await run('placeOrder', alice, body)
     const t = decoded(q)
     expect(t[0]!.type).toBe(algosdk.TransactionType.axfer) // alice's opt-in
+    // alice's 0.1 ALGO right before the contract's optIn, then the order's payment and placeBuy
+    expect(t[1]!.type).toBe(algosdk.TransactionType.pay)
+    expect(t[1]!.payment!.amount).toBe(PROTOCOL_OPT_IN_COST)
+    expect(t[1]!.payment!.receiver.toString()).toBe(orders.appAddress.toString())
     expect(t.filter((x) => x.type === algosdk.TransactionType.appl).length).toBe(2) // the contract's optIn and placeBuy
+    // the build answer says what the opt-in costs, for the site to show
+    expect(String(q.contractOptInMicro)).toBe(PROTOCOL_OPT_IN_COST.toString())
     expect(s.state).toBe('confirmed')
     buyId = BigInt(String(s.result))
     expect(await optedIn(alice, token)).toBe(true)
-    // sponsored: alice paid only the order (10 ALGO + its deposit)
+    // sponsored: alice paid the order (10 ALGO + its deposit), the contract's opt-in and her own holding's minimum stays hers
     expect(q.sponsored).toBe(true)
-    expect(before - (await balance(alice))).toBe(10_000_000n + PROTOCOL_PLACE_COST)
+    expect(before - (await balance(alice))).toBe(10_000_000n + PROTOCOL_PLACE_COST + PROTOCOL_OPT_IN_COST)
+    // the app's free ALGO grew by the order's funds only: the opt-in's 0.1 ALGO went into its new minimum balance
+    expect((await free()) - appFree).toBe(10_000_000n + 10_000n)
     const rec = (await orders.send.getOrder({ sender: deployer, args: [buyId] })).return!
     expect(rec.owner).toBe(alice.addr.toString())
     expect(rec.minOut).toBe(900_000_000_000n)
@@ -203,6 +220,8 @@ describe('limit orders through the API', () => {
     const held = await tokens(bob.addr, token)
     const { q, s } = await run('placeOrder', bob, body)
     expect(decoded(q).filter((x) => x.type === algosdk.TransactionType.appl).length).toBe(1)
+    expect(decoded(q).filter((x) => x.type === algosdk.TransactionType.pay && x.payment!.amount === PROTOCOL_OPT_IN_COST).length).toBe(0)
+    expect(q.contractOptInMicro).toBeUndefined()
     sellId = BigInt(String(s.result))
     expect(sellId).toBe(buyId + 1n)
     expect(held - (await tokens(bob.addr, token))).toBe(200_000_000_000n)
@@ -262,6 +281,50 @@ describe('limit orders through the API', () => {
     const { q } = await run('cancelOrder', carol, { orderId: id, assetId: token.toString() })
     expect(decoded(q)[0]!.type).toBe(algosdk.TransactionType.axfer)
     expect(await tokens(carol.addr, token)).toBe(200_000_000_000n)
+  })
+
+  it('a first limit sell on a token pays the contract opt-in too; a tampered opt-in payment is refused by the guard', async () => {
+    const erin = await wallet(algo(10).microAlgo)
+    const fresh = (await algorand.send.assetCreate({ sender: deployer, total: 10n ** 15n, decimals: 6, unitName: 'FRS', note: note() })).assetId
+    await makePool(deployer, fresh, 10n ** 12n, algo(1_000).microAlgo)
+    await algorand.send.assetOptIn({ sender: erin.addr, signer: signerOf(erin), assetId: fresh, note: note() })
+    await algorand.send.assetTransfer({ sender: deployer, receiver: erin.addr, assetId: fresh, amount: 10n ** 9n, note: note() })
+    const body = { assetId: fresh.toString(), side: 'sell', amountIn: '1000000000', minOut: '50000000', expiresAt: String((await latest()) + DAY) }
+
+    // what a compromised API could try: 0.2 ALGO for the opt-in; the guard says no before the wallet opens
+    const q = await post('/v1/tx/placeOrder', { sender: erin.addr.toString(), ...body })
+    expect(q.status, JSON.stringify(q.body)).toBe(200)
+    const txns = decoded(q.body)
+    expect(txns[0]!.type).toBe(algosdk.TransactionType.pay)
+    expect(txns[0]!.payment!.amount).toBe(PROTOCOL_OPT_IN_COST)
+    // the same group with the opt-in's payment doubled, grouped again (a group id over the new bytes)
+    const rebuilt = txns.map((t) => {
+      const o = algosdk.decodeUnsignedTransaction(algosdk.encodeUnsignedTransaction(t))
+      Reflect.deleteProperty(o, 'group')
+      return o
+    })
+    rebuilt[0] = algosdk.makePaymentTxnWithSuggestedParamsFromObject({
+      sender: erin.addr,
+      receiver: orders.appAddress,
+      amount: 2n * PROTOCOL_OPT_IN_COST,
+      suggestedParams: { fee: rebuilt[0]!.fee, flatFee: true, minFee: 1_000n, firstValid: rebuilt[0]!.firstValid, lastValid: rebuilt[0]!.lastValid, genesisHash: rebuilt[0]!.genesisHash!, genesisID: rebuilt[0]!.genesisID ?? '' },
+    })
+    algosdk.assignGroupID(rebuilt)
+    const tampered = rebuilt.map((t) => algosdk.encodeUnsignedTransaction(t))
+    expect(() =>
+      checkOrdersGroup(tampered, q.body.signIndexes as number[], erin.addr.toString(), ordersIntent('placeOrder', { decimals: 6, ...body }), { orders: orders.appId, market: null }),
+    ).toThrow(/not the 0.1 ALGO it takes/)
+
+    // the real group goes through: erin pays the opt-in, the app's free ALGO grows by the deposit only
+    const appFree = await free()
+    const before = await balance(erin)
+    const { q: q2, s } = await run('placeOrder', erin, body)
+    expect(String(q2.contractOptInMicro)).toBe(PROTOCOL_OPT_IN_COST.toString())
+    expect(s.state).toBe('confirmed')
+    expect((await orders.send.isOptedIn({ sender: deployer, args: { asset: fresh } })).return).toBe(true)
+    expect(before - (await balance(erin))).toBe(PROTOCOL_PLACE_COST + PROTOCOL_OPT_IN_COST)
+    expect((await free()) - appFree).toBe(10_000n)
+    await run('cancelOrder', erin, { orderId: String(s.result), assetId: fresh.toString() })
   })
 
   it('an order filled by anyone leaves the lists', async () => {

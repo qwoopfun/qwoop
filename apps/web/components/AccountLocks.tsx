@@ -71,7 +71,7 @@ export function AccountLocks({ address, me }: { address: string; me: boolean }) 
               </span>
               {me && open && (
                 <div className="locks-acts">
-                  <OwnLockActions lock={{ lockId: l.lockId, assetId: l.assetId, unlockAt: l.unlockAt }} now={now} tx={tx} onDone={refresh} />
+                  <OwnLockActions lock={{ lockId: l.lockId, assetId: l.assetId, amount: l.amount, unlockAt: l.unlockAt }} now={now} tx={tx} onDone={refresh} />
                 </div>
               )}
             </div>

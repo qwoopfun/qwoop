@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { QwoopDb } from '@qwoop/db'
+import { sql } from 'kysely'
 
 /**
  * Terminal referrals, three levels (migrations/0015_referrals.up.sql). On every swap that carries the
@@ -58,11 +59,6 @@ export async function addressOfCode(db: QwoopDb, code: string): Promise<string |
   return r?.address ?? null
 }
 
-async function referrerOf(db: QwoopDb, trader: string): Promise<string | null> {
-  const r = await db.selectFrom('referrals').select('referrer').where('trader', '=', trader).executeTakeFirst()
-  return r?.referrer ?? null
-}
-
 export interface RefChain {
   /** Level 1, 2, 3 referrers, in order (fewer when the chain is shorter). */
   readonly levels: readonly string[]
@@ -70,27 +66,47 @@ export interface RefChain {
   readonly pending: string | null
 }
 
+/** Referrers read after the first: the level loop reads 3 at most, a link's loop check 64 more. */
+const WALK_MAX_DEPTH = 67
+
 /**
  * The referrers of a trader's swap: the bound chain, or, for a trader with no referrer yet, the
  * address behind the link code they bring. No address appears twice and none is the trader, so a
  * loop of referrals (A brought B, B brought A) pays nobody twice.
+ *
+ * One query walks the chain (it was one query per step, up to 68 on a swap with a link): from the
+ * trader's referrer, or the link's address, up the referrals, stopping after the trader or an
+ * address already met, and after 3 steps on a bound chain or WALK_MAX_DEPTH with a link. The steps
+ * below then read that list where they used to read the table, in the same order.
  */
 export async function chainFor(db: QwoopDb, trader: string, code: string | undefined): Promise<RefChain> {
-  let first = await referrerOf(db, trader)
-  let pending: string | null = null
-  if (first === null && code !== undefined && isRefCode(code)) {
-    const r = await addressOfCode(db, code)
-    if (r !== null && r !== trader) {
-      first = r
-      pending = r
-    }
-  }
+  const link = code !== undefined && isRefCode(code) ? code : null
+  const r = await sql<{ a: string; linked: boolean }>`
+    with recursive bound as (
+      select referrer from qwoop.referrals where trader = ${trader}
+    ), first as (
+      select referrer as a, false as linked from bound
+      union all
+      select c.address, true from qwoop.referral_codes c
+      where c.code = ${link} and c.address <> ${trader} and not exists (select 1 from bound)
+    ), walk (a, linked, depth, before) as (
+      select a, linked, 0, array[]::text[] from first
+      union all
+      select r.referrer, w.linked, w.depth + 1, w.before || w.a::text
+      from walk w join qwoop.referrals r on r.trader = w.a
+      where w.a <> ${trader} and not (w.a::text = any(w.before)) and w.depth < (case when w.linked then ${WALK_MAX_DEPTH}::int else ${REF_LEVEL_BPS.length}::int end)
+    )
+    select a, linked from walk order by depth`.execute(db)
+  const seq = r.rows.map((x) => x.a)
+  let i = 0
+  const next = () => seq[++i] ?? null
+  let at: string | null = seq[0] ?? null
+  let pending: string | null = r.rows[0]?.linked === true ? at : null
   const levels: string[] = []
-  let at = first
   while (at !== null && levels.length < REF_LEVEL_BPS.length) {
     if (at === trader || levels.includes(at)) break
     levels.push(at)
-    at = await referrerOf(db, at)
+    at = next()
   }
   // a link that would close a loop (the link's referrer was brought in, at any depth, by this
   // trader) binds nothing: walk the rest of the referrer's chain up to the top
@@ -102,7 +118,7 @@ export async function chainFor(db: QwoopDb, trader: string, code: string | undef
         break
       }
       seen.add(at)
-      at = await referrerOf(db, at)
+      at = next()
     }
   }
   return { levels, pending }

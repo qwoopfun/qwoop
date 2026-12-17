@@ -51,6 +51,12 @@ export interface CashbackOptions {
   minBudget?: bigint
   /** A failed week is tried again after this many ms (default 1 hour). */
   retryAfterMs?: number
+  /**
+   * After a post, how long to wait for the node to show the new root as pending when the post's own
+   * RootPosted event cannot be read (default 20 s, polled every `pollMs`, default 1 s).
+   */
+  confirmWaitMs?: number
+  pollMs?: number
   /** For tests. */
   now?: () => Date
 }
@@ -76,6 +82,57 @@ export function weekStartOf(t: Date): Date {
 
 const same = (a: Uint8Array | Buffer | null | undefined, b: Uint8Array) => a != null && a.length === b.length && a.every((x, i) => x === b[i])
 const isZero = (b: Uint8Array) => b.every((x) => x === 0)
+
+/** QwoopRewards' (v1 and v2) RootPosted event: its ARC-28 selector and its arguments. */
+const ROOT_POSTED_SIG = 'RootPosted(uint64,byte[],uint64,uint64,byte[],uint64)'
+const ROOT_POSTED_SELECTOR = createHash('sha512-256').update(ROOT_POSTED_SIG).digest().subarray(0, 4)
+const ROOT_POSTED_ARGS = algosdk.ABIType.from('(uint64,byte[],uint64,uint64,byte[],uint64)')
+
+/**
+ * The epoch and the go-live time (unix seconds) of `root`, from the RootPosted event in the logs of the
+ * postRoot call that posted it; null when no such event is there. They come from the confirmed
+ * transaction itself, so a node that lags behind it cannot give stale values.
+ */
+export function rootPostedOf(logs: readonly Uint8Array[] | undefined, root: Uint8Array): { epoch: bigint; liveAt: bigint } | null {
+  for (const log of logs ?? []) {
+    if (log.length < 4 || !ROOT_POSTED_SELECTOR.equals(Buffer.from(log.subarray(0, 4)))) continue
+    let v: unknown[]
+    try {
+      // a copy: algosdk's decoder reads a subarray's buffer from its start, not from its offset
+      v = ROOT_POSTED_ARGS.decode(log.slice(4)) as unknown[]
+    } catch {
+      continue
+    }
+    const [epoch, r, , , , liveAt] = v as [bigint, Uint8Array, bigint, bigint, Uint8Array, bigint]
+    if (same(Uint8Array.from(r), root)) return { epoch: BigInt(epoch), liveAt: BigInt(liveAt) }
+  }
+  return null
+}
+
+/** A stored week as reconcile sees it. */
+export interface OpenWeek {
+  state: 'built' | 'posted' | 'failed'
+  root: Uint8Array
+  /** The epoch our post got on chain (null: not known yet). */
+  chainEpoch: bigint | null
+}
+
+/**
+ * What a read of the rewards app's globals says about a stored week: its next state, or null for no
+ * change. A root that is neither waiting nor live was cancelled by the guardian, but only a read that
+ * already shows our post can say so: QwoopRewards' epoch goes up by one on every postRoot and on
+ * nothing else, so a read whose epoch is below the epoch our post got comes from a node that has not
+ * reached the post's round yet (a lagging replica behind the load balancer). Such a read, or any read
+ * while our epoch is not known, decides nothing; marking the week 'cancelled' from it would be for
+ * good, and every later week would then stop on a live root the database calls cancelled.
+ */
+export function reconcileNext(w: OpenWeek, g: RewardsGlobals): 'live' | 'posted' | 'cancelled' | 'failed' | null {
+  if (g.pendingAt !== 0n && same(w.root, g.pendingRoot)) return w.state === 'posted' && w.chainEpoch !== null ? null : 'posted'
+  if (!isZero(g.liveRoot) && same(w.root, g.liveRoot)) return 'live'
+  if (w.state === 'built') return 'failed'
+  if (w.state === 'posted') return w.chainEpoch !== null && g.epoch >= w.chainEpoch ? 'cancelled' : null
+  return null
+}
 
 interface ListEntry {
   address: string
@@ -247,17 +304,14 @@ export class CashbackJob {
   private async reconcile(g: RewardsGlobals): Promise<CashbackOutcome[]> {
     const db = this.o.db
     const out: CashbackOutcome[] = []
-    const open = await this.epochs().select(['week_start', 'state', 'root']).where('state', 'in', ['built', 'posted', 'failed']).where('root', 'is not', null).execute()
+    const open = await this.epochs().select(['week_start', 'state', 'root', 'chain_epoch']).where('state', 'in', ['built', 'posted', 'failed']).where('root', 'is not', null).execute()
     for (const row of open) {
       const week = row.week_start.toISOString()
-      let next: 'live' | 'posted' | 'cancelled' | 'failed' | null = null
-      if (g.pendingAt !== 0n && same(row.root, g.pendingRoot)) next = row.state === 'posted' ? null : 'posted'
-      else if (!isZero(g.liveRoot) && same(row.root, g.liveRoot)) next = 'live'
-      else if (row.state === 'built') next = 'failed'
-      else if (row.state === 'posted') next = 'cancelled'
+      const next = reconcileNext({ state: row.state as OpenWeek['state'], root: row.root!, chainEpoch: row.chain_epoch }, g)
       if (next === null) continue
       const set: Record<string, unknown> = { state: next, updated_at: new Date() }
-      // a post whose confirmation got lost: it went through after all
+      // a post whose confirmation got lost (it went through after all), or whose epoch was not known yet:
+      // this read shows the root waiting, so its epoch and go-live time are the post's
       if (next === 'posted') Object.assign(set, { chain_epoch: g.epoch, live_at: new Date(Number(g.pendingAt + REWARDS_CHALLENGE_SECONDS) * 1_000), last_error: null })
       if (next === 'failed') set.last_error = 'built but never posted'
       await db.updateTable('reward_epochs').set(set).where('rewards_app_id', '=', this.o.rewardsAppId).where('week_start', '=', row.week_start).execute()
@@ -379,24 +433,54 @@ export class CashbackJob {
       }
     })
 
+    let sent: Awaited<ReturnType<ReturnType<AlgorandClient['newGroup']>['send']>>
     try {
-      const r = await this.o.algorand
+      sent = await this.o.algorand
         .newGroup()
         .addAppCallMethodCall(await this.rewards.params.call({ method: 'postRoot', args: [tree.root, tree.sum, alloc.toBuyback, new Uint8Array(dataHash)], note: this.note('post'), maxFee: microAlgo(3_000) }))
         .send({ populateAppCallResources: true, coverAppCallInnerTransactionFees: true })
-      const txid = r.txIds.at(-1) as string
-      const g2 = await this.globals()
-      await db
-        .updateTable('reward_epochs')
-        .set({ state: 'posted', txid, chain_epoch: g2.epoch, live_at: new Date(Number(g2.pendingAt + REWARDS_CHALLENGE_SECONDS) * 1_000), updated_at: new Date() })
-        .where('rewards_app_id', '=', this.o.rewardsAppId)
-        .where('week_start', '=', weekStart)
-        .execute()
-      return { step: 'post', week, state: 'done', txid, note: `${entries.length} addresses, ${alloc.allocated} allocated, ${alloc.toBuyback} to the buyback` }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
       await db.updateTable('reward_epochs').set({ state: 'failed', last_error: msg.slice(0, 2_000), updated_at: new Date() }).where('rewards_app_id', '=', this.o.rewardsAppId).where('week_start', '=', weekStart).execute()
       return { step: 'post', week, state: 'failed', note: msg.slice(0, 300) }
+    }
+    // the post went through: from here on nothing marks the week failed (reconcile lines it up with the chain)
+    const txid = sent.txIds.at(-1) as string
+    const confirmation = sent.confirmations.at(-1)
+    const postedRound = confirmation?.confirmedRound !== undefined ? BigInt(confirmation.confirmedRound) : null
+    const done: CashbackOutcome = { step: 'post', week, state: 'done', txid, note: `${entries.length} addresses, ${alloc.allocated} allocated, ${alloc.toBuyback} to the buyback` }
+    await db.updateTable('reward_epochs').set({ state: 'posted', txid, posted_round: postedRound, updated_at: new Date() }).where('rewards_app_id', '=', this.o.rewardsAppId).where('week_start', '=', weekStart).execute()
+    // the epoch and the go-live time: from the post's own event; else from a read that shows the root
+    // waiting (a read from a node behind the post's round would give the previous epoch's). Neither
+    // known: left empty, and reconcile fills them in once a read shows the root
+    try {
+      let at = rootPostedOf(confirmation?.logs, tree.root)
+      if (at === null) {
+        const g2 = await this.waitForPending(tree.root)
+        if (g2 !== null) at = { epoch: g2.epoch, liveAt: g2.pendingAt + REWARDS_CHALLENGE_SECONDS }
+      }
+      if (at !== null) {
+        await db
+          .updateTable('reward_epochs')
+          .set({ chain_epoch: at.epoch, live_at: new Date(Number(at.liveAt) * 1_000), updated_at: new Date() })
+          .where('rewards_app_id', '=', this.o.rewardsAppId)
+          .where('week_start', '=', weekStart)
+          .execute()
+      } else done.note += '; its epoch is not known yet'
+    } catch (e) {
+      done.note += `; its epoch is not known yet (${(e instanceof Error ? e.message : String(e)).slice(0, 200)})`
+    }
+    return done
+  }
+
+  /** The globals once they show `root` waiting, polling for at most confirmWaitMs; null if they never do. */
+  private async waitForPending(root: Uint8Array): Promise<RewardsGlobals | null> {
+    const until = Date.now() + (this.o.confirmWaitMs ?? 20_000)
+    for (;;) {
+      const g = await this.globals()
+      if (g.pendingAt !== 0n && same(g.pendingRoot, root)) return g
+      if (Date.now() >= until) return null
+      await new Promise((r) => setTimeout(r, this.o.pollMs ?? 1_000))
     }
   }
 
@@ -428,27 +512,6 @@ export async function adoptLegacyRewardRows(db: QwoopDb, rewardsAppId: bigint): 
     const c = await tx.updateTable('reward_claims').set({ rewards_app_id: rewardsAppId }).where('rewards_app_id', '=', 0n).executeTakeFirst()
     return { weeks: Number(w.numUpdatedRows), claims: Number(c.numUpdatedRows) }
   })
-}
-
-/** QwoopRewardsV2's approval program as compiled into this build (its ARC-56). */
-export const builtRewardsV2Approval = (): Uint8Array => Buffer.from(rewardsV2Spec.byteCode!.approval, 'base64')
-
-/**
- * What is wrong with QWOOP_REWARDS_V2_APP_ID, in words; null when the app runs this build's
- * QwoopRewardsV2 code. Any app can log what looks like a Claimed event, and the poster must never
- * post a root to an app that merely looks like the rewards app.
- */
-export async function rewardsV2Problem(algod: algosdk.Algodv2, appId: bigint, built: Uint8Array = builtRewardsV2Approval()): Promise<string | null> {
-  let approval: Uint8Array | undefined
-  try {
-    approval = (await algod.getApplicationByID(appId).do()).params?.approvalProgram
-  } catch (e) {
-    const o = e as { status?: unknown; response?: { status?: unknown } } | null
-    if (Number(o?.response?.status ?? o?.status) === 404) return `the rewards v2 ${appId} (QWOOP_REWARDS_V2_APP_ID) does not exist on this node's network`
-    throw e
-  }
-  if (approval === undefined || !Buffer.from(approval).equals(Buffer.from(built))) return `the rewards v2 ${appId} (QWOOP_REWARDS_V2_APP_ID) runs other code than this build's QwoopRewardsV2 artifact`
-  return null
 }
 
 /** The account a factory pays its surplus to (its 'rw' global, set at creation and never changed). */

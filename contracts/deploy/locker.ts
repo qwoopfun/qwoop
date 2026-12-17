@@ -24,7 +24,7 @@ export async function deployLocker(
   const locker = (
     await algorand.client
       .getTypedAppFactory(QwoopLockerFactory, { defaultSender: p.deployer })
-      .send.create.bare({ note: p.note ?? 'qwoop:locker:1' })
+      .send.create.bare({ note: p.note ?? 'qwoop:locker:2' })
   ).appClient
   p.onCreated?.(locker.appId)
   await algorand.send.payment({ sender: p.deployer, receiver: locker.appAddress, amount: microAlgo(APP_ACCOUNT_MBR) })
@@ -63,6 +63,8 @@ export async function lockTokens(
         pay: algorand.createTransaction.payment({ sender: p.owner, receiver: app, amount: microAlgo(boxMbr) }),
         unlockAt: p.unlockAt,
       },
+      // lock reads the locker's holding of the ASA (version 2): the asset is named on the call itself
+      assetReferences: [p.asset],
       staticFee: microAlgo(LOCKER_FEES.lock),
       ...(p.note ? { note: p.note } : {}),
     }),

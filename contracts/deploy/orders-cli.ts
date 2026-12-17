@@ -5,25 +5,25 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { TINYMAN, confirmTyped, deployTinymanLocal, type Signer, verifyAppCode } from './deploy'
-import { APP_ACCOUNT_MBR, OPT_IN_RESERVE, checkOrders, deployOrders } from './orders'
+import { APP_ACCOUNT_MBR, checkOrders, deployOrders } from './orders'
 
 /**
  * npm run deploy:orders -w @qwoop/contracts -- <localnet|testnet|mainnet> [--yes-mainnet] [--force]
  *
- * Deploys QwoopOrders (limit orders) alone: two parameters fixed forever, the Tinyman v2 app and
- * the treasury that receives the 1% fee; no admin, no update, no delete.
+ * Deploys QwoopOrders (qwoop-orders/2, limit orders) alone: two parameters fixed forever, the
+ * Tinyman v2 app and the treasury that receives the 1% fee; no admin, no update, no delete. The app
+ * gets its own minimum balance and nothing more: v2 keeps no opt-in reserve (the first order on an
+ * asset pays its 0.1 ALGO opt-in itself).
  * Env (never in a file under git):
  *   DEPLOYER_MNEMONIC     the deploy account on testnet and mainnet (it has no power over the app
  *                         after the create). On LocalNet a funded random account is used.
  *   QWOOP_TREASURY        the fee's receiver; default: the treasury of deployments/<network>.json.
- *   QWOOP_ORDERS_RESERVE  ALGO the deployer adds to the app for asset opt-ins (0.1 ALGO each);
- *                         default 1 on testnet and LocalNet, 0 on mainnet, where the treasury
- *                         sends the reserve (20 ALGO) itself, by a plain payment after the deploy.
  *
  * Mainnet needs --yes-mainnet and QWOOP_MAINNET_OK=1 (the owner's explicit OK), shows the fixed
  * parameters and asks for the treasury's last 6 characters, and refuses to overwrite
- * deployments/orders-mainnet.json without --force.
- * Writes deploy/deployments/orders-<network>.json (app id, address, parameters, code hash, commit).
+ * deployments/orders-v2-mainnet.json without --force.
+ * Writes deploy/deployments/orders-v2-<network>.json (app id, address, parameters, code hash, commit);
+ * orders-<network>.json is the v1 record and stays.
  */
 
 const network = process.argv[2]
@@ -41,13 +41,13 @@ Config.configure({ debug: false, logger: nullLogger })
 const algorand =
   network === 'localnet' ? AlgorandClient.defaultLocalNet() : network === 'testnet' ? AlgorandClient.testNet() : AlgorandClient.mainNet()
 
-/** Create fee, the funding payment's fee and room to spare, on top of the MBR and the reserve. */
+/** Create fee, the funding payment's fee and room to spare, on top of the app's MBR. */
 const FEES = 10_000n
 
 async function main() {
-  const outFile = new URL(`./deployments/orders-${network}.json`, import.meta.url)
+  const outFile = new URL(`./deployments/orders-v2-${network}.json`, import.meta.url)
   if (network !== 'localnet' && existsSync(outFile) && !process.argv.includes('--force')) {
-    throw new Error(`deployments/orders-${network}.json already exists: an orders app was deployed. Refused (pass --force to deploy a new one on purpose)`)
+    throw new Error(`deployments/orders-v2-${network}.json already exists: an orders v2 app was deployed. Refused (pass --force to deploy a new one on purpose)`)
   }
   const git = gitState()
   if (git.dirty) console.warn(`warning: the worktree is not clean; the record will say dirty: true for commit ${git.commit}`)
@@ -66,14 +66,12 @@ async function main() {
   const tinyman = network === 'localnet' ? await localTinyman(deployer) : TINYMAN[network as 'testnet' | 'mainnet']
   const treasury = process.env.QWOOP_TREASURY ?? (network === 'localnet' ? deployer.toString() : treasuryOf(network as 'testnet' | 'mainnet'))
   if (!algosdk.isValidAddress(treasury)) throw new Error(`the treasury is not a valid Algorand address: ${treasury}`)
-  const reserveAlgo = process.env.QWOOP_ORDERS_RESERVE ?? (network === 'mainnet' ? '0' : '1')
-  if (!/^\d+(\.\d{1,6})?$/.test(reserveAlgo)) throw new Error(`QWOOP_ORDERS_RESERVE must be ALGO, e.g. 1 or 0.5: ${reserveAlgo}`)
-  const reserve = BigInt(Math.round(Number(reserveAlgo) * 1e6))
+  if (process.env.QWOOP_ORDERS_RESERVE !== undefined) console.warn('QWOOP_ORDERS_RESERVE is ignored: qwoop-orders/2 keeps no opt-in reserve')
 
   const info = await algorand.account.getInformation(deployer)
   const spendable = info.balance.microAlgo - info.minBalance.microAlgo
   // the create raises the deployer's own minimum balance (one created app with its global schema)
-  const need = APP_ACCOUNT_MBR + reserve + FEES + 300_000n
+  const need = APP_ACCOUNT_MBR + FEES + 300_000n
   if (spendable < need) throw new Error(`the deployer ${deployer.toString()} has ${spendable} microAlgo spendable, the deploy needs at least ${need}`)
 
   if (network === 'mainnet') {
@@ -81,16 +79,16 @@ async function main() {
     console.info('immutable parameters (fixed forever once deployed):')
     console.info(`  Tinyman   ${tinyman}`)
     console.info(`  treasury  ${treasury}  (receives the 1% fee on every fill)`)
-    console.info(`  reserve   ${reserveAlgo} ALGO from the deployer (the treasury sends the 20 ALGO reserve after the deploy)`)
+    console.info('  funding   the app account minimum (0.1 ALGO) only; each asset opt-in is paid by its first order')
     const ok = await confirmTyped('check the treasury against the Falcon account in Pera, then type its last 6 characters: ', treasury.slice(-6))
     if (!ok) throw new Error('treasury not confirmed: nothing was sent')
   }
 
   const startRound = BigInt((await algorand.client.algod.status().do()).lastRound)
-  const orders = await deployOrders(algorand, { deployer, tinyman, treasury, reserve, onCreated: (id) => console.info(`created orders app ${id} (not yet verified)`) })
+  const orders = await deployOrders(algorand, { deployer, tinyman, treasury, onCreated: (id) => console.info(`created orders app ${id} (not yet verified)`) })
 
   // read back what is on chain before anything is announced
-  await checkOrders(algorand, orders, { tinyman, treasury, reserve })
+  await checkOrders(algorand, orders, { tinyman, treasury })
   const code = await verifyAppCode(algorand, orders.appId, 'qwoop_orders/QwoopOrders')
   console.info(`orders code verified on chain: sha256 ${code}`)
 
@@ -102,8 +100,7 @@ async function main() {
     orders: { appId: orders.appId.toString(), address: orders.appAddress.toString(), code },
     tinyman: tinyman.toString(),
     treasury,
-    reserve: reserve.toString(),
-    optInsPaidByReserve: (reserve / OPT_IN_RESERVE).toString(),
+    version: 'qwoop-orders/2',
     commit: git.commit,
     dirty: git.dirty,
   }

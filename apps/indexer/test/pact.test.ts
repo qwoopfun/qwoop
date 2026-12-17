@@ -3,7 +3,8 @@ import { join } from 'node:path'
 import type { PactPool } from '@qwoop/market'
 import algosdk from 'algosdk'
 import { describe, expect, it } from 'vitest'
-import { pactSwapsIn, pactTradeOf, scanVault } from '../src/pact.js'
+import { pactSwapsIn, pactTradeOf } from '../src/pact.js'
+import { searchAppJson } from '../src/scan.js'
 
 // a real sell of 20 USDC on Pact pool 3662410374, round 67600005 (mainnet, read on 7 Dec 2026)
 const root = algosdk.parseJSON(readFileSync(join(import.meta.dirname, 'fixtures', 'pact-swap.json'), 'utf8'), { intDecoding: algosdk.IntDecoding.BIGINT })
@@ -32,10 +33,16 @@ describe('pactTradeOf', () => {
   })
 })
 
-describe('scanVault', () => {
-  /** A fake indexer: `perRound` vault transactions in each round, served in pages of 1000. */
-  function fake(perRound: number) {
+describe('the vault search (scan.ts searchAppJson)', () => {
+  /**
+   * A fake indexer: `perRound` vault transactions in each round, served in pages of 1000 (`short`:
+   * pages of 990, as when the indexer folds inner rows into their root), each page from a node at
+   * `rounds[page]` (the last repeats).
+   */
+  function fake(perRound: number, o: { short?: boolean; rounds?: number[] } = {}) {
     const calls: Array<[bigint, bigint]> = []
+    let requests = 0
+    const size = o.short ? 990 : 1000
     const indexer = {
       searchForTransactions: () => ({
         applicationID: () => ({
@@ -47,9 +54,11 @@ describe('scanVault', () => {
                 const q = {
                   nextToken: (t: string) => ((page = Number(t)), q),
                   doRaw: async () => {
+                    requests++
                     const total = Number(to - from + 1n) * perRound
-                    const n = Math.max(0, Math.min(1000, total - page * 1000))
-                    const body = { transactions: Array.from({ length: n }, () => ({ sender: 'X', 'tx-type': 'appl' })), ...(n === 1000 ? { 'next-token': String(page + 1) } : {}) }
+                    const n = Math.max(0, Math.min(size, total - page * size))
+                    const rounds = o.rounds ?? [1_000]
+                    const body = { 'current-round': rounds[Math.min(page, rounds.length - 1)], transactions: Array.from({ length: n }, () => ({ sender: 'X', 'tx-type': 'appl' })), ...(n > 0 ? { 'next-token': String(page + 1) } : {}) }
                     return new TextEncoder().encode(JSON.stringify(body))
                   },
                 }
@@ -59,18 +68,33 @@ describe('scanVault', () => {
           }),
         }),
       }),
-    }
-    return { indexer, calls }
+    } as unknown as algosdk.Indexer
+    return { indexer, calls, requests: () => requests }
   }
 
-  it('reads every page of a range that fits', async () => {
-    const { indexer } = fake(10)
-    expect((await scanVault(indexer, 1n, 1n, 300n, 50))?.length).toBe(3000)
+  it('reads every page of a range that fits, and the empty page that ends it', async () => {
+    const f = fake(10)
+    const s = await searchAppJson(f.indexer, 1n, 1n, 300n, 50)
+    expect(s.items.length).toBe(3000)
+    expect(s.complete).toBe(true)
+    expect(f.requests()).toBe(4)
   })
 
-  it('gives null instead of throwing when a range is busier than the page cap', async () => {
-    const { indexer } = fake(1000)
-    expect(await scanVault(indexer, 1n, 1n, 300n, 50)).toBeNull()
-    expect((await scanVault(indexer, 1n, 7n, 7n, 50))?.length).toBe(1000)
+  it('keeps reading after a page shorter than the limit while the indexer gives a next token', async () => {
+    // 2,000 transactions in pages of 990: the old reader stopped after the first page and lost 1,010
+    const f = fake(10, { short: true })
+    expect((await searchAppJson(f.indexer, 1n, 1n, 200n, 50)).items.length).toBe(2000)
+  })
+
+  it('reports the lowest current-round of its pages', async () => {
+    const f = fake(10, { rounds: [1_005, 998, 1_002] })
+    expect((await searchAppJson(f.indexer, 1n, 1n, 300n, 50)).upTo).toBe(998n)
+  })
+
+  it('says it is incomplete instead of throwing when a range is busier than the page cap', async () => {
+    const f = fake(1000)
+    expect((await searchAppJson(f.indexer, 1n, 1n, 300n, 50)).complete).toBe(false)
+    const one = await searchAppJson(f.indexer, 1n, 7n, 7n, 50)
+    expect([one.items.length, one.complete]).toEqual([1000, true])
   })
 })

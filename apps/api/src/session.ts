@@ -74,9 +74,16 @@ export async function revokeSession(db: QwoopDb, req: FastifyRequest): Promise<v
 export interface CookieConfig {
   secureCookies: boolean
   cookieDomain?: string
+  /** A domain the cookie used to be set on: cleared at every sign-in and sign-out, so an old copy cannot outlive a sign-out. */
+  legacyCookieDomain?: string
+}
+
+const clearLegacy = (reply: FastifyReply, c: CookieConfig): void => {
+  if (c.legacyCookieDomain && c.legacyCookieDomain !== c.cookieDomain) reply.clearCookie(SESSION_COOKIE, { path: '/', domain: c.legacyCookieDomain })
 }
 
 export function setSessionCookie(reply: FastifyReply, c: CookieConfig, token: string, expiresAt: Date): void {
+  clearLegacy(reply, c)
   reply.setCookie(SESSION_COOKIE, token, {
     httpOnly: true,
     secure: c.secureCookies,
@@ -88,5 +95,6 @@ export function setSessionCookie(reply: FastifyReply, c: CookieConfig, token: st
 }
 
 export function clearSessionCookie(reply: FastifyReply, c: CookieConfig): void {
+  clearLegacy(reply, c)
   reply.clearCookie(SESSION_COOKIE, { path: '/', ...(c.cookieDomain ? { domain: c.cookieDomain } : {}) })
 }

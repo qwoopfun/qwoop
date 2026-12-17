@@ -1,7 +1,7 @@
 import { falcon1024 } from '@algorandfoundation/falcon-wasm'
 import algosdk from 'algosdk'
 import { describe, expect, it } from 'vitest'
-import { isFalconSigned, signatureCheck } from '../src/routes/auth.js'
+import { isFalconSigned, signatureCheck } from '../src/signature.js'
 
 /** Sign-in with a Falcon-1024 account (Pera Quantum), 14 Dec: the pqsig is checked, not refused. */
 const params = { fee: 0, flatFee: true, firstValid: 1, lastValid: 1000, genesisHash: new Uint8Array(32), genesisID: 'test', minFee: 0 }

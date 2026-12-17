@@ -1,5 +1,5 @@
 import { currentFactory } from '@qwoop/db'
-import { z } from 'zod'
+import { u64 } from './schemas.js'
 
 /**
  * A launch as the chain names it: each QwoopFactory numbers its launches from 0, so a launch id
@@ -16,7 +16,7 @@ export interface LaunchRef {
 export const launchKey = (factory: bigint, launchId: bigint): string => `${factory}:${launchId}`
 
 /** A factory app id as a request may give it (optional: the current factory). */
-export const factoryField = z.coerce.bigint().min(1n).max(2n ** 64n - 1n).optional()
+export const factoryField = u64.optional()
 
 /** The factory a request names, or the current one; a factory this API does not serve is a 400. */
 export function resolveFactory(configured: readonly bigint[], asked: bigint | undefined): bigint {

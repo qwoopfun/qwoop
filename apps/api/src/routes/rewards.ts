@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
 import type { RewardsSet } from '../rewards.js'
+import { u64 } from '../schemas.js'
 import { address } from './public.js'
 
 /**
@@ -11,7 +12,7 @@ import { address } from './public.js'
  * Each factory pays its own rewards app (QwoopRewards, then QwoopRewardsV2): the first two take
  * ?app=<id>, the first app by default. Without a rewards app configured, every route answers { enabled: false }.
  */
-const appQuery = z.object({ app: z.coerce.bigint().min(1n).max(2n ** 64n - 1n).optional() })
+const appQuery = z.object({ app: u64.optional() })
 export const rewardsRoutes =
   (rewards: RewardsSet | undefined): FastifyPluginAsync =>
   async (app) => {

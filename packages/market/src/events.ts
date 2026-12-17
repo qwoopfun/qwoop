@@ -9,6 +9,7 @@
  */
 
 import { type AbiType, type TsOf, decodeTuple, eventSelector } from './abi.js'
+import { toHex } from './bytes.js'
 
 export const FACTORY_EVENT_SPECS = {
   Launched: [
@@ -153,34 +154,45 @@ export function eventSignature(name: FactoryEventName): string {
   return `${name}(${FACTORY_EVENT_SPECS[name].map(([, t]) => t).join(',')})`
 }
 
-const toHex = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
+/** One contract's ARC-28 events: each event's fields, in order, as [name, type]. */
+export type EventSpecs = Readonly<Record<string, readonly (readonly [string, AbiType])[]>>
 
-const BY_SELECTOR = new Map<string, FactoryEventName>(
-  (Object.keys(FACTORY_EVENT_SPECS) as FactoryEventName[]).map((name) => [
-    toHex(eventSelector(name, FACTORY_EVENT_SPECS[name].map(([, t]) => t))),
-    name,
-  ]),
-)
+/**
+ * A decoder for one contract's ARC-28 events. A log line whose selector is one of `specs` comes back
+ * as { name, ...fields }, the name passed through `rename` (so two contracts' events never share a
+ * name); anything else (an ABI return value, an event not in `specs`) is null. A known selector over
+ * a malformed body throws, or gives null with `malformed: 'null'`.
+ */
+export function createEventDecoder<E>(specs: EventSpecs, o: { rename?: (name: string) => string; malformed?: 'throw' | 'null' } = {}): (log: Uint8Array) => E | null {
+  const bySelector = new Map(Object.entries(specs).map(([name, spec]) => [toHex(eventSelector(name, spec.map(([, t]) => t))), name]))
+  return (log) => {
+    if (log.length < 4) return null
+    const name = bySelector.get(toHex(log.subarray(0, 4)))
+    if (name === undefined) return null
+    const spec = specs[name]!
+    let values: (bigint | string | boolean)[]
+    try {
+      values = decodeTuple(
+        spec.map(([, t]) => t),
+        log.subarray(4),
+      )
+    } catch (e) {
+      if (o.malformed === 'null') return null
+      throw e
+    }
+    const event: Record<string, bigint | string | boolean> = { name: o.rename ? o.rename(name) : name }
+    spec.forEach(([field], i) => {
+      event[field] = values[i] as bigint | string | boolean
+    })
+    return event as E
+  }
+}
 
 /**
  * Decodes one log line. Returns null for logs that are not factory events (ABI return values,
  * other apps). Throws if the selector matches but the body is malformed.
  */
-export function decodeFactoryLog(log: Uint8Array): FactoryEvent | null {
-  if (log.length < 4) return null
-  const name = BY_SELECTOR.get(toHex(log.subarray(0, 4)))
-  if (name === undefined) return null
-  const spec = FACTORY_EVENT_SPECS[name]
-  const values = decodeTuple(
-    spec.map(([, t]) => t),
-    log.subarray(4),
-  )
-  const event: Record<string, bigint | string | boolean> = { name }
-  spec.forEach(([field], i) => {
-    event[field] = values[i] as bigint | string | boolean
-  })
-  return event as FactoryEvent
-}
+export const decodeFactoryLog = createEventDecoder<FactoryEvent>(FACTORY_EVENT_SPECS)
 
 /** Decodes every factory event in a transaction's logs, in order. */
 export function decodeFactoryLogs(logs: readonly Uint8Array[]): FactoryEvent[] {
@@ -211,22 +223,8 @@ export type BuybackEventOf<N extends BuybackEventName> = { readonly name: N } & 
 }
 export type BuybackEvent = { [N in BuybackEventName]: BuybackEventOf<N> }[BuybackEventName]
 
-const POKED_SELECTOR = toHex(eventSelector('Poked', BUYBACK_EVENT_SPECS.Poked.map(([, t]) => t)))
-
 /** Decodes one QwoopBuyback log line; null for anything else. */
-export function decodeBuybackLog(log: Uint8Array): BuybackEvent | null {
-  if (log.length < 4 || toHex(log.subarray(0, 4)) !== POKED_SELECTOR) return null
-  const spec = BUYBACK_EVENT_SPECS.Poked
-  const values = decodeTuple(
-    spec.map(([, t]) => t),
-    log.subarray(4),
-  )
-  const event: Record<string, bigint | string | boolean> = { name: 'Poked' }
-  spec.forEach(([field], i) => {
-    event[field] = values[i] as bigint | string | boolean
-  })
-  return event as BuybackEvent
-}
+export const decodeBuybackLog = createEventDecoder<BuybackEvent>(BUYBACK_EVENT_SPECS)
 
 /**
  * QwoopBuybackV2 ARC-28 events (contracts/smart_contracts/artifacts/qwoop_buyback_v2/QwoopBuybackV2.arc56.json).
@@ -265,26 +263,5 @@ export type BuybackV2EventOf<N extends BuybackV2EventName> = { readonly name: `$
 /** Named PokedV2, HarvestedV2, TokenSetV2, so they never mix with the first buyback's Poked. */
 export type BuybackV2Event = { [N in BuybackV2EventName]: BuybackV2EventOf<N> }[BuybackV2EventName]
 
-const BUYBACK_V2_BY_SELECTOR = new Map(
-  (Object.keys(BUYBACK_V2_EVENT_SPECS) as BuybackV2EventName[]).map((name) => [
-    toHex(eventSelector(name, BUYBACK_V2_EVENT_SPECS[name].map(([, t]) => t))),
-    name,
-  ]),
-)
-
 /** Decodes one QwoopBuybackV2 log line; null for anything else (Observed included). */
-export function decodeBuybackV2Log(log: Uint8Array): BuybackV2Event | null {
-  if (log.length < 4) return null
-  const name = BUYBACK_V2_BY_SELECTOR.get(toHex(log.subarray(0, 4)))
-  if (name === undefined) return null
-  const spec = BUYBACK_V2_EVENT_SPECS[name]
-  const values = decodeTuple(
-    spec.map(([, t]) => t),
-    log.subarray(4),
-  )
-  const event: Record<string, bigint | string | boolean> = { name: `${name}V2` }
-  spec.forEach(([field], i) => {
-    event[field] = values[i] as bigint | string | boolean
-  })
-  return event as BuybackV2Event
-}
+export const decodeBuybackV2Log = createEventDecoder<BuybackV2Event>(BUYBACK_V2_EVENT_SPECS, { rename: (name) => `${name}V2` })

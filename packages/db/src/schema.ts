@@ -503,6 +503,90 @@ export interface VerifyRequestsTable {
   reviewed_at: Timestamp | null
 }
 
+/**
+ * Governance (0032, 0033, 0034, 0035): proposals, every wallet's power at a proposal's snapshot (with the
+ * locks behind it), and each wallet's latest vote with its signed, never-sent 0 ALGO transaction.
+ * Amounts are numeric(20,0) strings in base units of the governance token.
+ */
+export interface ProposalsTable {
+  id: Generated<bigint>
+  locker_app_id: bigint
+  asset_id: bigint
+  author: string
+  /** poll | standard | critical (0034); its thresholds below are the ones it opened with. */
+  kind: 'poll' | 'standard' | 'critical'
+  /** The quorum in bps of total_power (0034). */
+  quorum_bps: number
+  /** The majority in bps of For + Against; null for a poll (0034). */
+  pass_bps: number | null
+  title: string
+  body: string
+  options: string[]
+  snapshot_round: bigint
+  snapshot_at: Timestamp
+  ends_at: Timestamp
+  /** The sum of every wallet's power at the snapshot: the base of the quorum. */
+  total_power: string
+  created_at: Generated<Date>
+  hidden_at: Date | null
+  hidden_reason: string | null
+  outcome_note: string | null
+  outcome_txid: string | null
+  /** Hex SHA-256 of every wallet's power at the snapshot (snapshotHash, 0033). */
+  snapshot_hash: string | null
+  /** Hex SHA-256 of the whole proposal, snapshot_hash included (proposalHash, 0033): what a vote signs. */
+  content_hash: string | null
+}
+
+export interface ProposalPowerTable {
+  proposal_id: bigint
+  owner: string
+  power: string
+  /** [{ lockId, amount, lockedAt, unlockAt, durationPpm, warmupPpm, power }], amounts as strings. */
+  locks: ColumnType<unknown, string, string>
+}
+
+export interface ProposalVotesTable {
+  proposal_id: bigint
+  voter: string
+  option: number
+  power: string
+  /** The "at" of the signed note, unix seconds. */
+  signed_at: bigint
+  signer: string
+  /** Base64 of the signed transaction. */
+  signed_txn: string
+  /** The proposal's content_hash as the vote's note signed it (0033). */
+  proposal_hash: string | null
+  created_at: Generated<Date>
+  updated_at: Generated<Date>
+}
+
+/**
+ * A proposal submitted from outside the team (0035, 17 Dec): not public and without a snapshot until
+ * the team approves it (the vote then opens as a new row in proposals, named by proposal_id) or rejects
+ * it with a reason its author sees.
+ */
+export interface ProposalRequestsTable {
+  id: Generated<bigint>
+  locker_app_id: bigint
+  asset_id: bigint
+  author: string
+  kind: 'poll' | 'standard' | 'critical'
+  title: string
+  body: string
+  options: string[]
+  /** The vote's length in days, counted from the approval. */
+  days: number
+  /** The author's locked amount when it was submitted, base units. */
+  locked: string
+  status: Generated<'pending' | 'approved' | 'rejected'>
+  reject_reason: string | null
+  proposal_id: bigint | null
+  created_at: Generated<Date>
+  reviewed_at: Date | null
+}
+
 /** Competition entries (migration 0029). The contact stays private; the rest is the public list. */
 export interface CompetitionEntriesTable {
   id: string
@@ -591,6 +675,14 @@ export interface OutboxTable {
   sent_at: Date | null
 }
 
+/** An image upload's slot, taken before the image is decoded or pinned (migrations/0030_image_upload_slots.up.sql). */
+export interface ImageUploadsTable {
+  id: string
+  uploader: string
+  state: Defaulted<'reserved' | 'pinned' | 'refused'>
+  created_at: Defaulted<Date>
+}
+
 /** One small copy of a token image (migrations/0006_images.up.sql): 256 x 256 WebP, by CID. */
 export interface ImagesTable {
   cid: string
@@ -618,6 +710,11 @@ export interface RewardEpochsTable {
   data_hash: Buffer | null
   list_json: string
   txid: string | null
+  /**
+   * The round the postRoot transaction was confirmed in (migration 0031; null before it). A read of the
+   * rewards app that does not show this post yet is from before this round and decides nothing.
+   */
+  posted_round: bigint | null
   live_at: Date | null
   last_error: string | null
   created_at: Defaulted<Date>
@@ -818,6 +915,7 @@ export interface Database {
   sponsor_requests: SponsorRequestsTable
   outbox: OutboxTable
   images: ImagesTable
+  image_uploads: ImageUploadsTable
   reward_epochs: RewardEpochsTable
   reward_entries: RewardEntriesTable
   reward_claims: RewardClaimsTable
@@ -837,6 +935,10 @@ export interface Database {
   scheduled_launches: ScheduledLaunchesTable
   verify_requests: VerifyRequestsTable
   competition_entries: CompetitionEntriesTable
+  proposals: ProposalsTable
+  proposal_power: ProposalPowerTable
+  proposal_votes: ProposalVotesTable
+  proposal_requests: ProposalRequestsTable
 }
 
 /** Every table, with the role that writes it. */
@@ -877,6 +979,7 @@ export const TABLE_WRITERS: Record<keyof Database, 'indexer' | 'api' | 'both'> =
   sponsor_requests: 'api',
   outbox: 'both',
   images: 'api',
+  image_uploads: 'api',
   reward_epochs: 'indexer',
   reward_entries: 'indexer',
   reward_claims: 'indexer',
@@ -897,6 +1000,10 @@ export const TABLE_WRITERS: Record<keyof Database, 'indexer' | 'api' | 'both'> =
   scheduled_launches: 'api',
   verify_requests: 'api',
   competition_entries: 'api',
+  proposals: 'api',
+  proposal_power: 'api',
+  proposal_votes: 'api',
+  proposal_requests: 'api',
 }
 
 export type Launch = Selectable<LaunchesTable>

@@ -1,4 +1,5 @@
 import type { QwoopDb } from '@qwoop/db'
+import { decodeTinymanPoolState } from '@qwoop/market'
 import type algosdk from 'algosdk'
 import { sql } from 'kysely'
 
@@ -68,16 +69,9 @@ export interface PoolState {
 /** A Tinyman v2 pool's reserves and pool tokens from its local state in the Tinyman app, or null. */
 export function poolStateOf(keyValue: readonly { key: Uint8Array | string; value: { uint?: bigint | number } }[] | undefined): PoolState | null {
   if (!keyValue) return null
-  const v = new Map<string, bigint>()
-  for (const kv of keyValue) {
-    const key = typeof kv.key === 'string' ? Buffer.from(kv.key, 'base64').toString('latin1') : Buffer.from(kv.key).toString('latin1')
-    v.set(key, BigInt(kv.value.uint ?? 0))
-  }
-  const a1 = v.get('asset_1_reserves')
-  const a2 = v.get('asset_2_reserves')
-  const issued = v.get('issued_pool_tokens')
-  if (a1 === undefined || a2 === undefined || issued === undefined) return null
-  return { reserveAsset: a1, reserveAlgo: a2, issued }
+  const { reserveAsset, reserveAlgo, issued } = decodeTinymanPoolState(keyValue)
+  if (reserveAsset === undefined || reserveAlgo === undefined || issued === undefined) return null
+  return { reserveAsset, reserveAlgo, issued }
 }
 
 export interface WatchVerdict {

@@ -139,7 +139,8 @@ function dateProblem(t: number | null, from: number, now: number, maxSeconds: nu
  * storage deposit come back), Extend before or after (only to a later date).
  */
 export function OwnLockActions({ lock, now, tx, onDone, maxSeconds = FALLBACK_MAX_SECONDS }: {
-  lock: { lockId: string; assetId: string; unlockAt: number }
+  /** `assetId` and `amount` as the screen shows them: the guard checks the lock's box on chain against them. */
+  lock: { lockId: string; assetId: string; amount: string; unlockAt: number }
   now: number
   tx: Tx
   onDone?: () => void
@@ -157,7 +158,7 @@ export function OwnLockActions({ lock, now, tx, onDone, maxSeconds = FALLBACK_MA
   }
   const extend = async () => {
     if (until === null || problem !== null) return
-    const r = await tx.run('extendLock', { lockId: lock.lockId, unlockAt: String(until) })
+    const r = await tx.run('extendLock', { lockId: lock.lockId, unlockAt: String(until), assetId: lock.assetId, amount: lock.amount })
     if (r) {
       setExtending(false)
       onDone?.()
@@ -362,23 +363,38 @@ export function LocksPanel({ asset, ticker, rev }: { asset: string; ticker: stri
   // either source saying so is enough to warn
   const clawback = Boolean(facts?.clawback || chainFacts?.clawback)
   const freeze = Boolean(facts?.freeze || chainFacts?.freeze)
+  const defaultFrozen = Boolean(facts?.defaultFrozen || chainFacts?.defaultFrozen)
+  // the locker (v2) refuses both: no lock form for such a token
+  const refused = clawback || defaultFrozen
+  // the share of the supply only once the token was read on chain (LocalNet has no public node) and the API checked the total
+  const checkedOnChain = NETWORK === 'localnet' || (chainFacts !== undefined && chainFacts !== null)
+  const showShare = !clawback && checkedOnChain && data.lockedTrusted !== false && data.lockedBps !== null && data.lockedBps !== undefined
   // never more than the whole supply, whatever the sum of the locks says
   const lockedBps = Math.min(Math.max(data.lockedBps ?? 0, 0), 10_000)
+  const active = data.activeLocks ?? data.openLocks ?? 0
+  const expired = data.expiredLocks ?? 0
   return (
     <section className="panel locks" aria-label="Token locks">
       <div className="locks-head">
         <h2>Locks</h2>
-        {/* with a clawback the creator can take locked tokens back, so no share of the supply is claimed */}
-        {!clawback && <b className="tnum">{fmtBps(lockedBps)} of supply locked</b>}
+        {/* with a clawback the creator could take locked tokens back, so no share of the supply is claimed; none before the chain check either */}
+        {showShare && <b className="tnum">{fmtBps(lockedBps)} of supply locked</b>}
       </div>
       {clawback && (
         <p className="warn-note fine">
-          The locked amount cannot be trusted: this token has a clawback address, so its creator can take tokens back out of the locker at any time, even before the unlock date.
+          This token has a clawback address: its creator can take tokens out of any account at any time. The locker does not accept it, so it cannot be locked here.
         </p>
       )}
+      {!clawback && defaultFrozen && <p className="warn-note fine">This token is frozen by default. The locker does not accept it, so it cannot be locked here.</p>}
       <p className="fine">
-        {data.openLocks ?? 0} open {data.openLocks === 1 ? 'lock' : 'locks'} · {fmtTokens(tokens(data.totalLocked ?? '0', decimals))} {unit} {clawback ? 'recorded in them' : 'in the locker'}
+        {active} active {active === 1 ? 'lock' : 'locks'} ·{' '}
+        {data.totalLocked === null ? 'the amount in the locker could not be checked on chain right now' : `${fmtTokens(tokens(data.totalLocked ?? '0', decimals))} ${unit} locked`}
       </p>
+      {expired > 0 && (
+        <p className="fine">
+          {expired} past {expired === 1 ? 'its' : 'their'} unlock date, not withdrawn yet ({fmtTokens(tokens(data.expiredLocked ?? '0', decimals))} {unit}): {expired === 1 ? 'it' : 'they'} can leave the locker at any moment, so {expired === 1 ? 'it is' : 'they are'} not counted as locked.
+        </p>
+      )}
       {freeze && (
         <p className="warn-note fine">
           This token has a freeze address: it can freeze the locker, and withdrawals then fail until it unfreezes. A lock cannot protect against that.
@@ -402,14 +418,14 @@ export function LocksPanel({ asset, ticker, rev }: { asset: string; ticker: stri
                   {l.extended && <span className="tag">extended</span>}
                   {own && <span className="tag">yours</span>}
                 </p>
-                {own && <OwnLockActions lock={{ lockId: l.lockId, assetId: asset, unlockAt: l.unlockAt }} now={now} tx={tx} onDone={refresh} maxSeconds={maxSeconds} />}
+                {own && <OwnLockActions lock={{ lockId: l.lockId, assetId: asset, amount: l.amount, unlockAt: l.unlockAt }} now={now} tx={tx} onDone={refresh} maxSeconds={maxSeconds} />}
               </li>
             )
           })}
         </ul>
       )}
       {locks.length === 0 && <p className="fine">No tokens locked yet.</p>}
-      {activeAddress && holding !== undefined && holding !== null && holding > 0n && (
+      {activeAddress && !refused && holding !== undefined && holding !== null && holding > 0n && (
         <>
           {!open ? (
             <button type="button" className="btn wide locks-open" onClick={() => setOpen(true)}>
@@ -422,7 +438,7 @@ export function LocksPanel({ asset, ticker, rev }: { asset: string; ticker: stri
           )}
         </>
       )}
-      {activeAddress && (holding === null || holding === 0n) && <p className="fine">Only tokens in your wallet can be locked. Tokens held on the curve can be moved to your wallet once the token graduates.</p>}
+      {activeAddress && !refused && (holding === null || holding === 0n) && <p className="fine">Only tokens in your wallet can be locked. Tokens held on the curve can be moved to your wallet once the token graduates.</p>}
       <TxNote tx={tx} />
       <p className="fine">
         Locks are held by the QwoopLocker contract, immutable and without an admin. <Link href="/risks#locker">What a lock can and cannot guarantee</Link>

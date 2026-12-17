@@ -167,6 +167,38 @@ export async function readAssetDecimals(network: string, assetId: bigint): Promi
   return d
 }
 
+/** A QwoopLocker lock as its box on chain holds it (the contract's LockRecord, 64 bytes). */
+export interface ChainLock {
+  readonly owner: string
+  readonly asset: bigint
+  readonly amount: bigint
+  readonly unlockAt: bigint
+}
+
+/**
+ * Lock `lockId` of the locker `locker`, from its box on the public node (never the API); null when the
+ * box is not there (never made, or withdrawn). Any other failure is ChainUnreadable.
+ */
+export async function readLockBox(network: string, locker: bigint, lockId: bigint): Promise<ChainLock | null> {
+  const name = new Uint8Array(9)
+  name[0] = 0x6c // "l"
+  name.set(algosdk.bigIntToBytes(lockId, 8), 1)
+  const r = (await get(network, `/v2/applications/${locker}/box?name=${encodeURIComponent('b64:' + toB64(name))}`, { missingIsNull: true })) as { value?: string } | null
+  if (r === null) return null
+  if (typeof r.value !== 'string') throw new ChainUnreadable('lock box missing')
+  const v = b64(r.value)
+  if (v.length !== 64) throw new ChainUnreadable(`lock box has ${v.length} bytes, expected 64`)
+  return { owner: algosdk.encodeAddress(v.subarray(0, 32)), asset: u64(v, 32), amount: u64(v, 40), unlockAt: u64(v, 48) }
+}
+
+/**
+ * Whether `address` holds the ASA (is opted in to it), from the public node: algod answers 404 when
+ * it does not. Any other failure is ChainUnreadable.
+ */
+export async function readOptedIn(network: string, address: string, assetId: bigint): Promise<boolean> {
+  return (await get(network, `/v2/accounts/${address}/assets/${assetId}`, { missingIsNull: true })) !== null
+}
+
 export interface ChainPool {
   readonly reserveAsset: bigint
   readonly reserveAlgo: bigint
@@ -174,15 +206,28 @@ export interface ChainPool {
   readonly feeBps: bigint
 }
 
-/** A Tinyman v2 pool's reserves from its local state (asset 1 is the token, asset 2 is ALGO). */
+/**
+ * The current round, as a public node sees it (/v2/status, last-round): the guard checks a group's
+ * validity window against it (lib/guard.ts checkValidity), so it never comes from the API.
+ */
+export async function readRound(network: string): Promise<bigint> {
+  const r = (await get(network, '/v2/status')) as { 'last-round'?: unknown }
+  const v = r['last-round']
+  if (typeof v !== 'number' || !Number.isSafeInteger(v) || v <= 0) throw new ChainUnreadable('last round missing')
+  return BigInt(v)
+}
+
+/**
+ * A Tinyman v2 pool's reserves from its local state (asset 1 is the token, asset 2 is ALGO). A key
+ * whose value is 0 is left out of local state: a pool that is bootstrapped but holds no liquidity
+ * (or was emptied) has no reserve keys, so once the pair is right a missing reserve reads 0, never
+ * "unreadable" (that would stop every trade of the token, Pact included, on such a pool).
+ */
 export function poolFromLocalState(kv: readonly { key: string; value: { uint?: number | bigint } }[], assetId: bigint): ChainPool {
   const m = new Map<string, bigint>()
   for (const e of kv) m.set(new TextDecoder().decode(b64(e.key)), BigInt(e.value.uint ?? 0))
   if (m.get('asset_1_id') !== assetId || (m.get('asset_2_id') ?? 0n) !== 0n) throw new ChainUnreadable('not the (token, ALGO) pool')
-  const a = m.get('asset_1_reserves')
-  const b = m.get('asset_2_reserves')
-  if (a === undefined || b === undefined) throw new ChainUnreadable('pool reserves missing')
-  return { reserveAsset: a, reserveAlgo: b, feeBps: m.get('total_fee_share') ?? 30n }
+  return { reserveAsset: m.get('asset_1_reserves') ?? 0n, reserveAlgo: m.get('asset_2_reserves') ?? 0n, feeBps: m.get('total_fee_share') ?? 30n }
 }
 
 export async function readPool(network: string, tinyman: bigint, pool: string, assetId: bigint): Promise<ChainPool> {

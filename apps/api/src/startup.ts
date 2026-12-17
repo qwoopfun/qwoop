@@ -1,48 +1,25 @@
-import { createHash } from 'node:crypto'
+import { type AppReader, type RetryOptions, checkAppApproval, withRetry } from '@qwoop/market'
 import type algosdk from 'algosdk'
+import { isNotFound } from './algod.js'
 import { FACTORY_KINDS, type FactoryKind, type FactoryVersion, factoryKindOf, sha256Hex } from './factories.js'
 
-/** The genesis hash of Algorand mainnet (mainnet-v1.0), base64. */
-export const MAINNET_GENESIS_HASH = 'wGHE2Pwdvd7S12BL5FaOP20EGYesN73ktiC1qzkkit8='
-
-const sha256 = (b: Uint8Array) => createHash('sha256').update(b).digest()
+// shared with the indexer (@qwoop/market): the mainnet genesis hash, the code check, retried node reads at start
+export { MAINNET_GENESIS_HASH, type RetryOptions, sameProgram, withRetry } from '@qwoop/market'
 
 /**
- * Whether an app's approval program on chain is exactly the one in a build's ARC-56 artifact
- * (byteCode.approval, base64). Factory versions can share an ABI and selectors while one argument
- * means something else, so the code itself is compared, not the interface.
+ * Before serving: an app id set for one of this build's contracts (the locker, the orders app, the
+ * second rewards app) must run that contract's code. A wrong id would have the API build groups that
+ * pay another app and read its lookalike state. `what` names it in the reason, as
+ * `locker 123 (QWOOP_LOCKER_APP_ID)`; `artifact` is the contract's name. Throws with the reason.
  */
-export function sameProgram(onChain: Uint8Array, artifactApprovalBase64: string): boolean {
-  return sha256(onChain).equals(sha256(Buffer.from(artifactApprovalBase64, 'base64')))
-}
-
-const isNotFound = (e: unknown) => {
-  const o = e as { status?: unknown; response?: { status?: unknown } } | null
-  return Number(o?.response?.status ?? o?.status) === 404
-}
-
-/** Retry options: how many attempts in all, and the wait before the next one (attempt counts from 1). */
-export interface RetryOptions {
-  attempts?: number
-  sleep?: (ms: number) => Promise<void>
-}
-
-/**
- * `f()`, tried again with a growing pause when it fails with anything but a 404: a rate limit, a
- * timeout or a 5xx from the node during a redeploy must not turn into a crash loop. A 404 and the
- * last failure are thrown as they are.
- */
-export async function withRetry<T>(f: () => Promise<T>, o: RetryOptions = {}): Promise<T> {
-  const attempts = o.attempts ?? 5
-  const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
-  for (let k = 1; ; k++) {
-    try {
-      return await f()
-    } catch (e) {
-      if (isNotFound(e) || k >= attempts) throw e
-      await sleep(Math.min(1_000 * 2 ** (k - 1), 8_000))
-    }
+export async function appStartupCheck(algod: AppReader, appId: bigint, approvalBase64: string, what: string, artifact: string, retry: RetryOptions = {}): Promise<void> {
+  let ok: boolean
+  try {
+    ok = await checkAppApproval(algod, appId, approvalBase64, retry)
+  } catch (e) {
+    throw new Error(`${what} could not be read from the node: ${(e as Error).message}`)
   }
+  if (!ok) throw new Error(`${what} runs other code than this build's ${artifact} artifact`)
 }
 
 /**

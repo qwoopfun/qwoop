@@ -7,47 +7,47 @@ main:
     bytecblock "o" "e" "tm" 0x151f7c75 "n" "fc" "fp" "tr" "swap" "fixed-input" 0x41605d2b
     txn ApplicationID
     bnz main_after_if_else@2
-    // smart_contracts/qwoop_orders/contract.algo.ts:148
+    // smart_contracts/qwoop_orders/contract.algo.ts:159
     // orderCount = GlobalState<uint64>({ key: 'n', initialValue: 0 })
     bytec 4 // "n"
     intc_0 // 0
     app_global_put
-    // smart_contracts/qwoop_orders/contract.algo.ts:150
+    // smart_contracts/qwoop_orders/contract.algo.ts:161
     // openOrders = GlobalState<uint64>({ key: 'o', initialValue: 0 })
     bytec_0 // "o"
     intc_0 // 0
     app_global_put
-    // smart_contracts/qwoop_orders/contract.algo.ts:152
+    // smart_contracts/qwoop_orders/contract.algo.ts:163
     // escrowedAlgo = GlobalState<uint64>({ key: 'e', initialValue: 0 })
     bytec_1 // "e"
     intc_0 // 0
     app_global_put
-    // smart_contracts/qwoop_orders/contract.algo.ts:154
+    // smart_contracts/qwoop_orders/contract.algo.ts:165
     // filledCount = GlobalState<uint64>({ key: 'fc', initialValue: 0 })
     bytec 5 // "fc"
     intc_0 // 0
     app_global_put
-    // smart_contracts/qwoop_orders/contract.algo.ts:155
+    // smart_contracts/qwoop_orders/contract.algo.ts:166
     // feesPaid = GlobalState<uint64>({ key: 'fp', initialValue: 0 })
     bytec 6 // "fp"
     intc_0 // 0
     app_global_put
 
 main_after_if_else@2:
-    // smart_contracts/qwoop_orders/contract.algo.ts:142
+    // smart_contracts/qwoop_orders/contract.algo.ts:153
     // export class QwoopOrders extends Contract {
     txn OnCompletion
     !
     assert
     txn ApplicationID
     bz main_create_NoOp@17
-    pushbytess 0xc88cbe85 0x44f4c18d 0xa273f382 0xceb0ab19 0x476762e3 0x1fc4c3e3 0x3ba86461 0x5f7ff7c2 0xdf9f14bc 0x772b39ba 0x575088fd // method "version()string", method "placeCost()uint64", method "reserve()uint64", method "isOptedIn(uint64)bool", method "getOrder(uint64)(address,uint64,uint64,uint64,uint64,uint64,uint64)", method "optIn(uint64)void", method "placeBuy(pay,uint64,uint64,uint64)uint64", method "placeSell(axfer,pay,uint64,uint64)uint64", method "fill(uint64)void", method "cancel(uint64)void", method "expire(uint64)void"
+    pushbytess 0xc88cbe85 0x44f4c18d 0x2235a683 0xceb0ab19 0x476762e3 0x394eaeb2 0x3ba86461 0x5f7ff7c2 0xdf9f14bc 0x772b39ba 0x575088fd // method "version()string", method "placeCost()uint64", method "optInCost()uint64", method "isOptedIn(uint64)bool", method "getOrder(uint64)(address,uint64,uint64,uint64,uint64,uint64,uint64)", method "optIn(pay,uint64)void", method "placeBuy(pay,uint64,uint64,uint64)uint64", method "placeSell(axfer,pay,uint64,uint64)uint64", method "fill(uint64)void", method "cancel(uint64)void", method "expire(uint64)void"
     txna ApplicationArgs 0
-    match main_version_route@5 main_placeCost_route@6 reserve isOptedIn getOrder optIn placeBuy placeSell fill cancel expire
+    match main_version_route@5 main_placeCost_route@6 optInCost isOptedIn getOrder optIn placeBuy placeSell fill cancel expire
     err
 
 main_placeCost_route@6:
-    // smart_contracts/qwoop_orders/contract.algo.ts:177-178
+    // smart_contracts/qwoop_orders/contract.algo.ts:188-189
     // @readonly
     // placeCost(): uint64 {
     pushbytes 0x151f7c75000000000000bbe4
@@ -56,16 +56,16 @@ main_placeCost_route@6:
     return
 
 main_version_route@5:
-    // smart_contracts/qwoop_orders/contract.algo.ts:171-172
+    // smart_contracts/qwoop_orders/contract.algo.ts:182-183
     // @readonly
     // version(): string {
-    pushbytes 0x151f7c75000e71776f6f702d6f72646572732f31
+    pushbytes 0x151f7c75000e71776f6f702d6f72646572732f32
     log
     intc_1 // 1
     return
 
 main_create_NoOp@17:
-    // smart_contracts/qwoop_orders/contract.algo.ts:142
+    // smart_contracts/qwoop_orders/contract.algo.ts:153
     // export class QwoopOrders extends Contract {
     pushbytes 0x600a2a67 // method "createApplication(uint64,address)void"
     txna ApplicationArgs 0
@@ -110,38 +110,38 @@ tinymanPoolAddress:
 
 // smart_contracts/qwoop_orders/contract.algo.ts::feeOf(amount: uint64) -> uint64:
 feeOf:
-    // smart_contracts/qwoop_orders/contract.algo.ts:130
+    // smart_contracts/qwoop_orders/contract.algo.ts:141
     // export function feeOf(amount: uint64): uint64 {
     proto 1 1
-    // smart_contracts/qwoop_orders/contract.algo.ts:121
+    // smart_contracts/qwoop_orders/contract.algo.ts:132
     // return toU64((BigUint(a) * BigUint(b)) / BigUint(c))
     frame_dig -1
     itob
-    // smart_contracts/qwoop_orders/contract.algo.ts:131
+    // smart_contracts/qwoop_orders/contract.algo.ts:142
     // return mulDivFloor(amount, FEE_BPS, BPS)
     pushint 100
-    // smart_contracts/qwoop_orders/contract.algo.ts:121
+    // smart_contracts/qwoop_orders/contract.algo.ts:132
     // return toU64((BigUint(a) * BigUint(b)) / BigUint(c))
     itob
     b*
-    // smart_contracts/qwoop_orders/contract.algo.ts:131
+    // smart_contracts/qwoop_orders/contract.algo.ts:142
     // return mulDivFloor(amount, FEE_BPS, BPS)
     intc_3 // 10000
-    // smart_contracts/qwoop_orders/contract.algo.ts:121
+    // smart_contracts/qwoop_orders/contract.algo.ts:132
     // return toU64((BigUint(a) * BigUint(b)) / BigUint(c))
     itob
     b/
-    // smart_contracts/qwoop_orders/contract.algo.ts:116
+    // smart_contracts/qwoop_orders/contract.algo.ts:127
     // return op.btoi(Bytes(v))
     btoi
-    // smart_contracts/qwoop_orders/contract.algo.ts:131
+    // smart_contracts/qwoop_orders/contract.algo.ts:142
     // return mulDivFloor(amount, FEE_BPS, BPS)
     retsub
 
 
 // smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.createApplication[routing]() -> void:
 createApplication:
-    // smart_contracts/qwoop_orders/contract.algo.ts:160
+    // smart_contracts/qwoop_orders/contract.algo.ts:171
     // @abimethod({ onCreate: 'require' })
     txna ApplicationArgs 1
     dup
@@ -156,42 +156,44 @@ createApplication:
     pushint 32
     ==
     assert // invalid number of bytes for arc4.static_array<arc4.uint8, 32>
-    // smart_contracts/qwoop_orders/contract.algo.ts:162
+    // smart_contracts/qwoop_orders/contract.algo.ts:173
     // assert(tinyman.id !== 0, 'no Tinyman app')
     dig 1
     assert // no Tinyman app
-    // smart_contracts/qwoop_orders/contract.algo.ts:163
+    // smart_contracts/qwoop_orders/contract.algo.ts:174
     // assert(treasury !== Global.zeroAddress, 'no treasury')
     dup
     global ZeroAddress
     !=
     assert // no treasury
-    // smart_contracts/qwoop_orders/contract.algo.ts:144
+    // smart_contracts/qwoop_orders/contract.algo.ts:155
     // tinyman = GlobalState<Application>({ key: 'tm' })
     bytec_2 // "tm"
-    // smart_contracts/qwoop_orders/contract.algo.ts:164
+    // smart_contracts/qwoop_orders/contract.algo.ts:175
     // this.tinyman.value = tinyman
     uncover 2
     app_global_put
-    // smart_contracts/qwoop_orders/contract.algo.ts:146
+    // smart_contracts/qwoop_orders/contract.algo.ts:157
     // treasury = GlobalState<Account>({ key: 'tr' })
     bytec 7 // "tr"
-    // smart_contracts/qwoop_orders/contract.algo.ts:165
+    // smart_contracts/qwoop_orders/contract.algo.ts:176
     // this.treasury.value = treasury
     swap
     app_global_put
-    // smart_contracts/qwoop_orders/contract.algo.ts:160
+    // smart_contracts/qwoop_orders/contract.algo.ts:171
     // @abimethod({ onCreate: 'require' })
     intc_1 // 1
     return
 
 
-// smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.reserve[routing]() -> void:
-reserve:
-    // smart_contracts/qwoop_orders/contract.algo.ts:183-184
+// smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.optInCost[routing]() -> void:
+optInCost:
+    // smart_contracts/qwoop_orders/contract.algo.ts:196
+    // return Global.assetOptInMinBalance
+    global AssetOptInMinBalance
+    // smart_contracts/qwoop_orders/contract.algo.ts:194-195
     // @readonly
-    // reserve(): uint64 {
-    callsub smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.reserve
+    // optInCost(): uint64 {
     itob
     bytec_3 // 0x151f7c75
     swap
@@ -203,7 +205,7 @@ reserve:
 
 // smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.isOptedIn[routing]() -> void:
 isOptedIn:
-    // smart_contracts/qwoop_orders/contract.algo.ts:189-190
+    // smart_contracts/qwoop_orders/contract.algo.ts:199-200
     // @readonly
     // isOptedIn(asset: Asset): boolean {
     txna ApplicationArgs 1
@@ -213,13 +215,13 @@ isOptedIn:
     ==
     assert // invalid number of bytes for arc4.uint64
     btoi
-    // smart_contracts/qwoop_orders/contract.algo.ts:191
+    // smart_contracts/qwoop_orders/contract.algo.ts:201
     // return Global.currentApplicationAddress.isOptedIn(asset)
     global CurrentApplicationAddress
     swap
     asset_holding_get AssetBalance
     bury 1
-    // smart_contracts/qwoop_orders/contract.algo.ts:189-190
+    // smart_contracts/qwoop_orders/contract.algo.ts:199-200
     // @readonly
     // isOptedIn(asset: Asset): boolean {
     pushbytes 0x00
@@ -236,7 +238,7 @@ isOptedIn:
 
 // smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.getOrder[routing]() -> void:
 getOrder:
-    // smart_contracts/qwoop_orders/contract.algo.ts:194-195
+    // smart_contracts/qwoop_orders/contract.algo.ts:204-205
     // @readonly
     // getOrder(id: uint64): OrderRecord {
     txna ApplicationArgs 1
@@ -246,25 +248,25 @@ getOrder:
     ==
     assert // invalid number of bytes for arc4.uint64
     btoi
-    // smart_contracts/qwoop_orders/contract.algo.ts:196
+    // smart_contracts/qwoop_orders/contract.algo.ts:206
     // assert(this.orders(id).exists, 'unknown order')
     itob
-    // smart_contracts/qwoop_orders/contract.algo.ts:158
+    // smart_contracts/qwoop_orders/contract.algo.ts:169
     // orders = BoxMap<uint64, OrderRecord>({ keyPrefix: 'o' })
     bytec_0 // "o"
     swap
     concat
-    // smart_contracts/qwoop_orders/contract.algo.ts:196
+    // smart_contracts/qwoop_orders/contract.algo.ts:206
     // assert(this.orders(id).exists, 'unknown order')
     dup
     box_len
     bury 1
     assert // unknown order
-    // smart_contracts/qwoop_orders/contract.algo.ts:197
+    // smart_contracts/qwoop_orders/contract.algo.ts:207
     // return clone(this.orders(id).value)
     box_get
     pop
-    // smart_contracts/qwoop_orders/contract.algo.ts:194-195
+    // smart_contracts/qwoop_orders/contract.algo.ts:204-205
     // @readonly
     // getOrder(id: uint64): OrderRecord {
     bytec_3 // 0x151f7c75
@@ -277,8 +279,16 @@ getOrder:
 
 // smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.optIn[routing]() -> void:
 optIn:
-    // smart_contracts/qwoop_orders/contract.algo.ts:203
-    // optIn(asset: Asset): void {
+    // smart_contracts/qwoop_orders/contract.algo.ts:216
+    // optIn(pay: gtxn.PaymentTxn, asset: Asset): void {
+    txn GroupIndex
+    intc_1 // 1
+    -
+    dup
+    gtxns TypeEnum
+    intc_1 // pay
+    ==
+    assert // transaction type is pay
     txna ApplicationArgs 1
     dup
     len
@@ -286,10 +296,24 @@ optIn:
     ==
     assert // invalid number of bytes for arc4.uint64
     btoi
-    // smart_contracts/qwoop_orders/contract.algo.ts:204
+    // smart_contracts/qwoop_orders/contract.algo.ts:217
+    // this.noRekey()
+    callsub noRekey
+    // smart_contracts/qwoop_orders/contract.algo.ts:218
+    // this.checkPayment(pay)
+    dig 1
+    callsub checkPayment
+    // smart_contracts/qwoop_orders/contract.algo.ts:219
+    // assert(pay.amount === Global.assetOptInMinBalance, 'payment must be exactly optInCost')
+    swap
+    gtxns Amount
+    global AssetOptInMinBalance
+    ==
+    assert // payment must be exactly optInCost
+    // smart_contracts/qwoop_orders/contract.algo.ts:220
     // const self = Global.currentApplicationAddress
     global CurrentApplicationAddress
-    // smart_contracts/qwoop_orders/contract.algo.ts:205
+    // smart_contracts/qwoop_orders/contract.algo.ts:221
     // assert(!self.isOptedIn(asset), 'already opted in')
     dup
     dig 2
@@ -297,13 +321,13 @@ optIn:
     bury 1
     !
     assert // already opted in
-    // smart_contracts/qwoop_orders/contract.algo.ts:207
+    // smart_contracts/qwoop_orders/contract.algo.ts:223
     // this.reserves(tinymanPoolAddress(this.tinyman.value.id, asset.id))
     intc_0 // 0
-    // smart_contracts/qwoop_orders/contract.algo.ts:144
+    // smart_contracts/qwoop_orders/contract.algo.ts:155
     // tinyman = GlobalState<Application>({ key: 'tm' })
     bytec_2 // "tm"
-    // smart_contracts/qwoop_orders/contract.algo.ts:207
+    // smart_contracts/qwoop_orders/contract.algo.ts:223
     // this.reserves(tinymanPoolAddress(this.tinyman.value.id, asset.id))
     app_global_get_ex
     assert // check GlobalState exists
@@ -311,13 +335,7 @@ optIn:
     callsub tinymanPoolAddress
     callsub reserves
     pop
-    // smart_contracts/qwoop_orders/contract.algo.ts:208
-    // assert(this.reserve() >= Global.assetOptInMinBalance, 'reserve too low: send ALGO to the app first')
-    callsub smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.reserve
-    global AssetOptInMinBalance
-    >=
-    assert // reserve too low: send ALGO to the app first
-    // smart_contracts/qwoop_orders/contract.algo.ts:209
+    // smart_contracts/qwoop_orders/contract.algo.ts:224
     // itxn.assetTransfer({ xferAsset: asset, assetReceiver: self, assetAmount: 0, fee: 0 }).submit()
     itxn_begin
     intc_0 // 0
@@ -330,22 +348,22 @@ optIn:
     intc_0 // 0
     itxn_field Fee
     itxn_submit
-    // smart_contracts/qwoop_orders/contract.algo.ts:210
+    // smart_contracts/qwoop_orders/contract.algo.ts:225
     // emit<AssetOptedIn>({ asset: asset.id })
     itob
     pushbytes 0x397b8c1c // method "AssetOptedIn(uint64)"
     swap
     concat
     log
-    // smart_contracts/qwoop_orders/contract.algo.ts:203
-    // optIn(asset: Asset): void {
+    // smart_contracts/qwoop_orders/contract.algo.ts:216
+    // optIn(pay: gtxn.PaymentTxn, asset: Asset): void {
     intc_1 // 1
     return
 
 
 // smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.placeBuy[routing]() -> void:
 placeBuy:
-    // smart_contracts/qwoop_orders/contract.algo.ts:217
+    // smart_contracts/qwoop_orders/contract.algo.ts:232
     // placeBuy(pay: gtxn.PaymentTxn, asset: Asset, minOut: uint64, expiresAt: uint64): uint64 {
     txn GroupIndex
     intc_1 // 1
@@ -376,11 +394,14 @@ placeBuy:
     ==
     assert // invalid number of bytes for arc4.uint64
     btoi
-    // smart_contracts/qwoop_orders/contract.algo.ts:218
+    // smart_contracts/qwoop_orders/contract.algo.ts:233
+    // this.noRekey()
+    callsub noRekey
+    // smart_contracts/qwoop_orders/contract.algo.ts:234
     // this.checkPayment(pay)
     dig 3
     callsub checkPayment
-    // smart_contracts/qwoop_orders/contract.algo.ts:219
+    // smart_contracts/qwoop_orders/contract.algo.ts:235
     // assert(pay.amount >= this.placeCost() + MIN_ORDER_ALGO, 'buy below the minimum')
     uncover 3
     gtxns Amount
@@ -388,34 +409,34 @@ placeBuy:
     pushint 1048100
     >=
     assert // buy below the minimum
-    // smart_contracts/qwoop_orders/contract.algo.ts:179
+    // smart_contracts/qwoop_orders/contract.algo.ts:190
     // return orderBoxMbr() + EXEC_DEPOSIT
     intc 5 // 48100
-    // smart_contracts/qwoop_orders/contract.algo.ts:220
+    // smart_contracts/qwoop_orders/contract.algo.ts:236
     // const amountIn: uint64 = pay.amount - this.placeCost()
     -
-    // smart_contracts/qwoop_orders/contract.algo.ts:221
+    // smart_contracts/qwoop_orders/contract.algo.ts:237
     // assert(minOut > 0, 'no minimum out')
     dig 2
     assert // no minimum out
-    // smart_contracts/qwoop_orders/contract.algo.ts:223
+    // smart_contracts/qwoop_orders/contract.algo.ts:239
     // assert(Global.currentApplicationAddress.isOptedIn(asset), 'asset not opted in')
     global CurrentApplicationAddress
     dig 4
     asset_holding_get AssetBalance
     bury 1
     assert // asset not opted in
-    // smart_contracts/qwoop_orders/contract.algo.ts:224
+    // smart_contracts/qwoop_orders/contract.algo.ts:240
     // this.checkExpiry(expiresAt)
     dig 1
     callsub checkExpiry
-    // smart_contracts/qwoop_orders/contract.algo.ts:225
+    // smart_contracts/qwoop_orders/contract.algo.ts:241
     // this.escrowedAlgo.value = this.escrowedAlgo.value + amountIn + EXEC_DEPOSIT
     intc_0 // 0
-    // smart_contracts/qwoop_orders/contract.algo.ts:152
+    // smart_contracts/qwoop_orders/contract.algo.ts:163
     // escrowedAlgo = GlobalState<uint64>({ key: 'e', initialValue: 0 })
     bytec_1 // "e"
-    // smart_contracts/qwoop_orders/contract.algo.ts:225
+    // smart_contracts/qwoop_orders/contract.algo.ts:241
     // this.escrowedAlgo.value = this.escrowedAlgo.value + amountIn + EXEC_DEPOSIT
     app_global_get_ex
     assert // check GlobalState exists
@@ -423,14 +444,14 @@ placeBuy:
     +
     intc_3 // 10000
     +
-    // smart_contracts/qwoop_orders/contract.algo.ts:152
+    // smart_contracts/qwoop_orders/contract.algo.ts:163
     // escrowedAlgo = GlobalState<uint64>({ key: 'e', initialValue: 0 })
     bytec_1 // "e"
-    // smart_contracts/qwoop_orders/contract.algo.ts:225
+    // smart_contracts/qwoop_orders/contract.algo.ts:241
     // this.escrowedAlgo.value = this.escrowedAlgo.value + amountIn + EXEC_DEPOSIT
     swap
     app_global_put
-    // smart_contracts/qwoop_orders/contract.algo.ts:226
+    // smart_contracts/qwoop_orders/contract.algo.ts:242
     // return this.record(SIDE_BUY, asset.id, amountIn, minOut, expiresAt)
     intc_0 // 0
     uncover 4
@@ -438,7 +459,7 @@ placeBuy:
     uncover 4
     uncover 4
     callsub record
-    // smart_contracts/qwoop_orders/contract.algo.ts:217
+    // smart_contracts/qwoop_orders/contract.algo.ts:232
     // placeBuy(pay: gtxn.PaymentTxn, asset: Asset, minOut: uint64, expiresAt: uint64): uint64 {
     itob
     bytec_3 // 0x151f7c75
@@ -451,7 +472,7 @@ placeBuy:
 
 // smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.placeSell[routing]() -> void:
 placeSell:
-    // smart_contracts/qwoop_orders/contract.algo.ts:233
+    // smart_contracts/qwoop_orders/contract.algo.ts:249
     // placeSell(axfer: gtxn.AssetTransferTxn, pay: gtxn.PaymentTxn, minOut: uint64, expiresAt: uint64): uint64 {
     txn GroupIndex
     pushint 2
@@ -483,54 +504,57 @@ placeSell:
     ==
     assert // invalid number of bytes for arc4.uint64
     btoi
-    // smart_contracts/qwoop_orders/contract.algo.ts:234
+    // smart_contracts/qwoop_orders/contract.algo.ts:250
+    // this.noRekey()
+    callsub noRekey
+    // smart_contracts/qwoop_orders/contract.algo.ts:251
     // const self = Global.currentApplicationAddress
     global CurrentApplicationAddress
-    // smart_contracts/qwoop_orders/contract.algo.ts:235
+    // smart_contracts/qwoop_orders/contract.algo.ts:252
     // assert(axfer.assetReceiver === self, 'tokens must go to the app')
     dig 4
     gtxns AssetReceiver
     ==
     assert // tokens must go to the app
-    // smart_contracts/qwoop_orders/contract.algo.ts:236
+    // smart_contracts/qwoop_orders/contract.algo.ts:253
     // assert(axfer.sender === Txn.sender, 'tokens must come from the caller')
     dig 3
     gtxns Sender
     txn Sender
     ==
     assert // tokens must come from the caller
-    // smart_contracts/qwoop_orders/contract.algo.ts:237
+    // smart_contracts/qwoop_orders/contract.algo.ts:254
     // assert(axfer.assetSender === Global.zeroAddress, 'no clawback transfer')
     dig 3
     gtxns AssetSender
     global ZeroAddress
     ==
     assert // no clawback transfer
-    // smart_contracts/qwoop_orders/contract.algo.ts:238
+    // smart_contracts/qwoop_orders/contract.algo.ts:255
     // assert(axfer.assetCloseTo === Global.zeroAddress, 'no close')
     dig 3
     gtxns AssetCloseTo
     global ZeroAddress
     ==
     assert // no close
-    // smart_contracts/qwoop_orders/contract.algo.ts:239
+    // smart_contracts/qwoop_orders/contract.algo.ts:256
     // assert(axfer.rekeyTo === Global.zeroAddress, 'no rekey')
     dig 3
     gtxns RekeyTo
     global ZeroAddress
     ==
     assert // no rekey
-    // smart_contracts/qwoop_orders/contract.algo.ts:240
+    // smart_contracts/qwoop_orders/contract.algo.ts:257
     // assert(axfer.assetAmount > 0, 'nothing to sell')
     dig 3
     gtxns AssetAmount
     dup
     assert // nothing to sell
-    // smart_contracts/qwoop_orders/contract.algo.ts:241
+    // smart_contracts/qwoop_orders/contract.algo.ts:258
     // const asset = axfer.xferAsset
     uncover 4
     gtxns XferAsset
-    // smart_contracts/qwoop_orders/contract.algo.ts:242
+    // smart_contracts/qwoop_orders/contract.algo.ts:259
     // assert(asset.freeze === Global.zeroAddress, 'asset can be frozen: no sell orders')
     dup
     asset_params_get AssetFreeze
@@ -538,7 +562,7 @@ placeSell:
     global ZeroAddress
     ==
     assert // asset can be frozen: no sell orders
-    // smart_contracts/qwoop_orders/contract.algo.ts:243
+    // smart_contracts/qwoop_orders/contract.algo.ts:260
     // assert(asset.clawback === Global.zeroAddress, 'asset has a clawback: no sell orders')
     dup
     asset_params_get AssetClawback
@@ -546,58 +570,58 @@ placeSell:
     global ZeroAddress
     ==
     assert // asset has a clawback: no sell orders
-    // smart_contracts/qwoop_orders/contract.algo.ts:244
+    // smart_contracts/qwoop_orders/contract.algo.ts:261
     // assert(!asset.defaultFrozen, 'asset frozen by default: no sell orders')
     dup
     asset_params_get AssetDefaultFrozen
     assert // asset exists
     !
     assert // asset frozen by default: no sell orders
-    // smart_contracts/qwoop_orders/contract.algo.ts:245
+    // smart_contracts/qwoop_orders/contract.algo.ts:262
     // this.checkPayment(pay)
     dig 4
     callsub checkPayment
-    // smart_contracts/qwoop_orders/contract.algo.ts:246
+    // smart_contracts/qwoop_orders/contract.algo.ts:263
     // assert(pay.amount === this.placeCost(), 'payment must be exactly placeCost')
     uncover 4
     gtxns Amount
-    // smart_contracts/qwoop_orders/contract.algo.ts:179
+    // smart_contracts/qwoop_orders/contract.algo.ts:190
     // return orderBoxMbr() + EXEC_DEPOSIT
     intc 5 // 48100
-    // smart_contracts/qwoop_orders/contract.algo.ts:246
+    // smart_contracts/qwoop_orders/contract.algo.ts:263
     // assert(pay.amount === this.placeCost(), 'payment must be exactly placeCost')
     ==
     assert // payment must be exactly placeCost
-    // smart_contracts/qwoop_orders/contract.algo.ts:247
+    // smart_contracts/qwoop_orders/contract.algo.ts:264
     // assert(minOut >= MIN_ORDER_ALGO, 'sell below the minimum')
     dig 3
     pushint 1000000
     >=
     assert // sell below the minimum
-    // smart_contracts/qwoop_orders/contract.algo.ts:248
+    // smart_contracts/qwoop_orders/contract.algo.ts:265
     // this.checkExpiry(expiresAt)
     dig 2
     callsub checkExpiry
-    // smart_contracts/qwoop_orders/contract.algo.ts:249
+    // smart_contracts/qwoop_orders/contract.algo.ts:266
     // this.escrowedAlgo.value = this.escrowedAlgo.value + EXEC_DEPOSIT
     intc_0 // 0
-    // smart_contracts/qwoop_orders/contract.algo.ts:152
+    // smart_contracts/qwoop_orders/contract.algo.ts:163
     // escrowedAlgo = GlobalState<uint64>({ key: 'e', initialValue: 0 })
     bytec_1 // "e"
-    // smart_contracts/qwoop_orders/contract.algo.ts:249
+    // smart_contracts/qwoop_orders/contract.algo.ts:266
     // this.escrowedAlgo.value = this.escrowedAlgo.value + EXEC_DEPOSIT
     app_global_get_ex
     assert // check GlobalState exists
     intc_3 // 10000
     +
-    // smart_contracts/qwoop_orders/contract.algo.ts:152
+    // smart_contracts/qwoop_orders/contract.algo.ts:163
     // escrowedAlgo = GlobalState<uint64>({ key: 'e', initialValue: 0 })
     bytec_1 // "e"
-    // smart_contracts/qwoop_orders/contract.algo.ts:249
+    // smart_contracts/qwoop_orders/contract.algo.ts:266
     // this.escrowedAlgo.value = this.escrowedAlgo.value + EXEC_DEPOSIT
     swap
     app_global_put
-    // smart_contracts/qwoop_orders/contract.algo.ts:250
+    // smart_contracts/qwoop_orders/contract.algo.ts:267
     // return this.record(SIDE_SELL, asset.id, axfer.assetAmount, minOut, expiresAt)
     intc_1 // 1
     swap
@@ -605,7 +629,7 @@ placeSell:
     uncover 4
     uncover 4
     callsub record
-    // smart_contracts/qwoop_orders/contract.algo.ts:233
+    // smart_contracts/qwoop_orders/contract.algo.ts:249
     // placeSell(axfer: gtxn.AssetTransferTxn, pay: gtxn.PaymentTxn, minOut: uint64, expiresAt: uint64): uint64 {
     itob
     bytec_3 // 0x151f7c75
@@ -618,7 +642,7 @@ placeSell:
 
 // smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.fill[routing]() -> void:
 fill:
-    // smart_contracts/qwoop_orders/contract.algo.ts:254
+    // smart_contracts/qwoop_orders/contract.algo.ts:271
     // fill(id: uint64): void {
     txna ApplicationArgs 1
     dup
@@ -627,23 +651,26 @@ fill:
     ==
     assert // invalid number of bytes for arc4.uint64
     btoi
-    // smart_contracts/qwoop_orders/contract.algo.ts:255
+    // smart_contracts/qwoop_orders/contract.algo.ts:272
+    // this.noRekey()
+    callsub noRekey
+    // smart_contracts/qwoop_orders/contract.algo.ts:273
     // assert(Global.callerApplicationId === 0, 'call it directly, not from an app')
     global CallerApplicationID
     !
     assert // call it directly, not from an app
-    // smart_contracts/qwoop_orders/contract.algo.ts:256
+    // smart_contracts/qwoop_orders/contract.algo.ts:274
     // for (let i: uint64 = 0; i < Global.groupSize; i++) {
     intc_0 // 0
 
 fill_while_top@2:
-    // smart_contracts/qwoop_orders/contract.algo.ts:256
+    // smart_contracts/qwoop_orders/contract.algo.ts:274
     // for (let i: uint64 = 0; i < Global.groupSize; i++) {
     dup
     global GroupSize
     <
     bz fill_after_while@6
-    // smart_contracts/qwoop_orders/contract.algo.ts:257
+    // smart_contracts/qwoop_orders/contract.algo.ts:275
     // if (i !== Txn.groupIndex) assert(op.GTxn.typeEnum(i) !== TransactionType.ApplicationCall, 'no other app call in the group')
     dup
     txn GroupIndex
@@ -656,7 +683,7 @@ fill_while_top@2:
     assert // no other app call in the group
 
 fill_after_if_else@5:
-    // smart_contracts/qwoop_orders/contract.algo.ts:256
+    // smart_contracts/qwoop_orders/contract.algo.ts:274
     // for (let i: uint64 = 0; i < Global.groupSize; i++) {
     intc_1 // 1
     +
@@ -664,30 +691,30 @@ fill_after_if_else@5:
 
 fill_after_while@6:
     pop
-    // smart_contracts/qwoop_orders/contract.algo.ts:259
+    // smart_contracts/qwoop_orders/contract.algo.ts:277
     // assert(this.orders(id).exists, 'unknown order')
     dup
     itob
     dup
     cover 2
-    // smart_contracts/qwoop_orders/contract.algo.ts:158
+    // smart_contracts/qwoop_orders/contract.algo.ts:169
     // orders = BoxMap<uint64, OrderRecord>({ keyPrefix: 'o' })
     bytec_0 // "o"
     swap
     concat
-    // smart_contracts/qwoop_orders/contract.algo.ts:259
+    // smart_contracts/qwoop_orders/contract.algo.ts:277
     // assert(this.orders(id).exists, 'unknown order')
     dup
     box_len
     bury 1
     assert // unknown order
-    // smart_contracts/qwoop_orders/contract.algo.ts:260
+    // smart_contracts/qwoop_orders/contract.algo.ts:278
     // const rec = clone(this.orders(id).value)
     box_get
     pop
     dup
     cover 2
-    // smart_contracts/qwoop_orders/contract.algo.ts:261
+    // smart_contracts/qwoop_orders/contract.algo.ts:279
     // assert(Global.latestTimestamp < rec.expiresAt, 'order expired')
     global LatestTimestamp
     dig 1
@@ -695,24 +722,24 @@ fill_after_while@6:
     extract_uint64
     <
     assert // order expired
-    // smart_contracts/qwoop_orders/contract.algo.ts:263
+    // smart_contracts/qwoop_orders/contract.algo.ts:281
     // const self = Global.currentApplicationAddress
     global CurrentApplicationAddress
     cover 3
-    // smart_contracts/qwoop_orders/contract.algo.ts:264
+    // smart_contracts/qwoop_orders/contract.algo.ts:282
     // const token = Asset(rec.asset)
     dup
     pushint 40
     extract_uint64
     dup
     cover 5
-    // smart_contracts/qwoop_orders/contract.algo.ts:265
+    // smart_contracts/qwoop_orders/contract.algo.ts:283
     // const pool = tinymanPoolAddress(this.tinyman.value.id, rec.asset)
     intc_0 // 0
-    // smart_contracts/qwoop_orders/contract.algo.ts:144
+    // smart_contracts/qwoop_orders/contract.algo.ts:155
     // tinyman = GlobalState<Application>({ key: 'tm' })
     bytec_2 // "tm"
-    // smart_contracts/qwoop_orders/contract.algo.ts:265
+    // smart_contracts/qwoop_orders/contract.algo.ts:283
     // const pool = tinymanPoolAddress(this.tinyman.value.id, rec.asset)
     app_global_get_ex
     assert // check GlobalState exists
@@ -720,16 +747,16 @@ fill_after_while@6:
     callsub tinymanPoolAddress
     dup
     cover 2
-    // smart_contracts/qwoop_orders/contract.algo.ts:266
+    // smart_contracts/qwoop_orders/contract.algo.ts:284
     // this.reserves(pool)
     callsub reserves
     pop
-    // smart_contracts/qwoop_orders/contract.algo.ts:270
+    // smart_contracts/qwoop_orders/contract.algo.ts:288
     // if (rec.side === SIDE_BUY) {
     pushint 32
     extract_uint64
     bnz fill_else_body@8
-    // smart_contracts/qwoop_orders/contract.algo.ts:271
+    // smart_contracts/qwoop_orders/contract.algo.ts:289
     // fee = feeOf(rec.amountIn)
     dig 2
     dup
@@ -739,7 +766,7 @@ fill_after_while@6:
     callsub feeOf
     dup
     cover 5
-    // smart_contracts/qwoop_orders/contract.algo.ts:272
+    // smart_contracts/qwoop_orders/contract.algo.ts:290
     // const before = token.balance(self)
     uncover 7
     dup
@@ -749,14 +776,14 @@ fill_after_while@6:
     cover 5
     asset_holding_get AssetBalance
     assert // account opted into asset
-    // smart_contracts/qwoop_orders/contract.algo.ts:273
+    // smart_contracts/qwoop_orders/contract.algo.ts:291
     // this.swapAlgoIn(pool, token, rec.amountIn - fee, rec.minOut)
     cover 2
     -
     uncover 2
     pushint 56
     extract_uint64
-    // smart_contracts/qwoop_orders/contract.algo.ts:368-377
+    // smart_contracts/qwoop_orders/contract.algo.ts:388-397
     // itxn.submitGroup(
     //   itxn.payment({ receiver: pool, amount: amount, fee: 0 }),
     //   itxn.applicationCall({
@@ -774,13 +801,13 @@ fill_after_while@6:
     dup
     cover 2
     itxn_field Receiver
-    // smart_contracts/qwoop_orders/contract.algo.ts:369
+    // smart_contracts/qwoop_orders/contract.algo.ts:389
     // itxn.payment({ receiver: pool, amount: amount, fee: 0 }),
     intc_1 // 1
     itxn_field TypeEnum
     intc_0 // 0
     itxn_field Fee
-    // smart_contracts/qwoop_orders/contract.algo.ts:370-376
+    // smart_contracts/qwoop_orders/contract.algo.ts:390-396
     // itxn.applicationCall({
     //   appId: this.tinyman.value,
     //   appArgs: [Bytes('swap'), Bytes('fixed-input'), op.itob(poolMinOut)],
@@ -789,17 +816,17 @@ fill_after_while@6:
     //   fee: 0,
     // }),
     itxn_next
-    // smart_contracts/qwoop_orders/contract.algo.ts:371
+    // smart_contracts/qwoop_orders/contract.algo.ts:391
     // appId: this.tinyman.value,
     intc_0 // 0
-    // smart_contracts/qwoop_orders/contract.algo.ts:144
+    // smart_contracts/qwoop_orders/contract.algo.ts:155
     // tinyman = GlobalState<Application>({ key: 'tm' })
     bytec_2 // "tm"
-    // smart_contracts/qwoop_orders/contract.algo.ts:371
+    // smart_contracts/qwoop_orders/contract.algo.ts:391
     // appId: this.tinyman.value,
     app_global_get_ex
     assert // check GlobalState exists
-    // smart_contracts/qwoop_orders/contract.algo.ts:372
+    // smart_contracts/qwoop_orders/contract.algo.ts:392
     // appArgs: [Bytes('swap'), Bytes('fixed-input'), op.itob(poolMinOut)],
     dig 1
     itob
@@ -813,7 +840,7 @@ fill_after_while@6:
     itxn_field ApplicationArgs
     itxn_field ApplicationArgs
     itxn_field ApplicationID
-    // smart_contracts/qwoop_orders/contract.algo.ts:370-376
+    // smart_contracts/qwoop_orders/contract.algo.ts:390-396
     // itxn.applicationCall({
     //   appId: this.tinyman.value,
     //   appArgs: [Bytes('swap'), Bytes('fixed-input'), op.itob(poolMinOut)],
@@ -823,11 +850,11 @@ fill_after_while@6:
     // }),
     pushint 6
     itxn_field TypeEnum
-    // smart_contracts/qwoop_orders/contract.algo.ts:375
+    // smart_contracts/qwoop_orders/contract.algo.ts:395
     // fee: 0,
     intc_0 // 0
     itxn_field Fee
-    // smart_contracts/qwoop_orders/contract.algo.ts:368-377
+    // smart_contracts/qwoop_orders/contract.algo.ts:388-397
     // itxn.submitGroup(
     //   itxn.payment({ receiver: pool, amount: amount, fee: 0 }),
     //   itxn.applicationCall({
@@ -839,7 +866,7 @@ fill_after_while@6:
     //   }),
     // )
     itxn_submit
-    // smart_contracts/qwoop_orders/contract.algo.ts:274
+    // smart_contracts/qwoop_orders/contract.algo.ts:292
     // out = token.balance(self) - before
     uncover 3
     uncover 3
@@ -849,32 +876,32 @@ fill_after_while@6:
     -
     dup
     cover 5
-    // smart_contracts/qwoop_orders/contract.algo.ts:275
+    // smart_contracts/qwoop_orders/contract.algo.ts:293
     // assert(out >= rec.minOut, 'below the limit')
     <=
     assert // below the limit
 
 fill_after_if_else@9:
-    // smart_contracts/qwoop_orders/contract.algo.ts:286
+    // smart_contracts/qwoop_orders/contract.algo.ts:304
     // this.close(id, rec)
     uncover 2
     callsub close
     dup
     cover 2
-    // smart_contracts/qwoop_orders/contract.algo.ts:287
+    // smart_contracts/qwoop_orders/contract.algo.ts:305
     // if (rec.side === SIDE_BUY) {
     pushint 32
     extract_uint64
     dup
     cover 4
     bnz fill_else_body@13
-    // smart_contracts/qwoop_orders/contract.algo.ts:288-291
+    // smart_contracts/qwoop_orders/contract.algo.ts:306-309
     // itxn.submitGroup(
     //   itxn.assetTransfer({ xferAsset: token, assetReceiver: rec.owner, assetAmount: out, fee: 0 }),
     //   itxn.payment({ receiver: rec.owner, amount: orderBoxMbr(), fee: 0 }),
     // )
     itxn_begin
-    // smart_contracts/qwoop_orders/contract.algo.ts:289
+    // smart_contracts/qwoop_orders/contract.algo.ts:307
     // itxn.assetTransfer({ xferAsset: token, assetReceiver: rec.owner, assetAmount: out, fee: 0 }),
     dig 1
     extract 0 32
@@ -888,21 +915,21 @@ fill_after_if_else@9:
     itxn_field TypeEnum
     intc_0 // 0
     itxn_field Fee
-    // smart_contracts/qwoop_orders/contract.algo.ts:290
+    // smart_contracts/qwoop_orders/contract.algo.ts:308
     // itxn.payment({ receiver: rec.owner, amount: orderBoxMbr(), fee: 0 }),
     itxn_next
-    // smart_contracts/qwoop_orders/contract.algo.ts:111
+    // smart_contracts/qwoop_orders/contract.algo.ts:122
     // return BOX_FLAT_MBR + BOX_BYTE_MBR * (1 + 8 + sizeOf<OrderRecord>())
     intc 4 // 38100
     itxn_field Amount
     itxn_field Receiver
-    // smart_contracts/qwoop_orders/contract.algo.ts:290
+    // smart_contracts/qwoop_orders/contract.algo.ts:308
     // itxn.payment({ receiver: rec.owner, amount: orderBoxMbr(), fee: 0 }),
     intc_1 // 1
     itxn_field TypeEnum
     intc_0 // 0
     itxn_field Fee
-    // smart_contracts/qwoop_orders/contract.algo.ts:288-291
+    // smart_contracts/qwoop_orders/contract.algo.ts:306-309
     // itxn.submitGroup(
     //   itxn.assetTransfer({ xferAsset: token, assetReceiver: rec.owner, assetAmount: out, fee: 0 }),
     //   itxn.payment({ receiver: rec.owner, amount: orderBoxMbr(), fee: 0 }),
@@ -910,16 +937,16 @@ fill_after_if_else@9:
     itxn_submit
 
 fill_after_if_else@15:
-    // smart_contracts/qwoop_orders/contract.algo.ts:295
+    // smart_contracts/qwoop_orders/contract.algo.ts:313
     // if (fee > 0) itxn.payment({ receiver: this.treasury.value, amount: fee, fee: 0 }).submit()
     dup
     bz fill_after_if_else@18
     itxn_begin
     intc_0 // 0
-    // smart_contracts/qwoop_orders/contract.algo.ts:146
+    // smart_contracts/qwoop_orders/contract.algo.ts:157
     // treasury = GlobalState<Account>({ key: 'tr' })
     bytec 7 // "tr"
-    // smart_contracts/qwoop_orders/contract.algo.ts:295
+    // smart_contracts/qwoop_orders/contract.algo.ts:313
     // if (fee > 0) itxn.payment({ receiver: this.treasury.value, amount: fee, fee: 0 }).submit()
     app_global_get_ex
     assert // check GlobalState exists
@@ -933,7 +960,7 @@ fill_after_if_else@15:
     itxn_submit
 
 fill_after_if_else@18:
-    // smart_contracts/qwoop_orders/contract.algo.ts:296
+    // smart_contracts/qwoop_orders/contract.algo.ts:314
     // itxn.payment({ receiver: Txn.sender, amount: EXEC_DEPOSIT, fee: 0 }).submit()
     itxn_begin
     txn Sender
@@ -945,45 +972,45 @@ fill_after_if_else@18:
     intc_0 // 0
     itxn_field Fee
     itxn_submit
-    // smart_contracts/qwoop_orders/contract.algo.ts:297
+    // smart_contracts/qwoop_orders/contract.algo.ts:315
     // this.filledCount.value = this.filledCount.value + 1
     intc_0 // 0
-    // smart_contracts/qwoop_orders/contract.algo.ts:154
+    // smart_contracts/qwoop_orders/contract.algo.ts:165
     // filledCount = GlobalState<uint64>({ key: 'fc', initialValue: 0 })
     bytec 5 // "fc"
-    // smart_contracts/qwoop_orders/contract.algo.ts:297
+    // smart_contracts/qwoop_orders/contract.algo.ts:315
     // this.filledCount.value = this.filledCount.value + 1
     app_global_get_ex
     assert // check GlobalState exists
     intc_1 // 1
     +
-    // smart_contracts/qwoop_orders/contract.algo.ts:154
+    // smart_contracts/qwoop_orders/contract.algo.ts:165
     // filledCount = GlobalState<uint64>({ key: 'fc', initialValue: 0 })
     bytec 5 // "fc"
-    // smart_contracts/qwoop_orders/contract.algo.ts:297
+    // smart_contracts/qwoop_orders/contract.algo.ts:315
     // this.filledCount.value = this.filledCount.value + 1
     swap
     app_global_put
-    // smart_contracts/qwoop_orders/contract.algo.ts:298
+    // smart_contracts/qwoop_orders/contract.algo.ts:316
     // this.feesPaid.value = this.feesPaid.value + fee
     intc_0 // 0
-    // smart_contracts/qwoop_orders/contract.algo.ts:155
+    // smart_contracts/qwoop_orders/contract.algo.ts:166
     // feesPaid = GlobalState<uint64>({ key: 'fp', initialValue: 0 })
     bytec 6 // "fp"
-    // smart_contracts/qwoop_orders/contract.algo.ts:298
+    // smart_contracts/qwoop_orders/contract.algo.ts:316
     // this.feesPaid.value = this.feesPaid.value + fee
     app_global_get_ex
     assert // check GlobalState exists
     dig 1
     +
-    // smart_contracts/qwoop_orders/contract.algo.ts:155
+    // smart_contracts/qwoop_orders/contract.algo.ts:166
     // feesPaid = GlobalState<uint64>({ key: 'fp', initialValue: 0 })
     bytec 6 // "fp"
-    // smart_contracts/qwoop_orders/contract.algo.ts:298
+    // smart_contracts/qwoop_orders/contract.algo.ts:316
     // this.feesPaid.value = this.feesPaid.value + fee
     swap
     app_global_put
-    // smart_contracts/qwoop_orders/contract.algo.ts:299
+    // smart_contracts/qwoop_orders/contract.algo.ts:317
     // emit<OrderFilled>({ id: id, owner: rec.owner, side: rec.side, asset: rec.asset, amountIn: rec.amountIn, out: out, fee: fee, filler: Txn.sender })
     swap
     dup
@@ -1015,7 +1042,7 @@ fill_after_if_else@18:
     swap
     concat
     log
-    // smart_contracts/qwoop_orders/contract.algo.ts:254
+    // smart_contracts/qwoop_orders/contract.algo.ts:271
     // fill(id: uint64): void {
     intc_1 // 1
     return
@@ -1023,16 +1050,16 @@ fill_after_if_else@18:
 fill_else_body@13:
     uncover 4
     pop
-    // smart_contracts/qwoop_orders/contract.algo.ts:293
+    // smart_contracts/qwoop_orders/contract.algo.ts:311
     // itxn.payment({ receiver: rec.owner, amount: out + orderBoxMbr(), fee: 0 }).submit()
     itxn_begin
     dig 1
     extract 0 32
     dig 3
-    // smart_contracts/qwoop_orders/contract.algo.ts:111
+    // smart_contracts/qwoop_orders/contract.algo.ts:122
     // return BOX_FLAT_MBR + BOX_BYTE_MBR * (1 + 8 + sizeOf<OrderRecord>())
     intc 4 // 38100
-    // smart_contracts/qwoop_orders/contract.algo.ts:293
+    // smart_contracts/qwoop_orders/contract.algo.ts:311
     // itxn.payment({ receiver: rec.owner, amount: out + orderBoxMbr(), fee: 0 }).submit()
     +
     itxn_field Amount
@@ -1045,13 +1072,13 @@ fill_else_body@13:
     b fill_after_if_else@15
 
 fill_else_body@8:
-    // smart_contracts/qwoop_orders/contract.algo.ts:277
+    // smart_contracts/qwoop_orders/contract.algo.ts:295
     // const before = self.balance
     uncover 3
     dup
     acct_params_get AcctBalance
     assert // account funded
-    // smart_contracts/qwoop_orders/contract.algo.ts:278
+    // smart_contracts/qwoop_orders/contract.algo.ts:296
     // this.swapTokenIn(pool, token, rec.amountIn, sellPoolMin(rec.minOut))
     dig 4
     dup
@@ -1060,21 +1087,21 @@ fill_else_body@8:
     swap
     pushint 56
     extract_uint64
-    // smart_contracts/qwoop_orders/contract.algo.ts:126
+    // smart_contracts/qwoop_orders/contract.algo.ts:137
     // return toU64((BigUint(a) * BigUint(b) + BigUint(c) - BigUint(1)) / BigUint(c))
     dup
     itob
-    // smart_contracts/qwoop_orders/contract.algo.ts:139
+    // smart_contracts/qwoop_orders/contract.algo.ts:150
     // return mulDivCeil(minOut, BPS, BPS - FEE_BPS)
     intc_3 // 10000
-    // smart_contracts/qwoop_orders/contract.algo.ts:126
+    // smart_contracts/qwoop_orders/contract.algo.ts:137
     // return toU64((BigUint(a) * BigUint(b) + BigUint(c) - BigUint(1)) / BigUint(c))
     itob
     b*
-    // smart_contracts/qwoop_orders/contract.algo.ts:139
+    // smart_contracts/qwoop_orders/contract.algo.ts:150
     // return mulDivCeil(minOut, BPS, BPS - FEE_BPS)
     pushint 9900
-    // smart_contracts/qwoop_orders/contract.algo.ts:126
+    // smart_contracts/qwoop_orders/contract.algo.ts:137
     // return toU64((BigUint(a) * BigUint(b) + BigUint(c) - BigUint(1)) / BigUint(c))
     itob
     swap
@@ -1084,10 +1111,10 @@ fill_else_body@8:
     b-
     swap
     b/
-    // smart_contracts/qwoop_orders/contract.algo.ts:116
+    // smart_contracts/qwoop_orders/contract.algo.ts:127
     // return op.btoi(Bytes(v))
     btoi
-    // smart_contracts/qwoop_orders/contract.algo.ts:382-391
+    // smart_contracts/qwoop_orders/contract.algo.ts:402-411
     // itxn.submitGroup(
     //   itxn.assetTransfer({ xferAsset: token, assetReceiver: pool, assetAmount: amount, fee: 0 }),
     //   itxn.applicationCall({
@@ -1108,13 +1135,13 @@ fill_else_body@8:
     dig 7
     dup
     itxn_field XferAsset
-    // smart_contracts/qwoop_orders/contract.algo.ts:383
+    // smart_contracts/qwoop_orders/contract.algo.ts:403
     // itxn.assetTransfer({ xferAsset: token, assetReceiver: pool, assetAmount: amount, fee: 0 }),
     pushint 4
     itxn_field TypeEnum
     intc_0 // 0
     itxn_field Fee
-    // smart_contracts/qwoop_orders/contract.algo.ts:384-390
+    // smart_contracts/qwoop_orders/contract.algo.ts:404-410
     // itxn.applicationCall({
     //   appId: this.tinyman.value,
     //   appArgs: [Bytes('swap'), Bytes('fixed-input'), op.itob(poolMinOut)],
@@ -1123,17 +1150,17 @@ fill_else_body@8:
     //   fee: 0,
     // }),
     itxn_next
-    // smart_contracts/qwoop_orders/contract.algo.ts:385
+    // smart_contracts/qwoop_orders/contract.algo.ts:405
     // appId: this.tinyman.value,
     intc_0 // 0
-    // smart_contracts/qwoop_orders/contract.algo.ts:144
+    // smart_contracts/qwoop_orders/contract.algo.ts:155
     // tinyman = GlobalState<Application>({ key: 'tm' })
     bytec_2 // "tm"
-    // smart_contracts/qwoop_orders/contract.algo.ts:385
+    // smart_contracts/qwoop_orders/contract.algo.ts:405
     // appId: this.tinyman.value,
     app_global_get_ex
     assert // check GlobalState exists
-    // smart_contracts/qwoop_orders/contract.algo.ts:386
+    // smart_contracts/qwoop_orders/contract.algo.ts:406
     // appArgs: [Bytes('swap'), Bytes('fixed-input'), op.itob(poolMinOut)],
     uncover 2
     itob
@@ -1147,7 +1174,7 @@ fill_else_body@8:
     itxn_field ApplicationArgs
     itxn_field ApplicationArgs
     itxn_field ApplicationID
-    // smart_contracts/qwoop_orders/contract.algo.ts:384-390
+    // smart_contracts/qwoop_orders/contract.algo.ts:404-410
     // itxn.applicationCall({
     //   appId: this.tinyman.value,
     //   appArgs: [Bytes('swap'), Bytes('fixed-input'), op.itob(poolMinOut)],
@@ -1157,11 +1184,11 @@ fill_else_body@8:
     // }),
     pushint 6
     itxn_field TypeEnum
-    // smart_contracts/qwoop_orders/contract.algo.ts:389
+    // smart_contracts/qwoop_orders/contract.algo.ts:409
     // fee: 0,
     intc_0 // 0
     itxn_field Fee
-    // smart_contracts/qwoop_orders/contract.algo.ts:382-391
+    // smart_contracts/qwoop_orders/contract.algo.ts:402-411
     // itxn.submitGroup(
     //   itxn.assetTransfer({ xferAsset: token, assetReceiver: pool, assetAmount: amount, fee: 0 }),
     //   itxn.applicationCall({
@@ -1173,25 +1200,25 @@ fill_else_body@8:
     //   }),
     // )
     itxn_submit
-    // smart_contracts/qwoop_orders/contract.algo.ts:279
+    // smart_contracts/qwoop_orders/contract.algo.ts:297
     // const got: uint64 = self.balance - before
     uncover 2
     acct_params_get AcctBalance
     assert // account funded
     uncover 2
     -
-    // smart_contracts/qwoop_orders/contract.algo.ts:280
+    // smart_contracts/qwoop_orders/contract.algo.ts:298
     // fee = feeOf(got)
     dup
     callsub feeOf
     dup
     cover 4
-    // smart_contracts/qwoop_orders/contract.algo.ts:281
+    // smart_contracts/qwoop_orders/contract.algo.ts:299
     // out = got - fee
     -
     dup
     cover 5
-    // smart_contracts/qwoop_orders/contract.algo.ts:282
+    // smart_contracts/qwoop_orders/contract.algo.ts:300
     // assert(out >= rec.minOut, 'below the limit')
     <=
     assert // below the limit
@@ -1200,7 +1227,7 @@ fill_else_body@8:
 
 // smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.cancel[routing]() -> void:
 cancel:
-    // smart_contracts/qwoop_orders/contract.algo.ts:303
+    // smart_contracts/qwoop_orders/contract.algo.ts:321
     // cancel(id: uint64): void {
     txna ApplicationArgs 1
     dup
@@ -1209,42 +1236,45 @@ cancel:
     ==
     assert // invalid number of bytes for arc4.uint64
     btoi
-    // smart_contracts/qwoop_orders/contract.algo.ts:304
+    // smart_contracts/qwoop_orders/contract.algo.ts:322
+    // this.noRekey()
+    callsub noRekey
+    // smart_contracts/qwoop_orders/contract.algo.ts:323
     // assert(this.orders(id).exists, 'unknown order')
     dup
     itob
-    // smart_contracts/qwoop_orders/contract.algo.ts:158
+    // smart_contracts/qwoop_orders/contract.algo.ts:169
     // orders = BoxMap<uint64, OrderRecord>({ keyPrefix: 'o' })
     bytec_0 // "o"
     dig 1
     concat
-    // smart_contracts/qwoop_orders/contract.algo.ts:304
+    // smart_contracts/qwoop_orders/contract.algo.ts:323
     // assert(this.orders(id).exists, 'unknown order')
     dup
     box_len
     bury 1
     assert // unknown order
-    // smart_contracts/qwoop_orders/contract.algo.ts:305
+    // smart_contracts/qwoop_orders/contract.algo.ts:324
     // const rec = clone(this.orders(id).value)
     box_get
     pop
-    // smart_contracts/qwoop_orders/contract.algo.ts:306
+    // smart_contracts/qwoop_orders/contract.algo.ts:325
     // assert(Txn.sender === rec.owner, 'only the owner')
     txn Sender
     dig 1
     extract 0 32
     ==
     assert // only the owner
-    // smart_contracts/qwoop_orders/contract.algo.ts:307
+    // smart_contracts/qwoop_orders/contract.algo.ts:326
     // this.close(id, rec)
     uncover 2
     swap
     callsub close
-    // smart_contracts/qwoop_orders/contract.algo.ts:308
+    // smart_contracts/qwoop_orders/contract.algo.ts:327
     // this.refund(rec, EXEC_DEPOSIT)
     intc_3 // 10000
     callsub refund
-    // smart_contracts/qwoop_orders/contract.algo.ts:309
+    // smart_contracts/qwoop_orders/contract.algo.ts:328
     // emit<OrderClosed>({ id: id, owner: rec.owner, expired: false })
     extract 0 32
     concat
@@ -1254,7 +1284,7 @@ cancel:
     swap
     concat
     log
-    // smart_contracts/qwoop_orders/contract.algo.ts:303
+    // smart_contracts/qwoop_orders/contract.algo.ts:321
     // cancel(id: uint64): void {
     intc_1 // 1
     return
@@ -1262,7 +1292,7 @@ cancel:
 
 // smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.expire[routing]() -> void:
 expire:
-    // smart_contracts/qwoop_orders/contract.algo.ts:313
+    // smart_contracts/qwoop_orders/contract.algo.ts:332
     // expire(id: uint64): void {
     txna ApplicationArgs 1
     dup
@@ -1271,26 +1301,29 @@ expire:
     ==
     assert // invalid number of bytes for arc4.uint64
     btoi
-    // smart_contracts/qwoop_orders/contract.algo.ts:314
+    // smart_contracts/qwoop_orders/contract.algo.ts:333
+    // this.noRekey()
+    callsub noRekey
+    // smart_contracts/qwoop_orders/contract.algo.ts:334
     // assert(this.orders(id).exists, 'unknown order')
     dup
     itob
-    // smart_contracts/qwoop_orders/contract.algo.ts:158
+    // smart_contracts/qwoop_orders/contract.algo.ts:169
     // orders = BoxMap<uint64, OrderRecord>({ keyPrefix: 'o' })
     bytec_0 // "o"
     dig 1
     concat
-    // smart_contracts/qwoop_orders/contract.algo.ts:314
+    // smart_contracts/qwoop_orders/contract.algo.ts:334
     // assert(this.orders(id).exists, 'unknown order')
     dup
     box_len
     bury 1
     assert // unknown order
-    // smart_contracts/qwoop_orders/contract.algo.ts:315
+    // smart_contracts/qwoop_orders/contract.algo.ts:335
     // const rec = clone(this.orders(id).value)
     box_get
     pop
-    // smart_contracts/qwoop_orders/contract.algo.ts:316
+    // smart_contracts/qwoop_orders/contract.algo.ts:336
     // assert(Global.latestTimestamp >= rec.expiresAt, 'not expired')
     global LatestTimestamp
     dig 1
@@ -1298,16 +1331,16 @@ expire:
     extract_uint64
     >=
     assert // not expired
-    // smart_contracts/qwoop_orders/contract.algo.ts:317
+    // smart_contracts/qwoop_orders/contract.algo.ts:337
     // this.close(id, rec)
     uncover 2
     swap
     callsub close
-    // smart_contracts/qwoop_orders/contract.algo.ts:318
+    // smart_contracts/qwoop_orders/contract.algo.ts:338
     // this.refund(rec, 0)
     intc_0 // 0
     callsub refund
-    // smart_contracts/qwoop_orders/contract.algo.ts:319
+    // smart_contracts/qwoop_orders/contract.algo.ts:339
     // itxn.payment({ receiver: Txn.sender, amount: EXEC_DEPOSIT, fee: 0 }).submit()
     itxn_begin
     txn Sender
@@ -1319,7 +1352,7 @@ expire:
     intc_0 // 0
     itxn_field Fee
     itxn_submit
-    // smart_contracts/qwoop_orders/contract.algo.ts:320
+    // smart_contracts/qwoop_orders/contract.algo.ts:340
     // emit<OrderClosed>({ id: id, owner: rec.owner, expired: true })
     extract 0 32
     concat
@@ -1329,116 +1362,50 @@ expire:
     swap
     concat
     log
-    // smart_contracts/qwoop_orders/contract.algo.ts:313
+    // smart_contracts/qwoop_orders/contract.algo.ts:332
     // expire(id: uint64): void {
     intc_1 // 1
     return
 
 
-// smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.reserve() -> uint64:
-smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.reserve:
-    // smart_contracts/qwoop_orders/contract.algo.ts:417
-    // const self = Global.currentApplicationAddress
-    global CurrentApplicationAddress
-    // smart_contracts/qwoop_orders/contract.algo.ts:417-418
-    // const self = Global.currentApplicationAddress
-    // return self.balance > self.minBalance ? self.balance - self.minBalance : 0
-    dupn 2
-    // smart_contracts/qwoop_orders/contract.algo.ts:418
-    // return self.balance > self.minBalance ? self.balance - self.minBalance : 0
-    acct_params_get AcctBalance
-    assert // account funded
-    swap
-    acct_params_get AcctMinBalance
-    assert // account funded
-    >
-    bz smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.reserve_ternary_false@6
-    dup
-    acct_params_get AcctBalance
-    assert // account funded
-    swap
-    acct_params_get AcctMinBalance
-    assert // account funded
-    -
-
-smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.reserve_ternary_merge@7:
-    // smart_contracts/qwoop_orders/contract.algo.ts:186
-    // return free > this.escrowedAlgo.value ? free - this.escrowedAlgo.value : 0
-    intc_0 // 0
-    // smart_contracts/qwoop_orders/contract.algo.ts:152
-    // escrowedAlgo = GlobalState<uint64>({ key: 'e', initialValue: 0 })
-    bytec_1 // "e"
-    // smart_contracts/qwoop_orders/contract.algo.ts:186
-    // return free > this.escrowedAlgo.value ? free - this.escrowedAlgo.value : 0
-    app_global_get_ex
-    assert // check GlobalState exists
-    dig 1
-    <
-    bz smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.reserve_ternary_false@2
-    intc_0 // 0
-    // smart_contracts/qwoop_orders/contract.algo.ts:152
-    // escrowedAlgo = GlobalState<uint64>({ key: 'e', initialValue: 0 })
-    bytec_1 // "e"
-    // smart_contracts/qwoop_orders/contract.algo.ts:186
-    // return free > this.escrowedAlgo.value ? free - this.escrowedAlgo.value : 0
-    app_global_get_ex
-    assert // check GlobalState exists
-    -
-    retsub
-
-smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.reserve_ternary_false@2:
-    pop
-    // smart_contracts/qwoop_orders/contract.algo.ts:186
-    // return free > this.escrowedAlgo.value ? free - this.escrowedAlgo.value : 0
-    intc_0 // 0
-    retsub
-
-smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.reserve_ternary_false@6:
-    pop
-    // smart_contracts/qwoop_orders/contract.algo.ts:418
-    // return self.balance > self.minBalance ? self.balance - self.minBalance : 0
-    intc_0 // 0
-    b smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.reserve_ternary_merge@7
-
-
 // smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.record(side: uint64, asset: uint64, amountIn: uint64, minOut: uint64, expiresAt: uint64) -> uint64:
 record:
-    // smart_contracts/qwoop_orders/contract.algo.ts:325
+    // smart_contracts/qwoop_orders/contract.algo.ts:345
     // private record(side: uint64, asset: uint64, amountIn: uint64, minOut: uint64, expiresAt: uint64): uint64 {
     proto 5 1
-    // smart_contracts/qwoop_orders/contract.algo.ts:326
+    // smart_contracts/qwoop_orders/contract.algo.ts:346
     // const id = this.orderCount.value
     intc_0 // 0
-    // smart_contracts/qwoop_orders/contract.algo.ts:148
+    // smart_contracts/qwoop_orders/contract.algo.ts:159
     // orderCount = GlobalState<uint64>({ key: 'n', initialValue: 0 })
     bytec 4 // "n"
-    // smart_contracts/qwoop_orders/contract.algo.ts:326
+    // smart_contracts/qwoop_orders/contract.algo.ts:346
     // const id = this.orderCount.value
     app_global_get_ex
     assert // check GlobalState exists
-    // smart_contracts/qwoop_orders/contract.algo.ts:327
+    // smart_contracts/qwoop_orders/contract.algo.ts:347
     // assert(!this.orders(id).exists, 'order id taken')
     dup
     itob
-    // smart_contracts/qwoop_orders/contract.algo.ts:158
+    // smart_contracts/qwoop_orders/contract.algo.ts:169
     // orders = BoxMap<uint64, OrderRecord>({ keyPrefix: 'o' })
     bytec_0 // "o"
     dig 1
     concat
-    // smart_contracts/qwoop_orders/contract.algo.ts:327
+    // smart_contracts/qwoop_orders/contract.algo.ts:347
     // assert(!this.orders(id).exists, 'order id taken')
     dup
     box_len
     bury 1
     !
     assert // order id taken
-    // smart_contracts/qwoop_orders/contract.algo.ts:329
+    // smart_contracts/qwoop_orders/contract.algo.ts:349
     // owner: Txn.sender,
     txn Sender
-    // smart_contracts/qwoop_orders/contract.algo.ts:335
+    // smart_contracts/qwoop_orders/contract.algo.ts:355
     // createdAt: Global.latestTimestamp,
     global LatestTimestamp
-    // smart_contracts/qwoop_orders/contract.algo.ts:328-336
+    // smart_contracts/qwoop_orders/contract.algo.ts:348-356
     // this.orders(id).value = {
     //   owner: Txn.sender,
     //   side: side,
@@ -1479,38 +1446,38 @@ record:
     uncover 6
     swap
     box_put
-    // smart_contracts/qwoop_orders/contract.algo.ts:337
+    // smart_contracts/qwoop_orders/contract.algo.ts:357
     // this.orderCount.value = id + 1
     dig 6
     intc_1 // 1
     +
-    // smart_contracts/qwoop_orders/contract.algo.ts:148
+    // smart_contracts/qwoop_orders/contract.algo.ts:159
     // orderCount = GlobalState<uint64>({ key: 'n', initialValue: 0 })
     bytec 4 // "n"
-    // smart_contracts/qwoop_orders/contract.algo.ts:337
+    // smart_contracts/qwoop_orders/contract.algo.ts:357
     // this.orderCount.value = id + 1
     swap
     app_global_put
-    // smart_contracts/qwoop_orders/contract.algo.ts:338
+    // smart_contracts/qwoop_orders/contract.algo.ts:358
     // this.openOrders.value = this.openOrders.value + 1
     intc_0 // 0
-    // smart_contracts/qwoop_orders/contract.algo.ts:150
+    // smart_contracts/qwoop_orders/contract.algo.ts:161
     // openOrders = GlobalState<uint64>({ key: 'o', initialValue: 0 })
     bytec_0 // "o"
-    // smart_contracts/qwoop_orders/contract.algo.ts:338
+    // smart_contracts/qwoop_orders/contract.algo.ts:358
     // this.openOrders.value = this.openOrders.value + 1
     app_global_get_ex
     assert // check GlobalState exists
     intc_1 // 1
     +
-    // smart_contracts/qwoop_orders/contract.algo.ts:150
+    // smart_contracts/qwoop_orders/contract.algo.ts:161
     // openOrders = GlobalState<uint64>({ key: 'o', initialValue: 0 })
     bytec_0 // "o"
-    // smart_contracts/qwoop_orders/contract.algo.ts:338
+    // smart_contracts/qwoop_orders/contract.algo.ts:358
     // this.openOrders.value = this.openOrders.value + 1
     swap
     app_global_put
-    // smart_contracts/qwoop_orders/contract.algo.ts:339
+    // smart_contracts/qwoop_orders/contract.algo.ts:359
     // emit<OrderPlaced>({ id: id, owner: Txn.sender, side: side, asset: asset, amountIn: amountIn, minOut: minOut, expiresAt: expiresAt })
     txn Sender
     uncover 6
@@ -1530,61 +1497,61 @@ record:
     swap
     concat
     log
-    // smart_contracts/qwoop_orders/contract.algo.ts:340
+    // smart_contracts/qwoop_orders/contract.algo.ts:360
     // return id
     retsub
 
 
 // smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.close(id: uint64, rec: bytes) -> bytes:
 close:
-    // smart_contracts/qwoop_orders/contract.algo.ts:344
+    // smart_contracts/qwoop_orders/contract.algo.ts:364
     // private close(id: uint64, rec: OrderRecord): void {
     proto 2 1
-    // smart_contracts/qwoop_orders/contract.algo.ts:345
+    // smart_contracts/qwoop_orders/contract.algo.ts:365
     // this.orders(id).delete()
     frame_dig -2
     itob
-    // smart_contracts/qwoop_orders/contract.algo.ts:158
+    // smart_contracts/qwoop_orders/contract.algo.ts:169
     // orders = BoxMap<uint64, OrderRecord>({ keyPrefix: 'o' })
     bytec_0 // "o"
     swap
     concat
-    // smart_contracts/qwoop_orders/contract.algo.ts:345
+    // smart_contracts/qwoop_orders/contract.algo.ts:365
     // this.orders(id).delete()
     box_del
     pop
-    // smart_contracts/qwoop_orders/contract.algo.ts:346
+    // smart_contracts/qwoop_orders/contract.algo.ts:366
     // this.openOrders.value = this.openOrders.value - 1
     intc_0 // 0
-    // smart_contracts/qwoop_orders/contract.algo.ts:150
+    // smart_contracts/qwoop_orders/contract.algo.ts:161
     // openOrders = GlobalState<uint64>({ key: 'o', initialValue: 0 })
     bytec_0 // "o"
-    // smart_contracts/qwoop_orders/contract.algo.ts:346
+    // smart_contracts/qwoop_orders/contract.algo.ts:366
     // this.openOrders.value = this.openOrders.value - 1
     app_global_get_ex
     assert // check GlobalState exists
     intc_1 // 1
     -
-    // smart_contracts/qwoop_orders/contract.algo.ts:150
+    // smart_contracts/qwoop_orders/contract.algo.ts:161
     // openOrders = GlobalState<uint64>({ key: 'o', initialValue: 0 })
     bytec_0 // "o"
-    // smart_contracts/qwoop_orders/contract.algo.ts:346
+    // smart_contracts/qwoop_orders/contract.algo.ts:366
     // this.openOrders.value = this.openOrders.value - 1
     swap
     app_global_put
-    // smart_contracts/qwoop_orders/contract.algo.ts:347
+    // smart_contracts/qwoop_orders/contract.algo.ts:367
     // if (rec.side === SIDE_BUY) {
     frame_dig -1
     pushint 32
     extract_uint64
     bnz close_else_body@2
-    // smart_contracts/qwoop_orders/contract.algo.ts:348
+    // smart_contracts/qwoop_orders/contract.algo.ts:368
     // this.escrowedAlgo.value = this.escrowedAlgo.value - rec.amountIn - EXEC_DEPOSIT
     intc_0 // 0
-    // smart_contracts/qwoop_orders/contract.algo.ts:152
+    // smart_contracts/qwoop_orders/contract.algo.ts:163
     // escrowedAlgo = GlobalState<uint64>({ key: 'e', initialValue: 0 })
     bytec_1 // "e"
-    // smart_contracts/qwoop_orders/contract.algo.ts:348
+    // smart_contracts/qwoop_orders/contract.algo.ts:368
     // this.escrowedAlgo.value = this.escrowedAlgo.value - rec.amountIn - EXEC_DEPOSIT
     app_global_get_ex
     assert // check GlobalState exists
@@ -1594,10 +1561,10 @@ close:
     -
     intc_3 // 10000
     -
-    // smart_contracts/qwoop_orders/contract.algo.ts:152
+    // smart_contracts/qwoop_orders/contract.algo.ts:163
     // escrowedAlgo = GlobalState<uint64>({ key: 'e', initialValue: 0 })
     bytec_1 // "e"
-    // smart_contracts/qwoop_orders/contract.algo.ts:348
+    // smart_contracts/qwoop_orders/contract.algo.ts:368
     // this.escrowedAlgo.value = this.escrowedAlgo.value - rec.amountIn - EXEC_DEPOSIT
     swap
     app_global_put
@@ -1607,22 +1574,22 @@ close_after_if_else@3:
     retsub
 
 close_else_body@2:
-    // smart_contracts/qwoop_orders/contract.algo.ts:350
+    // smart_contracts/qwoop_orders/contract.algo.ts:370
     // this.escrowedAlgo.value = this.escrowedAlgo.value - EXEC_DEPOSIT
     intc_0 // 0
-    // smart_contracts/qwoop_orders/contract.algo.ts:152
+    // smart_contracts/qwoop_orders/contract.algo.ts:163
     // escrowedAlgo = GlobalState<uint64>({ key: 'e', initialValue: 0 })
     bytec_1 // "e"
-    // smart_contracts/qwoop_orders/contract.algo.ts:350
+    // smart_contracts/qwoop_orders/contract.algo.ts:370
     // this.escrowedAlgo.value = this.escrowedAlgo.value - EXEC_DEPOSIT
     app_global_get_ex
     assert // check GlobalState exists
     intc_3 // 10000
     -
-    // smart_contracts/qwoop_orders/contract.algo.ts:152
+    // smart_contracts/qwoop_orders/contract.algo.ts:163
     // escrowedAlgo = GlobalState<uint64>({ key: 'e', initialValue: 0 })
     bytec_1 // "e"
-    // smart_contracts/qwoop_orders/contract.algo.ts:350
+    // smart_contracts/qwoop_orders/contract.algo.ts:370
     // this.escrowedAlgo.value = this.escrowedAlgo.value - EXEC_DEPOSIT
     swap
     app_global_put
@@ -1631,16 +1598,16 @@ close_else_body@2:
 
 // smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.refund(rec: bytes, deposit: uint64) -> bytes:
 refund:
-    // smart_contracts/qwoop_orders/contract.algo.ts:355
+    // smart_contracts/qwoop_orders/contract.algo.ts:375
     // private refund(rec: OrderRecord, deposit: uint64): void {
     proto 2 1
-    // smart_contracts/qwoop_orders/contract.algo.ts:356
+    // smart_contracts/qwoop_orders/contract.algo.ts:376
     // if (rec.side === SIDE_BUY) {
     frame_dig -2
     pushint 32
     extract_uint64
     bnz refund_else_body@3
-    // smart_contracts/qwoop_orders/contract.algo.ts:357
+    // smart_contracts/qwoop_orders/contract.algo.ts:377
     // itxn.payment({ receiver: rec.owner, amount: rec.amountIn + orderBoxMbr() + deposit, fee: 0 }).submit()
     itxn_begin
     frame_dig -2
@@ -1648,10 +1615,10 @@ refund:
     frame_dig -2
     pushint 48
     extract_uint64
-    // smart_contracts/qwoop_orders/contract.algo.ts:111
+    // smart_contracts/qwoop_orders/contract.algo.ts:122
     // return BOX_FLAT_MBR + BOX_BYTE_MBR * (1 + 8 + sizeOf<OrderRecord>())
     intc 4 // 38100
-    // smart_contracts/qwoop_orders/contract.algo.ts:357
+    // smart_contracts/qwoop_orders/contract.algo.ts:377
     // itxn.payment({ receiver: rec.owner, amount: rec.amountIn + orderBoxMbr() + deposit, fee: 0 }).submit()
     +
     frame_dig -1
@@ -1669,13 +1636,13 @@ refund_after_if_else@6:
     retsub
 
 refund_else_body@3:
-    // smart_contracts/qwoop_orders/contract.algo.ts:359-362
+    // smart_contracts/qwoop_orders/contract.algo.ts:379-382
     // itxn.submitGroup(
     //   itxn.assetTransfer({ xferAsset: Asset(rec.asset), assetReceiver: rec.owner, assetAmount: rec.amountIn, fee: 0 }),
     //   itxn.payment({ receiver: rec.owner, amount: orderBoxMbr() + deposit, fee: 0 }),
     // )
     itxn_begin
-    // smart_contracts/qwoop_orders/contract.algo.ts:360
+    // smart_contracts/qwoop_orders/contract.algo.ts:380
     // itxn.assetTransfer({ xferAsset: Asset(rec.asset), assetReceiver: rec.owner, assetAmount: rec.amountIn, fee: 0 }),
     frame_dig -2
     pushint 40
@@ -1694,13 +1661,13 @@ refund_else_body@3:
     itxn_field TypeEnum
     intc_0 // 0
     itxn_field Fee
-    // smart_contracts/qwoop_orders/contract.algo.ts:361
+    // smart_contracts/qwoop_orders/contract.algo.ts:381
     // itxn.payment({ receiver: rec.owner, amount: orderBoxMbr() + deposit, fee: 0 }),
     itxn_next
-    // smart_contracts/qwoop_orders/contract.algo.ts:111
+    // smart_contracts/qwoop_orders/contract.algo.ts:122
     // return BOX_FLAT_MBR + BOX_BYTE_MBR * (1 + 8 + sizeOf<OrderRecord>())
     intc 4 // 38100
-    // smart_contracts/qwoop_orders/contract.algo.ts:361
+    // smart_contracts/qwoop_orders/contract.algo.ts:381
     // itxn.payment({ receiver: rec.owner, amount: orderBoxMbr() + deposit, fee: 0 }),
     frame_dig -1
     +
@@ -1710,7 +1677,7 @@ refund_else_body@3:
     itxn_field TypeEnum
     intc_0 // 0
     itxn_field Fee
-    // smart_contracts/qwoop_orders/contract.algo.ts:359-362
+    // smart_contracts/qwoop_orders/contract.algo.ts:379-382
     // itxn.submitGroup(
     //   itxn.assetTransfer({ xferAsset: Asset(rec.asset), assetReceiver: rec.owner, assetAmount: rec.amountIn, fee: 0 }),
     //   itxn.payment({ receiver: rec.owner, amount: orderBoxMbr() + deposit, fee: 0 }),
@@ -1721,27 +1688,27 @@ refund_else_body@3:
 
 // smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.reserves(pool: bytes) -> bytes:
 reserves:
-    // smart_contracts/qwoop_orders/contract.algo.ts:395
+    // smart_contracts/qwoop_orders/contract.algo.ts:415
     // private reserves(pool: Account): [uint64, uint64] {
     proto 1 1
-    // smart_contracts/qwoop_orders/contract.algo.ts:396
+    // smart_contracts/qwoop_orders/contract.algo.ts:416
     // const tm = this.tinyman.value
     intc_0 // 0
-    // smart_contracts/qwoop_orders/contract.algo.ts:144
+    // smart_contracts/qwoop_orders/contract.algo.ts:155
     // tinyman = GlobalState<Application>({ key: 'tm' })
     bytec_2 // "tm"
-    // smart_contracts/qwoop_orders/contract.algo.ts:396
+    // smart_contracts/qwoop_orders/contract.algo.ts:416
     // const tm = this.tinyman.value
     app_global_get_ex
     assert // check GlobalState exists
-    // smart_contracts/qwoop_orders/contract.algo.ts:397
+    // smart_contracts/qwoop_orders/contract.algo.ts:417
     // const [r1, has1] = op.AppLocal.getExUint64(pool, tm, Bytes('asset_1_reserves'))
     frame_dig -1
     dig 1
     pushbytes "asset_1_reserves"
     app_local_get_ex
     uncover 2
-    // smart_contracts/qwoop_orders/contract.algo.ts:398
+    // smart_contracts/qwoop_orders/contract.algo.ts:418
     // const [r2, has2] = op.AppLocal.getExUint64(pool, tm, Bytes('asset_2_reserves'))
     frame_dig -1
     swap
@@ -1749,7 +1716,7 @@ reserves:
     app_local_get_ex
     cover 3
     swap
-    // smart_contracts/qwoop_orders/contract.algo.ts:399
+    // smart_contracts/qwoop_orders/contract.algo.ts:419
     // assert(has1 && has2 && r1 > 0 && r2 > 0, 'no live Tinyman pool')
     bz reserves_bool_false@5
     frame_dig 0
@@ -1761,10 +1728,10 @@ reserves:
     intc_1 // 1
 
 reserves_bool_merge@6:
-    // smart_contracts/qwoop_orders/contract.algo.ts:399
+    // smart_contracts/qwoop_orders/contract.algo.ts:419
     // assert(has1 && has2 && r1 > 0 && r2 > 0, 'no live Tinyman pool')
     assert // no live Tinyman pool
-    // smart_contracts/qwoop_orders/contract.algo.ts:400
+    // smart_contracts/qwoop_orders/contract.algo.ts:420
     // return [r1, r2]
     swap
     itob
@@ -1781,31 +1748,31 @@ reserves_bool_false@5:
 
 // smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.checkPayment(pay: uint64) -> void:
 checkPayment:
-    // smart_contracts/qwoop_orders/contract.algo.ts:403
+    // smart_contracts/qwoop_orders/contract.algo.ts:423
     // private checkPayment(pay: gtxn.PaymentTxn): void {
     proto 1 0
-    // smart_contracts/qwoop_orders/contract.algo.ts:404
+    // smart_contracts/qwoop_orders/contract.algo.ts:424
     // assert(pay.receiver === Global.currentApplicationAddress, 'payment must go to the app')
     frame_dig -1
     gtxns Receiver
     global CurrentApplicationAddress
     ==
     assert // payment must go to the app
-    // smart_contracts/qwoop_orders/contract.algo.ts:405
+    // smart_contracts/qwoop_orders/contract.algo.ts:425
     // assert(pay.sender === Txn.sender, 'payment must come from the caller')
     frame_dig -1
     gtxns Sender
     txn Sender
     ==
     assert // payment must come from the caller
-    // smart_contracts/qwoop_orders/contract.algo.ts:406
+    // smart_contracts/qwoop_orders/contract.algo.ts:426
     // assert(pay.closeRemainderTo === Global.zeroAddress, 'no close')
     frame_dig -1
     gtxns CloseRemainderTo
     global ZeroAddress
     ==
     assert // no close
-    // smart_contracts/qwoop_orders/contract.algo.ts:407
+    // smart_contracts/qwoop_orders/contract.algo.ts:427
     // assert(pay.rekeyTo === Global.zeroAddress, 'no rekey')
     frame_dig -1
     gtxns RekeyTo
@@ -1815,21 +1782,32 @@ checkPayment:
     retsub
 
 
+// smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.noRekey() -> void:
+noRekey:
+    // smart_contracts/qwoop_orders/contract.algo.ts:432
+    // assert(Txn.rekeyTo === Global.zeroAddress, 'no rekey')
+    txn RekeyTo
+    global ZeroAddress
+    ==
+    assert // no rekey
+    retsub
+
+
 // smart_contracts/qwoop_orders/contract.algo.ts::QwoopOrders.checkExpiry(expiresAt: uint64) -> void:
 checkExpiry:
-    // smart_contracts/qwoop_orders/contract.algo.ts:410
+    // smart_contracts/qwoop_orders/contract.algo.ts:435
     // private checkExpiry(expiresAt: uint64): void {
     proto 1 0
-    // smart_contracts/qwoop_orders/contract.algo.ts:411
+    // smart_contracts/qwoop_orders/contract.algo.ts:436
     // const now = Global.latestTimestamp
     global LatestTimestamp
-    // smart_contracts/qwoop_orders/contract.algo.ts:412
+    // smart_contracts/qwoop_orders/contract.algo.ts:437
     // assert(expiresAt > now, 'expiry must be in the future')
     frame_dig -1
     dig 1
     >
     assert // expiry must be in the future
-    // smart_contracts/qwoop_orders/contract.algo.ts:413
+    // smart_contracts/qwoop_orders/contract.algo.ts:438
     // assert(expiresAt <= now + MAX_ORDER_SECONDS, 'expiry more than 30 days ahead')
     pushint 2592000
     +

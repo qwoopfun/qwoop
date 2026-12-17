@@ -18,10 +18,12 @@ export interface PoolOptions {
   max?: number
   /** Name shown in pg_stat_activity, e.g. qwoop-indexer. */
   applicationName?: string
+  /** Told about an error on an idle client (default: console.error). */
+  onIdleError?: (e: Error) => void
 }
 
 export function createPool(o: PoolOptions): pg.Pool {
-  return new pg.Pool({
+  const pool = new pg.Pool({
     connectionString: o.connectionString,
     max: o.max ?? 5,
     application_name: o.applicationName ?? 'qwoop',
@@ -30,6 +32,12 @@ export function createPool(o: PoolOptions): pg.Pool {
     statement_timeout: 15_000,
     idle_in_transaction_session_timeout: 30_000,
   })
+  // an idle client the server dropped (Supavisor idle disconnect, maintenance) emits 'error' on the
+  // pool; with no listener that is an uncaught exception and the whole process exits. pg has already
+  // removed the client: the next query opens a new connection.
+  const onIdleError = o.onIdleError ?? ((e: Error) => console.error(`postgres: idle client error (${o.applicationName ?? 'qwoop'}): ${e.message}`))
+  pool.on('error', (e) => onIdleError(e))
+  return pool
 }
 
 export type QwoopDb = Kysely<Database>

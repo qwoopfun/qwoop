@@ -15,7 +15,7 @@ const GH_B64 = 'wGHE2Pwdvd7S12BL5FaOP20EGYesN73ktiC1qzkkit8='
 const GH = Uint8Array.from(atob(GH_B64), (c) => c.charCodeAt(0))
 const me = algosdk.generateAccount().addr.toString()
 const sponsor = algosdk.generateAccount().addr.toString()
-const sp = (fee: bigint) => ({ fee, flatFee: true, minFee: 1000n, firstValid: 1n, lastValid: 100n, genesisHash: GH, genesisID: 'mainnet-v1.0' })
+const sp = (fee: bigint) => ({ fee, flatFee: true, minFee: 1000n, firstValid: 1n, lastValid: 21n, genesisHash: GH, genesisID: 'mainnet-v1.0' })
 
 describe('venueProblem: the Terminal pool must be deep, not moved too far, and as good as the other venue', () => {
   const deep = { reserveAlgo: 10_000_000_000n, reserveAsset: 10_000_000_000n, feeBps: 30n }
@@ -72,8 +72,11 @@ describe('checkBuilt: a Terminal buy through a Pact pool someone made', () => {
     vi.unstubAllEnvs()
     vi.resetModules()
   })
-  /** checkBuilt on a mainnet build, with algod answering `pact` for the pool and `tm` (or 404) for the token's Tinyman pool. */
-  async function run(pact: unknown, tm: unknown | null, algoIn = 1_000_000_000n, minOut = 1n): Promise<string> {
+  /**
+   * checkBuilt on a mainnet build, with algod answering `pact` for the pool, `tm` (or 404) for the
+   * token's Tinyman pool and `round` (or 404) as its last round. The group is valid for rounds 1-21.
+   */
+  async function run(pact: unknown, tm: unknown | null, algoIn = 1_000_000_000n, minOut = 1n, round: number | null = 10): Promise<string> {
     // the build's ids are read when the modules load: load them again under these
     vi.resetModules()
     vi.stubEnv('NEXT_PUBLIC_QWOOP_NETWORK', 'mainnet')
@@ -84,6 +87,7 @@ describe('checkBuilt: a Terminal buy through a Pact pool someone made', () => {
     const tmAddr = tinymanPool(TINYMAN, ASSET)
     vi.stubGlobal('fetch', async (url: string) => {
       const u = String(url)
+      if (u.endsWith('/v2/status')) return round === null ? new Response('{}', { status: 404 }) : new Response(JSON.stringify({ 'last-round': round }), { status: 200 })
       if (u.endsWith(`/v2/applications/${POOL}`)) return new Response(JSON.stringify(pact), { status: 200 })
       if (u.includes(`/v2/accounts/${tmAddr}/applications/${TINYMAN}`)) return tm === null ? new Response('{}', { status: 404 }) : new Response(JSON.stringify(tm), { status: 200 })
       return new Response('{}', { status: 404 })
@@ -91,7 +95,7 @@ describe('checkBuilt: a Terminal buy through a Pact pool someone made', () => {
     const { checkBuilt } = await import('../lib/txGuard')
     const txns = [
       algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender: me, receiver: PACT_MAINNET.vaultAddress, amount: algoIn, suggestedParams: sp(0n) }),
-      algosdk.makeApplicationCallTxnFromObject({ sender: me, appIndex: POOL, onComplete: 0, appArgs: [Uint8Array.from([0x03, 0x59, 0x42, 0xb0]), algosdk.bigIntToBytes(minOut, 8)], foreignAssets: [ASSET], foreignApps: [PACT_MAINNET.vault], suggestedParams: sp(0n) }),
+      algosdk.makeApplicationCallTxnFromObject({ sender: me, appIndex: POOL, onComplete: 0, appArgs: [Uint8Array.from([0x03, 0x59, 0x42, 0xb0]), algosdk.bigIntToBytes(minOut, 8)], foreignAssets: [ASSET], foreignApps: [PACT_MAINNET.vault], note: new TextEncoder().encode('qwoop/terminal'), suggestedParams: sp(0n) }),
       algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender: sponsor, receiver: sponsor, amount: 0n, suggestedParams: sp(5000n) }),
     ]
     algosdk.assignGroupID(txns)
@@ -113,6 +117,16 @@ describe('checkBuilt: a Terminal buy through a Pact pool someone made', () => {
     // 1 ALGO in, 0.99 to the pool: ~98 700 out; the floor is that less 2% slippage and 3%
     expect(await run(pactApp(10_000_000_000n, 1_000_000_000n), null, 1_000_000n, 94_000n)).toBe('passed')
     expect(await run(pactApp(10_000_000_000n, 1_000_000_000n), null, 1_000_000n, 1n)).toMatch(/minimum you would get back/)
+  })
+  it('passes a Pact trade when the Tinyman pool is bootstrapped but holds nothing (no reserve keys)', async () => {
+    const empty = { 'app-local-state': { 'key-value': [{ key: btoa('asset_1_id'), value: { type: 2, uint: Number(ASSET) } }, { key: btoa('total_fee_share'), value: { type: 2, uint: 30 } }] } }
+    expect(await run(pactApp(10_000_000_000n, 1_000_000_000n), empty, 1_000_000n, 94_000n)).toBe('passed')
+  })
+  it("checks the group's validity window against the round it reads itself, and refuses when it cannot read one", async () => {
+    const deep = pactApp(10_000_000_000n, 1_000_000_000n)
+    expect(await run(deep, null, 1_000_000n, 94_000n, 25)).toMatch(/already expired/)
+    expect(await run(deep, null, 1_000_000n, 94_000n, 0)).toMatch(/current round could not be read/)
+    expect(await run(deep, null, 1_000_000n, 94_000n, null)).toMatch(/current round could not be read/)
   })
   it('quotes Pact and Tinyman the same way for the same reserves and fee', () => {
     const r = { reserveAlgo: 10_000_000_000n, reserveAsset: 1_000_000_000n }

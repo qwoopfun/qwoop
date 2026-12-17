@@ -72,11 +72,38 @@ const ZERO: Totals = {
 /** `col` inside [from, until) of range r. */
 const inRange = (col: RawBuilder<unknown>, r: Range) => sql<boolean>`(${col} >= ${r.from} and ${col} < ${r.until})`
 
+/** Runs one database read; a limiter decides when. */
+export type Run = <T>(fn: () => Promise<T>) => Promise<T>
+const direct: Run = (fn) => fn()
+
+/**
+ * The queries of one stats answer that may run at once. The API's pool has 5 connections, which
+ * sign-in and the transaction routes need too: one answer used to start its 16 queries together.
+ */
+export const STATS_QUERIES_AT_ONCE = 2
+
+/** At most `n` reads at once, the others wait their turn in order (no queue limit: one answer's own reads). */
+export function atMost(n: number): Run {
+  let active = 0
+  const waiting: (() => void)[] = []
+  return async (fn) => {
+    if (active >= n) await new Promise<void>((resolve) => waiting.push(resolve))
+    else active++
+    try {
+      return await fn()
+    } finally {
+      const next = waiting.shift()
+      if (next !== undefined) next()
+      else active--
+    }
+  }
+}
+
 /**
  * Totals for the current range and the comparison, one scan per table over both ranges (each
- * table is read on its time index), the tables in parallel.
+ * table is read on its time index), the tables as `run` lets them (in parallel by default).
  */
-export async function totals(db: QwoopDb, ranges: readonly Range[]): Promise<Totals[]> {
+export async function totals(db: QwoopDb, ranges: readonly Range[], run: Run = direct): Promise<Totals[]> {
   const out = ranges.map(() => ({ ...ZERO }))
   if (ranges.length === 0) return out
   const any = (col: RawBuilder<unknown>) => sql.join(ranges.map((r) => inRange(col, r)), sql` or `)
@@ -88,7 +115,7 @@ export async function totals(db: QwoopDb, ranges: readonly Range[]): Promise<Tot
   const count = (f: RawBuilder<boolean>) => sql`(count(*) filter (where ${f}))::int`
 
   type Row = Record<string, string | number>
-  const one = async (q: RawBuilder<Row>) => (await q.execute(db)).rows[0] ?? {}
+  const one = (q: RawBuilder<Row>) => run(async () => (await q.execute(db)).rows[0] ?? {})
   const [trades, traders, launches, grads, harvests, sweeps, pokes, claims, posted, deposits] = await Promise.all([
     one(sql<Row>`select ${per(count, 'n', t)}, ${per(sum('algo_micro'), 'vol', t)},
         ${per((f) => sql`coalesce(sum(algo_micro) filter (where ${f} and phase = 'window'), 0)::text`, 'vw', t)},
@@ -179,7 +206,7 @@ export function bucketIndex(buckets: readonly Bucket[], t: number): number {
  * The series over `buckets`, from per-day sums (UTC days; every bucket edge is a day edge). A
  * bucket that starts after `until` has no number yet: null, not 0.
  */
-export async function series(db: QwoopDb, buckets: readonly Bucket[], until: Date): Promise<Series> {
+export async function series(db: QwoopDb, buckets: readonly Bucket[], until: Date, run: Run = direct): Promise<Series> {
   const out: Series = { volume: [], trades: [], launches: [], graduations: [] }
   if (buckets.length === 0) return out
   const from = buckets[0]!.start
@@ -187,12 +214,12 @@ export async function series(db: QwoopDb, buckets: readonly Bucket[], until: Dat
   const day = (col: string) => sql.raw(`extract(epoch from date_trunc('day', ${col}, 'UTC'))::bigint * 1000`)
   type DayRow = { d: string; v: string; n: number }
   const [trades, launches, grads] = await Promise.all([
-    sql<DayRow>`select ${day('block_time')} as d, sum(algo_micro)::text as v, count(*)::int as n from qwoop.trades
-      where block_time >= ${from} and block_time < ${to} group by 1`.execute(db),
-    sql<DayRow>`select ${day('launched_at')} as d, '0' as v, count(*)::int as n from qwoop.launches
-      where launched_at >= ${from} and launched_at < ${to} group by 1`.execute(db),
-    sql<DayRow>`select ${day('block_time')} as d, '0' as v, count(*)::int as n from qwoop.graduations
-      where block_time >= ${from} and block_time < ${to} group by 1`.execute(db),
+    run(() => sql<DayRow>`select ${day('block_time')} as d, sum(algo_micro)::text as v, count(*)::int as n from qwoop.trades
+      where block_time >= ${from} and block_time < ${to} group by 1`.execute(db)),
+    run(() => sql<DayRow>`select ${day('launched_at')} as d, '0' as v, count(*)::int as n from qwoop.launches
+      where launched_at >= ${from} and launched_at < ${to} group by 1`.execute(db)),
+    run(() => sql<DayRow>`select ${day('block_time')} as d, '0' as v, count(*)::int as n from qwoop.graduations
+      where block_time >= ${from} and block_time < ${to} group by 1`.execute(db)),
   ])
   const future = (b: Bucket) => b.start.getTime() >= until.getTime()
   out.volume = buckets.map((b) => (future(b) ? null : 0n))
@@ -233,12 +260,13 @@ export interface StatsBody {
   generatedAt: Date
 }
 
-export async function buildStats(db: QwoopDb, p: Resolved, now: Date): Promise<StatsBody> {
+export async function buildStats(db: QwoopDb, p: Resolved, now: Date, run: Run = atMost(STATS_QUERIES_AT_ONCE)): Promise<StatsBody> {
   const ranges = p.compare ? [p.current, p.compare] : [p.current]
+  // the 10 totals and the 3 + 3 series queries share one limiter: at most STATS_QUERIES_AT_ONCE connections
   const [t, cur, cmp] = await Promise.all([
-    totals(db, ranges),
-    series(db, p.buckets, p.current.until),
-    p.compare ? series(db, p.compareBuckets, p.compare.to.getTime() < now.getTime() ? p.compare.to : now) : Promise.resolve(null),
+    totals(db, ranges, run),
+    series(db, p.buckets, p.current.until, run),
+    p.compare ? series(db, p.compareBuckets, p.compare.to.getTime() < now.getTime() ? p.compare.to : now, run) : Promise.resolve(null),
   ])
   return {
     period: { kind: p.kind, from: p.current.from, to: p.current.to, until: p.current.until, label: p.current.label, unit: p.unit },
@@ -260,29 +288,33 @@ export interface BucketLists {
 }
 
 /** What is behind one bucket: the launches made in it, the graduations, and its largest trades. */
-export async function bucketLists(db: QwoopDb, q: { from: Date; to: Date; list?: 'launches' | 'graduations' | 'trades' | undefined; limit: number; offset: number }): Promise<BucketLists> {
+export async function bucketLists(
+  db: QwoopDb,
+  q: { from: Date; to: Date; list?: 'launches' | 'graduations' | 'trades' | undefined; limit: number; offset: number },
+  run: Run = atMost(STATS_QUERIES_AT_ONCE),
+): Promise<BucketLists> {
   const want = (k: 'launches' | 'graduations' | 'trades') => q.list === undefined || q.list === k
   const page = sql`limit ${q.limit} offset ${q.offset}`
   type L = { factory_app_id: bigint; launch_id: bigint; asset_id: bigint; name: string; unit_name: string; status: string; at: Date; total: number }
   type T = L & { txid: string; side: string; phase: string; algo_micro: bigint; trader: string | null }
   const [launches, graduations, trades] = await Promise.all([
     want('launches')
-      ? sql<L>`select factory_app_id, launch_id, asset_id, name, unit_name, status, launched_at as at, (count(*) over ())::int as total
+      ? run(() => sql<L>`select factory_app_id, launch_id, asset_id, name, unit_name, status, launched_at as at, (count(*) over ())::int as total
           from qwoop.launches where launched_at >= ${q.from} and launched_at < ${q.to}
-          order by launched_at desc, factory_app_id desc, launch_id desc ${page}`.execute(db)
+          order by launched_at desc, factory_app_id desc, launch_id desc ${page}`.execute(db))
       : null,
     want('graduations')
-      ? sql<L>`select l.factory_app_id, l.launch_id, l.asset_id, l.name, l.unit_name, l.status, g.block_time as at, (count(*) over ())::int as total
+      ? run(() => sql<L>`select l.factory_app_id, l.launch_id, l.asset_id, l.name, l.unit_name, l.status, g.block_time as at, (count(*) over ())::int as total
           from qwoop.graduations g join qwoop.launches l on l.factory_app_id = g.factory_app_id and l.launch_id = g.launch_id
           where g.block_time >= ${q.from} and g.block_time < ${q.to}
-          order by g.block_time desc ${page}`.execute(db)
+          order by g.block_time desc ${page}`.execute(db))
       : null,
     want('trades')
-      ? sql<T>`select t.txid, t.side, t.phase, t.algo_micro, t.trader, t.block_time as at, l.factory_app_id, l.launch_id, l.asset_id, l.name, l.unit_name, l.status,
+      ? run(() => sql<T>`select t.txid, t.side, t.phase, t.algo_micro, t.trader, t.block_time as at, l.factory_app_id, l.launch_id, l.asset_id, l.name, l.unit_name, l.status,
             (count(*) over ())::int as total
           from qwoop.trades t join qwoop.launches l on l.factory_app_id = t.factory_app_id and l.launch_id = t.launch_id
           where t.block_time >= ${q.from} and t.block_time < ${q.to}
-          order by t.algo_micro desc, t.block_time desc, t.txid ${page}`.execute(db)
+          order by t.algo_micro desc, t.block_time desc, t.txid ${page}`.execute(db))
       : null,
   ])
   const launch = (r: L) => ({ factoryAppId: r.factory_app_id, launchId: r.launch_id, assetId: r.asset_id, name: r.name, ticker: r.unit_name, status: r.status, time: Math.floor(r.at.getTime() / 1000) })

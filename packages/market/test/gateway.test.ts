@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fetchGateway } from '../src/images.js'
+import { fetchGateway } from '../src/gateway.js'
 
 /** A fake fetch: each URL answers with the redirect given, or 200 when none. */
 function fake(redirects: Record<string, string>) {
@@ -24,12 +24,21 @@ describe('fetchGateway', () => {
   })
 
   it('does not follow a redirect to another host, an internal one above all', async () => {
-    for (const to of ['http://api.railway.internal:8080/v1', 'https://169.254.169.254/latest', 'https://dweb.link.evil.example/x', 'http://dweb.link/ipfs/y', 'https://u:p@dweb.link/ipfs/y']) {
+    for (const to of ['http://api.railway.internal:8080/v1', 'https://169.254.169.254/latest', 'https://dweb.link.evil.example/x', 'http://dweb.link/ipfs/y', 'https://u:p@dweb.link/ipfs/y', 'https://dweb.link:8443/ipfs/y', 'https://bafyx.ipfs.dweb.link:6379/']) {
       const { fn, asked } = fake({ 'https://dweb.link/ipfs/bafyx': to })
       const r = await fetchGateway(fn, 'https://dweb.link/ipfs/bafyx', signal)
       expect(r.ok).toBe(false)
       expect(asked).toHaveLength(1)
     }
+  })
+
+  it('keeps the port of a gateway that names one', async () => {
+    const { fn, asked } = fake({ 'https://gw.test:8443/ipfs/bafyx': 'https://bafyx.ipfs.gw.test:8443/' })
+    expect((await fetchGateway(fn, 'https://gw.test:8443/ipfs/bafyx', signal)).status).toBe(200)
+    expect(asked).toHaveLength(2)
+    const other = fake({ 'https://gw.test:8443/ipfs/bafyx': 'https://gw.test/ipfs/bafyx' })
+    expect((await fetchGateway(other.fn, 'https://gw.test:8443/ipfs/bafyx', signal)).ok).toBe(false)
+    expect(other.asked).toHaveLength(1)
   })
 
   it('stops after three hops', async () => {

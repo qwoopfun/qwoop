@@ -141,11 +141,15 @@ export const scheduledRoutes: FastifyPluginAsync = async (app) => {
 
   app.get('/scheduled', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (_req, reply) => {
     const now = Date.now()
+    // waiting (viewOf): not cancelled, within the grace, and no launch of it yet (the lateral found
+    // none). All three in SQL: the limit used to come first, so 50 schedules launched or due in the
+    // last 6 hours hid every later one
     const rows = (await select(db)
       .where('s.cancelled_at', 'is', null)
       .where('s.starts_at', '>', new Date(now - SCHEDULE_GRACE_MS))
+      .where('l.asset_id', 'is', null)
       .orderBy('s.starts_at', 'asc')
-      .limit(50)
+      .limit(20)
       .execute()) as Row[]
     cache(reply, 5)
     return { scheduled: rows.map((r) => viewOf(r, now)).filter((v) => v.status === 'waiting').slice(0, 20), now }

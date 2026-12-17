@@ -1,3 +1,4 @@
+import { base32, base58 } from './bytes.js'
 import { isCid } from './image.js'
 
 /**
@@ -17,39 +18,6 @@ export const LOGO_HOSTS: readonly string[] = ['asa-list.tinyman.org', 'algorand-
 
 export type LogoSource = 'tinyman' | 'arc19' | 'arc3' | 'arc69' | 'url'
 
-const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
-function base58(bytes: Uint8Array): string {
-  let n = 0n
-  for (const b of bytes) n = n * 256n + BigInt(b)
-  let out = ''
-  while (n > 0n) {
-    out = B58[Number(n % 58n)] + out
-    n /= 58n
-  }
-  for (const b of bytes) {
-    if (b !== 0) break
-    out = '1' + out
-  }
-  return out
-}
-
-const B32 = 'abcdefghijklmnopqrstuvwxyz234567'
-function base32Lower(bytes: Uint8Array): string {
-  let out = ''
-  let buffer = 0
-  let bits = 0
-  for (const b of bytes) {
-    buffer = ((buffer << 8) | b) & 0xffff
-    bits += 8
-    while (bits >= 5) {
-      out += B32[(buffer >>> (bits - 5)) & 31]
-      bits -= 5
-    }
-  }
-  if (bits > 0) out += B32[(buffer << (5 - bits)) & 31]
-  return out
-}
-
 const CODECS: Record<string, number> = { 'dag-pb': 0x70, raw: 0x55 }
 
 /**
@@ -67,7 +35,7 @@ export function arc19Location(url: string, reservePublicKey: Uint8Array): string
   } else {
     const codec = CODECS[m[2]!]
     if (codec === undefined) return null
-    cid = 'b' + base32Lower(new Uint8Array([0x01, codec, ...multihash]))
+    cid = 'b' + base32(new Uint8Array([0x01, codec, ...multihash]), true)
   }
   return `ipfs://${cid}${m[3] ?? ''}`
 }

@@ -5,6 +5,7 @@ import type { FastifyPluginAsync } from 'fastify'
 import { sql } from 'kysely'
 import { z } from 'zod'
 import { factoryField, resolveFactory } from '../launch.js'
+import { uint } from '../schemas.js'
 import { sessionAddress } from '../session.js'
 import { cleanBody } from './calls.js'
 import { cleanLinks } from './links.js'
@@ -24,7 +25,6 @@ export { VERIFIED_LABEL, verifiedAssets }
 /** Requests a wallet may send in a day, across its tokens. */
 export const VERIFY_PER_DAY = 3
 
-const uint = z.coerce.bigint().min(0n)
 const text = (max: number) => z.string().max(max * 2)
 const opt = (max: number) => z.string().max(max * 2).optional().nullable()
 

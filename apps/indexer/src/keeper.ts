@@ -4,12 +4,13 @@ import buybackSpec from '@qwoop/contracts/artifacts/qwoop_buyback/QwoopBuyback.a
 import buybackV2Spec from '@qwoop/contracts/artifacts/qwoop_buyback_v2/QwoopBuybackV2.arc56.json' with { type: 'json' }
 import { WINDOW_ROUNDS } from '@qwoop/curve'
 import type { QwoopDb } from '@qwoop/db'
-import { POOL_BOOTSTRAP_FUNDING, decodeBuybackV2Log, decodeFactoryLog, poolProgram } from '@qwoop/market'
+import { type AppReader, POOL_BOOTSTRAP_FUNDING, decodeBuybackV2Log, decodeFactoryLog, decodeTinymanPoolState, poolProgram } from '@qwoop/market'
 import algosdk from 'algosdk'
 import { sql } from 'kysely'
 import { type AlertSink, consoleAlert } from './alert.js'
 import { type FactoryVersions, specOf } from './factories.js'
 import { ALARM_POOLS, recentAlerts } from './poolwatch.js'
+import { appProblem } from './startup.js'
 
 export type KeeperSigner = algosdk.Address & { signer: algosdk.TransactionSigner }
 export type JobKind = 'settle' | 'graduate' | 'harvest' | 'poke'
@@ -31,10 +32,16 @@ export interface KeeperOptions {
   tinymanAppId: bigint
   /** A hot account holding only fee money: the contracts have no admin, it can move nothing but its own ALGO. */
   signer: KeeperSigner
-  /** A graduated launch is harvested at most once per this many rounds (default ~1 day on mainnet). */
+  /** A graduated launch is harvested at most once per this many rounds (default ~4 hours on mainnet: a small harvest leaves little room to push the price for it across blocks). */
   harvestEveryRounds?: bigint
   /** A harvest is sent only if it pays out at least this much ALGO (default 1 ALGO), so its ~0.02 ALGO fee is worth it. */
   harvestMinAlgo?: bigint
+  /**
+   * The first buyback caps a poke from the pool's live reserve (GHSA-88xf, fixed only in QwoopBuybackV2):
+   * once what a poke could spend passes this share of the pool's ALGO, a sandwich across groups in
+   * one block can pay. Above it the keeper raises buyback_exposed (default 40 bps = 0.4%).
+   */
+  exposureAlertBps?: bigint
   /** Platform fees are swept to the buyback once they reach this (default 1 ALGO). */
   sweepMinAlgo?: bigint
   /** Attempts before a job that keeps failing for an unexpected reason is marked failed (default 5). */
@@ -85,26 +92,13 @@ export interface JobOutcome {
   note?: string
 }
 
-/** The second buyback's approval program as compiled into this build (its ARC-56). */
-export const builtBuybackV2Approval = (): Uint8Array => Buffer.from(buybackV2Spec.byteCode!.approval, 'base64')
-
 /**
  * What is wrong with QWOOP_BUYBACK_V2_APP_ID, in words; null when the app runs this build's
  * QwoopBuybackV2 code. The keeper sends it ALGO for fees only, but it must never poke an app
  * that merely looks like the buyback.
  */
-export async function buybackV2Problem(algod: algosdk.Algodv2, appId: bigint, built: Uint8Array = builtBuybackV2Approval()): Promise<string | null> {
-  let approval: Uint8Array | undefined
-  try {
-    approval = (await algod.getApplicationByID(appId).do()).params?.approvalProgram
-  } catch (e) {
-    const o = e as { status?: unknown; response?: { status?: unknown } } | null
-    if (Number(o?.response?.status ?? o?.status) === 404) return `the buyback v2 ${appId} (QWOOP_BUYBACK_V2_APP_ID) does not exist on this node's network`
-    throw e
-  }
-  if (approval === undefined || !Buffer.from(approval).equals(Buffer.from(built))) return `the buyback v2 ${appId} (QWOOP_BUYBACK_V2_APP_ID) runs other code than this build's QwoopBuybackV2 artifact`
-  return null
-}
+export const buybackV2Problem = (algod: AppReader, appId: bigint): Promise<string | null> =>
+  appProblem(algod, appId, buybackV2Spec.byteCode!.approval, `buyback v2 ${appId} (QWOOP_BUYBACK_V2_APP_ID)`, 'QwoopBuybackV2')
 
 /** The buyback's pacing (contract constant): one poke per this many rounds. */
 const POKE_INTERVAL = 300n
@@ -184,6 +178,7 @@ export class QwoopKeeper {
   private readonly buybackV2: AppClient | undefined
   private readonly harvestEvery: bigint
   private readonly harvestMin: bigint
+  private exposureAlertedAt: number | null = null
   private readonly sweepMin: bigint
   private readonly maxAttempts: number
   private readonly alert: AlertSink
@@ -210,7 +205,7 @@ export class QwoopKeeper {
     this.factories = new Map(o.factoryAppIds.map((id) => [id, client(specOf(id, o.factoryVersions), id)]))
     this.buyback = client(buybackSpec, o.buybackAppId)
     this.buybackV2 = o.buybackV2AppId !== undefined && o.buybackV2AppId > 0n ? client(buybackV2Spec, o.buybackV2AppId) : undefined
-    this.harvestEvery = o.harvestEveryRounds ?? 30_000n
+    this.harvestEvery = o.harvestEveryRounds ?? 5_000n
     this.harvestMin = o.harvestMinAlgo ?? 1_000_000n
     this.sweepMin = o.sweepMinAlgo ?? 1_000_000n
     this.maxAttempts = o.maxAttempts ?? 5
@@ -292,8 +287,11 @@ export class QwoopKeeper {
       } else {
         const slot = now - (now % POKE_INTERVAL)
         const o = await this.slotJob('poke', 0n, V2_POKE_LAUNCH, slot, () => this.pokeV2(b))
-        if (o === null) {
+        if (o === 'handled') {
           this.pokeV2CheckAt = slot + POKE_INTERVAL
+        } else if (o === 'waiting') {
+          // a retry whose wait is not over: look again next round, as the first buyback's poke does
+          this.pokeV2CheckAt = now + 1n
         } else {
           out.push(o)
           this.pokeV2CheckAt = o.state === 'done' ? 0n : o.state === 'pending' ? now + 1n : slot + POKE_INTERVAL
@@ -303,17 +301,18 @@ export class QwoopKeeper {
     const harvestSlot = now - (now % this.harvestEvery)
     if (this.v2TokenSet && harvestSlot !== this.harvestV2Slot) {
       const o = await this.slotJob('harvest', this.o.buybackV2AppId!, V2_HARVEST_LAUNCH, harvestSlot, () => this.harvestV2(b))
-      if (o !== null) out.push(o)
+      if (typeof o === 'object') out.push(o)
       // handled for this slot unless it is waiting for a retry
-      if (o === null || o.state !== 'pending') this.harvestV2Slot = harvestSlot
+      if (o === 'handled' || (typeof o === 'object' && o.state !== 'pending')) this.harvestV2Slot = harvestSlot
     }
   }
 
   /**
    * One attempt at a buyback job's slot, if its row allows one: no row yet, or pending and its wait
-   * is over. Null when the slot is already handled (done, skipped, failed) or still waiting.
+   * is over. 'handled' when the slot is closed (done, skipped, failed); 'waiting' when it is pending
+   * and its retry wait is not over (the caller must look again, not move on to the next slot).
    */
-  private async slotJob(kind: JobKind, factoryAppId: bigint, launchId: bigint, slot: bigint, run: () => Promise<string>): Promise<JobOutcome | null> {
+  private async slotJob(kind: JobKind, factoryAppId: bigint, launchId: bigint, slot: bigint, run: () => Promise<string>): Promise<JobOutcome | 'handled' | 'waiting'> {
     const row = await this.o.db
       .selectFrom('keeper_jobs')
       .select(['state', 'attempts', sql<boolean>`next_attempt_at <= now()`.as('ready')])
@@ -322,7 +321,8 @@ export class QwoopKeeper {
       .where('launch_id', '=', launchId)
       .where('due_round', '=', slot)
       .executeTakeFirst()
-    if (row !== undefined && !(row.state === 'pending' && row.ready)) return null
+    if (row !== undefined && row.state !== 'pending') return 'handled'
+    if (row !== undefined && !row.ready) return 'waiting'
     return this.job({ kind, factory_app_id: factoryAppId, launch_id: launchId, due_round: slot, state: row?.state ?? null, attempts: row?.attempts ?? null }, run)
   }
 
@@ -417,9 +417,47 @@ export class QwoopKeeper {
       return false
     }
     const next = lastPoke + POKE_INTERVAL
-    if (round >= next) return true
+    if (round >= next) {
+      await this.exposureCheck(g).catch((e: unknown) => console.warn(`buyback exposure check skipped: ${e instanceof Error ? e.message : String(e)}`))
+      return true
+    }
     this.pokeCheckAt = next < round + recheck ? next : round + recheck
     return false
+  }
+
+  /**
+   * What the first buyback's next poke could spend, against the ALGO in the $QWOOP pool: its budget,
+   * the ALGO that came in since (less the treasury share) and the factories' unswept platform fees
+   * (anyone may sweep them). Above exposureAlertBps of the pool it raises buyback_exposed, at most
+   * once an hour; the keeper still pokes on time, which is what keeps it small.
+   */
+  private async exposureCheck(g: Record<string, unknown>): Promise<void> {
+    if (this.exposureAlertedAt !== null && Date.now() - this.exposureAlertedAt < 3_600_000) return
+    const algod = this.o.algorand.client.algod
+    const asset = g.asset as bigint | undefined
+    const tinyman = g.tinyman as bigint | undefined
+    if (asset === undefined || tinyman === undefined) return
+    const budget = (g.budget as bigint | undefined) ?? 0n
+    const treasuryBps = (g.treasuryBps as bigint | undefined) ?? 0n
+    const acct = await algod.accountInformation(this.buyback.appAddress).do()
+    const free = BigInt(acct.amount) > BigInt(acct.minBalance) ? BigInt(acct.amount) - BigInt(acct.minBalance) : 0n
+    let fresh = free > budget ? free - budget : 0n
+    for (const factory of this.factories.values()) fresh += ((await factory.state.global.getValue('platformFees')) as bigint | undefined) ?? 0n
+    const exposure = budget + (fresh * (10_000n - treasuryBps)) / 10_000n
+    const pool = new algosdk.LogicSigAccount(poolProgram(tinyman, asset)).address().toString()
+    const info = await algod.accountApplicationInformation(pool, Number(tinyman)).do()
+    const reserveAlgo = decodeTinymanPoolState(info.appLocalState?.keyValue).reserveAlgo
+    if (reserveAlgo === undefined || reserveAlgo === 0n) return
+    const bps = this.o.exposureAlertBps ?? 40n
+    if (exposure * 10_000n <= reserveAlgo * bps) return
+    this.exposureAlertedAt = Date.now()
+    this.alert({
+      kind: 'buyback_exposed',
+      message: `QwoopBuyback 1 could spend ${Number(exposure) / 1e6} ALGO at its next poke, ${Number((exposure * 10_000n) / reserveAlgo) / 100}% of the pool's ${Number(reserveAlgo) / 1e6} ALGO: above ${Number(bps) / 100}%, a same-block sandwich (GHSA-88xf) can pay. Watch the next pokes.`,
+      exposure,
+      reserveAlgo,
+      thresholdBps: bps,
+    })
   }
 
   /** One attempt at a slot. `j.state` is the row as the caller read it (null: no row yet). */

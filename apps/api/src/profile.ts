@@ -1,5 +1,6 @@
 import type { QwoopDb } from '@qwoop/db'
 import { sql } from 'kysely'
+import { notHidden } from './moderation.js'
 import { PERIODS, type Period } from './social.js'
 
 /**
@@ -63,12 +64,7 @@ export async function accountSummary(db: QwoopDb, address: string): Promise<Acco
     po as (
       select count(*)::int as n, min(p.created_at) as first
       from qwoop.posts p join qwoop.accounts a on a.address = p.author
-      where p.author = ${address} and p.parent_id is null and a.banned_at is null
-        and not exists (
-          select 1 from qwoop.moderation m where m.action = 'hide'
-            and ((m.target = 'post' and m.target_id = p.id::text) or (m.target = 'account' and m.target_id = p.author))
-            and m.created_at = (select max(m2.created_at) from qwoop.moderation m2
-                                where m2.target = m.target and m2.target_id = m.target_id and m2.action in ('hide', 'unhide')))
+      where p.author = ${address} and p.parent_id is null and a.banned_at is null and ${notHidden}
     )
     select tr.n + wd.n as trades, tr.vol + wd.vol as volume, la.n as launches, la.grad as graduated, po.n as calls,
       (select count(*)::int from qwoop.follows where followee = ${address}) as followers,

@@ -1,6 +1,7 @@
 'use client'
 
 import { useWallet, useWalletPreload } from '@/lib/wallet'
+import { useSession } from '@/lib/useSession'
 import { useEffect, useState } from 'react'
 import { type ReferralView, api, micro } from '@/lib/api'
 import { shortAddress } from '@/lib/format'
@@ -52,6 +53,8 @@ export function Referral() {
   const { activeAddress } = useWallet()
   // the wallet stack loads once the page has settled (lib/wallet.ts)
   useWalletPreload()
+  // a link is made only for the wallet that signed in (the public read never makes one)
+  const session = useSession()
   const [view, setView] = useState<ReferralView | null>(null)
   const [failed, setFailed] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -62,16 +65,47 @@ export function Referral() {
     api
       .referrals(activeAddress)
       .then((v) => {
-        forgetRef(v.code) // a visitor who opened their own link is not their own referrer
+        if (v.code !== null) forgetRef(v.code) // a visitor who opened their own link is not their own referrer
         setView(v)
         setFailed(false)
       })
       .catch(() => setFailed(true))
   }, [activeAddress])
 
+  // no link yet and this wallet signed in: make it
+  const signedIn = session.address !== null && session.address === activeAddress
+  const needsCode = view !== null && view.code === null && view.address === activeAddress
+  useEffect(() => {
+    if (!needsCode || !signedIn) return
+    let alive = true
+    api
+      .myReferralCode()
+      .then((r) => {
+        if (!alive || r.address !== activeAddress) return
+        forgetRef(r.code)
+        setView((v) => (v !== null && v.address === r.address ? { ...v, code: r.code } : v))
+      })
+      .catch(() => alive && setFailed(true))
+    return () => {
+      alive = false
+    }
+  }, [needsCode, signedIn, activeAddress])
+
   if (!activeAddress) return <p className="empty">Connect a wallet to get your referral link.</p>
-  if (failed && view === null) return <p className="empty">Your referral link could not load. Try again in a moment.</p>
+  if (failed && (view === null || view.code === null)) return <p className="empty">Your referral link could not load. Try again in a moment.</p>
   if (view === null) return <p className="empty">Loading your link…</p>
+  if (view.code === null) {
+    if (signedIn) return <p className="empty">Making your link…</p>
+    return (
+      <div className="empty">
+        <p>Sign in with your wallet to get your referral link (no transaction).</p>
+        <button className="btn btn-brand" onClick={() => void session.signIn()} disabled={session.busy || !session.loaded}>
+          {session.busy ? 'Check your wallet…' : 'Sign in'}
+        </button>
+        {session.error && <p className="fine">{session.error}</p>}
+      </div>
+    )
+  }
 
   const link = refLink(view.code)
   const copy = () => {

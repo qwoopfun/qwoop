@@ -3,6 +3,8 @@ import { type QwoopDb, createDb, createPool, loadMigrations, migrateUp } from '@
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { buildApp } from '../src/app.js'
+import { type Run, STATS_QUERIES_AT_ONCE, atMost, bucketLists, buildStats, firstActivity } from '../src/stats.js'
+import { resolvePeriod } from '../src/stats-period.js'
 
 /**
  * /v1/stats and /v1/stats/bucket against a throwaway Postgres, the chain tables seeded by hand:
@@ -213,3 +215,54 @@ describe('/v1/stats/bucket', () => {
     }
   })
 })
+
+describe('the stats queries and the pool (review 16 Dec, package 4)', () => {
+  /** A limiter that counts: how many reads ran, and the most at once. */
+  const counted = (inner: Run) => {
+    const seen = { reads: 0, active: 0, most: 0 }
+    const run: Run = (fn) =>
+      inner(async () => {
+        seen.reads++
+        seen.most = Math.max(seen.most, ++seen.active)
+        try {
+          return await fn()
+        } finally {
+          seen.active--
+        }
+      })
+    return { run, seen }
+  }
+  const together: Run = (fn) => fn()
+
+  it('one answer holds at most 2 connections, and is the same answer as with every query at once', async () => {
+    const now = new Date(Date.UTC(2026, 10, 20, 12))
+    const first = await firstActivity(db)
+    for (const q of [
+      { period: 'custom' as const, compare: 'previous' as const, from: new Date(Date.UTC(2026, 10, 2)), to: new Date(Date.UTC(2026, 10, 8)) },
+      { period: 'month' as const, compare: 'yoy' as const },
+      { period: 'all' as const, compare: 'none' as const },
+    ]) {
+      const p = resolvePeriod(q, now, first)
+      const limited = counted(atMost(STATS_QUERIES_AT_ONCE))
+      const all = counted(together)
+      const [a, b] = [await buildStats(db, p, now, limited.run), await buildStats(db, p, now, all.run)]
+      expect(a).toEqual(b)
+      expect(limited.seen.most).toBeLessThanOrEqual(2)
+      expect(limited.seen.reads).toBe(p.compare ? 16 : 13)
+      // with no limiter they all start together, as before
+      expect(all.seen.most).toBe(all.seen.reads)
+    }
+    const q = { from: new Date(Date.UTC(2026, 10, 2)), to: new Date(Date.UTC(2026, 10, 9)), limit: 10, offset: 0 }
+    const limited = counted(atMost(STATS_QUERIES_AT_ONCE))
+    expect(await bucketLists(db, q, limited.run)).toEqual(await bucketLists(db, q, together))
+    expect(limited.seen.most).toBeLessThanOrEqual(2)
+  })
+
+  it('the route builds one answer at a time: a second range waits, a sixth is answered busy', async () => {
+    const ranges = Array.from({ length: 6 }, (_, i) => `/v1/stats?from=2026-10-${String(i + 10).padStart(2, '0')}&to=2026-10-${String(i + 16).padStart(2, '0')}`)
+    const codes = (await Promise.all(ranges.map((u) => app.inject({ method: 'GET', url: u })))).map((r) => r.statusCode).sort()
+    // one building, four waiting, the sixth over the queue
+    expect(codes).toEqual([200, 200, 200, 200, 200, 503])
+  })
+})
+

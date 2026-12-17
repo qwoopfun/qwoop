@@ -18,7 +18,7 @@ const TEAM_ADDR = vi.hoisted(() => {
 
 const GH = new Uint8Array(32).fill(7)
 const GH_B64 = btoa(String.fromCharCode(...GH))
-const params = (fee = 0n): algosdk.SuggestedParams => ({ fee, flatFee: true, minFee: 1000n, firstValid: 1n, lastValid: 100n, genesisHash: GH, genesisID: 'test' })
+const params = (fee = 0n): algosdk.SuggestedParams => ({ fee, flatFee: true, minFee: 1000n, firstValid: 1n, lastValid: 21n, genesisHash: GH, genesisID: 'test' })
 const me = algosdk.generateAccount().addr.toString()
 const thief = algosdk.generateAccount().addr.toString()
 const sponsor = algosdk.generateAccount().addr.toString()

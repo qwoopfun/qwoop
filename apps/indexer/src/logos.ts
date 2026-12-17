@@ -1,5 +1,5 @@
 import type { QwoopDb } from '@qwoop/db'
-import { arc19Location, arc69Logo, imageOfMetadata, isArc3, logoLocation, tinymanListLogos, type LogoSource } from '@qwoop/market'
+import { DEFAULT_IPFS_GATEWAYS, readCapped, arc19Location, arc69Logo, fetchGateway, imageOfMetadata, isArc3, logoLocation, tinymanListLogos, type LogoSource } from '@qwoop/market'
 import algosdk from 'algosdk'
 import { sql } from 'kysely'
 
@@ -14,7 +14,7 @@ export interface LogoFinderOptions {
   db: QwoopDb
   algod: algosdk.Algodv2
   indexer: algosdk.Indexer
-  /** IPFS gateways for ARC-3 / ARC-19 metadata, tried in order (default ipfs.io, dweb.link). */
+  /** IPFS gateways for ARC-3 / ARC-19 metadata, tried in order (default DEFAULT_IPFS_GATEWAYS: Pinata, ipfs.io, dweb.link). */
   gateways?: readonly string[]
   fetchFn?: typeof fetch
 }
@@ -31,7 +31,7 @@ export class LogoFinder {
   private readonly fetchFn: typeof fetch
 
   constructor(private readonly o: LogoFinderOptions) {
-    this.gateways = o.gateways && o.gateways.length > 0 ? o.gateways : ['https://ipfs.io', 'https://dweb.link']
+    this.gateways = o.gateways && o.gateways.length > 0 ? o.gateways : DEFAULT_IPFS_GATEWAYS
     this.fetchFn = o.fetchFn ?? fetch
   }
 
@@ -110,7 +110,9 @@ export class LogoFinder {
     for (const gw of this.gateways) {
       let r: Response
       try {
-        r = await this.fetchFn(`${gw}/ipfs/${path}`, { signal: AbortSignal.timeout(GATEWAY_TIMEOUT_MS), redirect: 'follow' })
+        // redirects only inside the gateway, as the API: a directory's _redirects could point this
+        // process (it holds the keeper's key) at an internal address
+        r = await fetchGateway(this.fetchFn, `${gw}/ipfs/${path}`, AbortSignal.timeout(GATEWAY_TIMEOUT_MS))
       } catch {
         continue
       }
@@ -149,19 +151,6 @@ export class LogoFinder {
 
 /** The body as text, or null past `max` bytes (stops reading there). */
 async function readText(r: Response, max: number): Promise<string | null> {
-  if (r.body === null) return ''
-  const reader = r.body.getReader()
-  const parts: Uint8Array[] = []
-  let size = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    size += value.length
-    if (size > max) {
-      await reader.cancel().catch(() => {})
-      return null
-    }
-    parts.push(value)
-  }
-  return new TextDecoder().decode(Buffer.concat(parts))
+  const b = await readCapped(r, max)
+  return b === null ? null : new TextDecoder().decode(b)
 }

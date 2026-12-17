@@ -116,4 +116,30 @@ describe('/v1/scheduled', () => {
     expect((await list()).map((x) => x.id)).not.toContain(id)
     expect((await app.inject({ method: 'GET', url: '/v1/scheduled/00000000-0000-4000-8000-000000000000' })).statusCode).toBe(404)
   })
+
+  it('lists the waiting ones even behind 50 launched ones due in the last hours (the limit came before the filter)', async () => {
+    // 55 schedules of the last 5 hours, each launched by its creator after it was made
+    for (let i = 0; i < 55; i++) {
+      const creator = algosdk.generateAccount().addr.toString()
+      const created = new Date(Date.now() - 6 * HOUR)
+      await db
+        .insertInto('scheduled_launches')
+        .values({ id: crypto.randomUUID(), creator, name: `Done ${i}`, unit_name: `D${i}`, url: IMG, thesis: null, website: null, x: null, telegram: null, discord: null, starts_at: new Date(Date.now() - 5 * HOUR + i * 60_000), created_at: created })
+        .execute()
+      await db
+        .insertInto('launches')
+        .values({ factory_app_id: FACTORY, launch_id: 100n + BigInt(i), asset_id: 9_000n + BigInt(i), creator, name: `Done ${i}`, unit_name: `D${i}`, url: IMG, creator_deposit: 0n, launch_round: 100n + BigInt(i), launch_txid: `D${i}`, launched_at: new Date(Date.now() - 4 * HOUR), status: 'curve' })
+        .execute()
+    }
+    const later = await post(OTHER, body({ unitName: 'LATER', startsAt: Date.now() + 3 * HOUR }))
+    expect(later.statusCode).toBe(200)
+    const shown = await list()
+    expect(shown.map((x) => x.id)).toContain(later.json().scheduled.id)
+    expect(shown.some((x) => x.ticker.startsWith('D'))).toBe(false)
+    // waiting only, soonest first, at most 20
+    const all = (await app.inject({ method: 'GET', url: '/v1/scheduled' })).json().scheduled as { status: string; startsAt: number }[]
+    expect(all.every((x) => x.status === 'waiting')).toBe(true)
+    expect(all.map((x) => x.startsAt)).toEqual([...all.map((x) => x.startsAt)].sort((a, b) => a - b))
+    expect(all.length).toBeLessThanOrEqual(20)
+  })
 })

@@ -203,6 +203,23 @@ describe('calls', () => {
     expect(String(mine.headers['cache-control'])).toContain('private')
     expect((mine.body.calls as Json[]).find((c) => c.id === bobCall)!.liked).toBe(true)
     expect((await req('POST', '/v1/me/calls/00000000-0000-4000-8000-000000000000/like', ALICE)).status).toBe(404)
+    // nobody likes their own call: it would rank it on Top (A8)
+    const own = await req('POST', `/v1/me/calls/${bobCall}/like`, BOB)
+    expect([own.status, own.body.error]).toEqual([400, 'like_own_call'])
+    expect((await req('GET', '/v1/calls?tab=top')).body.calls).toEqual(top.body.calls)
+  })
+
+  it('refuses a cursor it did not write, an offset past the top tab, and ids past bigint (A8)', async () => {
+    const bad = ['1765000000000_zzzzzzzz-zzzz-zzzz-zzzz-zzzzzzzzzzzz', `9999999999999999_${bobCall}`, `1765000000000_${bobCall.replace(/-/g, '0')}`, 'garbage']
+    for (const cursor of bad) {
+      const r = await req('GET', `/v1/calls?cursor=${encodeURIComponent(cursor)}`)
+      expect([cursor, r.status, r.body.error]).toEqual([cursor, 400, 'invalid_cursor'])
+    }
+    expect((await req('GET', '/v1/calls?tab=top&cursor=o501')).status).toBe(400)
+    expect((await req('GET', '/v1/calls?tab=top&cursor=o500')).status).toBe(200)
+    expect((await req('GET', `/v1/calls?launchId=${2n ** 63n}`)).status).toBe(400)
+    expect((await req('GET', `/v1/calls?launchId=${2n ** 63n - 1n}`)).body.calls).toEqual([])
+    expect((await req('POST', '/v1/me/calls', BOB, { launchId: (2n ** 64n).toString(), body: 'big' })).status).toBe(400)
   })
 
   it('follows writers: the Following tab shows only them, and needs a session', async () => {

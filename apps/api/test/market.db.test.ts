@@ -1,7 +1,7 @@
 import { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import { type MarketTrade, type QwoopDb, createDb, createPool, loadMigrations, migrateUp, recordMarketTrade } from '@qwoop/db'
 import type { FastifyInstance } from 'fastify'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../src/app.js'
 
 /**
@@ -166,6 +166,22 @@ describe('token logos', () => {
     expect((await app.inject({ method: 'GET', url: '/v1/market/logo/501' })).statusCode).toBe(404)
     await db.insertInto('moderation').values({ ...mod, action: 'unhide', created_at: new Date() }).execute()
     expect(((await get('/v1/market/tokens?q=OCAT')).body.tokens as Json[])[0]!.logo).toBe('/v1/market/logo/501')
+  })
+
+  it('reads an ipfs logo through Pinata first when no gateway is configured (ipfs.io and dweb.link answer 429 to Railway)', async () => {
+    const asked: string[] = []
+    vi.stubGlobal('fetch', async (url: string | URL | Request) => {
+      asked.push(url.toString())
+      return new Response('nope', { status: 404 })
+    })
+    try {
+      await db.insertInto('market_logos').values({ asset_id: 777n, source: 'arc3', location: 'ipfs://bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku', verified: false, checked_at: new Date() }).execute()
+      expect((await app.inject({ method: 'GET', url: '/v1/market/logo/777' })).statusCode).toBe(404)
+      expect(asked).toEqual(['https://gateway.pinata.cloud/ipfs/bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku', 'https://ipfs.io/ipfs/bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku', 'https://dweb.link/ipfs/bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku'])
+    } finally {
+      vi.unstubAllGlobals()
+      await db.deleteFrom('market_logos').where('asset_id', '=', 777n).execute()
+    }
   })
 })
 

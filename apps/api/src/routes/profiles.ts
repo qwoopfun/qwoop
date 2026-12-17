@@ -3,7 +3,7 @@ import type { QwoopDb } from '@qwoop/db'
 import type { FastifyPluginAsync } from 'fastify'
 import sharp from 'sharp'
 import { z } from 'zod'
-import { MAX_FRAME_PIXELS, MAX_UPLOAD_BYTES, isCid, oneDecode, sniffImage } from '../images.js'
+import { DecodeBusy, MAX_FRAME_PIXELS, MAX_UPLOAD_BYTES, isCid, oneDecode, sniffImage } from '../images.js'
 import { sessionAddress } from '../session.js'
 import { address, cache } from './public.js'
 
@@ -202,7 +202,8 @@ export function profilesRoutes(funded: (address: string) => Promise<boolean> = a
             .webp({ quality: 80 })
             .toBuffer(),
         )
-      } catch {
+      } catch (e) {
+        if (e instanceof DecodeBusy) throw e
         return reply.code(400).send({ error: 'not_an_image', message: 'The file does not open as an image.' })
       }
       if (banner.length > 400_000) banner = await sharp(banner).webp({ quality: 60 }).toBuffer()

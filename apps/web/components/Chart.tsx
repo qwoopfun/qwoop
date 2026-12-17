@@ -1,9 +1,10 @@
 'use client'
 
 import { type Candle, INTERVALS, type IntervalName, buildCandles } from '@qwoop/market'
-import type { AutoscaleInfo, IChartApi, ISeriesApi, MouseEventParams, Time, UTCTimestamp } from 'lightweight-charts'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import type { AutoscaleInfo, IChartApi, IPriceLine, ISeriesApi, ISeriesPrimitive, MouseEventParams, Time, UTCTimestamp } from 'lightweight-charts'
+import { type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from 'react'
 import type { Slot } from '@/lib/chart'
+import { type LimitOrderLine, type PriceAxis, priceToY, yToPrice } from '@/lib/limitLine'
 import { fmtAlgo, fmtPct, fmtPrice, fmtUsd } from '@/lib/format'
 import { WalletDot } from './bits'
 import { Name } from './Name'
@@ -17,6 +18,17 @@ export interface ChartMarker {
   readonly body: string
   /** The writer's position in a word (profit %, "Window"…), tone up / dn / wait / flat. */
   readonly badge?: { readonly text: string; readonly tone: string } | undefined
+}
+
+/** The limit order being written (Terminal token pages, Limit tab open): drawn as a line the user drags. */
+export interface ChartLimit {
+  readonly side: 'buy' | 'sell'
+  /** ALGO per whole token, as the order form reads its price field; null hides the line. */
+  readonly price: number | null
+  /** The wallet's open orders on the token: thin lines that do not move. */
+  readonly orders: readonly LimitOrderLine[]
+  /** The line was dragged (or the chart clicked) to this price, ALGO per whole token. */
+  readonly onPrice: (price: number) => void
 }
 
 interface Props {
@@ -46,6 +58,8 @@ interface ChartProps extends Props {
   readonly tall?: boolean
   /** The demo's simulated clock (unix seconds); the chart no longer draws quiet buckets, so it is unused. */
   readonly clock?: number
+  /** A limit order to draw and let the user drag (only while the order form's Limit tab is open). */
+  readonly limit?: ChartLimit | undefined
 }
 
 /** The smallest price range the axis shows, as a share of the price. */
@@ -57,6 +71,12 @@ const fullFmt = (utc: boolean) => new Intl.DateTimeFormat('en-US', { month: 'sho
 const dayFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' })
 const hmFmt = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })
 
+// what the chart lets the pointer do; turned off while the limit line is dragged, then back on
+const HANDLE_SCALE = { axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: { time: true, price: true }, mouseWheel: true, pinch: true }
+const HANDLE_SCROLL = { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false }
+/** Half the height of the limit line's grab strip, in pixels (a 28 px target, easy to hit with a finger). */
+const GRAB_HALF = 14
+
 const cssVar = (name: string, fallback: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
 
 /**
@@ -65,7 +85,7 @@ const cssVar = (name: string, fallback: string) => getComputedStyle(document.doc
  * stretch it, double-click the axis to reset it; the OHLC of the candle under the pointer above it.
  * Calls sit on their candles as the writers' pictures.
  */
-export function Chart({ prints, firstOpen, price, change24h, candles: given, onInterval, emptyText, usdPerAlgo, defaultInterval = '5m', markers, onMarker, tall = false }: ChartProps) {
+export function Chart({ prints, firstOpen, price, change24h, candles: given, onInterval, emptyText, usdPerAlgo, defaultInterval = '5m', markers, onMarker, tall = false, limit }: ChartProps) {
   const [iv, setIvState] = useState<IntervalName>(defaultInterval)
   const [mode, setMode] = useState<'line' | 'candles'>('candles')
   const [unit, setUnit] = useState<'usd' | 'algo'>('usd')
@@ -84,6 +104,7 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
   const candleS = useRef<ISeriesApi<'Candlestick'> | null>(null)
   const lineS = useRef<ISeriesApi<'Area'> | null>(null)
   const volS = useRef<ISeriesApi<'Histogram'> | null>(null)
+  const lineStyles = useRef<{ dashed: number; dotted: number } | null>(null)
 
   const usd = usdPerAlgo != null && usdPerAlgo > 0 ? usdPerAlgo : null
   const inUsd = unit === 'usd' && usd !== null
@@ -92,6 +113,21 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
   // the library's axis and crosshair labels read the unit through this, so a switch needs no new chart
   const moneyRef = useRef(money)
   moneyRef.current = money
+
+  // the limit line: the props as of the last render, for the chart's callbacks and the drag
+  const limitRef = useRef(limit)
+  limitRef.current = limit
+  const kRef = useRef(k)
+  kRef.current = k
+  const inUsdRef = useRef(inUsd)
+  inUsdRef.current = inUsd
+  const modeRef = useRef<'line' | 'candles'>('candles')
+  const grab = useRef<HTMLDivElement>(null)
+  const draftLine = useRef<IPriceLine | null>(null)
+  // while dragging: the price under the pointer (ALGO), which the line shows before the form answers
+  const dragging = useRef<number | null>(null)
+  const requestUpdate = useRef<(() => void) | null>(null)
+  const lastPointer = useRef('')
 
   const setIv = (key: IntervalName) => {
     setIvState(key)
@@ -147,9 +183,10 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
     if (empty || !plot.current) return
     let gone = false
     let cleanup = () => {}
-    void import('lightweight-charts').then(({ createChart, CandlestickSeries, AreaSeries, HistogramSeries, CrosshairMode, ColorType }) => {
+    void import('lightweight-charts').then(({ createChart, CandlestickSeries, AreaSeries, HistogramSeries, CrosshairMode, ColorType, LineStyle }) => {
       const el = plot.current
       if (gone || !el) return
+      lineStyles.current = { dashed: LineStyle.Dashed, dotted: LineStyle.Dotted }
       const up = cssVar('--up', '#3dffb0')
       const dn = cssVar('--dn', '#ff4d7a')
       const mut = cssVar('--mut', '#8396ab')
@@ -176,8 +213,8 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
         },
         crosshair: { mode: CrosshairMode.Normal, vertLine: { color: line2, labelBackgroundColor: line2 }, horzLine: { color: line2, labelBackgroundColor: line2 } },
         localization: { priceFormatter: (p: number) => moneyRef.current(p), timeFormatter: (t: Time) => fullFmt(false).format(new Date(Number(t) * 1000)) },
-        handleScale: { axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: { time: true, price: true }, mouseWheel: true, pinch: true },
-        handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
+        handleScale: HANDLE_SCALE,
+        handleScroll: HANDLE_SCROLL,
       })
       // a young token's first trades move it by a hair (1% between the Window and the curve): stretched
       // over the whole height that looked like a pump, so the axis shows at least 6% of the price
@@ -196,12 +233,26 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
 
       const onCross = (p: MouseEventParams<Time>) => setHover(p.time === undefined ? null : (byTimeRef.current.get(Number(p.time)) ?? null))
       const onRange = () => setView((v) => v + 1)
+      // with the Limit tab open, a mouse click on the chart puts the limit line there (a tap on a phone
+      // only shows the crosshair, as before; the line is dragged there instead). A drag never clicks.
+      const onDown = (e: PointerEvent) => (lastPointer.current = e.pointerType)
+      const onClick = (p: MouseEventParams<Time>) => {
+        const lim = limitRef.current
+        const axis = axisOf()
+        if (!lim || !p.point || lastPointer.current !== 'mouse' || !axis) return
+        const r = yToPrice(p.point.y, axis)
+        if (r) lim.onPrice(r.price)
+      }
+      el.addEventListener('pointerdown', onDown, true)
       c.subscribeCrosshairMove(onCross)
+      c.subscribeClick(onClick)
       c.timeScale().subscribeVisibleLogicalRangeChange(onRange)
       chart.current = c
       setReady(true)
       cleanup = () => {
+        el.removeEventListener('pointerdown', onDown, true)
         c.unsubscribeCrosshairMove(onCross)
+        c.unsubscribeClick(onClick)
         c.timeScale().unsubscribeVisibleLogicalRangeChange(onRange)
         c.remove()
       }
@@ -213,9 +264,146 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
       candleS.current = null
       lineS.current = null
       volS.current = null
+      draftLine.current = null
+      dragging.current = null
       setReady(false)
     }
   }, [empty])
+
+  // --- the limit line -------------------------------------------------------------------------
+  // The line itself is a price line of the series shown (the library keeps it on the price axis as
+  // the axis moves); over it lies a transparent strip, as wide as the plot and 28 px tall, that takes
+  // the drag (touch-action: none, so a finger on the line drags it instead of the page or the chart).
+  // A finger anywhere else pans the chart as before.
+  const shownSeries = () => (modeRef.current === 'candles' ? candleS.current : lineS.current)
+  const axisOf = (): PriceAxis | null => {
+    const c = chart.current
+    const s = shownSeries()
+    if (!c || !s) return null
+    return { toY: (p) => s.priceToCoordinate(p), toPrice: (y) => s.coordinateToPrice(y), height: c.paneSize().height, k: kRef.current }
+  }
+  const limitTitle = (side: 'buy' | 'sell', p: number) => `Limit ${side} ${fmtPrice(p, 6)}${inUsdRef.current ? ' ALGO' : ''}`
+  // the strip follows the line: placed after every redraw of the chart (scroll, zoom, axis drag, new data)
+  const syncGrab = () => {
+    const el = grab.current
+    const c = chart.current
+    if (!el || !c) return
+    const p = dragging.current ?? limitRef.current?.price ?? null
+    const axis = axisOf()
+    const y = p === null || !axis ? null : priceToY(p, axis)
+    if (y === null || !axis || y < 0 || y > axis.height) {
+      el.style.visibility = 'hidden'
+      return
+    }
+    el.style.visibility = 'visible'
+    el.style.width = `${c.paneSize().width}px`
+    el.style.transform = `translateY(${Math.round(y) - GRAB_HALF}px)`
+  }
+  const syncRef = useRef(syncGrab)
+  syncRef.current = syncGrab
+  // one hook into the chart's redraws: it places the strip and keeps the limit price inside the
+  // automatic price range (not while dragging, or the axis would run away under the finger)
+  const primitive = useMemo<ISeriesPrimitive<Time>>(() => {
+    let frame = 0
+    return {
+      attached: (p) => (requestUpdate.current = p.requestUpdate),
+      detached: () => (requestUpdate.current = null),
+      updateAllViews: () => {
+        cancelAnimationFrame(frame)
+        frame = requestAnimationFrame(() => syncRef.current())
+      },
+      autoscaleInfo: () => {
+        const p = limitRef.current?.price ?? null
+        if (p === null || dragging.current !== null) return null
+        return { priceRange: { minValue: p * kRef.current, maxValue: p * kRef.current } }
+      },
+    }
+  }, [])
+
+  const limitOn = limit !== undefined
+  const ordersKey = (limit?.orders ?? []).map((o) => `${o.id}:${o.side}:${o.price}`).join(',')
+  // the lines, on the series shown: made when the Limit tab opens, the chart type or unit changes or the orders change
+  useEffect(() => {
+    modeRef.current = mode
+    const s = shownSeries()
+    const c = chart.current
+    const styles = lineStyles.current
+    if (!ready || !s || !c || !styles || !limitOn) return
+    const up = cssVar('--up', '#3dffb0')
+    const dn = cssVar('--dn', '#ff4d7a')
+    const orders = (limitRef.current?.orders ?? []).map((o) =>
+      s.createPriceLine({ price: o.price * k, color: `${o.side === 'buy' ? up : dn}99`, lineWidth: 1, lineStyle: styles.dotted, axisLabelVisible: false, title: `Your ${o.side} ${fmtPrice(o.price)}` }),
+    )
+    const draft = s.createPriceLine({ price: 0, color: up, lineWidth: 2, lineStyle: styles.dashed, lineVisible: false, axisLabelVisible: false, title: '' })
+    draftLine.current = draft
+    s.attachPrimitive(primitive)
+    return () => {
+      const el = grab.current
+      if (el) el.style.visibility = 'hidden'
+      draftLine.current = null
+      // the chart may be gone already (an interval with no candle removes it): its lines went with it
+      if (chart.current !== c) return
+      for (const l of orders) s.removePriceLine(l)
+      s.removePriceLine(draft)
+      s.detachPrimitive(primitive)
+    }
+  }, [ready, mode, limitOn, ordersKey, k, primitive])
+
+  // the draft line follows the form (typing, a preset, the market button, a drag the form took in)
+  const limitSide = limit?.side ?? 'buy'
+  const limitPrice = limit?.price ?? null
+  useEffect(() => {
+    const l = draftLine.current
+    if (!ready || !l || dragging.current !== null) return
+    const show = limitPrice !== null && limitPrice > 0
+    l.applyOptions({ price: show ? limitPrice * k : 0, color: cssVar(limitSide === 'buy' ? '--up' : '--dn', limitSide === 'buy' ? '#3dffb0' : '#ff4d7a'), lineVisible: show, axisLabelVisible: show, title: show ? limitTitle(limitSide, limitPrice) : '' })
+    // a full redraw: the automatic price range takes the new price in, and the strip follows
+    requestUpdate.current?.()
+    syncGrab()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, limitOn, ordersKey, mode, limitSide, limitPrice, k])
+
+  // the drag: the chart's own scroll and zoom are off until the pointer lets go; the form is told at most once a frame
+  const told = useRef(0)
+  const dragTo = (clientY: number) => {
+    const el = plot.current
+    const axis = axisOf()
+    const lim = limitRef.current
+    if (!el || !axis || !lim) return
+    const r = yToPrice(clientY - el.getBoundingClientRect().top, axis)
+    if (!r) return
+    dragging.current = r.price
+    draftLine.current?.applyOptions({ price: r.price * axis.k, lineVisible: true, axisLabelVisible: true, title: limitTitle(lim.side, r.price) })
+    syncGrab()
+    cancelAnimationFrame(told.current)
+    told.current = requestAnimationFrame(() => limitRef.current?.onPrice(r.price))
+  }
+  const onGrabDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    const c = chart.current
+    if (!c) return
+    e.preventDefault()
+    e.stopPropagation()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    c.applyOptions({ handleScroll: false, handleScale: false })
+    e.currentTarget.classList.add('on')
+    dragTo(e.clientY)
+  }
+  const onGrabMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (dragging.current === null || !e.currentTarget.hasPointerCapture(e.pointerId)) return
+    e.preventDefault()
+    dragTo(e.clientY)
+  }
+  const endDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.currentTarget.classList.remove('on')
+    if (dragging.current === null) return
+    const last = dragging.current
+    dragging.current = null
+    chart.current?.applyOptions({ handleScroll: HANDLE_SCROLL, handleScale: HANDLE_SCALE })
+    cancelAnimationFrame(told.current)
+    limitRef.current?.onPrice(last)
+    requestUpdate.current?.()
+  }
 
   // the data, in the unit shown
   useEffect(() => {
@@ -291,6 +479,7 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
 
   useEffect(() => {
     if (!ready) return
+    modeRef.current = mode
     candleS.current?.applyOptions({ visible: mode === 'candles' })
     lineS.current?.applyOptions({ visible: mode === 'line' })
   }, [ready, mode])
@@ -403,6 +592,22 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
       </div>
       <div className="chart-plot">
         <div ref={plot} className="chart-canvas" style={{ height: H }} role="img" aria-label={`Price chart, ${inUsd ? 'US dollars' : 'ALGO'} per token, ${iv} candles`} />
+        {ready && limit && (
+          // the price field is the accessible control; this strip is the pointer's way to the same price
+          <div
+            ref={grab}
+            className={`limit-grab ${limit.side}`}
+            aria-hidden="true"
+            title="Drag to set your limit price"
+            onPointerDown={onGrabDown}
+            onPointerMove={onGrabMove}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            onLostPointerCapture={endDrag}
+          >
+            <span className="limit-grab-tab">{limit.side === 'buy' ? 'Buy' : 'Sell'}</span>
+          </div>
+        )}
         {ready && (
           <div className="chart-nav" role="group" aria-label="Chart view">
             <button type="button" onClick={() => zoom(1.25)} aria-label="Zoom out" title="Zoom out">

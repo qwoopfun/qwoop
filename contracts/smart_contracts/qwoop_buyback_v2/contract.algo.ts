@@ -185,6 +185,11 @@ export class QwoopBuybackV2 extends Contract {
    * Once, by the creator: $QWOOP's ASA. Its Tinyman v2 pool must hold liquidity, and the BurnVault
    * must hold the ASA already. Opts this app into the ASA and the pool's LP token (the creator funds
    * the two 0.1 ALGO holdings before), and starts the anchor and the first observation.
+   *
+   * The pool must be deep enough for a poke to spend at all: the cap at the starting anchor (the
+   * pool fee times half the ALGO reserve) must reach MIN_SPEND. Below that every poke would stop at
+   * 'below minimum spend' until the anchor climbed, so the app refuses to start there (~3,334 ALGO
+   * in the pool at Tinyman's 0.3%).
    */
   setToken(asset: Asset): void {
     assert(Txn.sender === Global.creatorAddress, 'creator only')
@@ -195,13 +200,14 @@ export class QwoopBuybackV2 extends Contract {
     const [lpId, hasLp] = op.AppLocal.getExUint64(pool, tm, Bytes('pool_token_asset_id'))
     const [issued] = op.AppLocal.getExUint64(pool, tm, Bytes('issued_pool_tokens'))
     assert(hasLp && issued > 0, 'pool has no liquidity')
+    const [, algoReserve] = this.reserves(pool)
+    assert(mulDivFloor(algoReserve, this.poolFeeBps(pool), 2 * BPS) >= MIN_SPEND, 'pool too small for a poke')
     const self = Global.currentApplicationAddress
     itxn.assetTransfer({ xferAsset: asset, assetReceiver: self, assetAmount: 0, fee: 0 }).submit()
     itxn.assetTransfer({ xferAsset: Asset(lpId), assetReceiver: self, assetAmount: 0, fee: 0 }).submit()
     this.asset.value = asset.id
     this.lpAsset.value = lpId
     this.tokenSet.value = true
-    const [, algoReserve] = this.reserves(pool)
     this.anchor.value = algoReserve
     this.observeNow(pool)
     emit<TokenSet>({ asset: asset.id, lpAsset: lpId, pool: pool, anchor: algoReserve })

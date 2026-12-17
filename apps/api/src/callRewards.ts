@@ -1,7 +1,7 @@
 import { sql } from 'kysely'
 import type { QwoopDb } from '@qwoop/db'
 import { shareOf } from './referrals.js'
-import { notHidden } from './routes/calls.js'
+import { notHidden } from './moderation.js'
 
 /**
  * Call rewards (decided 7 Dec): the Terminal fee pays the writer of a call a trader liked.

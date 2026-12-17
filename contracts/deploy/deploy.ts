@@ -297,6 +297,28 @@ export async function graduate(algorand: AlgorandClient, factory: QwoopFactoryCl
 /** App account MBR plus the buyback v2's two holdings ($QWOOP and its LP). */
 export const BUYBACK_V2_FUNDING = 300_000n
 
+/** QwoopBuybackV2's MIN_SPEND: setToken refuses a pool whose poke cap at the start is below it. */
+export const BUYBACK_V2_MIN_SPEND = 5_000_000n
+
+/**
+ * The (asset, ALGO) Tinyman v2 pool as QwoopBuybackV2.setToken reads it: the ALGO reserve, the pool
+ * fee (30 bps when the pool does not say) and the cap a poke has at the starting anchor,
+ * floor(reserve × fee / 20,000). setToken refuses the pool when `cap` < BUYBACK_V2_MIN_SPEND.
+ */
+export async function buybackV2PoolDepth(
+  algorand: AlgorandClient,
+  tinyman: bigint,
+  asset: bigint,
+): Promise<{ algoReserve: bigint; feeBps: bigint; cap: bigint; deepEnough: boolean }> {
+  const pool = algorand.account.logicsig(poolProgram(tinyman, asset)).addr
+  const local = await algorand.app.getLocalState(tinyman, pool)
+  const num = (k: string): bigint | undefined => (local[k] as { value?: bigint } | undefined)?.value
+  const algoReserve = num('asset_2_reserves') ?? 0n
+  const feeBps = num('total_fee_share') ?? 30n
+  const cap = (algoReserve * feeBps) / 20_000n
+  return { algoReserve, feeBps, cap, deepEnough: cap >= BUYBACK_V2_MIN_SPEND }
+}
+
 /**
  * QwoopBuybackV2 (`qwoop-buyback/2`): created and funded for its account and its two opt-ins.
  * `lpBps` of each spend adds liquidity (locked here, fees-only harvest); the rest burns.
@@ -440,6 +462,16 @@ export async function deployV2Set(
   onCreated?: (name: 'buyback' | 'rewards' | 'factory', appId: bigint) => void,
 ): Promise<V2Set> {
   const opts = { defaultSender: p.deployer }
+
+  // setToken would refuse a shallow pool: check before the first app exists, not after
+  if (!progress.buyback) {
+    const depth = await buybackV2PoolDepth(algorand, p.tinyman, p.asset)
+    if (!depth.deepEnough) {
+      throw new Error(
+        `the $QWOOP pool is too small for the buyback v2: ${depth.algoReserve} microAlgo at ${depth.feeBps} bps gives a poke cap of ${depth.cap}, below ${BUYBACK_V2_MIN_SPEND}. Nothing was sent.`,
+      )
+    }
+  }
 
   let buyback: QwoopBuybackV2Client
   if (progress.buyback) {

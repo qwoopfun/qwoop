@@ -3,6 +3,7 @@ import { textProblem } from '@qwoop/market'
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
 import { factoryField, resolveFactory } from '../launch.js'
+import { uint } from '../schemas.js'
 import { sessionAddress } from '../session.js'
 import { cleanBody } from './calls.js'
 import { cleanLinks } from './links.js'
@@ -26,7 +27,6 @@ export interface Round {
 /** The open round. Entries close Dec 13, 18:00 UTC; results Dec 14, 18:00 UTC. */
 export const ROUND: Round = { id: 'dec-2026', closesAt: Date.UTC(2026, 11, 13, 18), resultsAt: Date.UTC(2026, 11, 14, 18) }
 
-const uint = z.coerce.bigint().min(0n)
 const opt = (max: number) => z.string().max(max * 2).optional().nullable()
 
 const body = z.object({

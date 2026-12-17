@@ -139,8 +139,37 @@ describe('the app behind Cloudflare', () => {
   it('takes CF-Connecting-IP only with the origin secret, else the proxy hops', async () => {
     const xff = { 'x-forwarded-for': '198.51.100.9' }
     expect(await seen(true, { ...xff, 'cf-connecting-ip': '203.0.113.7', [ORIGIN_SECRET_HEADER]: SECRET })).toBe('203.0.113.7')
-    expect(await seen(true, { ...xff, 'cf-connecting-ip': '203.0.113.7', [ORIGIN_SECRET_HEADER]: 'wrong' })).toBe('198.51.100.9')
     expect(await seen(false, { ...xff, 'cf-connecting-ip': '203.0.113.7', [ORIGIN_SECRET_HEADER]: SECRET })).toBe('198.51.100.9')
+  })
+
+  it('behind Cloudflare, refuses every request without the origin secret but the Railway healthcheck (A5)', async () => {
+    const app = await buildApp({ db: createDb(pool), algorand: AlgorandClient.defaultLocalNet(), config: { ...config, trustCloudflare: true, originSecret: SECRET } })
+    app.get('/test/ip', async (r) => ({ ip: r.clientIp }))
+    try {
+      const at = (url: string, headers: Record<string, string>, method: 'GET' | 'POST' = 'GET') => app.inject({ method, url, remoteAddress: '10.1.1.1', headers })
+      for (const h of [{}, { [ORIGIN_SECRET_HEADER]: 'wrong' }, { [ORIGIN_SECRET_HEADER]: '' }]) {
+        expect((await at('/test/ip', h)).statusCode).toBe(403)
+        expect((await at('/v1/launches', h)).statusCode).toBe(403)
+        expect((await at('/v1/auth/nonce', h, 'POST')).statusCode).toBe(403)
+        // the healthcheck answers whatever the status is (no database here): never 403
+        expect((await at('/v1/status', h)).statusCode).not.toBe(403)
+        expect((await at('/v1/status?x=1', h)).statusCode).not.toBe(403)
+      }
+      expect((await at('/test/ip', { [ORIGIN_SECRET_HEADER]: SECRET })).statusCode).toBe(200)
+      // only the exact path: not a lookalike
+      expect((await at('/v1/status/../launches', {})).statusCode).toBe(403)
+      expect((await at('/v1/statusx', {})).statusCode).toBe(403)
+    } finally {
+      await app.close()
+    }
+    // without Cloudflare (or without a secret), nothing is gated
+    const open = await buildApp({ db: createDb(pool), algorand: AlgorandClient.defaultLocalNet(), config })
+    open.get('/test/ip', async (r) => ({ ip: r.clientIp }))
+    try {
+      expect((await open.inject({ method: 'GET', url: '/test/ip', remoteAddress: '10.1.1.1' })).statusCode).toBe(200)
+    } finally {
+      await open.close()
+    }
   })
 
   it("takes the client IP from QWOOP_CLIENT_IP_HEADER's header when configured, for every limit (req.clientIp)", async () => {

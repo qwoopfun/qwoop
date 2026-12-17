@@ -1,7 +1,5 @@
-import lockerSpec from '@qwoop/contracts/artifacts/qwoop_locker/QwoopLocker.arc56.json' with { type: 'json' }
 import type { Database } from '@qwoop/db'
-import { type AbiType, decodeTuple, eventSelector } from '@qwoop/market'
-import type algosdk from 'algosdk'
+import { type AbiType, createEventDecoder } from '@qwoop/market'
 import type { Transaction } from 'kysely'
 
 /**
@@ -47,32 +45,8 @@ export interface LockerExtended {
 }
 export type LockerEvent = LockerLocked | LockerUnlocked | LockerExtended
 
-const types = (n: keyof typeof LOCKER_EVENT_SPECS): AbiType[] => LOCKER_EVENT_SPECS[n].map(([, t]) => t)
-const hex = (b: Uint8Array) => Buffer.from(b).toString('hex')
-const SELECTORS = new Map<string, keyof typeof LOCKER_EVENT_SPECS>(
-  (Object.keys(LOCKER_EVENT_SPECS) as (keyof typeof LOCKER_EVENT_SPECS)[]).map((n) => [hex(eventSelector(n, types(n))), n]),
-)
-
-/** One QwoopLocker log line as an event, or null (a method's return value, AssetOptedIn, anything else). */
-export function decodeLockerLog(log: Uint8Array): LockerEvent | null {
-  if (log.length < 4) return null
-  const n = SELECTORS.get(hex(log.subarray(0, 4)))
-  if (n === undefined) return null
-  let v: (bigint | string | boolean)[]
-  try {
-    v = decodeTuple(types(n), log.subarray(4))
-  } catch {
-    return null
-  }
-  switch (n) {
-    case 'Locked':
-      return { name: 'LockerLocked', id: v[0] as bigint, owner: v[1] as string, asset: v[2] as bigint, amount: v[3] as bigint, unlockAt: v[4] as bigint }
-    case 'Unlocked':
-      return { name: 'LockerUnlocked', id: v[0] as bigint, owner: v[1] as string, asset: v[2] as bigint, amount: v[3] as bigint }
-    case 'Extended':
-      return { name: 'LockerExtended', id: v[0] as bigint, owner: v[1] as string, previousUnlockAt: v[2] as bigint, unlockAt: v[3] as bigint }
-  }
-}
+/** One QwoopLocker log line as an event, or null (a method's return value, AssetOptedIn, a malformed line, anything else). */
+export const decodeLockerLog = createEventDecoder<LockerEvent>(LOCKER_EVENT_SPECS, { rename: (name) => `Locker${name}`, malformed: 'null' })
 
 export const isLockerEvent = (e: { name: string }): e is LockerEvent => e.name === 'LockerLocked' || e.name === 'LockerUnlocked' || e.name === 'LockerExtended'
 
@@ -147,25 +121,4 @@ export async function launchOfLockedAsset(trx: Transaction<Database>, asset: big
 export async function assetOfLock(trx: Transaction<Database>, lockerAppId: bigint, lockId: bigint): Promise<bigint | null> {
   const row = await trx.selectFrom('locks').select('asset_id').where('locker_app_id', '=', lockerAppId).where('lock_id', '=', lockId).executeTakeFirst()
   return row?.asset_id ?? null
-}
-
-
-/** The locker's approval program as compiled into this build (its ARC-56). */
-export const builtLockerApproval = (): Uint8Array => Buffer.from(lockerSpec.byteCode.approval, 'base64')
-
-/**
- * What is wrong with QWOOP_LOCKER_APP_ID, in words; null when the app runs this build's locker code.
- * Any app can log bytes that look like a Locked event, so the indexer reads only the real locker.
- */
-export async function lockerProblem(algod: algosdk.Algodv2, appId: bigint, built: Uint8Array = builtLockerApproval()): Promise<string | null> {
-  let approval: Uint8Array | undefined
-  try {
-    approval = (await algod.getApplicationByID(appId).do()).params?.approvalProgram
-  } catch (e) {
-    const o = e as { status?: unknown; response?: { status?: unknown } } | null
-    if (Number(o?.response?.status ?? o?.status) === 404) return `the locker ${appId} (QWOOP_LOCKER_APP_ID) does not exist on this node's network`
-    throw e
-  }
-  if (approval === undefined || !Buffer.from(approval).equals(Buffer.from(built))) return `the locker ${appId} (QWOOP_LOCKER_APP_ID) runs other code than this build's QwoopLocker artifact`
-  return null
 }

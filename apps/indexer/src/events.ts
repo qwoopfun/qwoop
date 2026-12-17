@@ -1,7 +1,7 @@
-import type { SubscribedTransaction } from '@algorandfoundation/algokit-subscriber/types/subscription'
 import type { Signer } from '@qwoop/db'
-import { type BuybackEvent, type BuybackV2Event, type FactoryEvent, decodeBuybackLog, decodeBuybackV2Log, decodeFactoryLog, decodeTuple, eventSelector } from '@qwoop/market'
+import { type BuybackEvent, type BuybackV2Event, type FactoryEvent, createEventDecoder, decodeBuybackLog, decodeBuybackV2Log, decodeFactoryLog } from '@qwoop/market'
 import { type LockerEvent, decodeLockerLog } from './locker.js'
+import type { ChainTxn, IndexerTxn } from './scan.js'
 
 /** QwoopRewards' Claimed(address,uint64,uint64): the cashback one claim paid out. */
 export interface RewardsClaimed {
@@ -11,15 +11,17 @@ export interface RewardsClaimed {
   total: bigint
 }
 
-const CLAIMED_TYPES = ['address', 'uint64', 'uint64'] as const
-const CLAIMED = Buffer.from(eventSelector('Claimed', CLAIMED_TYPES)).toString('hex')
-
 /** One QwoopRewards log line as a Claimed event, or null (its other events are not indexed). */
-export function decodeRewardsLog(log: Uint8Array): RewardsClaimed | null {
-  if (log.length < 4 || Buffer.from(log.subarray(0, 4)).toString('hex') !== CLAIMED) return null
-  const [account, amount, total] = decodeTuple(CLAIMED_TYPES, log.subarray(4)) as [string, bigint, bigint]
-  return { name: 'RewardsClaimed', account, amount, total }
-}
+export const decodeRewardsLog = createEventDecoder<RewardsClaimed>(
+  {
+    Claimed: [
+      ['account', 'address'],
+      ['amount', 'uint64'],
+      ['total', 'uint64'],
+    ],
+  },
+  { rename: () => 'RewardsClaimed' },
+)
 
 /**
  * A swap on a Tinyman v2 pool. Tinyman logs each value as `<name> %i` followed by 8 big-endian
@@ -54,7 +56,7 @@ export interface ChainEvent {
   appId: bigint
   event: FactoryEvent | BuybackEvent | BuybackV2Event | PoolSwap | RewardsClaimed | LockerEvent
   /** The transaction that logged the event (its inner transactions carry the ASA a launch created). */
-  tx: SubscribedTransaction
+  tx: ChainTxn
   /** How the user's own transaction was signed (the root of an inner call); null when not seen. */
   signer: Signer | null
 }
@@ -81,7 +83,7 @@ export interface AppIds {
  * delegated logic signature; any other logic signature (a smart signature account) is lsig, not
  * counted as post-quantum. Inner transactions carry no signature: pass the root.
  */
-export function signerOf(tx: SubscribedTransaction): Signer | null {
+export function signerOf(tx: Pick<IndexerTxn, 'signature'>): Signer | null {
   const s = tx.signature
   if (!s) return null
   if (s.pqsig || s.logicsig?.pqsig) return 'pqsig'
@@ -92,7 +94,7 @@ export function signerOf(tx: SubscribedTransaction): Signer | null {
 }
 
 /** The transaction and every inner transaction under it, depth first, in execution order. */
-export function flatten(tx: SubscribedTransaction): SubscribedTransaction[] {
+export function flatten(tx: ChainTxn): ChainTxn[] {
   return [tx, ...(tx.innerTxns ?? []).flatMap(flatten)]
 }
 
@@ -110,12 +112,12 @@ function tinymanLogs(logs: readonly Uint8Array[]): Map<string, bigint> {
   return out
 }
 
-/** True for a Tinyman app call whose first argument is `swap` (used as the subscriber's filter). */
+/** True for a Tinyman app call whose first argument is `swap` (the Tinyman search's filter). */
 export function isTinymanSwap(args: readonly Uint8Array[] | undefined): boolean {
   return args !== undefined && args.length > 0 && ascii(args[0]!) === 'swap'
 }
 
-export function decodeSwap(tx: SubscribedTransaction): PoolSwap | null {
+export function decodeSwap(tx: ChainTxn): PoolSwap | null {
   const app = tx.applicationTransaction
   if (app === undefined || !isTinymanSwap(app.applicationArgs)) return null
   const pool = app.accounts?.[0]
@@ -148,30 +150,58 @@ export function decodeSwap(tx: SubscribedTransaction): PoolSwap | null {
   }
 }
 
+/** Every app id the launchpad's searches read (the configured ones): `searched` tells whether a root was one of their matches. */
+export function searchedApps(apps: AppIds): bigint[] {
+  return [...apps.factories, apps.buyback, apps.buybackV2, apps.rewards, apps.rewardsV2, apps.locker].filter((a): a is bigint => a !== undefined)
+}
+
+/**
+ * Whether a root transaction is itself a match of one of the launchpad's searches (an app call to
+ * one of its apps, or a Tinyman swap call). Only then did a pass that read every app at once take
+ * the signer of an event inside it from the root (see decodeEvents).
+ */
+function rootSearched(root: IndexerTxn, apps: AppIds, ours: ReadonlySet<bigint>): boolean {
+  for (const id of [root.createdApplicationIndex, root.applicationTransaction?.applicationId]) {
+    if (id === undefined) continue
+    if (ours.has(id)) return true
+    if (apps.tinyman !== undefined && id === apps.tinyman && isTinymanSwap(root.applicationTransaction?.applicationArgs)) return true
+  }
+  return false
+}
+
 /**
  * Decodes the factories' and the buyback's events, and the swaps on Tinyman pools, from what the
- * subscriber returned. A transaction can show up both as a match and inside a matched parent (an
- * inner call), so events are keyed by the logging transaction's id and deduplicated. Inner
+ * searches matched (scan.ts). A transaction can show up both as a match and inside a matched parent
+ * (an inner call), so events are keyed by the logging transaction's id and deduplicated. Inner
  * transactions get ids `<root>/inner/<n>` and their own offset in the block.
+ *
+ * `only`: the apps whose events this pass applies (a lane of the launchpad's indexing, indexer.ts);
+ * default every app of `apps`. The signer of an event inside a root is the root's whenever that root
+ * is a match of any of the launchpad's searches, whichever lane reads it, so a split into lanes
+ * writes the same signer as one pass over every app did.
  */
-export function decodeEvents(txns: readonly SubscribedTransaction[], apps: AppIds): ChainEvent[] {
+export function decodeEvents(txns: readonly ChainTxn[], apps: AppIds, only?: ReadonlySet<bigint>): ChainEvent[] {
   const seen = new Set<string>()
   const out: ChainEvent[] = []
   const factories = new Set(apps.factories)
+  const ours = new Set(searchedApps(apps))
+  const reads = (id: bigint) => only === undefined || only.has(id)
   for (const top of txns) {
     for (const tx of flatten(top)) {
       const appId = tx.applicationTransaction?.applicationId ?? 0n
+      if (!reads(appId)) continue
       // an app call that creates an app reports id 0 here: none of ours is created in the indexer's range
       const factory = factories.has(appId)
       const rewards = (apps.rewards !== undefined && appId === apps.rewards) || (apps.rewardsV2 !== undefined && appId === apps.rewardsV2)
       const locker = apps.locker !== undefined && appId === apps.locker
       const buybackV2 = apps.buybackV2 !== undefined && appId === apps.buybackV2
-      const ours = factory || appId === apps.buyback || buybackV2 || rewards || locker
+      const own = factory || appId === apps.buyback || buybackV2 || rewards || locker
       const tinyman = apps.tinyman !== undefined && appId === apps.tinyman
-      if (!ours && !tinyman) continue
+      if (!own && !tinyman) continue
       const logs = tx.logs ?? []
       if (logs.length === 0 || seen.has(tx.id)) continue
       seen.add(tx.id)
+      const root = top.root
       const at = {
         txid: tx.id,
         round: tx.confirmedRound ?? top.confirmedRound ?? 0n,
@@ -181,7 +211,7 @@ export function decodeEvents(txns: readonly SubscribedTransaction[], apps: AppId
         note: tx.note ?? new Uint8Array(),
         appId,
         tx,
-        signer: signerOf(top) ?? signerOf(tx),
+        signer: signerOf(top) ?? signerOf(tx) ?? (root !== undefined && rootSearched(root, apps, ours) ? signerOf(root) : null),
       }
       if (tinyman) {
         const swap = decodeSwap(tx)

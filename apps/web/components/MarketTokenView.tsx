@@ -23,6 +23,7 @@ import { PriceIn, UnitName, UnitSwitch, Worth } from './Usd'
 import { NotOfficial } from './NotOfficial'
 import { LimitOrderPanel } from './LimitOrders'
 import { ORDERS_ON } from '@/lib/orders'
+import { type LimitDraftApi, draftLinePrice, useLimitDraft } from '@/lib/limitLine'
 import { LOCKER_ON } from '@/lib/locker'
 import { LocksPanel } from './LocksPanel'
 import { TokenLinks } from './TokenLinks'
@@ -46,6 +47,10 @@ export function MarketTokenView({ asset }: { asset: string }) {
   const [usd, setUsd] = useState<number | null>(null)
   const [alarm, setAlarm] = useState(false)
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000))
+  // the limit order being written: the form and the chart's draggable line share it
+  const limit = useLimitDraft()
+  const { dispatch: limitDispatch } = limit
+  const onLimitPrice = useCallback((p: number) => limitDispatch({ type: 'drag', price: p }), [limitDispatch])
 
   useEffect(() => {
     let alive = true
@@ -127,6 +132,10 @@ export function MarketTokenView({ asset }: { asset: string }) {
   const warnings = tokenWarnings(t.flags)
   // the Tinyman alarm reads Tinyman pools only: it does not hold a token that trades on Pact
   const buyHeld = t.poolAlert ? 'Buys paused: pool alert' : alarm && t.amm !== 'pact' ? 'Buys paused: Tinyman alarm' : null
+  // limit orders fill on the token's Tinyman v2 pool: none on a Pact-only token
+  const limitsHere = ORDERS_ON && t.amm !== 'pact'
+  const { draft } = limit
+  const limitLine = limitsHere && draft.active ? { side: draft.side, price: draftLinePrice(draft.price), orders: draft.orders, onPrice: onLimitPrice } : undefined
   return (
     <main className="tpage mk-token">
       <header className="tbar">
@@ -201,12 +210,11 @@ export function MarketTokenView({ asset }: { asset: string }) {
       )}
       <div className="tlayout">
         <section className="tchart" aria-label="Price chart">
-          <Chart prints={[]} firstOpen={0} price={price} change24h={(t.change24hBps ?? 0) / 100} candles={candles} onInterval={setIv} defaultInterval="15m" usdPerAlgo={usd} emptyText="No trades in this interval yet. Pick a longer one." tall />
+          <Chart prints={[]} firstOpen={0} price={price} change24h={(t.change24hBps ?? 0) / 100} candles={candles} onInterval={setIv} defaultInterval="15m" usdPerAlgo={usd} emptyText="No trades in this interval yet. Pick a longer one." tall limit={limitLine} />
         </section>
 
         <div className="tside">
-          {/* limit orders fill on the token's Tinyman v2 pool: none on a Pact-only token */}
-          {ORDERS_ON && t.amm !== 'pact' ? <TradeModes t={t} buyHeld={buyHeld} onDone={() => setRev((n) => n + 1)} /> : <MarketTradePanel t={t} buyHeld={buyHeld} onDone={() => setRev((n) => n + 1)} />}
+          {limitsHere ? <TradeModes t={t} buyHeld={buyHeld} onDone={() => setRev((n) => n + 1)} limit={limit} /> : <MarketTradePanel t={t} buyHeld={buyHeld} onDone={() => setRev((n) => n + 1)} />}
           <section className="panel mk-facts">
             <h2>Before you trade</h2>
             {warnings.length === 0 ? (
@@ -424,8 +432,10 @@ function HoldersSection({ asset, label, price }: { asset: string; label: string;
 }
 
 /** Market (swap now) or Limit (an order that waits for a price), over the same token. */
-function TradeModes({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: string | null; onDone: () => void }) {
-  const [mode, setMode] = useState<'market' | 'limit'>('market')
+function TradeModes({ t, buyHeld, onDone, limit }: { t: MarketToken; buyHeld: string | null; onDone: () => void; limit: LimitDraftApi }) {
+  // the Limit tab is part of the page's limit draft: while it is open the chart shows the limit line
+  const mode = limit.draft.active ? 'limit' : 'market'
+  const setMode = (m: 'market' | 'limit') => limit.dispatch({ type: 'mode', active: m === 'limit' })
   return (
     <>
       <div className="mode-tabs" role="group" aria-label="Order type">
@@ -436,7 +446,7 @@ function TradeModes({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: string | 
           Limit
         </button>
       </div>
-      {mode === 'market' ? <MarketTradePanel t={t} buyHeld={buyHeld} onDone={onDone} /> : <LimitOrderPanel t={t} buyHeld={buyHeld} onDone={onDone} />}
+      {mode === 'market' ? <MarketTradePanel t={t} buyHeld={buyHeld} onDone={onDone} /> : <LimitOrderPanel t={t} buyHeld={buyHeld} onDone={onDone} limit={limit} />}
     </>
   )
 }

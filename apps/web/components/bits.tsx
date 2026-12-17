@@ -162,6 +162,7 @@ function SiteFoot() {
         <Link href="/roadmap">Roadmap</Link>
         <Link href="/memes">Memes</Link>
         <Link href="/compete">Competition</Link>
+        <Link href="/vote">Vote</Link>
         <Link href="/verify">Get verified</Link>
         <Link href="/stats">Stats</Link>
         <Link href="/burn">Burn</Link>

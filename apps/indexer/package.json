@@ -12,7 +12,6 @@
     "start": "node dist/main.js"
   },
   "dependencies": {
-    "@algorandfoundation/algokit-subscriber": "3.4.0",
     "@algorandfoundation/algokit-utils": "9.2.3",
     "@qwoop/contracts": "0.1.0",
     "@qwoop/curve": "0.1.0",
@@ -22,6 +21,7 @@
     "kysely": "0.29.9"
   },
   "devDependencies": {
+    "@algorandfoundation/algokit-subscriber": "3.4.0",
     "@types/node": "22.20.7",
     "typescript": "5.9.3",
     "vitest": "5.1.2"

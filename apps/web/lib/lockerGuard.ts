@@ -1,6 +1,6 @@
 import algosdk from 'algosdk'
 import { decodeExact } from './exactTxn'
-import { GroupRefused, checkWhole } from './guard'
+import { GroupRefused, checkValidity, checkWhole } from './guard'
 import { LOCKER_APP } from './locker'
 
 /**
@@ -15,7 +15,10 @@ import { LOCKER_APP } from './locker'
  *     itself in to the token it withdraws (0 tokens, to itself); never a clawback;
  * and the group must do exactly what was asked: one lock call with the unlock date shown, or one
  * withdraw or extend call for the lock the button belongs to. The group id, network, fee carrier and
- * total fee are checked as for any group (checkWhole).
+ * total fee are checked as for any group (checkWhole), and so is the short validity window
+ * (checkValidity, against the round lib/txGuard.ts reads). An extension is checked against the lock's box
+ * read from a public node (`lockOnChain`, read by lib/txGuard.ts): the lock id must name a lock of
+ * this account, of the token and amount on screen, so an API cannot swap in another lock to extend.
  *
  * A lock's amount is typed in whole tokens and becomes base units with the token's decimals. The form
  * reads them from the chain, and the guard refuses a lock whose decimals differ from the ones a public
@@ -27,7 +30,8 @@ export type LockerIntent =
   /** `decimals`: the token's decimals the form turned the typed amount into base units with. */
   | { kind: 'lock'; asset: bigint; amount: bigint; unlockAt: bigint; decimals: number }
   | { kind: 'withdrawLock'; lockId: bigint; asset: bigint }
-  | { kind: 'extendLock'; lockId: bigint; unlockAt: bigint }
+  /** `asset`, `amount`: the lock the button belongs to, as the screen shows it. */
+  | { kind: 'extendLock'; lockId: bigint; unlockAt: bigint; asset: bigint; amount: bigint }
 
 /** The most a lock's storage deposit may be (the contract asks 0.0317 ALGO today, refunded at withdrawal). */
 export const MAX_LOCK_BOX_PAY = 100_000n
@@ -50,8 +54,15 @@ export interface LockerGuardOpts {
   locker?: bigint | null
   /** base64 genesis hash every transaction must carry; undefined on LocalNet. */
   genesisHash?: string
+  /** The current round read from a public node (lib/chain.ts readRound); undefined on LocalNet (only the window's width and the lease are checked). */
+  round?: bigint
   /** The token's decimals read from the chain, for a lock; null only on LocalNet (no public node). Left out, a lock is refused. */
   assetDecimals?: number | null
+  /**
+   * For an extension: the lock's box read from the chain ('missing' when there is none); null only on
+   * LocalNet (no public node). Left out, an extension is refused.
+   */
+  lockOnChain?: { owner: string; asset: bigint; amount: bigint } | 'missing' | null
 }
 
 /** The user's request (the button's own body, never the API's answer) as a locker intent. */
@@ -70,7 +81,7 @@ export function lockerIntent(method: string, body: Record<string, unknown>): Loc
     case 'withdrawLock':
       return { kind: 'withdrawLock', lockId: big(body.lockId, 'lock number'), asset: big(body.assetId, 'token') }
     case 'extendLock':
-      return { kind: 'extendLock', lockId: big(body.lockId, 'lock number'), unlockAt: big(body.unlockAt, 'unlock date') }
+      return { kind: 'extendLock', lockId: big(body.lockId, 'lock number'), unlockAt: big(body.unlockAt, 'unlock date'), asset: big(body.assetId, 'token'), amount: big(body.amount, 'amount') }
     default:
       throw refuse(`The site does not know what "${method}" should do.`)
   }
@@ -86,6 +97,7 @@ export function checkLockerGroup(blobs: Uint8Array[], signIndexes: number[], me:
     return t
   })
   checkWhole(txns, signIndexes, me, opts.genesisHash)
+  checkValidity(txns, opts.round)
   const lockerAddr = algosdk.getApplicationAddress(locker).toString()
 
   const mine = signIndexes.map((i) => {
@@ -180,6 +192,15 @@ export function checkLockerGroup(blobs: Uint8Array[], signIndexes: number[], me:
       if (argU64(a[1]) !== intent.lockId) throw refuse('This extension is for another lock.')
       if (argU64(a[2]) !== intent.unlockAt) throw refuse('This extension has a different unlock date than the one shown.')
       if (pays.length !== 0 || axfers.length !== 0) throw refuse('An extension should not pay or move anything.')
+      // the lock itself, as its box on chain holds it: the API's lock id alone is not trusted
+      const box = opts.lockOnChain
+      if (box === undefined) throw refuse('The lock could not be read from the chain to check this extension.')
+      if (box === 'missing') throw refuse('This lock does not exist on chain, or it was already withdrawn.')
+      if (box !== null) {
+        if (box.owner !== me) throw refuse('This extension is for a lock that is not yours.')
+        if (box.asset !== intent.asset) throw refuse('This extension is for a lock of a different token than the one on screen.')
+        if (box.amount !== intent.amount) throw refuse('This extension is for a lock of a different amount than the one on screen.')
+      }
       return
     }
   }

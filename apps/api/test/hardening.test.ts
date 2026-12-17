@@ -5,9 +5,9 @@ import type { QwoopDb } from '@qwoop/db'
 import algosdk from 'algosdk'
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
-import { ImageError, ImageService, MAX_FRAMES, cleanImage } from '../src/images.js'
+import { ImageError, ImageService, MAX_ANIMATION_PIXELS, MAX_FRAMES, cleanImage } from '../src/images.js'
 import { UPLOAD_MIN_BALANCE_MICRO, walletFunded } from '../src/routes/images.js'
-import { CHAIN_MOVED, LAUNCH_RACED, appCallRefs, checkSignature, countOpenQuotes, curveBoxName, explain, launchFieldProblem, minOutTooLow, sellFeeBase } from '../src/routes/tx.js'
+import { CHAIN_MOVED, LAUNCH_RACED, appCallRefs, checkSignature, countOpenQuotes, curveBoxName, signedAsBuilt, explain, launchFieldProblem, minOutTooLow, sellFeeBase } from '../src/routes/tx.js'
 import { MIN_SPENDABLE_MICRO, SIM_FEE, Sponsor } from '../src/sponsor.js'
 import { MAINNET_GENESIS_HASH, sameProgram, startupChecks, withRetry } from '../src/startup.js'
 
@@ -364,20 +364,30 @@ describe('image uploads', () => {
     expect((await sharp(clean, { animated: true }).metadata()).pages).toBe(2)
   })
 
-  // 640 x 640 x 110 frames = 45 M pixels: over the 40 M of one frame, which sharp would count over all frames
   const animation = async (side: number, frames: number) => {
     const raw = Buffer.alloc(side * side * frames)
     for (let k = 0; k < frames; k++) raw.fill((k * 37) % 256, k * side * side, (k + 1) * side * side)
     return sharp(raw, { raw: { width: side, height: side * frames, channels: 1, pageHeight: side } }).webp({ lossless: true, effort: 0 }).toBuffer()
   }
 
-  it('cleans an ordinary animated WebP whose frames together pass 40 M pixels', async () => {
-    const webp = await animation(640, 110)
+  it('cleans an ordinary animated logo: 400 x 400, 100 frames (16 M pixels)', async () => {
+    const webp = await animation(400, 100)
     expect(webp.length).toBeLessThan(2_000_000)
-    expect((await sharp(webp, { animated: true }).metadata()).pages).toBe(110)
+    expect((await sharp(webp, { animated: true }).metadata()).pages).toBe(100)
     const clean = await cleanImage(webp, 'webp')
     const meta = await sharp(clean, { animated: true }).metadata()
-    expect([meta.width, meta.pageHeight, meta.pages]).toEqual([640, 640, 110])
+    expect([meta.width, meta.pageHeight, meta.pages]).toEqual([400, 400, 100])
+  }, 30_000)
+
+  it('refuses an animation past what a logo needs: frames over 1024 x 1024, or over 20 M pixels together (A4)', async () => {
+    const wide = await animation(1100, 2)
+    await expect(cleanImage(wide, 'webp')).rejects.toMatchObject({ code: 'too_large', message: 'animations up to 1024 x 1024 pixels' })
+    // 512 x 512 x 80 = 21 M pixels
+    const long = await animation(512, 80)
+    await expect(cleanImage(long, 'webp')).rejects.toMatchObject({ code: 'too_large', message: `animation too large: up to ${MAX_ANIMATION_PIXELS / 1_000_000} megapixels over all frames` })
+    // a still image of the same width is fine: the frame limit is for animations
+    const still = await sharp({ create: { width: 1100, height: 1100, channels: 3, background: { r: 1, g: 2, b: 3 } } }).webp().toBuffer()
+    expect((await sharp(await cleanImage(still, 'webp')).metadata()).width).toBe(1100)
   }, 30_000)
 
   it('refuses an animation with too many frames, and says so instead of "does not open as an image"', async () => {
@@ -397,5 +407,45 @@ describe('image uploads', () => {
     expect(pinned).toBe(false)
     // a file that is not an image keeps its own message
     await expect(images.upload(Buffer.concat([Buffer.from('GIF89a'), Buffer.alloc(20)]), someone.addr.toString())).rejects.toMatchObject({ code: 'not_an_image', message: 'the file does not open as an image' })
+  })
+})
+
+describe('a Falcon wallet raising its own fee', () => {
+  const withFee = (fee: number) =>
+    algosdk.makePaymentTxnWithSuggestedParamsFromObject({
+      sender: someone.addr,
+      receiver: someone.addr,
+      amount: 0,
+      suggestedParams: { fee, flatFee: true, firstValid: 1, lastValid: 21, genesisHash: new Uint8Array(32), genesisID: 'test', minFee: 1_000 },
+    })
+  const built = algosdk.encodeUnsignedTransaction(withFee(3_000))
+  const plain = { falcon: false, carrierIdx: null }
+
+  it('takes a lone transaction whose fee Pera raised by the surcharge, and needs no rebuild then', () => {
+    const stxn = new algosdk.SignedTransaction({ txn: withFee(5_000), pqsig: pqsig() })
+    expect(signedAsBuilt(stxn, built)).toBe(2_000n)
+    expect(checkSignature(stxn, plain, 2_000n)).toBeNull()
+    expect(signedAsBuilt(new algosdk.SignedTransaction({ txn: withFee(3_000), pqsig: pqsig() }), built)).toBe(0n)
+  })
+
+  it('refuses a lowered fee, a raise past the cap, a plain key, any other change and a grouped transaction', () => {
+    expect(signedAsBuilt(new algosdk.SignedTransaction({ txn: withFee(2_000), pqsig: pqsig() }), built)).toBeNull()
+    expect(signedAsBuilt(new algosdk.SignedTransaction({ txn: withFee(20_000), pqsig: pqsig() }), built)).toBeNull()
+    expect(signedAsBuilt(new algosdk.SignedTransaction({ txn: withFee(5_000), sig: new Uint8Array(64) }), built)).toBeNull()
+    const other = withFee(5_000)
+    const changed = algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender: someone.addr, receiver: someone.addr, amount: 1, suggestedParams: { fee: 5_000, flatFee: true, firstValid: 1, lastValid: 21, genesisHash: new Uint8Array(32), genesisID: 'test', minFee: 1_000 } })
+    expect(signedAsBuilt(new algosdk.SignedTransaction({ txn: changed, pqsig: pqsig() }), built)).toBeNull()
+    const a = withFee(3_000)
+    const b = withFee(1_000)
+    algosdk.assignGroupID([a, b])
+    const grouped = algosdk.encodeUnsignedTransaction(a)
+    const raised = withFee(5_000)
+    raised.group = a.group
+    expect(signedAsBuilt(new algosdk.SignedTransaction({ txn: raised, pqsig: pqsig() }), grouped)).toBeNull()
+    expect(other.fee).toBe(5_000n)
+  })
+
+  it('still asks for a rebuild when the raise does not cover the surcharge', () => {
+    expect(checkSignature(new algosdk.SignedTransaction({ txn: withFee(4_000), pqsig: pqsig() }), plain, 1_000n)).toMatchObject({ status: 409, error: 'falcon_rebuild' })
   })
 })
