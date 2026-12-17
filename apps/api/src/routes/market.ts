@@ -24,9 +24,9 @@ const SPANS = ['1m', '5m', '15m', '1h', '4h', '1d'] as const satisfies readonly 
 /** Below this much ALGO in the pool a token is dust: left out of the lists unless asked for. */
 const DEFAULT_MIN_LIQUIDITY_ALGO = 100
 /** Mainnet USDC (6 decimals, like ALGO): its pool price, ALGO per USDC, gives USD per ALGO. */
-const USDC_ASSET_ID = 31566704n
+export const USDC_ASSET_ID = 31566704n
 /** A USDC pool thinner than this does not set the dollar price (a thin pool is easy to move). */
-const USD_POOL_MIN_ALGO = 50_000n * 1_000_000n
+export const USD_POOL_MIN_ALGO = 50_000n * 1_000_000n
 const USD_TTL_MS = 30_000
 /** The top holders of a token are read again after this long (each read is up to 14 indexer pages). */
 const HOLDERS_TTL_MS = 10 * 60_000
@@ -155,7 +155,7 @@ function view(r: MarketRow) {
  * A token the moderation log hides (target 'launch', the asset id, as for Qwoop launches): its logo
  * is not shown. The latest hide/unhide decides.
  */
-const HIDDEN_SQL = sql`
+export const HIDDEN_SQL = sql`
   select p.asset_id from (
     select m.action from qwoop.moderation m
     where m.target = 'launch' and m.target_id = p.asset_id::text and m.action in ('hide', 'unhide')
@@ -180,7 +180,7 @@ function notFound(reply: FastifyReply) {
 }
 
 // one row per token: its Tinyman pool, or else its deepest Pact pool (the venue the Terminal trades on)
-const PRIMARY_POOL = sql`not exists (select 1 from qwoop.market_pools x where x.asset_id = p.asset_id and x.pool <> p.pool
+export const PRIMARY_POOL = sql`not exists (select 1 from qwoop.market_pools x where x.asset_id = p.asset_id and x.pool <> p.pool
   and ((x.amm = 'tinyman')::int, coalesce(x.reserve_algo, 0), x.pool) > ((p.amm = 'tinyman')::int, coalesce(p.reserve_algo, 0), p.pool))`
 const COLUMNS = sql`p.asset_id, p.pool, p.amm, p.app_id, a.name, a.unit_name, a.decimals, a.total::text as total, a.url, a.creator, a.reserve, a.manager, a."freeze", a.clawback,
       a.default_frozen, p.reserve_asset::text as reserve_asset, p.reserve_algo,
@@ -479,15 +479,20 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
     const q = z
       .object({
         sort: z.enum(MARKET_SORTS).default('trending'),
-        limit: z.coerce.number().int().min(1).max(100).default(50),
+        limit: z.coerce.number().int().min(1).max(200).default(50),
         offset: z.coerce.number().int().min(0).max(5_000).default(0),
         q: z.string().trim().max(64).optional(),
         minLiquidity: z.coerce.number().min(0).max(1e9).default(DEFAULT_MIN_LIQUIDITY_ALGO),
         // memes: without the stablecoins, wrapped coins and liquid-staked ALGO (packages/market majors.ts)
         kind: z.enum(['all', 'memes']).default('all'),
+        // only these tokens (a watchlist), up to 200, comma-separated; any pool size unless minLiquidity is given
+        ids: z.string().regex(/^\d{1,19}(,\d{1,19}){0,199}$/, 'asset ids separated by commas, at most 200').optional(),
       })
-      .parse(req.query)
+      .refine((x) => x.ids !== undefined || x.limit <= 100, { message: 'at most 100 tokens per page', path: ['limit'] })
+      .parse({ ...(req.query as object), ...(typeof (req.query as { ids?: unknown }).ids === 'string' && (req.query as { minLiquidity?: unknown }).minLiquidity === undefined ? { minLiquidity: 0 } : {}) })
+    const ids = q.ids === undefined ? null : [...new Set(q.ids.split(',').map((x) => BigInt(x)))].filter((x) => x > 0n && x <= 2n ** 63n - 1n)
     const conds: RawBuilder<unknown>[] = [sql`coalesce(p.reserve_algo, 0) >= ${BigInt(Math.round(q.minLiquidity * 1e6))}`]
+    if (ids !== null) conds.push(sql`p.asset_id = any(${ids.map(String)}::bigint[])`)
     if (q.kind === 'memes') conds.push(sql`p.asset_id <> all(${[...MAINNET_MAJORS.keys()].map(String)}::bigint[])`)
     if (q.q !== undefined && q.q !== '') {
       const like = `%${q.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`

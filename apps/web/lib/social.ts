@@ -70,12 +70,23 @@ function socialError(code: string): string {
     sign_in_txn_mismatch: 'The wallet changed the sign-in. Nothing was signed in.',
     signed_txn_invalid: "The wallet sent back a sign-in the site can't read. Try again, or open qwoop.fun in Pera's own browser.",
     invalid_request: "The wallet's answer did not reach the site whole. Try again, or open qwoop.fun in Pera's own browser.",
+    watchlist_full: 'Your watchlist is full (200 tokens). Remove some on the Market first.',
     account_type_unsupported: 'Sign in with a standard or a Falcon account; multisig sign-in comes later. Trading works with every account.',
   }
   if (words[code] !== undefined) return words[code]
   // the code goes with the generic message only, so a screenshot tells us what happened
   const h = humanError(code)
   return h === humanError('') ? `${h} (${code})` : h
+}
+
+/** What a watchlist import did: saved now, saved before, left out (the list was full), not on the Terminal. */
+export interface MarketWatchAdd {
+  added: string[]
+  already: string[]
+  full: string[]
+  unknown: string[]
+  total: number
+  max: number
 }
 
 const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) })
@@ -106,6 +117,11 @@ export const social = {
     const q = factoryParam(launch)
     return call<{ ok: true }>(`/v1/me/watchlist/${encodeURIComponent(launch.launchId)}${q ? `?${q}` : ''}`, { method: on ? 'PUT' : 'DELETE' })
   },
+  /** The Terminal tokens (any Algorand asset) the signed-in wallet saved, newest first. */
+  marketWatchlist: () => call<{ assetIds: string[]; max: number }>('/v1/me/market-watchlist'),
+  /** Save up to 100 asset IDs at once; IDs with no pool and no Qwoop launch come back in `unknown`. */
+  marketWatchAdd: (assetIds: readonly string[]) => call<MarketWatchAdd>('/v1/me/market-watchlist', { method: 'PUT', body: JSON.stringify({ assetIds }) }),
+  marketUnwatch: (assetId: string) => call<{ ok: true }>(`/v1/me/market-watchlist/${encodeURIComponent(assetId)}`, { method: 'DELETE' }),
   leaderboard: (kind: LeaderKind, period: Period, limit = 50) => call<{ rows: LeaderRow[]; basis: string }>(`/v1/leaderboard?kind=${kind}&period=${period}&limit=${limit}`),
   session: () => call<{ address: string | null }>('/v1/auth/session'),
   nonce: (address: string) => call<{ nonce: string; txn: string }>('/v1/auth/nonce', post({ address })),

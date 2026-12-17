@@ -640,6 +640,13 @@ export interface WatchlistsTable {
   created_at: Timestamp
 }
 
+/** A Terminal token (any ASA) on a wallet's watchlist (0036). */
+export interface MarketWatchlistTable {
+  address: string
+  asset_id: bigint
+  created_at: Timestamp
+}
+
 export interface NotificationsTable {
   id: string
   address: string
@@ -910,6 +917,7 @@ export interface Database {
   reports: ReportsTable
   moderation: ModerationTable
   watchlists: WatchlistsTable
+  market_watchlist: MarketWatchlistTable
   notifications: NotificationsTable
   sponsor_ledger: SponsorLedgerTable
   sponsor_requests: SponsorRequestsTable
@@ -974,6 +982,7 @@ export const TABLE_WRITERS: Record<keyof Database, 'indexer' | 'api' | 'both'> =
   reports: 'api',
   moderation: 'api',
   watchlists: 'api',
+  market_watchlist: 'api',
   notifications: 'api',
   sponsor_ledger: 'api',
   sponsor_requests: 'api',

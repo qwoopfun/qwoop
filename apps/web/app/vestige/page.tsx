@@ -1,51 +1,93 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { VestigeImport } from '@/components/VestigeImport'
 import { VestigeJump } from '@/components/VestigeJump'
 
 export const metadata: Metadata = {
   title: 'Coming from Vestige',
-  description: 'Vestige closes on December 31, 2026. Charts, holders and swaps for Algorand tokens on the Qwoop Market: paste a Vestige link or an asset ID.',
+  description: 'Vestige closes on 31 December 2026. Open your charts on the Qwoop Market, bring your watchlist in one paste, and point your bots at a Vestige-compatible API.',
+  alternates: { canonical: '/vestige' },
 }
 
+const COMPAT = 'https://api.qwoop.fun/vestige/v4'
+const SUPPLY = 'https://api.qwoop.fun/v1/supply'
+
+// every route and parameter below is read from apps/api/src/routes/vestige.ts and supply.ts
+const ROUTES: { path: string; what: string }[] = [
+  { path: '/assets?asset_ids=', what: 'Name, ticker, decimals, total supply, creator, roles and creation time, for up to 100 assets.' },
+  { path: '/assets/price?asset_ids=&denominating_asset_id=', what: 'Price per whole token, in ALGO (0) or USDC (31566704).' },
+  { path: '/assets/list', what: 'Price, price 1 h / 1 d / 7 d ago, volume, swaps, TVL, supply and market cap. order_by, order_dir, limit (up to 250), offset, asset_ids, tvl__gt/lt, volume1d__gt/lt.' },
+  { path: '/assets/search?query=', what: 'The same rows, by name, ticker or asset ID.' },
+  { path: '/assets/{asset_id}/candles', what: 'interval in seconds (60, 300, 900, 3600, 14400, 86400), start, end; up to 1,500 candles.' },
+  { path: '/networks', what: 'Algorand mainnet (network_id 0), with the last round read.' },
+  { path: '/ping', what: 'An empty answer, for health checks.' },
+]
+
+const CURL = `# before
+curl "https://api.vestigelabs.org/assets/price?asset_ids=31566704&network_id=0"
+# after
+curl "${COMPAT}/assets/price?asset_ids=31566704&network_id=0"`
+
 /**
- * For Vestige's users before it closes (its site, API and swap aggregator, December 31, 2026, as Vestige announced in
- * November). Every claim about Qwoop here matches /risks and the Market. No Vestige logo or styling: we are not them.
+ * For Vestige's users before it closes (its site, API and swap aggregator, 31 December 2026, as
+ * Vestige announced in November). Every claim about Qwoop here matches what is live on mainnet, /risks
+ * and the Market; features still in the works are named as coming, nothing more. No Vestige logo or
+ * styling: we are not them.
  */
 export default function VestigePage() {
   return (
-    <main className="wrap narrow doc">
+    <main className="wrap narrow doc vestige">
       <Link href="/market" className="back">
         ‹ Market
       </Link>
-      <header className="page-head">
-        <h1>Coming from Vestige?</h1>
+      <header className="page-head vg-head">
+        <div>
+          <p className="vg-kicker">Coming from Vestige?</p>
+          <h1>
+            Vestige closes on 31 Dec. <span className="vg-accent">Your charts and watchlist can move to Qwoop.</span>
+          </h1>
+        </div>
       </header>
       <p className="lead">
-        Vestige closes its site, its API and its swap aggregator on December 31, 2026. The Qwoop Market charts every Algorand token that has a Tinyman v2 pool, and you swap from your own wallet.
+        Vestige closes its site, its API and its swap aggregator on 31 December 2026. Thank you to its team for the charts Algorand used every day. The Qwoop Market charts every Algorand token with a Tinyman v2 or Pact pool, and you swap from your own
+        wallet.
       </p>
 
       <VestigeJump />
 
       <p className="vj-tip">
-        Saved Vestige links work too: change <code>vestige.fi</code> to <code>qwoop.fun</code>. For example, <code>vestige.fi/asset/31566704</code> becomes{' '}
-        <Link href="/asset/31566704">qwoop.fun/asset/31566704</Link>.
+        Saved Vestige links work too: change <code>vestige.fi</code> to <code>qwoop.fun</code>. For example, <code>vestige.fi/asset/31566704</code> becomes <Link href="/asset/31566704">qwoop.fun/asset/31566704</Link>.
       </p>
 
-      <h2>What you get</h2>
-      <ul>
+      <div id="import" className="vg-anchor">
+        <VestigeImport />
+      </div>
+
+      <h2>What the Terminal gives you today</h2>
+      <ul className="vg-list">
         <li>
-          <b>Live charts</b> in USD and ALGO for every token with a Tinyman v2 pool. A token with no Tinyman pool can trade on its Pact V2 pool.
+          <b>Live charts</b> in USD and ALGO, from 1 minute to 1 day candles, for every token with a Tinyman v2 pool (or a Pact pool when it has no Tinyman one).
         </li>
         <li>
-          <b>Top holders</b>, with each wallet&apos;s share of the supply held outside the pool.
+          <b>Top holders</b>, read from the chain, with each wallet&apos;s share of the supply held outside the pool.
         </li>
         <li>
-          <b>Flags</b> read from the token&apos;s settings (clawback, freeze), and a &quot;Verified&quot; mark for tokens in Tinyman&apos;s verified list.
+          <b>Flags</b> read from the token&apos;s settings (clawback, freeze, manager), and a &quot;Verified&quot; mark for tokens in Tinyman&apos;s verified list.
+        </li>
+        <li>
+          <b>A reserve watch</b> on every pool: when the value behind a pool share drops without a matching withdrawal, the pool gets an alert and Qwoop stops building buys into it.
+        </li>
+        <li>
+          <b>Creator trades</b> in the <Link href="/docs/api#terminal">public API</Link>: a feed of the trades made by the wallet that created each token.
         </li>
         <li>
           <b>Swaps you sign yourself.</b> The site checks every transaction before your wallet opens, and Qwoop never holds your funds.
         </li>
+        <li>
+          <b>A watchlist</b> on the Market, saved to your wallet&apos;s sign-in, for up to 200 tokens.
+        </li>
       </ul>
+      <p className="vg-soon">Coming later: limit orders and token locks. They are not live yet; this page will say so when they are.</p>
 
       <h2>What works differently</h2>
       <ul>
@@ -60,10 +102,83 @@ export default function VestigePage() {
         </li>
       </ul>
 
+      <section id="developers" className="vg-dev">
+        <h2>For developers: a Vestige-compatible API</h2>
+        <p>
+          If a bot, a dashboard or a wallet reads the Vestige API, change the base URL and keep your code. The routes below answer with the field names and shapes of Vestige&apos;s v4 schemas, from the Qwoop database only.
+        </p>
+        <pre className="vg-code">{CURL}</pre>
+        <div className="vg-table-wrap" tabIndex={0} role="region" aria-label="Vestige-compatible routes">
+          <table className="vg-table">
+            <caption className="sr-only">Routes under {COMPAT}</caption>
+            <thead>
+              <tr>
+                <th scope="col">GET {COMPAT}</th>
+                <th scope="col">What it answers</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ROUTES.map((r) => (
+                <tr key={r.path}>
+                  <th scope="row">
+                    <code>{r.path}</code>
+                  </th>
+                  <td>{r.what}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <ul className="vg-list">
+          <li>
+            <b>Algorand mainnet only.</b> network_id must be 0. Prices come in ALGO (denominating_asset_id 0) or USDC (31566704); other denominations answer 422.
+          </li>
+          <li>
+            <b>Tokens on the Terminal.</b> An asset with no Tinyman v2 or Pact pool is left out of the price, list and search answers. Qwoop launches still on their curve are in our own API at <Link href="/docs/api">/v1/launches</Link>.
+          </li>
+          <li>
+            <b>Fields we do not have come as null</b>: rank, confidence, views, Vestige&apos;s lockup and vault figures, descriptions and replies, and the token volume of a candle (ask for volume_in_denominating_asset=true to get it in ALGO or USDC). The full list
+            is at <code>GET {COMPAT}/</code>.
+          </li>
+          <li>
+            <b>Not supported:</b> pools, swaps, protocols, vaults, history and composition. An unknown route answers 404 with the list of supported ones. List filters we cannot honour (labels, rank, market cap, creation time, protocol) answer 422
+            instead of an unfiltered list.
+          </li>
+          <li>
+            <b>60 requests a minute</b> per IP address across these routes (an IPv6 address counts by its /64); past it, 429 with retry-after. Answers are cached for about 10 seconds, so polling faster gets nothing new. No key, no cookies, open to every
+            origin.
+          </li>
+        </ul>
+
+        <h3>Circulating supply</h3>
+        <p>
+          <code>GET {SUPPLY}/&lt;asset_id&gt;</code> answers the total, burned, locked, reserve and circulating supply of a token on the Terminal or launched on Qwoop, in base units and in whole tokens, with how each number is counted. For a site
+          that wants a single number, add <code>?q=circulating</code> or <code>?q=total</code> and the answer is plain text.
+        </p>
+        <ul className="vg-list">
+          <li>
+            <b>Burned:</b> for a Qwoop launch, what sits in the BurnVault, an app with no way out. Not tracked for other tokens.
+          </li>
+          <li>
+            <b>Reserve:</b> what the token&apos;s reserve address holds, as on the Market.
+          </li>
+          <li>
+            <b>Locked and unsold:</b> for a Qwoop launch still on its curve, the creator&apos;s tokens locked until it graduates, and the tokens the curve has not sold yet. Token locks will count here once they are live, and only for tokens without a
+            clawback.
+          </li>
+          <li>
+            <b>Circulating</b> = total − burned − locked − reserve − unsold.
+          </li>
+        </ul>
+        <p>
+          The rest of the public API is in <Link href="/docs/api">the API docs</Link>. Questions, or an app that used the Vestige API? Tell us on <a href="https://t.me/qwoopfun">Telegram</a>.
+        </p>
+      </section>
+
       <p>
-        Read <Link href="/risks">the risks</Link> before you trade. Questions, or an app that used the Vestige API? Tell us on <a href="https://t.me/qwoopfun">Telegram</a>.
+        Read <Link href="/risks">the risks</Link> before you trade.
       </p>
-      <p className="vj-fine">Qwoop is not part of Vestige and has no ties to it.</p>
+      <p className="vj-fine">Qwoop is not part of Vestige and has no ties to it. Data, not advice: anyone can create a token and a pool.</p>
     </main>
   )
 }

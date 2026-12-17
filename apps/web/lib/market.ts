@@ -25,7 +25,8 @@ export const SORT_HINT: Record<MarketSort, string> = {
   mcap: 'Biggest market cap: price x the supply in circulation',
 }
 
-export type MarketKind = 'all' | 'memes'
+/** `watchlist`: the tokens the signed-in wallet saved (from /v1/me/market-watchlist), any pool size. */
+export type MarketKind = 'all' | 'memes' | 'watchlist'
 /** Pools with less ALGO than this are hidden unless the filter says otherwise (the API's default too). */
 /** Circle's USDC on mainnet: its pool gives the USD price of ALGO. */
 export const MAINNET_USDC = '31566704'
@@ -62,7 +63,7 @@ export function parseMarketQuery(get: (k: string) => string | null): MarketQuery
   const q = (get('q') ?? '').trim().slice(0, 64)
   return {
     sort: (MARKET_SORTS as readonly string[]).includes(sort ?? '') ? (sort as MarketSort) : DEFAULT_MARKET_QUERY.sort,
-    kind: kind === 'memes' ? 'memes' : 'all',
+    kind: kind === 'memes' || kind === 'watchlist' ? kind : 'all',
     q,
     min: (MIN_LIQUIDITY_CHOICES as readonly number[]).includes(min) && get('min') !== null ? min : DEFAULT_MIN_LIQUIDITY,
     cur: get('in') === 'algo' ? 'algo' : 'usd',
@@ -84,6 +85,16 @@ export function marketHref(q: MarketQuery): string {
 /** The API's query string for a state. */
 export function marketApiQuery(q: MarketQuery, limit = 100): string {
   const p = new URLSearchParams({ sort: q.sort, kind: q.kind, minLiquidity: String(q.min), limit: String(limit) })
+  if (q.q !== '') p.set('q', q.q)
+  return p.toString()
+}
+
+/**
+ * The API's query string for the watchlist: the saved IDs, every pool size, in the chosen order
+ * (the API takes up to 200 IDs a request, as many as a watchlist holds).
+ */
+export function watchlistApiQuery(q: MarketQuery, ids: readonly string[]): string {
+  const p = new URLSearchParams({ sort: q.sort, kind: 'all', minLiquidity: '0', limit: '200', ids: ids.slice(0, 200).join(',') })
   if (q.q !== '') p.set('q', q.q)
   return p.toString()
 }

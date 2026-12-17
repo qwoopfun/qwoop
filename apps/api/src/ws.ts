@@ -12,6 +12,9 @@ const SNAPSHOT_TTL_MS = 1_000
 const MAX_CHANNELS = 20
 /** Client messages per second (token bucket). */
 const MSG_RATE = 10
+/** Snapshot reads that miss the shared cache, per IP: a burst, then this many per second. */
+const SNAP_BURST = 10
+const SNAP_RATE = 2
 const PING_MS = 25_000
 /** A client whose send buffer grows past this is too slow and is dropped. */
 const MAX_BUFFERED = 1 << 20
@@ -45,6 +48,8 @@ interface Client {
 export class LiveHub {
   private readonly clients = new Set<Client>()
   private readonly perIp = new Map<string, number>()
+  /** Per-IP budget for snapshot reads that reach the database (a token bucket shared by its sockets). */
+  private readonly snapBudget = new Map<string, { tokens: number; last: number }>()
   private cursor: bigint | null = null
   /** Moves whenever the indexer committed something new (a public read cache keys on it). */
   version = 0
@@ -62,6 +67,8 @@ export class LiveHub {
     private readonly pollMs = POLL_MS,
     /** The factory a bare `launch:<id>` names. */
     private readonly currentFactory = 0n,
+    /** The factories whose launches can be subscribed to; empty means any. */
+    private readonly factories: readonly bigint[] = [],
   ) {}
 
   connect(socket: WebSocket, ip: string, origin: string | undefined): void {
@@ -127,13 +134,16 @@ export class LiveHub {
     // subscribing again is a no-op: no second snapshot, no second query
     if (c.channels.has(ch)) return this.send(c, { type: 'subscribed', ch, seq: this.seq })
     if (c.channels.size >= MAX_CHANNELS) return this.send(c, { type: 'error', error: 'too_many_channels' })
-    c.channels.add(ch)
-    this.send(c, { type: 'subscribed', ch, seq: this.seq })
+    let k: LaunchRef | null = null
     if (ch.startsWith('launch:')) {
       const parts = ch.slice(7).split(':')
-      const k: LaunchRef = parts.length === 2 ? { factory: BigInt(parts[0]!), launchId: BigInt(parts[1]!) } : { factory: this.currentFactory, launchId: BigInt(parts[0]!) }
-      await this.snapshot(c, ch, k)
+      k = parts.length === 2 ? { factory: BigInt(parts[0]!), launchId: BigInt(parts[1]!) } : { factory: this.currentFactory, launchId: BigInt(parts[0]!) }
+      // a factory we don't serve has no launches: answer without touching the database
+      if (this.factories.length > 0 && !this.factories.includes(k.factory)) return this.send(c, { type: 'error', ch, error: 'launch_not_found' })
     }
+    c.channels.add(ch)
+    this.send(c, { type: 'subscribed', ch, seq: this.seq })
+    if (k !== null) await this.snapshot(c, ch, k)
   }
 
   private readonly snapshots = new Map<string, { at: number; data: Promise<{ launch: unknown; trades: unknown } | null> }>()
@@ -147,6 +157,11 @@ export class LiveHub {
       const key = `${k.factory}:${k.launchId}`
       let cached = this.snapshots.get(key)
       if (cached === undefined || now - cached.at > SNAPSHOT_TTL_MS) {
+        // a read that reaches the database spends the IP's budget; sub/unsub loops over fresh ids stop here
+        if (!this.spendSnapshot(c.ip, now)) {
+          c.channels.delete(ch)
+          return this.send(c, { type: 'error', ch, error: 'slow_down' })
+        }
         cached = { at: now, data: this.readSnapshot(k) }
         this.snapshots.set(key, cached)
         if (this.snapshots.size > 2_000) for (const [k, v] of this.snapshots) if (now - v.at > SNAPSHOT_TTL_MS) this.snapshots.delete(k)
@@ -160,7 +175,21 @@ export class LiveHub {
     }
   }
 
-  private async readSnapshot(k: LaunchRef): Promise<{ launch: unknown; trades: unknown } | null> {
+  private spendSnapshot(ip: string, now: number): boolean {
+    const b = this.snapBudget.get(ip) ?? { tokens: SNAP_BURST, last: now }
+    b.tokens = Math.min(SNAP_BURST, b.tokens + ((now - b.last) / 1000) * SNAP_RATE)
+    b.last = now
+    if (b.tokens < 1) {
+      this.snapBudget.set(ip, b)
+      return false
+    }
+    b.tokens -= 1
+    this.snapBudget.set(ip, b)
+    if (this.snapBudget.size > 10_000) for (const [k, v] of this.snapBudget) if (now - v.last > 60_000) this.snapBudget.delete(k)
+    return true
+  }
+
+  protected async readSnapshot(k: LaunchRef): Promise<{ launch: unknown; trades: unknown } | null> {
     {
       const launch = await getLaunch(this.db, k)
       if (launch === undefined) return null

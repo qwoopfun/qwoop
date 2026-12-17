@@ -1,3 +1,4 @@
+import { crc32, deflateSync } from 'node:zlib'
 import factorySpec from '@qwoop/contracts/artifacts/qwoop_factory/QwoopFactory.arc56.json' with { type: 'json' }
 import factoryV2Spec from '@qwoop/contracts/artifacts/qwoop_factory_v2/QwoopFactoryV2.arc56.json' with { type: 'json' }
 import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
@@ -5,9 +6,9 @@ import type { QwoopDb } from '@qwoop/db'
 import algosdk from 'algosdk'
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
-import { ImageError, ImageService, MAX_ANIMATION_PIXELS, MAX_FRAMES, cleanImage } from '../src/images.js'
+import { ImageError, ImageService, MAX_ANIMATION_PIXELS, MAX_FRAMES, MAX_STILL_PIXELS, cleanImage, decodeQueueLength } from '../src/images.js'
 import { UPLOAD_MIN_BALANCE_MICRO, walletFunded } from '../src/routes/images.js'
-import { CHAIN_MOVED, LAUNCH_RACED, appCallRefs, checkSignature, countOpenQuotes, curveBoxName, signedAsBuilt, explain, launchFieldProblem, minOutTooLow, sellFeeBase } from '../src/routes/tx.js'
+import { CHAIN_MOVED, LAUNCH_RACED, appCallRefs, checkSignature, countOpenQuotes, curveBoxName, signedAsBuilt, explain, launchFieldProblem, minOutTooLow, sellFeeBase, sentTxid } from '../src/routes/tx.js'
 import { MIN_SPENDABLE_MICRO, SIM_FEE, Sponsor } from '../src/sponsor.js'
 import { MAINNET_GENESIS_HASH, sameProgram, startupChecks, withRetry } from '../src/startup.js'
 
@@ -272,11 +273,14 @@ describe('the signatures at submit', () => {
 })
 
 describe("a pool sell's Terminal fee", () => {
-  it('is taken on the minimum ALGO out, never on less than the output at 50% slippage', () => {
+  it('is taken on the simulated ALGO out, whatever the slippage (API review 17 Dec #2)', () => {
     const out = 1_000_000_000n
-    expect(sellFeeBase(990_000_000n, out)).toBe(990_000_000n)
-    expect(sellFeeBase(1n, out)).toBe(500_000_000n)
-    expect((sellFeeBase(990_000_000n, out) * 50n) / 10_000n).toBe(4_950_000n)
+    // 1% slippage, and 50%: the same fee, 1% of the output (it was 0.5% at 50%: the fee was on minOut)
+    expect((sellFeeBase(990_000_000n, out) * 100n) / 10_000n).toBe(10_000_000n)
+    expect((sellFeeBase(500_000_000n, out) * 100n) / 10_000n).toBe(10_000_000n)
+    expect(sellFeeBase(1n, out)).toBe(out)
+    // a $QWOOP holder's 0.8% on the output too
+    expect((sellFeeBase(500_000_000n, out) * 80n) / 10_000n).toBe(8_000_000n)
     // the first pass, before the output is known
     expect(sellFeeBase(0n, null)).toBe(0n)
   })
@@ -390,6 +394,43 @@ describe('image uploads', () => {
     expect((await sharp(await cleanImage(still, 'webp')).metadata()).width).toBe(1100)
   }, 30_000)
 
+  /** A PNG whose header says `w` x `h` (RGB), with one row of pixel data: a few hundred bytes. */
+  const pngHeader = (w: number, h: number) => {
+    const chunk = (type: string, data: Buffer) => {
+      const len = Buffer.alloc(4)
+      len.writeUInt32BE(data.length)
+      const body = Buffer.concat([Buffer.from(type), data])
+      const crc = Buffer.alloc(4)
+      crc.writeUInt32BE(crc32(body))
+      return Buffer.concat([len, body, crc])
+    }
+    const ihdr = Buffer.alloc(13)
+    ihdr.writeUInt32BE(w, 0)
+    ihdr.writeUInt32BE(h, 4)
+    ihdr[8] = 8
+    ihdr[9] = 2
+    return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(Buffer.alloc(1 + w * 3))), chunk('IEND', Buffer.alloc(0))])
+  }
+
+  it('refuses a still image past 20 M pixels from its header, before any decode (Neon 17 Dec #10)', async () => {
+    let pinned = false
+    const fetchFn: typeof fetch = async () => {
+      pinned = true
+      return new Response('{}', { status: 500 })
+    }
+    const images = new ImageService({} as unknown as QwoopDb, { pinataJwt: 'test-jwt', fetchFn })
+    const tooLarge = { code: 'too_large', message: `images up to ${MAX_STILL_PIXELS / 1_000_000} megapixels` }
+    // 5000 x 4100: over the still limit (the thumbnail used to decode it first, then the clean said "animation")
+    const over = pngHeader(5_000, 4_100)
+    expect(over.length).toBeLessThan(2_000)
+    await expect(images.upload(over, someone.addr.toString())).rejects.toMatchObject(tooLarge)
+    await expect(cleanImage(over, 'png')).rejects.toMatchObject(tooLarge)
+    // 10000 x 10000: past the thumbnail's own limit too (it used to come back as "does not open as an image")
+    await expect(images.upload(pngHeader(10_000, 10_000), someone.addr.toString())).rejects.toMatchObject(tooLarge)
+    expect(pinned).toBe(false)
+    expect(decodeQueueLength()).toBe(0)
+  })
+
   it('refuses an animation with too many frames, and says so instead of "does not open as an image"', async () => {
     const webp = await animation(4, MAX_FRAMES + 1)
     const err = await cleanImage(webp, 'webp').catch((e: unknown) => e)
@@ -426,6 +467,17 @@ describe('a Falcon wallet raising its own fee', () => {
     expect(signedAsBuilt(stxn, built)).toBe(2_000n)
     expect(checkSignature(stxn, plain, 2_000n)).toBeNull()
     expect(signedAsBuilt(new algosdk.SignedTransaction({ txn: withFee(3_000), pqsig: pqsig() }), built)).toBe(0n)
+  })
+
+  it('follows the transaction under the id it was signed with, the raised fee included (Neon 17 Dec #10)', () => {
+    const builtTxn = withFee(3_000)
+    const stxn = new algosdk.SignedTransaction({ txn: withFee(5_000), pqsig: pqsig() })
+    expect(signedAsBuilt(stxn, built)).toBe(2_000n)
+    // the id on chain is the raised one: the built id never lands, so a wait on it would time out
+    expect(sentTxid(builtTxn, stxn)).toBe(withFee(5_000).txID())
+    expect(sentTxid(builtTxn, stxn)).not.toBe(builtTxn.txID())
+    // signed as built: the same id
+    expect(sentTxid(builtTxn, new algosdk.SignedTransaction({ txn: withFee(3_000), sig: new Uint8Array(64) }))).toBe(builtTxn.txID())
   })
 
   it('refuses a lowered fee, a raise past the cap, a plain key, any other change and a grouped transaction', () => {

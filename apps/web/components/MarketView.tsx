@@ -3,13 +3,15 @@
 import { useWallet } from '@/lib/wallet'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useEffect, useId, useState } from 'react'
-import { API, type MarketToken, NETWORK, api } from '@/lib/api'
+import { useEffect, useId, useRef, useState } from 'react'
+import { API, ApiError, type MarketToken, NETWORK, api } from '@/lib/api'
 import { parseAlgo } from '@/lib/coins'
 import { fmtAge, fmtCompact, fmtPct, fmtPrice, fmtUsd, fmtUsdCompact } from '@/lib/format'
-import { MAINNET_USDC, MARKET_SORTS, MIN_LIQUIDITY_CHOICES, type MarketQuery, SORT_HINT, SORT_LABEL, marketApiQuery, marketHref, parseMarketQuery, tokenLabel, tokenWarnings, usdChangeBps } from '@/lib/market'
+import { DEFAULT_MARKET_QUERY, MAINNET_USDC, MARKET_SORTS, MIN_LIQUIDITY_CHOICES, type MarketQuery, SORT_HINT, SORT_LABEL, estimateBuy, marketApiQuery, marketHref, parseMarketQuery, tokenLabel, tokenWarnings, usdChangeBps, watchlistApiQuery } from '@/lib/market'
 import { sized } from '@/lib/image'
 import { marketNotOfficial } from '@/lib/reserved'
+import { social } from '@/lib/social'
+import { useSession } from '@/lib/useSession'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
 import { Bolt, Missing, useQuickBuy } from './CoinsView'
 import { Label, NotOfficial } from './NotOfficial'
@@ -108,6 +110,30 @@ export function Flags({ t, compact = false, fake = false }: { t: MarketToken; co
   )
 }
 
+/** The watchlist needs the wallet sign-in; the session is read only when this shows. */
+function WatchlistSignIn({ onIn }: { onIn: () => void }) {
+  const { activeAddress } = useWallet()
+  const session = useSession()
+  if (!activeAddress)
+    return (
+      <div className="empty">
+        <p>Connect a wallet and sign in to see your watchlist.</p>
+        <button type="button" className="btn btn-brand" onClick={openWallet}>
+          Connect a wallet
+        </button>
+      </div>
+    )
+  return (
+    <div className="empty">
+      <p>Sign in with your wallet to see your watchlist (a signature, no transaction).</p>
+      <button type="button" className="btn btn-brand" onClick={() => void session.signIn().then((ok) => ok && onIn())} disabled={session.busy || !session.loaded}>
+        {session.busy ? 'Check your wallet…' : 'Sign in'}
+      </button>
+      {session.error && <p className="fine">{session.error}</p>}
+    </div>
+  )
+}
+
 export function MarketView() {
   const sp = useSearchParams()
   const router = useRouter()
@@ -123,14 +149,43 @@ export function MarketView() {
   const searchId = useId()
   const amountId = useId()
   const apiQ = marketApiQuery(query)
+  // the watchlist: the saved IDs are read once per visit (and after a change), the tokens on every refresh
+  const watch = query.kind === 'watchlist'
+  const watchSort = query.sort
+  const watchText = query.q
+  const [needSignIn, setNeedSignIn] = useState(false)
+  const [reload, setReload] = useState(0)
+  const watchIds = useRef<string[] | null>(null)
 
   useEffect(() => {
     let alive = true
+    watchIds.current = null
+    const tokens = async () => {
+      if (!watch) return api.marketTokens(apiQ)
+      if (watchIds.current === null) {
+        try {
+          watchIds.current = (await social.marketWatchlist()).assetIds
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 401) return 'sign_in' as const
+          throw e
+        }
+      }
+      const ids = watchIds.current
+      if (ids.length === 0) return { tokens: [] as MarketToken[], algoUsd: null, alarm: false }
+      return api.marketTokens(watchlistApiQuery({ ...DEFAULT_MARKET_QUERY, sort: watchSort, q: watchText }, ids))
+    }
     const load = async () => {
       if (document.visibilityState !== 'visible') return
       try {
-        const r = await api.marketTokens(apiQ)
+        const r = await tokens()
         if (!alive) return
+        if (r === 'sign_in') {
+          setNeedSignIn(true)
+          setList([])
+          setFailed(false)
+          return
+        }
+        setNeedSignIn(false)
         setList(r.tokens)
         setAlgoUsd(r.algoUsd ?? null)
         setAlarm(r.alarm === true)
@@ -163,7 +218,7 @@ export function MarketView() {
       clearInterval(t)
       document.removeEventListener('visibilitychange', load)
     }
-  }, [apiQ])
+  }, [apiQ, watch, watchSort, watchText, reload])
 
   // the search goes into the URL a moment after the typing stops
   useEffect(() => {
@@ -173,6 +228,16 @@ export function MarketView() {
   }, [search, query, router])
 
   const go = (q: Partial<MarketQuery>) => router.push(marketHref({ ...query, ...q }), { scroll: false })
+
+  const unwatch = (t: MarketToken) => {
+    // off the page at once; the next refresh no longer asks for it
+    setList((l) => l?.filter((x) => x.assetId !== t.assetId) ?? l)
+    if (watchIds.current !== null) watchIds.current = watchIds.current.filter((id) => id !== t.assetId)
+    void social.marketUnwatch(t.assetId).catch(() => {
+      // not removed on the server: read the list again
+      watchIds.current = null
+    })
+  }
 
   // ---- quick buy, as on /coins: one transaction at a time, the result as a toast
   const [amount, setAmount] = useQuickBuy()
@@ -193,7 +258,8 @@ export function MarketView() {
     if (!activeAddress) return openWallet()
     if (busy || micro === null) return
     setTarget({ asset: t.assetId, href: tokenHref(t), ticker: tokenLabel(t), amount })
-    void tx.run('marketBuy', { assetId: t.assetId, algoIn: micro.toString(), slippageBps: QUICK_SLIPPAGE_BPS, falcon }, t.assetId)
+    // expectOut: the price this row shows, which the browser's guard holds a Pact-only trade to (lib/txGuard.ts)
+    void tx.run('marketBuy', { assetId: t.assetId, algoIn: micro.toString(), slippageBps: QUICK_SLIPPAGE_BPS, expectOut: estimateBuy(micro, t).out.toString(), falcon }, t.assetId)
   }
 
   const fee = tx.quote?.terminalFeeMicro
@@ -250,7 +316,9 @@ export function MarketView() {
       <header className="page-head">
         <div>
           <h1>Market</h1>
-          <p className="lead">Every token with a Tinyman v2 or Pact pool on Algorand, whoever launched it. Live from the chain.</p>
+          <p className="lead">
+            Every token with a Tinyman v2 or Pact pool on Algorand, whoever launched it. Live from the chain. Coming from Vestige? <Link href="/vestige" className="sky">Bring your watchlist</Link>.
+          </p>
         </div>
         <Link className="btn" href="/coins">
           Only Qwoop launches <span aria-hidden>→</span>
@@ -271,9 +339,9 @@ export function MarketView() {
             <input id={searchId} type="search" placeholder="Name, ticker or asset ID" autoComplete="off" value={search} maxLength={64} onChange={(e) => setSearch(e.target.value)} />
           </label>
           <div className="seg2" role="group" aria-label="Which tokens">
-            {(['all', 'memes'] as const).map((k) => (
-              <button key={k} type="button" aria-pressed={k === query.kind} className={k === query.kind ? 'on' : ''} onClick={() => go({ kind: k })} title={k === 'memes' ? 'Without stablecoins, wrapped coins and liquid-staked ALGO' : 'Every token with a pool'}>
-                {k === 'all' ? 'All' : 'Memes'}
+            {(['all', 'memes', 'watchlist'] as const).map((k) => (
+              <button key={k} type="button" aria-pressed={k === query.kind} className={k === query.kind ? 'on' : ''} onClick={() => go({ kind: k })} title={k === 'memes' ? 'Without stablecoins, wrapped coins and liquid-staked ALGO' : k === 'watchlist' ? 'The tokens you saved, any pool size (sign in with your wallet)' : 'Every token with a pool'}>
+                {k === 'all' ? 'All' : k === 'memes' ? 'Memes' : '★ Watchlist'}
               </button>
             ))}
           </div>
@@ -286,7 +354,7 @@ export function MarketView() {
               ))}
             </div>
           )}
-          <label className="coins-sort show">
+          <label className="coins-sort show" hidden={watch}>
             <span className="sr-only">Smallest pool shown</span>
             <select value={query.min} onChange={(e) => go({ min: Number(e.target.value) })}>
               {MIN_LIQUIDITY_CHOICES.map((m) => (
@@ -311,7 +379,9 @@ export function MarketView() {
           <b>Tinyman alarm.</b> Our reserve watch saw several Tinyman pools lose value in the last hour. Qwoop does not build buys into any pool until it passes; selling still works. <Link href="/risks">Risks</Link>
         </div>
       )}
-      {list === null ? (
+      {watch && needSignIn ? (
+        <WatchlistSignIn onIn={() => setReload((n) => n + 1)} />
+      ) : list === null ? (
         failed ? (
           <p className="empty" role="alert">
             Can&apos;t reach the Qwoop API right now. The chain is fine; this page will retry by itself.
@@ -319,6 +389,15 @@ export function MarketView() {
         ) : (
           <p className="empty">Loading the market…</p>
         )
+      ) : rows.length === 0 && watch ? (
+        <div className="empty">
+          <p>{query.q ? `No token on your watchlist matches “${query.q}”.` : 'Your watchlist is empty. Paste the asset IDs or Vestige links you follow and save them in one go.'}</p>
+          {!query.q && (
+            <Link className="btn btn-brand" href="/vestige#import">
+              Import a watchlist
+            </Link>
+          )}
+        </div>
       ) : rows.length === 0 ? (
         <p className="empty">{query.q ? `No token matches “${query.q}” with a pool this size.` : 'No token with a pool this size traded yet. Lower the pool size filter.'}</p>
       ) : (
@@ -386,6 +465,11 @@ export function MarketView() {
                               {t.assetId}
                             </span>
                             <Flags t={t} compact fake={fake !== null} />
+                            {watch && (
+                              <button type="button" className="linkish mk-unwatch" onClick={() => unwatch(t)} aria-label={`Remove ${label} from your watchlist`} title="Remove from your watchlist">
+                                Remove
+                              </button>
+                            )}
                           </span>
                         </span>
                       </span>

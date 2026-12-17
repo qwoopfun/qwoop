@@ -78,6 +78,21 @@ export function venueProblem(chosen: VenueQuote, other: VenueQuote | null): stri
 }
 
 /**
+ * Why a Terminal trade on a Pact pool must not be signed when the chain gives nothing to compare
+ * that pool with (the token has no Tinyman v2 pool of at least MIN_POOL_ALGO_MICRO), or null. Anyone
+ * can open Pact pools of a token, and the browser cannot list them on chain, so the pool is held to
+ * what the trade form showed the user before the press (`expectOut`, sent in the button's own
+ * request): what the chain says this pool pays now (`netOut`: tokens on a buy, ALGO after the 1%
+ * fee on a sell) must be within the user's slippage of it. No price shown: refused.
+ */
+export function shownPriceProblem(netOut: bigint, expectOut: bigint | undefined, slippageBps: number): string | null {
+  if (expectOut === undefined || expectOut <= 0n) return 'This trade goes through a pool the site cannot compare with another one, and the page sent no price to hold it to. Nothing was sent; refresh and try again.'
+  const slip = BigInt(Math.min(Math.max(Math.trunc(slippageBps), 0), 5_000))
+  if (netOut * 10_000n < expectOut * (10_000n - slip)) return 'This trade would pay less than the price shown, beyond your slippage. Nothing was sent; refresh and try again.'
+  return null
+}
+
+/**
  * Refuses (GroupRefused) a group the user should not sign: a locker group against what the locker
  * button asked (lib/lockerGuard.ts), a limit order's against what the order form asked
  * (lib/ordersGuard.ts), any other against what the user asked for and the price the
@@ -200,6 +215,8 @@ export async function intentFor(method: string, body: Record<string, unknown>, a
   const pool = async (side: 'buy' | 'sell', amountIn: bigint, terminal = false, note?: Uint8Array): Promise<Intent> => {
     if (assetId === undefined || KNOWN_APPS.tinyman === null) throw new GroupRefused('The site does not know which token this trade is for. Nothing was sent.')
     let floor = 1n
+    // a sell's gross ALGO out as priced here from the chain: the Terminal fee is capped on it (lib/guard.ts sellFeeBase)
+    let outEstimate: bigint | undefined
     if (chain && terminal) {
       // a Terminal trade (any token, any pool someone made): the venue must be deep enough, not move the price
       // too far, and pay as much as the token's other venue; the floor comes from the pool checked here.
@@ -213,22 +230,36 @@ export async function intentFor(method: string, body: Record<string, unknown>, a
       if (chosen === null) throw new GroupRefused('This token has no Tinyman pool to trade on. Nothing was sent.')
       const problem = venueProblem(chosen, pact !== null ? tmQuote : null)
       if (problem !== null) throw new GroupRefused(problem)
+      // a Pact pool is held to the canonical Tinyman pool above only when that pool is deep enough to
+      // price the token; without one, to the price the user was shown
+      if (pact !== null && (tmQuote === null || tmQuote.reserveAlgo < MIN_POOL_ALGO_MICRO)) {
+        const net = side === 'buy' ? chosen.out : chosen.out - chosen.out / 100n
+        const shown = shownPriceProblem(net, body.expectOut === undefined ? undefined : big(body.expectOut, 'price shown'), slip)
+        if (shown !== null) throw new GroupRefused(shown)
+      }
       floor = poolFloor(chosen.out)
+      outEstimate = chosen.out
     } else if (chain && pact !== null) {
       // a Pact pool, read fresh from the chain by pactPoolInGroup; same fee rules as below
       const est = side === 'buy' ? pactSwapOut(pact, true, amountIn - amountIn / 100n) : pactSwapOut(pact, false, amountIn)
       floor = poolFloor(est)
+      outEstimate = est
     } else if (chain) {
       const p = await readPool(NETWORK, KNOWN_APPS.tinyman, tinymanPool(KNOWN_APPS.tinyman, assetId), assetId).catch((e) => {
         throw e instanceof ChainUnreadable ? unreadable() : e
       })
       // a buy pays the Terminal fee (at most 1%) out of the ALGO given; the swap's minimum is in tokens.
-      // a sell's swap minimum is the gross ALGO out, before the fee
-      const est = side === 'buy' ? tinymanOut(amountIn - amountIn / 100n, p.reserveAlgo, p.reserveAsset, p.feeBps) : tinymanOut(amountIn, p.reserveAsset, p.reserveAlgo, p.feeBps)
-      floor = poolFloor(est)
+      // a sell's swap minimum is the gross ALGO out, before the fee. A graduated launch's pool is
+      // under the Terminal's floor and price-impact cap too (the API refuses the same)
+      const q = tinymanQuote(p, side === 'buy', side === 'buy' ? amountIn - amountIn / 100n : amountIn)
+      const problem = venueProblem(q, null)
+      if (problem !== null) throw new GroupRefused(problem)
+      floor = poolFloor(q.out)
+      outEstimate = q.out
     }
     const swapNote = terminal ? utf8('qwoop/terminal') : (note ?? utf8('qwoop/swap'))
-    return side === 'buy' ? { kind: 'poolBuy', algoIn: amountIn, minOutFloor: floor, note: swapNote } : { kind: 'poolSell', tokensIn: amountIn, minOutFloor: floor, note: swapNote }
+    if (side === 'buy') return { kind: 'poolBuy', algoIn: amountIn, minOutFloor: floor, note: swapNote }
+    return { kind: 'poolSell', tokensIn: amountIn, minOutFloor: floor, note: swapNote, slippageBps: slip, ...(outEstimate !== undefined ? { outEstimate } : {}) }
   }
   // a Qwoop launch that graduated trades on its Tinyman pool, through the same buy/sell buttons
   const callsTinyman = () => {

@@ -1,7 +1,7 @@
 import algosdk from 'algosdk'
 import { type ChainPool, readAssetDecimals, readOptedIn, readPoolOrNull } from './chain'
 import { decodeExact } from './exactTxn'
-import { GroupRefused, KNOWN_APPS, checkValidity, checkWhole, tinymanPool } from './guard'
+import { GroupRefused, KNOWN_APPS, checkFeeCap, checkNoNotes, checkValidity, checkWhole, tinymanPool } from './guard'
 import { IMMEDIATE_KEEP_BPS, OPT_IN_COST, ORDERS_APP, PLACE_COST, fillQuote, guardMinOutFloor } from './orders'
 
 /**
@@ -22,7 +22,9 @@ import { IMMEDIATE_KEEP_BPS, OPT_IN_COST, ORDERS_APP, PLACE_COST, fillQuote, gua
  * to the contract goes through only tied to that optIn), or one cancel of the order the button belongs
  * to. The group id,
  * network, fee carrier and total fee are checked as for any group (checkWhole), and so is the short
- * validity window (checkValidity, against the round lib/txGuard.ts reads).
+ * validity window (checkValidity, against the round lib/txGuard.ts reads). No transaction may carry a
+ * note (the API writes none), and the fees the user pays are capped for what an orders call costs
+ * (feeCapFor with ORDERS_INNER), not only by the general MAX_USER_FEE.
  *
  * The minimum out is the limit itself: a compromised API that lowered it would fill the order at a
  * worse price than the one typed, so it must equal what the form computed, to the unit.
@@ -85,6 +87,12 @@ export async function readAppOptedInVia(algod: algosdk.Algodv2, asset: bigint): 
   }
 }
 
+/**
+ * The most inner transactions one orders group needs: optIn sends 1 (the contract's opt-in), cancel 2
+ * (the refund of the tokens or ALGO and of the box), placeBuy and placeSell none; one more to spare.
+ */
+export const ORDERS_INNER = 3n
+
 const sel = (sig: string) => algosdk.ABIMethod.fromSignature(sig).getSelector()
 export const ORDERS_SELECTOR = {
   optIn: sel('optIn(pay,uint64)void'),
@@ -146,6 +154,9 @@ export function checkOrdersGroup(blobs: Uint8Array[], signIndexes: number[], me:
   })
   checkWhole(txns, signIndexes, me, opts.genesisHash)
   checkValidity(txns, opts.round)
+  // apps/api/src/orders.ts writes no note, and the calls send at most ORDERS_INNER inner transactions
+  checkNoNotes(txns)
+  checkFeeCap(txns, signIndexes, ORDERS_INNER)
   const app = algosdk.getApplicationAddress(orders).toString()
 
   const mine = signIndexes.map((i) => {

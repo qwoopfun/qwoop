@@ -459,26 +459,51 @@ describe('the numbers the browser reads from the chain', () => {
 })
 
 describe('the sign-in request', () => {
-  const note = (nonce: string, who = me) => new TextEncoder().encode(`qwoop.fun sign-in\naddress: ${who}\nnonce: ${nonce}\nThis transaction pays nothing and is never sent.`)
-  const signIn = (o: Partial<{ receiver: string; amount: bigint; fee: bigint; close: string; rekey: string; nonce: string }> = {}) =>
+  const NONCE = 'abcdefghijklmnopqrstuvwx'
+  const note = (nonce: string, who = me, domain = 'qwoop.fun') => new TextEncoder().encode(`${domain} sign-in\naddress: ${who}\nnonce: ${nonce}\nThis transaction pays nothing and is never sent.`)
+  const signIn = (o: Partial<{ receiver: string; amount: bigint; fee: bigint; close: string; rekey: string; nonce: string; note: Uint8Array; lease: Uint8Array }> = {}) =>
     enc(
       algosdk.makePaymentTxnWithSuggestedParamsFromObject({
         sender: me,
         receiver: o.receiver ?? me,
         amount: o.amount ?? 0n,
-        note: note(o.nonce ?? 'abc'),
+        note: o.note ?? note(o.nonce ?? NONCE),
         suggestedParams: { ...params(o.fee ?? 0n), genesisHash: algosdk.base64ToBytes('SGO1GKSzyE7IEPItTxCByw9x8FmnrCDexi9/cOUJOiI=') },
         ...(o.close ? { closeRemainderTo: o.close } : {}),
         ...(o.rekey ? { rekeyTo: o.rekey } : {}),
+        ...(o.lease ? { lease: o.lease } : {}),
       }),
     )
+  const check = (blob: Uint8Array, network = 'testnet', nonce = NONCE, domain = 'qwoop.fun') => () => checkSignIn(blob, me, nonce, network, domain)
   it('passes the honest request and refuses a payment, a close-out, a rekey or a fee hidden in it', () => {
-    expect(() => checkSignIn(signIn(), me, 'abc', 'testnet')).not.toThrow()
-    expect(() => checkSignIn(signIn({ receiver: thief, amount: 5_000_000n }), me, 'abc', 'testnet')).toThrow(/refused/)
-    expect(() => checkSignIn(signIn({ close: thief }), me, 'abc', 'testnet')).toThrow(/refused/)
-    expect(() => checkSignIn(signIn({ rekey: thief }), me, 'abc', 'testnet')).toThrow(/refused/)
-    expect(() => checkSignIn(signIn({ fee: 1000n }), me, 'abc', 'testnet')).toThrow(/refused/)
-    expect(() => checkSignIn(signIn({ nonce: 'other' }), me, 'abc', 'testnet')).toThrow(/unexpected note/)
-    expect(() => checkSignIn(signIn(), me, 'abc', 'mainnet')).toThrow(/another Algorand network/)
+    expect(check(signIn())).not.toThrow()
+    expect(check(signIn({ receiver: thief, amount: 5_000_000n }))).toThrow(/refused/)
+    expect(check(signIn({ close: thief }))).toThrow(/refused/)
+    expect(check(signIn({ rekey: thief }))).toThrow(/refused/)
+    expect(check(signIn({ fee: 1000n }))).toThrow(/refused/)
+    expect(check(signIn({ nonce: 'other' }))).toThrow(/unexpected note/)
+    expect(check(signIn(), 'mainnet')).toThrow(/another Algorand network/)
+  })
+
+  // Neon 17 Dec #6: the whole note, byte for byte, for this site's domain; no lease
+  it("refuses another site's sign-in, or any text around the expected lines", () => {
+    // a sign-in for another domain, with this account and nonce
+    expect(check(signIn({ note: note(NONCE, me, 'evil.example') }))).toThrow(/unexpected note/)
+    // any statement before the expected lines
+    const prefixed = new TextEncoder().encode(`I owe evil.example 1000 ALGO\nqwoop.fun sign-in\naddress: ${me}\nnonce: ${NONCE}\nThis transaction pays nothing and is never sent.`)
+    expect(check(signIn({ note: prefixed }))).toThrow(/unexpected note/)
+    // a BOM, which a text decode drops
+    const bom = Uint8Array.from([0xef, 0xbb, 0xbf, ...note(NONCE)])
+    expect(check(signIn({ note: bom }))).toThrow(/unexpected note/)
+    // the page on www signs in to the bare domain; any other page refuses the API's domain
+    expect(check(signIn(), 'testnet', NONCE, 'qwoop.fun')).not.toThrow()
+    expect(check(signIn(), 'testnet', NONCE, 'qwoop-web.vercel.app')).toThrow(/unexpected note/)
+    expect(check(signIn(), 'testnet', NONCE, '')).toThrow(/unexpected note/)
+  })
+
+  it("refuses a nonce that is not in the API's format, and a lease", () => {
+    const odd = `${NONCE}\nmore`
+    expect(check(signIn({ note: note(odd) }), 'testnet', odd)).toThrow(/unexpected note/)
+    expect(check(signIn({ lease: new Uint8Array(32).fill(1) }))).toThrow(/refused/)
   })
 })

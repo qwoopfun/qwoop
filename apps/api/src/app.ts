@@ -32,6 +32,8 @@ import { publicRoutes } from './routes/public.js'
 import { referralsRoutes } from './routes/referrals.js'
 import { rewardsRoutes } from './routes/rewards.js'
 import { statsRoutes } from './routes/stats.js'
+import { supplyRoutes } from './routes/supply.js'
+import { vestigeRoutes } from './routes/vestige.js'
 import { RewardsService, RewardsSet } from './rewards.js'
 import { txRoutes } from './routes/tx.js'
 import type { FactoryVersions } from './factories.js'
@@ -143,6 +145,11 @@ export interface ApiConfig {
   nfdApi?: string
   /** IPFS gateways for token images and logos, tried in order (a dedicated one first); unset: DEFAULT_IPFS_GATEWAYS (Pinata, ipfs.io, dweb.link). */
   ipfsGateways?: string[]
+  /**
+   * The API's own public origin (https://api.qwoop.fun), for the absolute image links of the
+   * Vestige-compatible API (routes/vestige.ts); unset: those links are null.
+   */
+  publicApiUrl?: string
   /** Pinata JWT for the creator's image upload; unset: uploads are off, the creator pastes a link. */
   pinataJwt?: string
   /** Uploads by everyone in a day (default 50). */
@@ -225,7 +232,7 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   }
   app.decorate('deps', deps)
   if (deps.config.factoryAppIds.length === 0) throw new Error('config.factoryAppIds is empty')
-  const hub = deps.hub ?? new LiveHub(deps.db, deps.config.origins, undefined, currentFactory(deps.config.factoryAppIds))
+  const hub = deps.hub ?? new LiveHub(deps.db, deps.config.origins, undefined, currentFactory(deps.config.factoryAppIds), deps.config.factoryAppIds)
   app.decorate('hub', hub)
 
   app.setReplySerializer((payload) => toJson(payload))
@@ -286,6 +293,9 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   await app.register(statsRoutes, { prefix: '/v1' })
   await app.register(marketRoutes, { prefix: '/v1' })
   await app.register(burnsRoutes, { prefix: '/v1' })
+  await app.register(supplyRoutes, { prefix: '/v1' })
+  // Vestige's v4 read API, for the bots and apps that used it (Vestige closes on 31 Dec 2026)
+  await app.register(vestigeRoutes, { prefix: '/vestige/v4' })
   await app.register(linksRoutes, { prefix: '/v1' })
   await app.register(scheduledRoutes, { prefix: '/v1' })
   await app.register(verifyRoutes, { prefix: '/v1' })

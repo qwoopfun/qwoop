@@ -550,10 +550,10 @@ describe('the API on LocalNet', () => {
     const s = await run('marketSell', { assetId: outside.toString(), tokensIn: (got / 2n).toString() }, trader)
     expect(s.state).toBe('confirmed')
     const sq = s.quote as Json
-    // a sell pays 1% of its minimum ALGO out, from the ALGO the swap has just paid
-    expect(BigInt(sq.terminalFeeMicro as string)).toBe((BigInt(sq.minOut as string) * 100n) / 10_000n)
+    // a sell pays 1% of the ALGO out the API simulated (not of its minimum out), from the ALGO the swap has just paid
+    expect(BigInt(sq.terminalFeeMicro as string)).toBe((BigInt(sq.expectedOut as string) * 100n) / 10_000n)
     expect(sq.sponsored).toBe(true)
-    // a minOut of 1 would make that fee 0: refused, it is more than 50% under the expected output
+    // a minOut of 1 is refused: it is more than 50% under the expected output
     const low = await post('/v1/tx/marketSell', { sender: trader.addr.toString(), assetId: outside.toString(), tokensIn: (got / 8n).toString(), minOut: '1' })
     expect([low.status, low.body.error]).toEqual([422, 'min_out_too_low'])
     // no referrer, no call: half of each fee to QwoopBuyback, half to the treasury

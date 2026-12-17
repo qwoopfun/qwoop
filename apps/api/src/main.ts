@@ -64,6 +64,8 @@ import { governanceStartupCheck, parseGovTeam } from './governance.js'
  *   QWOOP_HOST              optional listen address (default 0.0.0.0 for Railway; 127.0.0.1 to keep it on this computer)
  *   QWOOP_IPFS_GATEWAYS     optional, comma-separated gateway origins for token images (a dedicated one first)
  *   QWOOP_PINATA_JWT        optional: Pinata JWT for the creator's image upload (a Railway secret, never in git)
+ *   QWOOP_PUBLIC_API_URL    optional: the API's public origin, for the image links of the Vestige-compatible API
+ *                           (/vestige/v4); default https://api.qwoop.fun on mainnet, none elsewhere
  *   QWOOP_UPLOADS_PER_DAY   optional: image uploads by everyone in a day (default 50; Pinata's free plan holds 500 files)
  *
  * At start, the API refuses to serve when the node is on another network than QWOOP_GENESIS_HASH, when
@@ -134,6 +136,10 @@ const originSecret = process.env.QWOOP_ORIGIN_SECRET ?? ''
 // trusting CF-Connecting-IP without a secret would let anyone who reaches the origin pick their IP
 if (trustCloudflare && originSecret.length < 32) throw new Error('QWOOP_TRUST_CF=1 needs QWOOP_ORIGIN_SECRET (at least 32 characters)')
 
+// the image links of the Vestige-compatible API point here
+const publicApiUrl = process.env.QWOOP_PUBLIC_API_URL ? process.env.QWOOP_PUBLIC_API_URL.trim().replace(/\/$/, '') : genesisHash === MAINNET_GENESIS_HASH ? 'https://api.qwoop.fun' : undefined
+if (publicApiUrl !== undefined && !/^https:\/\/[a-z0-9.-]+(:\d+)?$/.test(publicApiUrl)) throw new Error('QWOOP_PUBLIC_API_URL must be an https origin, like https://api.qwoop.fun')
+
 const sk = process.env.QWOOP_SPONSOR_SK
 const sponsor =
   sk !== undefined && sk !== ''
@@ -176,6 +182,7 @@ const app = await buildApp({
     ...(process.env.QWOOP_SIMULATE_CONCURRENCY ? { simulateConcurrency: intEnv('QWOOP_SIMULATE_CONCURRENCY', 8, 1, 64) } : {}),
     ...(process.env.QWOOP_NFD_API ? { nfdApi: process.env.QWOOP_NFD_API.replace(/\/$/, '') } : {}),
     ...(process.env.QWOOP_IPFS_GATEWAYS ? { ipfsGateways: process.env.QWOOP_IPFS_GATEWAYS.split(',').map((g) => g.trim().replace(/\/$/, '')).filter(Boolean) } : {}),
+    ...(publicApiUrl !== undefined ? { publicApiUrl } : {}),
     ...(process.env.QWOOP_PINATA_JWT ? { pinataJwt: process.env.QWOOP_PINATA_JWT } : {}),
     ...(process.env.QWOOP_UPLOADS_PER_DAY ? { uploadsPerDayTotal: intEnv('QWOOP_UPLOADS_PER_DAY', 50, 0, 10_000) } : {}),
     ...(process.env.QWOOP_UPLOADS_TOTAL ? { uploadsTotal: intEnv('QWOOP_UPLOADS_TOTAL', 450, 0, 1_000_000) } : {}),

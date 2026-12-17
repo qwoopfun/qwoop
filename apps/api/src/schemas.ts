@@ -6,7 +6,17 @@ import { z } from 'zod'
  * Postgres bigint (2^63 - 1): a bigger number is a bad request, not a server error.
  */
 
-export const address = z.string().regex(/^[A-Z2-7]{58}$/, 'an Algorand address').refine((v) => algosdk.isValidAddress(v), 'an Algorand address (bad checksum)')
+/**
+ * An address in its one canonical spelling. The last base32 character carries 2 padding bits, so
+ * each account has 3 other spellings that pass the checksum (GHSA-fqqf): as keys they would make a
+ * second identity for the same account (self-referral, doubled caps). Only the canonical one passes.
+ */
+export function isCanonicalAddress(v: string): boolean {
+  if (!/^[A-Z2-7]{58}$/.test(v) || !algosdk.isValidAddress(v)) return false
+  return algosdk.encodeAddress(algosdk.decodeAddress(v).publicKey) === v
+}
+
+export const address = z.string().regex(/^[A-Z2-7]{58}$/, 'an Algorand address').refine(isCanonicalAddress, 'an Algorand address (bad checksum or not canonical)')
 /** An id, a round or an amount the database holds: 0 to 2^63 - 1. */
 export const uint = z.coerce.bigint().min(0n).max(2n ** 63n - 1n)
 /** An ASA id (never 0, which is ALGO). */

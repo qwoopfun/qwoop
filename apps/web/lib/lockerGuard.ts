@@ -1,6 +1,6 @@
 import algosdk from 'algosdk'
 import { decodeExact } from './exactTxn'
-import { GroupRefused, checkValidity, checkWhole } from './guard'
+import { GroupRefused, checkFeeCap, checkNoNotes, checkValidity, checkWhole } from './guard'
 import { LOCKER_APP } from './locker'
 
 /**
@@ -16,7 +16,9 @@ import { LOCKER_APP } from './locker'
  * and the group must do exactly what was asked: one lock call with the unlock date shown, or one
  * withdraw or extend call for the lock the button belongs to. The group id, network, fee carrier and
  * total fee are checked as for any group (checkWhole), and so is the short validity window
- * (checkValidity, against the round lib/txGuard.ts reads). An extension is checked against the lock's box
+ * (checkValidity, against the round lib/txGuard.ts reads). No transaction may carry a note (the API
+ * writes none), and the fees the user pays are capped for what a locker call costs (feeCapFor with
+ * LOCKER_INNER), not only by the general MAX_USER_FEE. An extension is checked against the lock's box
  * read from a public node (`lockOnChain`, read by lib/txGuard.ts): the lock id must name a lock of
  * this account, of the token and amount on screen, so an API cannot swap in another lock to extend.
  *
@@ -37,6 +39,12 @@ export type LockerIntent =
 export const MAX_LOCK_BOX_PAY = 100_000n
 /** The most a token's first lock pays for the locker's holding of it (0.1093 ALGO today). */
 export const MAX_OPT_IN_PAY = 300_000n
+
+/**
+ * The most inner transactions one locker group needs: optIn sends 1 (the locker's opt-in), withdraw 2
+ * (the tokens and the box refund), lock and extend none; one more to spare.
+ */
+export const LOCKER_INNER = 3n
 
 const sel = (sig: string) => algosdk.ABIMethod.fromSignature(sig).getSelector()
 export const LOCKER_SELECTOR = {
@@ -98,6 +106,9 @@ export function checkLockerGroup(blobs: Uint8Array[], signIndexes: number[], me:
   })
   checkWhole(txns, signIndexes, me, opts.genesisHash)
   checkValidity(txns, opts.round)
+  // apps/api/src/locker.ts writes no note, and the calls send at most LOCKER_INNER inner transactions
+  checkNoNotes(txns)
+  checkFeeCap(txns, signIndexes, LOCKER_INNER)
   const lockerAddr = algosdk.getApplicationAddress(locker).toString()
 
   const mine = signIndexes.map((i) => {

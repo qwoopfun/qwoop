@@ -13,8 +13,11 @@ const BASE = 'https://api.qwoop.fun/v1'
 
 type Endpoint = { path: string; what: string; params?: string; returns: string }
 
+/** The Vestige-compatible routes live under their own base, not /v1. */
+const VESTIGE_BASE = 'https://api.qwoop.fun/vestige/v4'
+
 // every route and parameter below is read from apps/api/src/routes (public.ts, market.ts, stats.ts)
-const GROUPS: { id: string; title: string; intro: string; routes: Endpoint[] }[] = [
+const GROUPS: { id: string; title: string; intro: string; base?: string; routes: Endpoint[] }[] = [
   {
     id: 'launches',
     title: 'Launches',
@@ -60,7 +63,7 @@ const GROUPS: { id: string; title: string; intro: string; routes: Endpoint[] }[]
       {
         path: '/market/tokens',
         what: 'The token list.',
-        params: 'sort = trending | volume | new | gainers | liquidity (trending); limit 1 to 100 (50); offset up to 5,000; q (name, ticker or asset id); minLiquidity in ALGO; kind = all | memes',
+        params: 'sort = trending | volume | new | gainers | liquidity (trending); limit 1 to 100 (50); offset up to 5,000; q (name, ticker or asset id); minLiquidity in ALGO; kind = all | memes; ids (up to 200 asset ids, comma separated: only those tokens, any pool size, limit up to 200)',
         returns: '{ sort, algoUsd, alarm, tokens: [{ assetId, pool, amm, name, unitName, decimals, price, change24hBps, liquidityAlgo, reserveAlgo, reserveAsset, volume24hAlgo, trades24h, traders24h, flags, verified, qwoop, … }] }',
       },
       { path: '/market/tokens/:assetId', what: 'One token, with its links.', returns: '{ token, algoUsd, alarm }' },
@@ -72,6 +75,12 @@ const GROUPS: { id: string; title: string; intro: string; routes: Endpoint[] }[]
       },
       { path: '/market/tokens/:assetId/candles', what: 'Price candles.', params: 'span, from, to, limit, as for a launch', returns: '{ span, candles: [{ t, o, h, l, c, v, buys, sells }] }' },
       { path: '/market/tokens/:assetId/holders', what: 'The biggest holders, read from the chain (30 requests a minute).', returns: '{ decimals, complete, top10Bps, outsideReserve, holders: [{ address, amount, bps, label }] }' },
+      {
+        path: '/supply/:assetId',
+        what: 'Total, burned, locked, reserve and circulating supply of a token on the Terminal or launched on Qwoop, with how each number is counted (60 requests a minute).',
+        params: 'q = circulating | total | burned | locked: the one number in whole tokens, as plain text',
+        returns: '{ assetId, decimals, total, burned, locked, reserve, unsold, circulating, whole: { … }, method: { … } } (base units as strings; null when not tracked)',
+      },
       { path: '/market/algo-usd', what: 'USD per ALGO, from the deepest USDC/ALGO pool.', returns: '{ algoUsd }' },
       {
         path: '/creator-trades',
@@ -79,6 +88,32 @@ const GROUPS: { id: string; title: string; intro: string; routes: Endpoint[] }[]
         params: 'sinceRound (only later rounds); limit 1 to 100 (50)',
         returns: '{ trades: [{ source, txid, round, time, creator, side, phase, algo, tokens, assetId, name, ticker, decimals, supply, launchId, heldAfter }] } (heldAfter: on a Qwoop launch, what the creator wallet bought minus what it sold)',
       },
+    ],
+  },
+  {
+    id: 'vestige',
+    title: 'Vestige-compatible',
+    base: VESTIGE_BASE,
+    intro:
+      "For apps that read the Vestige API, which closes on 31 December 2026: the same paths, parameters and field names as Vestige's v4 schemas, for Algorand mainnet (network_id 0) and the tokens on the Terminal. Fields we do not hold come as null; the list is at GET / under this base. 60 requests a minute per IP address across these routes.",
+    routes: [
+      { path: '/assets', what: 'Assets by id.', params: 'asset_ids (up to 100); network_id = 0', returns: '[{ network_id, id, name, ticker, decimals, total_supply, url, creator, manager, reserve, freeze, clawback, created_at, updated_at }]' },
+      { path: '/assets/price', what: 'Prices per whole token.', params: 'asset_ids (up to 100); denominating_asset_id = 0 (ALGO) | 31566704 (USDC)', returns: '[{ network_id, asset_id, denominating_asset_id, price, confidence, total_lockup }]' },
+      {
+        path: '/assets/list',
+        what: 'Asset rows with prices then and now, volume, swaps, TVL, supply and market cap.',
+        params: 'order_by = tvl | volume1h | volume1d | volume7d | swaps1h | swaps1d | swaps7d | price | market_cap | fully_diluted_market_cap | circulating_supply | total_supply | id; order_dir = asc | desc; limit 1 to 250 (50); offset; asset_ids; tvl__gt, tvl__lt, volume1d__gt, volume1d__lt; denominating_asset_id',
+        returns: '{ results: [AssetDetail], count, has_next, has_previous }',
+      },
+      { path: '/assets/search', what: 'The same rows, by name, ticker or asset id.', params: 'query (up to 64 characters); the list parameters', returns: '{ results, count, has_next, has_previous }' },
+      {
+        path: '/assets/:asset_id/candles',
+        what: 'Price candles.',
+        params: 'interval = 60 | 300 | 900 | 3600 | 14400 | 86400 (seconds); start, end (unix seconds; up to 1,500 candles); denominating_asset_id; volume_in_denominating_asset',
+        returns: '[{ network_id, asset_id, interval, denominating_asset_id, timestamp, open, high, low, close, volume, confidence }]',
+      },
+      { path: '/networks', what: 'Algorand mainnet, with the last round read.', returns: '[{ id, name, stage, block, network_block, blocks_behind, cache_updated_at, cache_seconds }]' },
+      { path: '/ping', what: 'Health check.', returns: '{}' },
     ],
   },
   {
@@ -162,6 +197,11 @@ export default function ApiDocsPage() {
             <section key={g.id} id={g.id} className="dc-sec">
               <h2>{g.title}</h2>
               <p>{g.intro}</p>
+              {g.base && (
+                <p>
+                  Base: <code className="api-inline">{g.base}</code>. More on the <Link href="/vestige#developers">Vestige page</Link>.
+                </p>
+              )}
               <div className="api-routes">
                 {g.routes.map((r) => (
                   <div key={r.path} className="api-route">

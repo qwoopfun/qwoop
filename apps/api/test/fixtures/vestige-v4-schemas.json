@@ -1,0 +1,551 @@
+{
+  "source": "api.vestigelabs.org/openapi.json, Vestige Labs API 4.0.0, downloaded 17 Dec 2026: only the response schemas the compatible routes answer with",
+  "schemas": {
+    "NetworkSerializer": {
+      "required": [
+        "id",
+        "name",
+        "stage",
+        "block",
+        "network_block",
+        "blocks_behind",
+        "cache_updated_at",
+        "cache_seconds"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "title": "Id"
+        },
+        "name": {
+          "type": "string",
+          "title": "Name"
+        },
+        "stage": {
+          "type": "string",
+          "title": "Stage"
+        },
+        "block": {
+          "type": "integer",
+          "title": "Block"
+        },
+        "network_block": {
+          "type": "integer",
+          "title": "Network Block"
+        },
+        "blocks_behind": {
+          "type": "integer",
+          "title": "Blocks Behind"
+        },
+        "cache_updated_at": {
+          "type": "integer",
+          "title": "Cache Updated At"
+        },
+        "cache_seconds": {
+          "type": "integer",
+          "title": "Cache Seconds"
+        }
+      }
+    },
+    "AssetSerializer": {
+      "required": [
+        "network_id",
+        "id",
+        "created_at",
+        "updated_at",
+        "name",
+        "ticker",
+        "decimals",
+        "creator",
+        "manager",
+        "reserve",
+        "clawback",
+        "freeze",
+        "url",
+        "total_supply"
+      ],
+      "properties": {
+        "network_id": {
+          "type": "integer",
+          "title": "Network Id"
+        },
+        "id": {
+          "type": "integer",
+          "title": "Id"
+        },
+        "created_at": {
+          "type": "integer",
+          "title": "Created At"
+        },
+        "updated_at": {
+          "type": "integer",
+          "title": "Updated At"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Name"
+        },
+        "ticker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ticker"
+        },
+        "decimals": {
+          "type": "integer",
+          "title": "Decimals"
+        },
+        "creator": {
+          "type": "string",
+          "title": "Creator"
+        },
+        "manager": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Manager"
+        },
+        "reserve": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reserve"
+        },
+        "clawback": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Clawback"
+        },
+        "freeze": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Freeze"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Url"
+        },
+        "total_supply": {
+          "type": "integer",
+          "title": "Total Supply"
+        }
+      }
+    },
+    "AssetDetailSerializer": {
+      "required": [
+        "rank",
+        "network_id",
+        "id",
+        "decimals",
+        "created_at",
+        "name",
+        "ticker",
+        "confidence",
+        "price",
+        "price1h",
+        "price1d",
+        "price7d",
+        "volume1h",
+        "volume1d",
+        "volume7d",
+        "swaps1h",
+        "swaps1d",
+        "swaps7d",
+        "views1h",
+        "views1d",
+        "total_lockup",
+        "total_supply",
+        "circulating_supply",
+        "burn_supply",
+        "burn_lockup",
+        "vault_supply",
+        "vault_lockup",
+        "market_cap",
+        "fully_diluted_market_cap",
+        "tvl",
+        "labels",
+        "image"
+      ],
+      "properties": {
+        "rank": {
+          "type": "integer",
+          "title": "Rank"
+        },
+        "network_id": {
+          "type": "integer",
+          "title": "Network Id"
+        },
+        "id": {
+          "type": "integer",
+          "title": "Id"
+        },
+        "decimals": {
+          "type": "integer",
+          "title": "Decimals"
+        },
+        "created_at": {
+          "type": "integer",
+          "title": "Created At"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Name"
+        },
+        "ticker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ticker"
+        },
+        "confidence": {
+          "type": "number",
+          "title": "Confidence"
+        },
+        "price": {
+          "type": "number",
+          "title": "Price"
+        },
+        "price1h": {
+          "type": "number",
+          "title": "Price1H"
+        },
+        "price1d": {
+          "type": "number",
+          "title": "Price1D"
+        },
+        "price7d": {
+          "type": "number",
+          "title": "Price7D"
+        },
+        "volume1h": {
+          "type": "number",
+          "title": "Volume1H"
+        },
+        "volume1d": {
+          "type": "number",
+          "title": "Volume1D"
+        },
+        "volume7d": {
+          "type": "number",
+          "title": "Volume7D"
+        },
+        "swaps1h": {
+          "type": "integer",
+          "title": "Swaps1H"
+        },
+        "swaps1d": {
+          "type": "integer",
+          "title": "Swaps1D"
+        },
+        "swaps7d": {
+          "type": "integer",
+          "title": "Swaps7D"
+        },
+        "views1h": {
+          "type": "integer",
+          "title": "Views1H"
+        },
+        "views1d": {
+          "type": "integer",
+          "title": "Views1D"
+        },
+        "total_lockup": {
+          "type": "number",
+          "title": "Total Lockup"
+        },
+        "total_supply": {
+          "type": "number",
+          "title": "Total Supply"
+        },
+        "circulating_supply": {
+          "type": "number",
+          "title": "Circulating Supply"
+        },
+        "burn_supply": {
+          "type": "number",
+          "title": "Burn Supply"
+        },
+        "burn_lockup": {
+          "type": "number",
+          "title": "Burn Lockup"
+        },
+        "vault_supply": {
+          "type": "number",
+          "title": "Vault Supply"
+        },
+        "vault_lockup": {
+          "type": "number",
+          "title": "Vault Lockup"
+        },
+        "market_cap": {
+          "type": "number",
+          "title": "Market Cap"
+        },
+        "fully_diluted_market_cap": {
+          "type": "number",
+          "title": "Fully Diluted Market Cap"
+        },
+        "tvl": {
+          "type": "number",
+          "title": "Tvl"
+        },
+        "labels": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array",
+          "title": "Labels"
+        },
+        "image": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Image"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "replies": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Replies"
+        },
+        "last_reply_at": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Last Reply At"
+        },
+        "bond_progress": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bond Progress"
+        }
+      }
+    },
+    "PaginatedResponse_AssetDetailSerializer_NoneType_": {
+      "required": [
+        "count",
+        "results",
+        "extra",
+        "limit",
+        "offset",
+        "order_by",
+        "order_dir"
+      ],
+      "properties": {
+        "count": {
+          "type": "integer",
+          "title": "Count"
+        },
+        "results": {
+          "items": {
+            "$ref": "#/components/schemas/AssetDetailSerializer"
+          },
+          "type": "array",
+          "title": "Results"
+        },
+        "extra": {
+          "type": "null",
+          "title": "Extra"
+        },
+        "limit": {
+          "type": "integer",
+          "title": "Limit"
+        },
+        "offset": {
+          "type": "integer",
+          "title": "Offset"
+        },
+        "order_by": {
+          "type": "string",
+          "title": "Order By"
+        },
+        "order_dir": {
+          "type": "string",
+          "title": "Order Dir"
+        }
+      }
+    },
+    "AssetPriceSerializer": {
+      "required": [
+        "network_id",
+        "asset_id",
+        "denominating_asset_id",
+        "price",
+        "confidence",
+        "total_lockup"
+      ],
+      "properties": {
+        "network_id": {
+          "type": "integer",
+          "title": "Network Id"
+        },
+        "asset_id": {
+          "type": "integer",
+          "title": "Asset Id"
+        },
+        "denominating_asset_id": {
+          "type": "integer",
+          "title": "Denominating Asset Id"
+        },
+        "price": {
+          "type": "number",
+          "title": "Price"
+        },
+        "confidence": {
+          "type": "number",
+          "title": "Confidence"
+        },
+        "total_lockup": {
+          "type": "number",
+          "title": "Total Lockup"
+        }
+      }
+    },
+    "AssetCandleSerializer": {
+      "required": [
+        "network_id",
+        "asset_id",
+        "interval",
+        "denominating_asset_id",
+        "timestamp",
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume",
+        "confidence"
+      ],
+      "properties": {
+        "network_id": {
+          "type": "integer",
+          "title": "Network Id"
+        },
+        "asset_id": {
+          "type": "integer",
+          "title": "Asset Id"
+        },
+        "interval": {
+          "type": "integer",
+          "title": "Interval"
+        },
+        "denominating_asset_id": {
+          "type": "integer",
+          "title": "Denominating Asset Id"
+        },
+        "timestamp": {
+          "type": "integer",
+          "title": "Timestamp"
+        },
+        "open": {
+          "type": "number",
+          "title": "Open"
+        },
+        "high": {
+          "type": "number",
+          "title": "High"
+        },
+        "low": {
+          "type": "number",
+          "title": "Low"
+        },
+        "close": {
+          "type": "number",
+          "title": "Close"
+        },
+        "volume": {
+          "type": "number",
+          "title": "Volume"
+        },
+        "confidence": {
+          "type": "number",
+          "title": "Confidence"
+        }
+      }
+    }
+  }
+}

@@ -5,7 +5,7 @@ import { decodeExact } from '../lib/exactTxn'
 import { type KnownApps, checkGroup, tinymanPool } from '../lib/guard'
 import { checkLockerGroup } from '../lib/lockerGuard'
 import { checkSignIn } from '../lib/signInGuard'
-import { MAX_PRICE_IMPACT_BPS, MIN_POOL_ALGO_MICRO, impactBps, pactQuote, tinymanQuote, venueProblem } from '../lib/txGuard'
+import { MAX_PRICE_IMPACT_BPS, MIN_POOL_ALGO_MICRO, impactBps, pactQuote, shownPriceProblem, tinymanQuote, venueProblem } from '../lib/txGuard'
 
 // mainnet ids (contracts/deploy/deployments/mainnet.json), so the Pact rules apply as on the live site
 const FACTORY = 3802288143n
@@ -75,8 +75,9 @@ describe('checkBuilt: a Terminal buy through a Pact pool someone made', () => {
   /**
    * checkBuilt on a mainnet build, with algod answering `pact` for the pool, `tm` (or 404) for the
    * token's Tinyman pool and `round` (or 404) as its last round. The group is valid for rounds 1-21.
+   * `extra`: more of the button's request (the price it showed, expectOut).
    */
-  async function run(pact: unknown, tm: unknown | null, algoIn = 1_000_000_000n, minOut = 1n, round: number | null = 10): Promise<string> {
+  async function run(pact: unknown, tm: unknown | null, algoIn = 1_000_000_000n, minOut = 1n, round: number | null = 10, extra: Record<string, unknown> = {}): Promise<string> {
     // the build's ids are read when the modules load: load them again under these
     vi.resetModules()
     vi.stubEnv('NEXT_PUBLIC_QWOOP_NETWORK', 'mainnet')
@@ -100,7 +101,7 @@ describe('checkBuilt: a Terminal buy through a Pact pool someone made', () => {
     ]
     algosdk.assignGroupID(txns)
     try {
-      await checkBuilt('marketBuy', { assetId: ASSET.toString(), algoIn: algoIn.toString(), slippageBps: 200 }, txns.map((t) => algosdk.encodeUnsignedTransaction(t)), [0, 1], me, ASSET)
+      await checkBuilt('marketBuy', { assetId: ASSET.toString(), algoIn: algoIn.toString(), slippageBps: 200, ...extra }, txns.map((t) => algosdk.encodeUnsignedTransaction(t)), [0, 1], me, ASSET)
       return 'passed'
     } catch (e) {
       return (e as Error).message
@@ -113,20 +114,44 @@ describe('checkBuilt: a Terminal buy through a Pact pool someone made', () => {
   it('refuses a deep Pact pool when the Tinyman pool pays more', async () => {
     expect(await run(pactApp(10_000_000_000n, 1_000_000_000n), tinymanApp(10_000_000_000n, 2_000_000_000n), 1_000_000n, 90_000n)).toMatch(/pays less/)
   })
-  it('passes a deep Pact pool with no Tinyman pool, and refuses there a minimum below the floor', async () => {
+  // the estimate the trade form shows for 1 ALGO on the pool below: ~98 700 tokens
+  const shown = { expectOut: '98700' }
+  it('passes a deep Pact pool with no Tinyman pool at the price shown, and refuses there a minimum below the floor', async () => {
     // 1 ALGO in, 0.99 to the pool: ~98 700 out; the floor is that less 2% slippage and 3%
-    expect(await run(pactApp(10_000_000_000n, 1_000_000_000n), null, 1_000_000n, 94_000n)).toBe('passed')
-    expect(await run(pactApp(10_000_000_000n, 1_000_000_000n), null, 1_000_000n, 1n)).toMatch(/minimum you would get back/)
+    expect(await run(pactApp(10_000_000_000n, 1_000_000_000n), null, 1_000_000n, 94_000n, 10, shown)).toBe('passed')
+    expect(await run(pactApp(10_000_000_000n, 1_000_000_000n), null, 1_000_000n, 1n, 10, shown)).toMatch(/minimum you would get back/)
   })
   it('passes a Pact trade when the Tinyman pool is bootstrapped but holds nothing (no reserve keys)', async () => {
     const empty = { 'app-local-state': { 'key-value': [{ key: btoa('asset_1_id'), value: { type: 2, uint: Number(ASSET) } }, { key: btoa('total_fee_share'), value: { type: 2, uint: 30 } }] } }
-    expect(await run(pactApp(10_000_000_000n, 1_000_000_000n), empty, 1_000_000n, 94_000n)).toBe('passed')
+    expect(await run(pactApp(10_000_000_000n, 1_000_000_000n), empty, 1_000_000n, 94_000n, 10, shown)).toBe('passed')
   })
   it("checks the group's validity window against the round it reads itself, and refuses when it cannot read one", async () => {
     const deep = pactApp(10_000_000_000n, 1_000_000_000n)
-    expect(await run(deep, null, 1_000_000n, 94_000n, 25)).toMatch(/already expired/)
-    expect(await run(deep, null, 1_000_000n, 94_000n, 0)).toMatch(/current round could not be read/)
-    expect(await run(deep, null, 1_000_000n, 94_000n, null)).toMatch(/current round could not be read/)
+    expect(await run(deep, null, 1_000_000n, 94_000n, 25, shown)).toMatch(/already expired/)
+    expect(await run(deep, null, 1_000_000n, 94_000n, 0, shown)).toMatch(/current round could not be read/)
+    expect(await run(deep, null, 1_000_000n, 94_000n, null, shown)).toMatch(/current round could not be read/)
+  })
+
+  // Neon review 17 Dec, #3: a compromised API routing a Terminal buy into one rigged Pact pool
+  it('refuses a deep Pact pool priced far worse than the price shown when no Tinyman pool can price the token', async () => {
+    // 10,000 ALGO and a price 100x worse than shown: deep, barely moved by 1 ALGO, so the floor and impact cap let it through
+    expect(await run(pactApp(10_000_000_000n, 10_000_000n), null, 1_000_000n, 1n, 10, shown)).toMatch(/less than the price shown/)
+    // the old hole: a thin Tinyman pool (10 ALGO) priced as badly is no reference at all
+    expect(await run(pactApp(10_000_000_000n, 10_000_000n), tinymanApp(10_000_000n, 10_000n), 1_000_000n, 1n, 10, shown)).toMatch(/less than the price shown/)
+  })
+  it('refuses a Pact trade with no deep Tinyman pool when the page sent no price', async () => {
+    expect(await run(pactApp(10_000_000_000n, 1_000_000_000n), null, 1_000_000n, 94_000n)).toMatch(/sent no price/)
+    expect(await run(pactApp(10_000_000_000n, 1_000_000_000n), null, 1_000_000n, 94_000n, 10, { expectOut: '0' })).toMatch(/sent no price/)
+  })
+  it('holds a Pact pool to a deep Tinyman pool, with or without a price shown', async () => {
+    expect(await run(pactApp(10_000_000_000n, 1_000_000_000n), tinymanApp(10_000_000_000n, 1_000_000_000n), 1_000_000n, 94_000n)).toBe('passed')
+  })
+  it('shownPriceProblem: the net output within the slippage of the price shown, slippage capped at 50%', () => {
+    expect(shownPriceProblem(980n, 1_000n, 200)).toBeNull()
+    expect(shownPriceProblem(979n, 1_000n, 200)).toMatch(/less than the price shown/)
+    expect(shownPriceProblem(400n, 1_000n, 9_000)).toMatch(/less than the price shown/)
+    expect(shownPriceProblem(500n, 1_000n, 9_000)).toBeNull()
+    expect(shownPriceProblem(1n, undefined, 200)).toMatch(/sent no price/)
   })
   it('quotes Pact and Tinyman the same way for the same reserves and fee', () => {
     const r = { reserveAlgo: 10_000_000_000n, reserveAsset: 1_000_000_000n }
@@ -190,3 +215,41 @@ describe('access lists and old factories', () => {
   })
 })
 
+
+describe("a graduated launch's pool trade: the Terminal's floor and price-impact cap (Neon review 17 Dec, #3)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+    vi.resetModules()
+  })
+  /** intentFor on a mainnet build for a launch whose curve box says graduated, its Tinyman pool answering `tm`. */
+  async function graduatedBuy(tm: unknown, algoIn: bigint): Promise<string> {
+    vi.resetModules()
+    vi.stubEnv('NEXT_PUBLIC_QWOOP_NETWORK', 'mainnet')
+    vi.stubEnv('NEXT_PUBLIC_QWOOP_FACTORY_APP_IDS', FACTORY.toString())
+    vi.stubEnv('NEXT_PUBLIC_QWOOP_TINYMAN_APP_ID', TINYMAN.toString())
+    const box = new Uint8Array(171)
+    box.set(algosdk.bigIntToBytes(ASSET, 8), 0)
+    box.set(algosdk.decodeAddress(me).publicKey, 8)
+    box[48] = 0x80
+    box[170] = 0x80
+    const tmAddr = tinymanPool(TINYMAN, ASSET)
+    vi.stubGlobal('fetch', async (url: string) => {
+      const u = String(url)
+      if (u.includes('/box?name=')) return new Response(JSON.stringify({ name: '', value: btoa(String.fromCharCode(...box)) }), { status: 200 })
+      if (u.includes(`/v2/accounts/${tmAddr}/applications/${TINYMAN}`)) return new Response(JSON.stringify(tm), { status: 200 })
+      return new Response('{}', { status: 404 })
+    })
+    const { intentFor } = await import('../lib/txGuard')
+    try {
+      return (await intentFor('buy', { factoryAppId: FACTORY.toString(), launchId: '5', algoIn: algoIn.toString(), slippageBps: 200 }, ASSET, [])).kind
+    } catch (e) {
+      return (e as Error).message
+    }
+  }
+  it('refuses a pool under 50 ALGO and a buy that moves the price past the cap; passes an honest one', async () => {
+    expect(await graduatedBuy(tinymanApp(40_000_000n, 1_000_000_000n), 1_000_000n)).toMatch(/less than 50 ALGO/)
+    expect(await graduatedBuy(tinymanApp(100_000_000n, 1_000_000_000n), 200_000_000n)).toMatch(/move the pool's price/)
+    expect(await graduatedBuy(tinymanApp(10_000_000_000n, 1_000_000_000n), 1_000_000n)).toBe('poolBuy')
+  })
+})

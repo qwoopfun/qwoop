@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { QwoopDb } from '@qwoop/db'
 import { DEFAULT_IPFS_GATEWAYS, fetchGateway, isCid, readCapped } from '@qwoop/market'
 import { sql } from 'kysely'
-import sharp from 'sharp'
+import sharp, { type Metadata } from 'sharp'
 import { notHiddenSql } from './moderation.js'
 
 /**
@@ -30,8 +30,14 @@ export function sniffImage(b: Uint8Array): ImageKind | null {
 }
 
 export const MAX_UPLOAD_BYTES = 2_000_000
-/** A still image (a phone photo is 12 to 48 MP), as for the thumbnail. */
+/** A still image a gateway serves for a launch's thumbnail (a phone photo is 12 to 48 MP). */
 export const MAX_FRAME_PIXELS = 40_000_000
+/**
+ * A still image that is uploaded and pinned: 20 M pixels (5000 x 4000), the same budget as all frames
+ * of an animation (MAX_ANIMATION_PIXELS). It is a token logo, a banner or an avatar; a 2 MB file of
+ * more pixels is a compressed flat area that would cost ~80 MB and more to decode.
+ */
+export const MAX_STILL_PIXELS = 20_000_000
 /**
  * One frame of an animated GIF or WebP that is pinned: 1024 x 1024. An animation is a token logo
  * or an avatar, shown at 256 px at most; a bigger one only costs memory while it is decoded.
@@ -119,9 +125,9 @@ export async function pngCopy(key: string, thumb: Buffer): Promise<Buffer> {
 }
 
 /** The 256 x 256 WebP copy (first frame of an animation), or an error when the bytes do not decode as an image. */
-export function makeThumb(bytes: Uint8Array): Promise<Buffer> {
+export function makeThumb(bytes: Uint8Array, maxPixels: number = MAX_FRAME_PIXELS): Promise<Buffer> {
   return oneDecode(() =>
-    sharp(bytes, { limitInputPixels: MAX_FRAME_PIXELS, animated: false })
+    sharp(bytes, { limitInputPixels: maxPixels, animated: false })
       .rotate()
       .resize(THUMB, THUMB, { fit: 'cover' })
       .webp({ quality: 82 })
@@ -172,18 +178,35 @@ export function cleanImage(bytes: Uint8Array, kind: ImageKind): Promise<Buffer> 
 }
 let cleanSlot: Promise<void> = Promise.resolve()
 
-async function cleanOne(bytes: Uint8Array, kind: ImageKind): Promise<Buffer> {
+/**
+ * The pixels of an image that is uploaded, from its header only (nothing is decoded): a still image
+ * up to MAX_STILL_PIXELS; an animation up to MAX_ANIMATED_FRAME_PIXELS a frame, MAX_FRAMES frames and
+ * MAX_ANIMATION_PIXELS over all frames. Throws ImageError('too_large') past them, so an upload is
+ * refused before its thumbnail or its clean copy is decoded. Returns all frames' pixels together.
+ */
+export async function uploadPixels(bytes: Uint8Array, kind: ImageKind): Promise<number> {
   const animated = kind === 'gif' || kind === 'webp'
   // sharp's limitInputPixels counts every frame of an animation, so the limits are checked here per
-  // frame, in frames and in all frames together (the header only: nothing is decoded yet)
-  const meta = await sharp(bytes, { limitInputPixels: false, animated }).metadata()
+  // frame, in frames and in all frames together
+  let meta: Metadata
+  try {
+    meta = await sharp(bytes, { limitInputPixels: false, animated }).metadata()
+  } catch {
+    throw new ImageError('not_an_image', 'the file does not open as an image')
+  }
   const frame = (meta.width ?? 0) * (meta.pageHeight ?? meta.height ?? 0)
   const pages = animated ? Math.max(1, meta.pages ?? 1) : 1
-  if (frame > MAX_FRAME_PIXELS) throw new ImageError('too_large', `images up to ${MAX_FRAME_PIXELS / 1_000_000} megapixels`)
+  if (pages === 1 && frame > MAX_STILL_PIXELS) throw new ImageError('too_large', `images up to ${MAX_STILL_PIXELS / 1_000_000} megapixels`)
   if (pages > 1 && frame > MAX_ANIMATED_FRAME_PIXELS) throw new ImageError('too_large', 'animations up to 1024 x 1024 pixels')
   if (pages > MAX_FRAMES) throw new ImageError('too_large', `too many frames: animations up to ${MAX_FRAMES} frames`)
-  if (frame * pages > MAX_ANIMATION_PIXELS) throw new ImageError('too_large', `animation too large: up to ${MAX_ANIMATION_PIXELS / 1_000_000} megapixels over all frames`)
-  const img = sharp(bytes, { limitInputPixels: Math.max(1, frame * pages), animated })
+  if (pages > 1 && frame * pages > MAX_ANIMATION_PIXELS) throw new ImageError('too_large', `animation too large: up to ${MAX_ANIMATION_PIXELS / 1_000_000} megapixels over all frames`)
+  return frame * pages
+}
+
+async function cleanOne(bytes: Uint8Array, kind: ImageKind): Promise<Buffer> {
+  const animated = kind === 'gif' || kind === 'webp'
+  const pixels = await uploadPixels(bytes, kind)
+  const img = sharp(bytes, { limitInputPixels: Math.max(1, pixels), animated })
   return (kind === 'jpeg' ? img.rotate() : img).toFormat(kind).toBuffer()
 }
 
@@ -298,10 +321,12 @@ export class ImageService {
     if (bytes.length > MAX_UPLOAD_BYTES) throw new ImageError('too_large', `images up to ${MAX_UPLOAD_BYTES / 1_000_000} MB`)
     const kind = sniffImage(bytes)
     if (kind === null) throw new ImageError('not_an_image', 'PNG, JPEG, GIF or WebP only')
+    // the pixel limits first, from the header: nothing is decoded for an image past them
+    await uploadPixels(bytes, kind)
     let thumb: Buffer
     let clean: Buffer
     try {
-      thumb = await makeThumb(bytes)
+      thumb = await makeThumb(bytes, MAX_STILL_PIXELS)
       clean = await cleanImage(bytes, kind)
     } catch (e) {
       if (e instanceof ImageError || e instanceof DecodeBusy) throw e

@@ -59,8 +59,13 @@ export function OgWordmark({ width, color = '#fff' }: { width: number; color?: s
   )
 }
 
-/** The site's own card: the brand blue with the dot grid, the headline and the wordmark. */
-export function SiteCard() {
+/** The site's own card: the brand blue with the dot grid, the headline and the wordmark. A page can change the words. */
+export function SiteCard({
+  kicker = 'BUILT ON ALGORAND',
+  title = 'Trade any Algorand token.',
+  accent = 'Launch your own.',
+  foot = 'Fair launches · liquidity locked forever · open source',
+}: { kicker?: string; title?: string; accent?: string; foot?: string } = {}) {
   return (
     <div style={{ width: '100%', height: '100%', display: 'flex', background: C.bg, padding: 28, fontFamily: 'Nunito' }}>
       <div
@@ -78,14 +83,14 @@ export function SiteCard() {
         }}
       >
         <div style={{ display: 'flex', flexDirection: 'column' }}>
-          <div style={{ fontSize: 26, fontWeight: 900, letterSpacing: 3, color: 'rgba(255,255,255,0.75)' }}>BUILT ON ALGORAND</div>
+          <div style={{ fontSize: 26, fontWeight: 900, letterSpacing: 3, color: 'rgba(255,255,255,0.75)' }}>{kicker}</div>
           <div style={{ display: 'flex', flexDirection: 'column', marginTop: 22, fontSize: 76, fontWeight: 900, lineHeight: 1.05, letterSpacing: -2.5 }}>
-            <span>Trade any Algorand token.</span>
-            <span style={{ color: C.up }}>Launch your own.</span>
+            <span>{title}</span>
+            <span style={{ color: C.up }}>{accent}</span>
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', fontSize: 28, fontWeight: 700, color: 'rgba(255,255,255,0.85)' }}>Fair launches · liquidity locked forever · open source</div>
+          <div style={{ display: 'flex', fontSize: 28, fontWeight: 700, color: 'rgba(255,255,255,0.85)' }}>{foot}</div>
           <OgWordmark width={250} />
         </div>
       </div>

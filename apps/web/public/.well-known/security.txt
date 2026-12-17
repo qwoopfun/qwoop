@@ -1,0 +1,6 @@
+Contact: https://github.com/qwoopfun/qwoop/security/advisories/new
+Contact: https://x.com/qwoopfun
+Expires: 2027-12-17T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://qwoop.fun/.well-known/security.txt
+Policy: https://github.com/qwoopfun/qwoop/blob/main/SECURITY.md

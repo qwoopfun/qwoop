@@ -11,7 +11,8 @@ import './profile.css'
 type Params = { params: Promise<{ address: string }> }
 
 /** A real Algorand address: 58 base32 characters with a valid checksum. */
-const valid = (a: string) => /^[A-Z2-7]{58}$/.test(a) && algosdk.isValidAddress(a)
+// the canonical spelling only: the 3 other spellings of the same account (GHSA-fqqf) are not profiles
+const valid = (a: string) => /^[A-Z2-7]{58}$/.test(a) && algosdk.isValidAddress(a) && algosdk.encodeAddress(algosdk.decodeAddress(a).publicKey) === a
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const address = (await params).address

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_MARKET_QUERY, estimateBuy, estimateSell, explorer, fromBase, marketApiQuery, marketHref, parseMarketQuery, poolBuyInput, poolSellNet, priceImpactBps, tinymanOut, toBase, tokenLabel, tokenWarnings, usdChangeBps } from '../lib/market'
+import { DEFAULT_MARKET_QUERY, estimateBuy, estimateSell, explorer, fromBase, marketApiQuery, marketHref, parseMarketQuery, poolBuyInput, poolSellNet, priceImpactBps, tinymanOut, toBase, tokenLabel, tokenWarnings, usdChangeBps, watchlistApiQuery } from '../lib/market'
 import { activeEntry } from '../lib/nav'
 
 const from = (o: Record<string, string>) => (k: string) => o[k] ?? null
@@ -21,6 +21,13 @@ describe('the market list state in the URL', () => {
 
   it('asks the API for the same list', () => {
     expect(marketApiQuery({ sort: 'new', kind: 'memes', q: 'cat', min: 0, cur: 'usd' })).toBe('sort=new&kind=memes&minLiquidity=0&limit=100&q=cat')
+  })
+
+  it('keeps the watchlist in the URL and asks for the saved IDs at any pool size', () => {
+    const q = parseMarketQuery(from({ kind: 'watchlist', sort: 'volume' }))
+    expect(q.kind).toBe('watchlist')
+    expect(marketHref(q)).toBe('/market?sort=volume&kind=watchlist')
+    expect(watchlistApiQuery({ ...q, q: 'koi', min: 1000 }, ['31566704', '502'])).toBe('sort=volume&kind=all&minLiquidity=0&limit=200&ids=31566704%2C502&q=koi')
   })
 })
 
@@ -94,6 +101,7 @@ describe('what a token page shows', () => {
   it('lights the Market entry of the menu on both market pages', () => {
     expect(activeEntry('/market', '')).toBe('market')
     expect(activeEntry('/m/31566704', '')).toBe('market')
+    expect(activeEntry('/vestige', '')).toBe('market')
     expect(activeEntry('/me', '')).toBe('me')
   })
 })

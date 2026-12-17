@@ -250,6 +250,17 @@ describe('who can do what', () => {
     expect(await denied('anon', `select * from qwoop.token_links`)).toMatch(/permission denied/)
   })
 
+  it('lets the API keep the Terminal watchlist (any asset, once per wallet), and keeps the indexer out', async () => {
+    const setup = `insert into qwoop.accounts (address) values ('${TRADER}');`
+    expect(await denied('qwoop_api', `${setup} insert into qwoop.market_watchlist (address, asset_id) values ('${TRADER}', 31566704)`)).toBe('allowed')
+    expect(await denied('qwoop_api', `${setup} insert into qwoop.market_watchlist (address, asset_id) values ('${TRADER}', 0)`)).toMatch(/check constraint/)
+    expect(await denied('qwoop_api', `${setup} insert into qwoop.market_watchlist (address, asset_id) values ('${TRADER}', 5), ('${TRADER}', 5)`)).toMatch(/duplicate key/)
+    // a wallet that never signed in has no account row
+    expect(await denied('qwoop_api', `insert into qwoop.market_watchlist (address, asset_id) values ('${CREATOR}', 5)`)).toMatch(/foreign key/)
+    expect(await denied('qwoop_indexer', `select * from qwoop.market_watchlist`)).toMatch(/permission denied/)
+    expect(await denied('anon', `select * from qwoop.market_watchlist`)).toMatch(/permission denied/)
+  })
+
   it('keeps the sponsor ledger to known keys: ALL, an address, or a hashed IP', async () => {
     const day = `'2026-12-04'`
     expect(await denied('qwoop_api', `insert into qwoop.sponsor_ledger (address, day) values ('IP:${'a'.repeat(64)}', ${day})`)).toBe('allowed')

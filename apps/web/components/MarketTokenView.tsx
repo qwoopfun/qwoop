@@ -501,10 +501,12 @@ function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: str
   const submit = async () => {
     if (!activeAddress) return openWallet()
     if (inBase === 0n || over || unknown || paused !== null) return
+    // expectOut: the estimate on screen, which the browser's guard holds a Pact-only trade to (lib/txGuard.ts)
+    const expectOut = (est?.out ?? 0n).toString()
     const r =
       side === 'buy'
-        ? await tx.run('marketBuy', { assetId: t.assetId, algoIn: inBase.toString(), slippageBps, falcon }, t.assetId)
-        : await tx.run('marketSell', { assetId: t.assetId, tokensIn: inBase.toString(), slippageBps, falcon }, t.assetId)
+        ? await tx.run('marketBuy', { assetId: t.assetId, algoIn: inBase.toString(), slippageBps, expectOut, falcon }, t.assetId)
+        : await tx.run('marketSell', { assetId: t.assetId, tokensIn: inBase.toString(), slippageBps, expectOut, falcon }, t.assetId)
     if (r) {
       void loadBalance()
       reloadAlgo()

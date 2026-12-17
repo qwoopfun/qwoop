@@ -8,19 +8,17 @@ Please **do not open a public issue**. Use GitHub's private vulnerability report
 
 Tell us what you found, how to reproduce it, and what an attacker could do with it. We reply as fast as we can and credit you publicly if you want.
 
-## Bounty
+## Recognition
 
-We pay for private reports of vulnerabilities in the contracts and the services in scope below, from the treasury, in ALGO or USDC:
+Every valid private report gets public credit in the published advisory, if you want it. A reward for a report is at the team's discretion, when the treasury allows it; there is no fixed amount and no guaranteed payment. Any reward we pay is announced with its transaction, like every other payment from the treasury.
 
-| Severity | What it means | Reward, up to |
-|---|---|---|
-| Critical | funds can be stolen or locked for good (curves, LP, buyback, rewards, user balances) | 5,000 USD, or 10% of the funds at risk if that is less |
-| High | funds can be locked for a while, a payout can be skewed, or the API can be made to build a harmful transaction | 1,000 USD |
-| Medium and low | everything else with a real impact | a public thank-you, and a reward at our discretion |
+What we look at most closely:
 
-Every bounty we pay is announced with its transaction, like every other payment from the treasury.
-
-The critical cap goes up as the factory holds more liquidity; the current figure is always the one on this page.
+| Severity | What it means |
+|---|---|
+| Critical | funds can be stolen or locked for good (curves, LP, buyback, rewards, user balances) |
+| High | funds can be locked for a while, a payout can be skewed, or the API can be made to build a harmful transaction |
+| Medium and low | everything else with a real impact |
 
 To qualify: report privately first, include a working proof (on LocalNet or testnet, never against mainnet funds), give us time to protect users before anything goes public, and don't take or keep any funds. Duplicates go to the first report. Issues already listed in this repository, problems in Algorand itself or in third-party apps (Tinyman, wallets, Nodely), phishing, and denial of service by volume are out of scope.
 
@@ -52,7 +50,7 @@ None of these can take user funds. They are listed so you can check that claim.
 | Deployer | create the apps; point the buyback at the $QWOOP launch once (`setToken`) | anything after that: it has no other power |
 | Treasury | receive its fixed share of platform fees; act as rewards guardian and node operator by default | change the share, touch curves, LP or user balances |
 | Node operator | register the factory's participation keys (consensus) | move ALGO or tokens |
-| Rewards poster | post a weekly cashback root, which goes live only after 48 h | post a total larger than the rewards app holds; skip the 48 h |
+| Rewards poster | post a weekly cashback root, which goes live only after 48 h; on rewards app 1 (3802288052, live), also send part of the unallocated ALGO to the buyback at once with the post (`toBuyback`, no 48 h wait: GHSA-xpm4) | post a total larger than the rewards app holds; make a root claimable before its 48 h; send ALGO anywhere but the buyback. Rewards v2 holds `toBuyback` with its root, so it waits the same 48 h |
 | Rewards guardian | cancel a pending root; retire the poster for good | post roots or move funds |
 | Keeper | call the permissionless methods (settle, graduate, poke, sweep) on time | anything a stranger could not also do |
 | Fee sponsor (API) | pay the network fee of groups the API built itself, within daily caps | sign for users; it only signs its own fee transaction |

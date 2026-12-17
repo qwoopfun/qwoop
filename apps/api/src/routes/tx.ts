@@ -3,7 +3,7 @@ import { type AlgorandClient, microAlgo, populateAppCallResources } from '@algor
 import type { AppClient } from '@algorandfoundation/algokit-utils/types/app-client'
 import rewardsSpec from '@qwoop/contracts/artifacts/qwoop_rewards/QwoopRewards.arc56.json' with { type: 'json' }
 import rewardsV2Spec from '@qwoop/contracts/artifacts/qwoop_rewards_v2/QwoopRewardsV2.arc56.json' with { type: 'json' }
-import { currentFactory } from '@qwoop/db'
+import { type QwoopDb, currentFactory } from '@qwoop/db'
 import { PACT_MAINNET, PACT_SWAP_SELECTOR, type PactPool, TINYMAN_DEFAULT_FEE_BPS, decodeTinymanPoolState, pactPoolOf, pactSwapOut, parseThesis, poolProgram, textProblem, thesisNote, type ThesisKind, tinymanSwapOut, windowClaimHold } from '@qwoop/market'
 import { sql } from 'kysely'
 import { MAINNET_GENESIS_HASH } from '../startup.js'
@@ -139,6 +139,15 @@ export function signedAsBuilt(stxn: algosdk.SignedTransaction, built: Uint8Array
 }
 
 /**
+ * The id the main transaction lands under: the one the wallet signed. A Falcon wallet's own fee raise
+ * (signedAsBuilt) changes the id of what was built, and the route waits for, settles and reports the
+ * landed one, so it must not follow the built id (Neon review 17 Dec, #10).
+ */
+export function sentTxid(built: algosdk.Transaction, signed: algosdk.SignedTransaction | undefined): string {
+  return (signed?.txn ?? built).txID()
+}
+
+/**
  * The checks on one signed transaction of a kept group, past the byte-for-byte match: a signature
  * is there (ed25519, multisig, logicsig, or a Falcon pqsig, native or in a logicsig), and the
  * Falcon surcharge the quote counted matches the signature. Null when it passes.
@@ -154,10 +163,6 @@ export function checkSignature(stxn: algosdk.SignedTransaction, q: { falcon: boo
   return null
 }
 
-/**
- * The ALGO a pool sell's Terminal fee is taken on: its minimum ALGO out, and never less than the
- * output at the widest slippage allowed, so a client cannot shrink the fee with a tiny minOut.
- */
 /** The token a swap group trades: the first asset it transfers or opts into, else the first non-ALGO asset a call names. */
 export function tradedAsset(txns: readonly algosdk.Transaction[]): bigint | null {
   for (const t of txns) if (t.assetTransfer !== undefined && t.assetTransfer.assetIndex > 0n) return t.assetTransfer.assetIndex
@@ -165,9 +170,14 @@ export function tradedAsset(txns: readonly algosdk.Transaction[]): bigint | null
   return null
 }
 
+/**
+ * The ALGO a pool sell's Terminal fee is taken on: the output the simulation of this very sell gave
+ * (the second pass is built from it), so the fee is 1% of the trade whatever slippage the client asks.
+ * It used to be the minimum ALGO out, which a 50% slippage halved, and the fee with it (API review of
+ * 17 Dec, #2). Before the output is known (the first pass) the minimum out, which is 0 there.
+ */
 export function sellFeeBase(minOut: bigint, out: bigint | null): bigint {
-  const floor = out !== null && out > 0n ? (out * (10_000n - SLIPPAGE_CAP_BPS)) / 10_000n : 0n
-  return minOut > floor ? minOut : floor
+  return out !== null && out > 0n ? out : minOut
 }
 
 /** Whether a client's own minOut is below the widest slippage allowed on the expected output. */
@@ -348,7 +358,7 @@ interface Plan {
   claim?: bigint
   /** Whether the result is an output that slippage protects. */
   slippage: boolean
-  /** A sell through a Tinyman pool: its Terminal fee and its sponsoring go by the minimum ALGO out. */
+  /** A sell through a pool: its sponsoring goes by the minimum ALGO out, its Terminal fee by the simulated output (sellFeeBase). */
   poolSell?: boolean
   /** Reads the expected output from the simulation of the main transaction. */
   output: (r: algosdk.modelsv2.PendingTransactionResponse) => bigint | null
@@ -649,26 +659,30 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       const state = (p.globalState ?? []).map((kv) => ({ key: Buffer.from(kv.key).toString(), ...(kv.value.type === 2 ? { uint: BigInt(kv.value.uint) } : {}) }))
       const r = pactPoolOf(app, p.creator.toString(), state, pact)
       return 'pool' in r ? r.pool : null
-    } catch {
-      return null
+    } catch (e) {
+      // a pool app that is gone is not a venue; any other node error fails the quote, so a pool
+      // that could not be read is never silently left out of the comparison
+      if (isNotFound(e)) return null
+      throw e
     }
   }
 
   /**
-   * The token's Pact pools the Terminal has seen trade (market_pools, up to 3), each read again on
-   * chain: the order in the table is only where to look, the reserves used are the ones read now.
+   * The token's Pact pools the Terminal has seen trade (market_pools), ALL of them, each read again
+   * on chain: the reserves used are the ones read now. None is left out by its size, so a pool
+   * someone opens (with a lot of ALGO or a bad price) cannot push the real one out of bestVenue.
+   * Past MAX_PACT_POOLS the Terminal leaves Pact out for this token and trades on its canonical
+   * Tinyman v2 pool only (or refuses when there is none).
    */
   async function pactPoolsFor(asset: bigint): Promise<PactPool[]> {
     if (pact === null) return []
-    const r = await sql<{ app_id: bigint }>`
-      select app_id from qwoop.market_pools where asset_id = ${asset} and amm = 'pact'
-      order by coalesce(reserve_algo, 0) desc limit 3`.execute(db)
-    const out: PactPool[] = []
-    for (const { app_id } of r.rows) {
-      const p = await pactPoolNow(BigInt(app_id))
-      if (p !== null && p.asset === asset && p.reserveAlgo > 0n && p.reserveAsset > 0n) out.push(p)
+    const ids = await pactPoolIds(db, asset)
+    if (ids === null) {
+      app.log.warn({ asset: asset.toString() }, `more than ${MAX_PACT_POOLS} Pact pools: Pact left out of this token's venue`)
+      return []
     }
-    return out
+    const pools = await Promise.all(ids.map((id) => pactPoolNow(id)))
+    return pools.filter((p): p is PactPool => p !== null && p.asset === asset && p.reserveAlgo > 0n && p.reserveAsset > 0n)
   }
 
   /**
@@ -709,8 +723,8 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
   /**
    * A swap on the token's Tinyman v2 pool: [opt-in,] payment or transfer to the pool, the swap
    * (fixed input, minimum output), then the Terminal fee, then the sponsor's carrier. A buy pays the
-   * fee out of the ALGO given (the pool gets the rest); a sell pays it on the minimum ALGO out, from
-   * the ALGO the swap has just paid, so it never takes more than its share of what arrives. Out of
+   * fee out of the ALGO given (the pool gets the rest); a sell pays it on the ALGO out the simulation
+   * gave, from the ALGO the swap has just paid (at least half of that: minOutTooLow). Out of
    * that fee, the trader's referrers get their shares right after it (src/referrals.ts).
    *
    * With `pactPool`, the same group on Pact V2: the deposit goes to Pact's vault (`pool` is then the
@@ -771,8 +785,8 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
           ...fee(mainFee),
         })
       // always there when the fee is on, so both passes have the same transactions (a sell's fee is
-      // 0 in the first pass, before the minimum output is known); a sell's fee is on its minimum
-      // ALGO out, never on less than the output at the widest slippage allowed
+      // 0 in the first pass, before the output is known); a sell's fee is on the ALGO out the first
+      // pass simulated, not on the minimum out: a wide slippage must not shrink it (sellFeeBase)
       const terminalFee = side === 'buy' ? buyFee : (sellFeeBase(minOut, out ?? null) * terminalFeeBps) / 10_000n
       const split = splitTerminalFee(terminalFee, { refLevels: refs.map((x) => x.level), author: call !== null, treasury: treasuryTo !== null })
       const shares = refs.map((x, i) => ({ ...x, amount: split.refs[i]! }))
@@ -1015,6 +1029,7 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
     if (body.signed.length !== q.userIdx.length) return fail(reply, 400, 'signed_count_mismatch')
 
     const blobs: Uint8Array[] = new Array(q.txns.length)
+    let mainSigned: algosdk.SignedTransaction | undefined
     for (let k = 0; k < q.userIdx.length; k++) {
       const i = q.userIdx[k]!
       let stxn: algosdk.SignedTransaction
@@ -1029,6 +1044,7 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       const bad = checkSignature(stxn, q, ownRaise)
       if (bad !== null) return fail(reply, bad.status, bad.error, bad.message)
       blobs[i] = algosdk.encodeMsgpack(stxn)
+      if (i === q.mainIdx) mainSigned = stxn
     }
     // one use per quote, even under two concurrent submits
     if (!quotes.delete(q.id)) return fail(reply, 410, 'quote_expired')
@@ -1049,7 +1065,8 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       }
     }
 
-    const txid = q.txns[q.mainIdx]!.txID()
+    // the id of what was signed and sent: a Falcon wallet may have raised a lone transaction's fee
+    const txid = sentTxid(q.txns[q.mainIdx]!, mainSigned)
     try {
       await algod.sendRawTransaction(blobs).do()
     } catch (e) {
@@ -1169,7 +1186,7 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
     // one min fee per transaction, inner ones included, plus one for the opcode budget moving a little
     const feeFor = (outer: number) => minFee * BigInt(outer + inner + 1 + (falcon ? 2 * userCount : 0))
 
-    // a pool sell's Terminal fee is taken on its minimum ALGO out: a minOut far under the output would shrink it
+    // a pool sell pays its Terminal fee out of the ALGO the swap brings: a minOut far under the output is refused
     if (p.poolSell === true && minOutTooLow(explicitMin, out)) return fail(reply, 422, 'min_out_too_low', 'The minimum you would get back is more than 50% under the expected amount. Raise it, or leave it out.')
     const minOut = p.slippage ? (explicitMin ?? (out !== null ? (out * (10_000n - slippageBps)) / 10_000n : 0n)) : 0n
     if (p.slippage && minOut === 0n) return fail(reply, 422, 'amount_too_small', 'This amount buys nothing after fees.')
@@ -1258,6 +1275,22 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       ...(built.callAuthor !== undefined ? { callAuthor: built.callAuthor, callAuthorMicro: built.callAuthorFee ?? 0n } : {}),
     }
   }
+}
+
+/** The most Pact pools of one token the Terminal reads on chain before a trade (each is one node call). */
+export const MAX_PACT_POOLS = 16
+
+/**
+ * The app ids of every Pact pool of this token the Terminal has seen (market_pools), in a fixed
+ * order that nothing about a pool (its size, its price) can change; null when there are more than
+ * MAX_PACT_POOLS, so the caller leaves Pact out instead of picking some of them.
+ */
+export async function pactPoolIds(db: QwoopDb, asset: bigint): Promise<bigint[] | null> {
+  const r = await sql<{ app_id: bigint | string }>`
+    select distinct app_id from qwoop.market_pools where asset_id = ${asset} and amm = 'pact'
+    order by app_id limit ${MAX_PACT_POOLS + 1}`.execute(db)
+  if (r.rows.length > MAX_PACT_POOLS) return null
+  return r.rows.map((x) => BigInt(x.app_id))
 }
 
 /** The least ALGO a Terminal pool must hold to be traded on (the browser's guard has the same floor). */

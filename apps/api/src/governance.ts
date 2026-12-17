@@ -17,6 +17,7 @@ import {
   textProblem,
 } from '@qwoop/market'
 import algosdk from 'algosdk'
+import { isCanonicalAddress } from './schemas.js'
 import { type Kysely, sql } from 'kysely'
 import { z } from 'zod'
 import { cleanBody } from './routes/calls.js'
@@ -86,7 +87,7 @@ export function parseGovTeam(raw: string | undefined): string[] {
     .split(',')
     .map((a) => a.trim())
     .filter((a) => a !== '')
-  for (const a of list) if (!algosdk.isValidAddress(a)) throw new Error(`QWOOP_GOV_TEAM: "${a}" is not an Algorand address`)
+  for (const a of list) if (!isCanonicalAddress(a)) throw new Error(`QWOOP_GOV_TEAM: "${a}" is not an Algorand address`)
   return [...new Set(list)]
 }
 

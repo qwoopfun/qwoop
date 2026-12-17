@@ -19,8 +19,8 @@ export { GroupRefused } from './refused'
  *   - pay or send assets only to the account itself (opt-ins), to those apps' addresses, or to the
  *     pool account a Tinyman call in the same group names;
  *   - pay the Terminal fee (to QwoopBuyback or to the treasury it pays) only next to a Tinyman swap,
- *     and at most 1% of the swap: of the ALGO paid to the pool on a buy, of the swap's minimum ALGO
- *     out on a sell;
+ *     and at most 1% of the swap: of the ALGO paid to the pool on a buy, of the ALGO the swap pays out
+ *     on a sell, as the browser prices it from the chain (sellFeeBase);
  *   - pay referrers (notes qwoop/ref/1, /2, /3) only next to a Tinyman swap, once per level, each at
  *     most its share of the Terminal fee (20%, 3%, 2%), which they count towards; so a referral never
  *     costs more than the fee already allowed, and a compromised API could at most send those shares
@@ -124,8 +124,32 @@ const INNER_ROOM: Readonly<Record<Intent['kind'], bigint>> = {
  */
 export function maxUserFee(intent: Intent, signed: number, appCalls: number): bigint {
   const inner = intent.kind === 'claimRewards' ? INNER_ROOM.claimRewards * BigInt(Math.max(1, appCalls)) : INNER_ROOM[intent.kind]
+  return feeCapFor(signed, inner)
+}
+
+/**
+ * The most a user pays in fees for a group of `signed` transactions whose calls need at most `inner`
+ * inner transactions: the API's fee (one minimum fee per transaction, inner ones included, plus one,
+ * plus 2 per transaction a Falcon account signs) with nothing to spare, never above MAX_USER_FEE.
+ */
+export function feeCapFor(signed: number, inner: bigint): bigint {
   const cap = MIN_TXN_FEE * (3n * BigInt(signed) + 1n + inner)
   return cap < MAX_USER_FEE ? cap : MAX_USER_FEE
+}
+
+/**
+ * For groups whose API builder writes no note at all (limit orders, the locker): any note is refused,
+ * on every transaction, the sponsor's carrier included. A note on the user's transaction would speak
+ * in their name on chain.
+ */
+export function checkNoNotes(txns: readonly algosdk.Transaction[]): void {
+  if (txns.some((t) => t.note !== undefined && t.note.length > 0)) throw new GroupRefused('A transaction in this group carries a note, which this action never writes and which would show in your name. Nothing was sent.')
+}
+
+/** Refuses a group whose signed transactions pay more in fees than feeCapFor(signed, inner). */
+export function checkFeeCap(txns: readonly algosdk.Transaction[], signIndexes: readonly number[], inner: bigint): void {
+  const fees = signIndexes.reduce((s, i) => s + (txns[i]?.fee ?? 0n), 0n)
+  if (fees > feeCapFor(signIndexes.length, inner)) throw new GroupRefused(`The network fee in this group is ${Number(fees) / 1e6} ALGO, more than this action costs. Nothing was sent.`)
 }
 /**
  * The most rounds a group may stay valid (lastValid - firstValid). The API builds every group with a
@@ -167,7 +191,12 @@ export type Intent =
   | { kind: 'launch'; creatorBuy: bigint; name: string; unitName: string; url: string; metadataHash: Uint8Array; note?: Uint8Array }
   | { kind: 'claimRewards' }
   | { kind: 'poolBuy'; algoIn: bigint; minOutFloor: bigint; note?: Uint8Array }
-  | { kind: 'poolSell'; tokensIn: bigint; minOutFloor: bigint; note?: Uint8Array }
+  /**
+   * `outEstimate`: the gross ALGO the swap pays, as the browser priced it from the chain (the API takes
+   * the 1% Terminal fee on its own simulation of that output); `slippageBps`: the user's slippage, for
+   * LocalNet, where there is no public node to price it. Without both the fee is capped on the minimum out.
+   */
+  | { kind: 'poolSell'; tokensIn: bigint; minOutFloor: bigint; note?: Uint8Array; outEstimate?: bigint; slippageBps?: number }
 
 export interface GuardOpts {
   intent?: Intent
@@ -304,8 +333,8 @@ export function checkGroup(blobs: Uint8Array[], signIndexes: number[], me: strin
     const toPool = txns.filter((t) => t.type === algosdk.TransactionType.pay && t.sender.toString() === me && pools.has(t.payment!.receiver.toString())).reduce((s, t) => s + t.payment!.amount, 0n)
     const sell = txns.some((t) => t.type === algosdk.TransactionType.axfer && t.sender.toString() === me && pools.has(t.assetTransfer!.receiver.toString()))
     // a buy: at most 1% of all the ALGO the trade takes (pool + fee), i.e. fee <= toPool * 1% / 99%;
-    // a sell: at most 1% of the least ALGO the swap pays out
-    feeCap = toPool > 0n ? (toPool * MAX_TERMINAL_FEE_BPS) / (10_000n - MAX_TERMINAL_FEE_BPS) : sell ? (swapMinOut * MAX_TERMINAL_FEE_BPS) / 10_000n : 0n
+    // a sell: at most 1% of the ALGO the swap pays out (sellFeeBase)
+    feeCap = toPool > 0n ? (toPool * MAX_TERMINAL_FEE_BPS) / (10_000n - MAX_TERMINAL_FEE_BPS) : sell ? (sellFeeBase(swapMinOut, opts.intent) * MAX_TERMINAL_FEE_BPS) / 10_000n : 0n
   }
   let feePaid = 0n
   const refPaid = new Map<number, bigint>()
@@ -371,9 +400,38 @@ export function checkGroup(blobs: Uint8Array[], signIndexes: number[], me: strin
   if (opts.intent) checkIntent(txns, signIndexes, me, apps, opts.intent, assetId, pactPool)
 }
 
+/**
+ * How far over the browser's own estimate of a sell's output (from the chain, read after the API
+ * simulated it) the API's output may be, in bps: the price may move a little between the two reads.
+ */
+export const SELL_FEE_SLACK_BPS = 50n
+
+/**
+ * The ALGO a pool sell's Terminal fee may be taken on. The API takes it on the output its simulation
+ * gave (apps/api/src/routes/tx.ts sellFeeBase), not on the minimum out, so a wide slippage does not
+ * shrink it; the guard bounds that output by its own estimate from the chain (plus SELL_FEE_SLACK_BPS),
+ * or, on LocalNet, by the output the minimum out and the user's slippage imply. Never less than the
+ * minimum out, which the swap pays for sure. Without either, the minimum out alone.
+ */
+function sellFeeBase(minOut: bigint, intent: Intent | undefined): bigint {
+  if (intent?.kind !== 'poolSell') return minOut
+  let base = minOut
+  if (intent.outEstimate !== undefined) base = (intent.outEstimate * (10_000n + SELL_FEE_SLACK_BPS)) / 10_000n
+  else if (intent.slippageBps !== undefined && Number.isInteger(intent.slippageBps) && intent.slippageBps >= 0 && intent.slippageBps <= 5_000) {
+    // the API's minOut is out * (10000 - slippage) / 10000, rounded down: the largest out that gives it
+    base = ((minOut + 1n) * 10_000n - 1n) / (10_000n - BigInt(intent.slippageBps))
+  }
+  return base > minOut ? base : minOut
+}
+
 /** Group id, network, unsigned transactions and the total fee: rules for any group, whatever it does. */
 export function checkWhole(txns: algosdk.Transaction[], signIndexes: number[], me: string, genesisHash: string | undefined): void {
   if (txns.length === 0) throw new GroupRefused('The group is empty. Nothing was sent.')
+  // each transaction to sign named once, and in the group: a repeated index would count one transaction
+  // several times (the per-action fee cap grows with the number of signed transactions)
+  if (signIndexes.length === 0 || new Set(signIndexes).size !== signIndexes.length || signIndexes.some((i) => !Number.isInteger(i) || i < 0 || i >= txns.length)) {
+    throw new GroupRefused('The wallet was asked to sign the same transaction twice, or one that is not in the group. Nothing was sent.')
+  }
   // a lone transaction may carry no group id but its own: one of a hidden larger group would run atomically with transactions the guard never saw
   const lone = txns[0]!.group
   if (txns.length > 1 || (lone !== undefined && lone.length > 0)) {
