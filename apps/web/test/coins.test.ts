@@ -12,6 +12,14 @@ const q = (s: string) => {
 }
 
 describe('the coins page URL', () => {
+  it('keeps a search in the URL, trimmed and capped, and leaves it out when empty', () => {
+    const q = parseCoinsQuery((k) => ({ q: '  floop ', sort: 'new' })[k] ?? null)
+    expect(q.q).toBe('floop')
+    expect(coinsHref(q)).toBe('/coins?sort=new&q=floop')
+    expect(parseCoinsQuery((k) => (k === 'q' ? 'x'.repeat(80) : null)).q).toHaveLength(64)
+    expect(parseCoinsQuery(() => null)).not.toHaveProperty('q')
+    expect(coinsHref({ ...q, q: '' })).toBe('/coins?sort=new')
+  })
   it('reads tab, interval and layout, with defaults for anything unknown', () => {
     expect(q('')).toEqual({ tab: 'trending', iv: '24h', view: 'table', by: null, dir: 'desc' })
     expect(q('sort=window&iv=5m&view=grid')).toEqual({ tab: 'window', iv: '5m', view: 'grid', by: null, dir: 'desc' })

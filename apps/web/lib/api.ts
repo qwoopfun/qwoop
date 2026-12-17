@@ -446,9 +446,12 @@ const cached = (revalidate?: number) => (revalidate !== undefined ? { next: { re
 
 export const api = {
   status: () => call<Status>('/v1/status', fresh),
-  /** `socials`: only tokens whose creator set a website or a social. */
-  launches: (sort: string, limit = 60, spark?: string, socials = false) =>
-    call<{ launches: LaunchSummary[]; indexedRound?: string | null }>(`/v1/launches?sort=${encodeURIComponent(sort)}&limit=${limit}${spark ? `&spark=${encodeURIComponent(spark)}` : ''}${socials ? '&socials=1' : ''}`, fresh),
+  /** `socials`: only tokens whose creator set a website or a social. `q`: name, ticker or asset ID. */
+  launches: (sort: string, limit = 60, spark?: string, socials = false, q?: string) =>
+    call<{ launches: LaunchSummary[]; indexedRound?: string | null }>(
+      `/v1/launches?sort=${encodeURIComponent(sort)}&limit=${limit}${spark ? `&spark=${encodeURIComponent(spark)}` : ''}${socials ? '&socials=1' : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}`,
+      fresh,
+    ),
   /** The launch behind an ASA (asset ids are unique across factories). */
   launchOfAsset: (asset: string, revalidate?: number) => call<LaunchRef>(`/v1/assets/${asset}`, cached(revalidate)),
   launch: (r: LaunchRef, revalidate?: number) => call<LaunchDetail>(launchPath(r), cached(revalidate)),

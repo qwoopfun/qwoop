@@ -1322,3 +1322,5 @@ a.ntb:hover { border-color: var(--up); }
 .mk-unwatch:hover { color: var(--dn); }
 @media (prefers-reduced-motion: reduce) { .vg-accent, .doc .vi-list li, .vi-done { animation: none; } }
 @media (max-width: 640px) { .vg-table tbody th { white-space: normal; } }
+.cp-search { width: 100%; margin: 8px 0 4px; height: 34px; }
+.cp-search input { width: 100%; }

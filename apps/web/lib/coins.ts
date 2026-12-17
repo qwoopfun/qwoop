@@ -46,16 +46,20 @@ export interface CoinsQuery {
   /** A column sort inside the tab; null keeps the tab's order. */
   readonly by?: Column | null
   readonly dir?: SortDir
+  /** A search by name, ticker or asset ID ('' or missing: none). */
+  readonly q?: string
 }
 
-/** The page's state lives in the URL: ?sort=, ?iv=, ?view=, ?by=, ?dir= (defaults left out). */
+/** The page's state lives in the URL: ?sort=, ?iv=, ?view=, ?by=, ?dir=, ?q= (defaults left out). */
 export function parseCoinsQuery(get: (k: string) => string | null): CoinsQuery {
   const sort = get('sort')
   const iv = get('iv')
   const by = get('by')
   const col = by !== null && Object.hasOwn(COLUMNS, by) ? (by as Column) : null
   const dir = get('dir')
+  const q = (get('q') ?? '').trim().slice(0, 64)
   return {
+    ...(q !== '' ? { q } : {}),
     tab: sort !== null && Object.hasOwn(TABS, sort) ? (sort as Tab) : 'trending',
     iv: iv !== null && (INTERVALS as readonly string[]).includes(iv) ? (iv as Interval) : DEFAULT_INTERVAL,
     view: get('view') === 'grid' ? 'grid' : 'table',
@@ -73,6 +77,7 @@ export function coinsHref(q: CoinsQuery): string {
     p.set('by', q.by)
     if (q.dir && q.dir !== FIRST_DIR[q.by]) p.set('dir', q.dir)
   }
+  if (q.q) p.set('q', q.q)
   const s = p.toString()
   return s ? `/coins?${s}` : '/coins'
 }

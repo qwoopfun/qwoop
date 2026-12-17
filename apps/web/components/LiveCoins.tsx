@@ -2,10 +2,10 @@
 
 import { useWallet } from '@/lib/wallet'
 import Link from 'next/link'
-import { useSearchParams } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { useEffect, useId, useState } from 'react'
 import { type LaunchSummary, api, roundOf } from '@/lib/api'
-import { type CoinRow, TAB_SOURCE, liveCoinRow, parseCoinsQuery } from '@/lib/coins'
+import { type CoinRow, TAB_SOURCE, coinsHref, liveCoinRow, parseCoinsQuery } from '@/lib/coins'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
 import { CoinsView } from './CoinsView'
 import { openWallet, useIsFalcon } from './Wallet'
@@ -14,11 +14,18 @@ import { openWallet, useIsFalcon } from './Wallet'
 const REFRESH_MS = 8_000 // the indexer writes about every 8 s: a faster poll mostly fetches the same rows
 /** Quick buys go out with a 2% floor on the tokens received. */
 const QUICK_SLIPPAGE_BPS = 200
+/** Typing waits this long before the list asks the API again. */
+const SEARCH_DEBOUNCE_MS = 300
 
 export function LiveCoins() {
   const sp = useSearchParams()
   const query = parseCoinsQuery((k) => sp.get(k))
   const { tab, iv } = query
+  const q = query.q ?? ''
+  const router = useRouter()
+  const searchId = useId()
+  /** What the box shows; the list runs the search in the URL (?q=), written after a short pause. */
+  const [search, setSearch] = useState(q)
   const [list, setList] = useState<LaunchSummary[] | null>(null)
   const [round, setRound] = useState<bigint | null>(null)
   const [failed, setFailed] = useState(false)
@@ -33,7 +40,7 @@ export function LiveCoins() {
     const load = async () => {
       if (document.visibilityState !== 'visible') return
       try {
-        const l = await api.launches(TAB_SOURCE[tab], 100, iv)
+        const l = await api.launches(TAB_SOURCE[tab], 100, iv, false, q === '' ? undefined : q)
         const round = await roundOf(l)
         if (!alive) return
         setList(l.launches)
@@ -54,7 +61,15 @@ export function LiveCoins() {
       clearInterval(t)
       document.removeEventListener('visibilitychange', load)
     }
-  }, [tab, iv])
+  }, [tab, iv, q])
+
+  // the box writes ?q= after a pause, so a shared link opens the same search
+  useEffect(() => {
+    const next = search.trim().slice(0, 64)
+    if (next === q) return
+    const t = setTimeout(() => router.replace(coinsHref({ ...query, q: next }), { scroll: false }), SEARCH_DEBOUNCE_MS)
+    return () => clearTimeout(t)
+  }, [search, q, query, router])
 
   // the Window countdown moves every second between two reads of the list
   useEffect(() => {
@@ -137,5 +152,12 @@ export function LiveCoins() {
     return r.t.windowSecondsLeft > 0 ? { ...r, t: { ...r.t, windowSecondsLeft: Math.max(0, r.t.windowSecondsLeft - elapsed) } } : r
   })
 
-  return <CoinsView rows={rows} query={query} now={now} demo={false} notice={notice} buy={{ busy, onBuy }} toast={toast} />
+  const box = (
+    <label className="mk-search" htmlFor={searchId}>
+      <span className="sr-only">Search coins by name, ticker or asset ID</span>
+      <input id={searchId} type="search" placeholder="Name, ticker or asset ID" autoComplete="off" value={search} maxLength={64} onChange={(e) => setSearch(e.target.value)} />
+    </label>
+  )
+
+  return <CoinsView rows={rows} query={query} now={now} demo={false} notice={notice} buy={{ busy, onBuy }} toast={toast} search={box} />
 }

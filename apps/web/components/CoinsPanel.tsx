@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { api, roundOf } from '@/lib/api'
 import { type CoinRow, TABS, TAB_SOURCE, type Tab, algoToBond, liveCoinRow, nextToBond, tabRows } from '@/lib/coins'
 import { fmtAge, fmtAlgo, fmtPct, fmtPrice } from '@/lib/format'
@@ -98,6 +98,8 @@ export function CoinListRow({ r, now }: { r: CoinRow; now: number }) {
 }
 
 const NEXT_REFRESH_MS = 15_000 // the card moves slowly: half the list's pace is enough
+/** Typing waits this long before the list asks the API again. */
+const SEARCH_DEBOUNCE_MS = 300
 
 /**
  * "Next to bond" (7 Dec): the coin on its curve closest to graduation, in front of the list, with what
@@ -182,6 +184,14 @@ export function CoinsBody({ demo, now: demoNow }: { demo?: readonly CoinRow[] | 
       // storage off: it lasts for this page only
     }
   }
+  /** The search box, and the search the list runs (the box after a short pause). */
+  const searchId = useId()
+  const [search, setSearch] = useState('')
+  const [q, setQ] = useState('')
+  useEffect(() => {
+    const t = setTimeout(() => setQ(search.trim().slice(0, 64)), SEARCH_DEBOUNCE_MS)
+    return () => clearTimeout(t)
+  }, [search])
   const [rows, setRows] = useState<CoinRow[] | null>(demo ? [...demo] : null)
   const [failed, setFailed] = useState(false)
   const [loadedAt, setLoadedAt] = useState(() => Date.now())
@@ -193,7 +203,7 @@ export function CoinsBody({ demo, now: demoNow }: { demo?: readonly CoinRow[] | 
     const load = async () => {
       if (document.visibilityState !== 'visible') return
       try {
-        const l = await api.launches(TAB_SOURCE[tab], 50, undefined, socials)
+        const l = await api.launches(TAB_SOURCE[tab], 50, undefined, socials, q === '' ? undefined : q)
         const round = await roundOf(l)
         if (!alive) return
         setRows(l.launches.map((x) => liveCoinRow(x, round)))
@@ -212,7 +222,7 @@ export function CoinsBody({ demo, now: demoNow }: { demo?: readonly CoinRow[] | 
       clearInterval(t)
       document.removeEventListener('visibilitychange', load)
     }
-  }, [demo, tab, socials])
+  }, [demo, tab, socials, q])
 
   // the Window countdown moves every second between two reads
   const anyWindow = (rows ?? []).some((r) => r.status === 'window' && r.t.windowSecondsLeft > 0)
@@ -229,9 +239,10 @@ export function CoinsBody({ demo, now: demoNow }: { demo?: readonly CoinRow[] | 
   // Trending leaves out the coins nobody traded in 24 h, unless that would leave the tab nearly empty.
   const head = useMemo(() => {
     if (demo) return sorted
+    if (q !== '') return sorted.slice(0, HOME_ROWS)
     const live = tab === 'trending' ? sorted.filter((r) => r.status === 'window' || (r.stats?.['24h'].volume ?? r.t.volume24h) > 0) : sorted
     return (live.length >= MIN_TRENDING ? live : sorted).slice(0, HOME_ROWS)
-  }, [sorted, tab, demo])
+  }, [sorted, tab, demo, q])
   const more = sorted.length - head.length
   const shown = useMemo(
     () => head.map((r) => (r.t.windowSecondsLeft > 0 && !demo ? { ...r, t: { ...r.t, windowSecondsLeft: Math.max(0, r.t.windowSecondsLeft - elapsed) } } : r)),
@@ -258,6 +269,12 @@ export function CoinsBody({ demo, now: demoNow }: { demo?: readonly CoinRow[] | 
           </button>
         )}
       </div>
+      {!demo && (
+        <label className="mk-search cp-search" htmlFor={searchId}>
+          <span className="sr-only">Search coins by name, ticker or asset ID</span>
+          <input id={searchId} type="search" placeholder="Search name, ticker or asset ID" autoComplete="off" value={search} maxLength={64} onChange={(e) => setSearch(e.target.value)} />
+        </label>
+      )}
       {demo && <p className="demo-note">Demo coins, simulated on the real curve.</p>}
       {rows === null && (
         <p className="empty" role={failed ? 'alert' : undefined}>
@@ -265,7 +282,7 @@ export function CoinsBody({ demo, now: demoNow }: { demo?: readonly CoinRow[] | 
         </p>
       )}
       {rows !== null && shown.length === 0 && (
-        <p className="empty">{socials ? 'No coin in this tab has a website or socials yet.' : tab === 'window' ? 'No coin is in its Window right now.' : tab === 'graduated' ? 'No coin has graduated yet.' : 'No coins yet. Be the first to launch one.'}</p>
+        <p className="empty">{q !== '' ? `No coin matches “${q}”.` : socials ? 'No coin in this tab has a website or socials yet.' : tab === 'window' ? 'No coin is in its Window right now.' : tab === 'graduated' ? 'No coin has graduated yet.' : 'No coins yet. Be the first to launch one.'}</p>
       )}
       {shown.length > 0 && (
         <div className="cp-list">
@@ -278,7 +295,7 @@ export function CoinsBody({ demo, now: demoNow }: { demo?: readonly CoinRow[] | 
             <CoinListRow key={r.t.asset} r={r} now={now} />
           ))}
           {more > 0 && (
-            <Link href="/coins" className="cp-more linkish">
+            <Link href={q !== '' ? `/coins?q=${encodeURIComponent(q)}` : '/coins'} className="cp-more linkish">
               See all coins ({more} more) →
             </Link>
           )}

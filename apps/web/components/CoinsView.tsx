@@ -28,6 +28,8 @@ interface Props {
   readonly buy: QuickBuyApi | null
   /** The quick buy's progress and result, from the live page. */
   readonly toast?: React.ReactNode
+  /** The search box (the live page only). */
+  readonly search?: React.ReactNode
 }
 
 const int = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
@@ -133,7 +135,7 @@ const SORT_CHOICES: readonly { by: Column; dir: SortDir; label: string }[] = [
 ]
 
 /** The coins page: tabs, interval, quick buy and layout above a table (or the grid). Data comes in as props. */
-export function CoinsView({ rows, query, now, demo, notice, buy, toast }: Props) {
+export function CoinsView({ rows, query, now, demo, notice, buy, toast, search }: Props) {
   const router = useRouter()
   const [amount, setAmount] = useQuickBuy()
   const [copied, setCopied] = useState<string | null>(null)
@@ -193,6 +195,7 @@ export function CoinsView({ rows, query, now, demo, notice, buy, toast }: Props)
           ))}
         </nav>
         <div className="coins-ctl">
+          {search}
           <div className="seg2" role="group" aria-label="Interval">
             {INTERVALS.map((k) => (
               <Link key={k} href={coinsHref({ ...query, iv: k })} className={k === iv ? 'on' : ''} aria-current={k === iv ? 'true' : undefined} aria-label={`Numbers over the last ${k}`} scroll={false}>
@@ -244,7 +247,7 @@ export function CoinsView({ rows, query, now, demo, notice, buy, toast }: Props)
         </p>
       )}
 
-      {shown.length === 0 && !notice && <p className="empty">{empty[tab]}</p>}
+      {shown.length === 0 && !notice && <p className="empty">{query.q ? `No coin matches “${query.q}”. Search by name, ticker or asset ID.` : empty[tab]}</p>}
 
       {view === 'grid' ? (
         <div className="lgrid">
