@@ -12,6 +12,7 @@ import { findLaunch } from '@/lib/launch'
 import { TERMINAL_FEE_BPS, poolBuyInput, poolSellNet } from '@/lib/market'
 import { decimalToMicro, shareOf, useSwapSettings } from '@/lib/useSwapSettings'
 import { maxBuyText, useAlgoBalance } from '@/lib/useAlgoBalance'
+import { ORDERS_ON } from '@/lib/orders'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
 import { VEST_CLOCK_MARGIN_S, type VestingTerms, freeInApp, shareVesting, vestingWords } from '@/lib/vesting'
 import type { Stage } from '@/lib/view'
@@ -332,6 +333,12 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
               ? 'Graduated: trading on its Tinyman v2 pool, where the liquidity is locked forever.'
             : 'On the bonding curve. When it fills, trading moves to Tinyman v2 with the liquidity locked.'}
       </p>
+      {stage === 'graduated' && asset !== undefined && (
+        <p className="fine">
+          {/* limit orders and the full chart live on the Terminal page only */}
+          <Link href={`/m/${asset}`}>{ORDERS_ON ? 'Limit orders and the full chart: open it in the Terminal →' : 'Full chart and trades: open it in the Terminal →'}</Link>
+        </p>
+      )}
       {creatorWindow && (
         <p className="fine" role="status">
           You launched this token, so you cannot deposit in its Window. A creator can only buy before the Window, in the launch transaction, and any such buy stays locked until graduation.
