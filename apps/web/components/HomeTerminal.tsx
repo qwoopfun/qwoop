@@ -7,6 +7,7 @@ import type { CallItem, LeaderKind, LeaderRow, Period } from '@/lib/social'
 import { WalletDot } from './bits'
 import { CoinsBody } from './CoinsPanel'
 import { DemoCalls } from './DemoCalls'
+import { HomePulse } from './HomePulse'
 import { LeaderboardBody, PERIODS, signedAlgo, useLeaders } from './LeaderboardPanel'
 import { LiveCalls } from './LiveCalls'
 import { Name } from './Name'
@@ -109,6 +110,7 @@ export function HomeTerminal({ demo }: { demo?: HomeDemo | undefined }) {
         </Link>
         <TopConnect />
       </div>
+      <HomePulse demo={demo?.coins} />
       <div className="term-switch" role="tablist" aria-label="Panels">
         {PANELS.map((p) => (
           <button key={p.id} type="button" role="tab" id={`tab-${p.id}`} aria-controls={p.id === 'leaderboard' ? 'leaderboard' : `panel-${p.id}`} aria-selected={show === p.id} className={show === p.id ? 'on' : ''} onClick={() => setShow(p.id)}>

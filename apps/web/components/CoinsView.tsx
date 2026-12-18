@@ -2,13 +2,17 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import { DemoNote, ScoreBadge, TokenImage } from '@/components/bits'
 import { TokenCard } from '@/components/LaunchesView'
 import { Label, NotOfficial, OfficialQwoop } from '@/components/NotOfficial'
-import { COLUMNS, type CoinRow, type CoinsQuery, type Column, FIRST_DIR, INTERVALS, QUICKBUY_DEFAULT, QUICKBUY_KEY, type SortDir, TABS, type Tab, columnHref, coinsHref, parseAlgo, quickBuyBlocked, sortByColumn, tabRows } from '@/lib/coins'
+import { COLUMNS, type CoinRow, type CoinsQuery, type Column, FIRST_DIR, INTERVALS, type SortDir, TABS, type Tab, columnHref, coinsHref, parseAlgo, quickBuyBlocked, sortByColumn, tabRows } from '@/lib/coins'
 import { fmtAge, fmtCompact, fmtPct } from '@/lib/format'
+import { Bolt, useQuickBuy } from './QuickAmount'
 import { UsdCompact, UsdUnit } from './Usd'
+
+// the quick buy's amount and icon live in their own small module (the home imports them without this table)
+export { Bolt, useQuickBuy }
 
 /** What the live page lends the table to buy with (the demo has none: nothing is on chain). */
 export interface QuickBuyApi {
@@ -33,28 +37,6 @@ interface Props {
 }
 
 const int = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
-
-/** The quick buy amount, kept in this browser between visits. */
-export function useQuickBuy(): [string, (v: string) => void] {
-  const [v, setV] = useState(QUICKBUY_DEFAULT)
-  useEffect(() => {
-    try {
-      const j = JSON.parse(localStorage.getItem(QUICKBUY_KEY) ?? 'null') as { algo?: unknown } | null
-      if (j && typeof j.algo === 'string') setV(j.algo)
-    } catch {
-      // private mode or a broken value: keep the default
-    }
-  }, [])
-  const save = (x: string) => {
-    setV(x)
-    try {
-      localStorage.setItem(QUICKBUY_KEY, JSON.stringify({ algo: x }))
-    } catch {
-      // storage full or blocked: the amount still works for this visit
-    }
-  }
-  return [v, save]
-}
 
 /** A value that is not there: a short word, and why in the tooltip (never a bare dash). */
 export function Missing({ label, why }: { label: string; why: string }) {
@@ -85,14 +67,6 @@ function CoinSpark({ points, iv }: { points: readonly number[]; iv: string }) {
     <svg className={`cspark ${up ? 'up' : 'dn'}`} viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={`Price ${up ? 'up' : 'down'} ${fmtPct(pct)} over the last ${iv}`}>
       <path className="area" d={`${line} L${W} ${H} L0 ${H} Z`} />
       <path className="line" d={line} />
-    </svg>
-  )
-}
-
-export function Bolt() {
-  return (
-    <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden fill="currentColor">
-      <path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12L13 2Z" />
     </svg>
   )
 }

@@ -281,3 +281,44 @@ describe('/v1/creator-trades', () => {
     expect((await get('/v1/creator-trades?limit=0')).status).toBe(400)
   })
 })
+
+describe('/v1/trades/recent', () => {
+  it("lists the newest trades made on Qwoop: launch trades, Window deposits and Terminal swaps through Qwoop, newest first", async () => {
+    const RUG = 504n // from the creator-trades test above: a Terminal token
+    const HID = 506n // hidden by the moderators above
+    const t = { factory_app_id: 7n, launch_id: 3n, intra_round_offset: 0, price_after: '1', via: 'qwoop' as const, fee_creator: 0n }
+    await db.insertInto('trades').values([
+      { ...t, txid: 'R1', event_index: 0, round: 6_000n, trader: BOB, side: 'buy', algo_micro: 7_000_000n, tokens: 1_000_000n, phase: 'curve', block_time: ago(0.1) },
+      // the Window's settlement row has no trader: not a trade of anyone, never on the tape
+      { ...t, txid: 'R2', event_index: 0, round: 6_001n, trader: null, side: 'buy', algo_micro: 9_000_000n, tokens: 1_000_000n, phase: 'window', block_time: ago(0.09) },
+    ]).execute()
+    await db.insertInto('window_deposits').values({ txid: 'RW', event_index: 0, factory_app_id: 7n, launch_id: 3n, depositor: CARL, amount: 3_000_000n, wallet_total: 3_000_000n, window_total: 3_000_000n, round: 6_002n, block_time: ago(0.08) }).execute()
+    // a swap through Qwoop's Terminal is on the tape; the same token traded elsewhere, a hidden token and a Qwoop launch's pool (already above) are not
+    await recordMarketTrade(db, trade({ asset_id: RUG, pool: A('G'), trader: ALICE, side: 'sell', algo_micro: 4_000_000n, tokens: 2n, price_after: '0.1', block_time: ago(0.07), round: 6_003n, via: 'qwoop' }))
+    await recordMarketTrade(db, trade({ asset_id: RUG, pool: A('G'), trader: ALICE, side: 'buy', algo_micro: 1_000_000n, tokens: 1n, price_after: '0.1', block_time: ago(0.06), round: 6_004n }))
+    await recordMarketTrade(db, trade({ asset_id: HID, pool: A('J'), trader: ALICE, side: 'buy', algo_micro: 1_000_000n, tokens: 1n, price_after: '0.2', block_time: ago(0.05), round: 6_005n, via: 'qwoop' }))
+    await recordMarketTrade(db, trade({ asset_id: KOI, pool: A('P'), trader: ALICE, side: 'buy', algo_micro: 1_000_000n, tokens: 1n, price_after: '0.0002', block_time: ago(0.04), round: 6_006n, via: 'qwoop' }))
+
+    const r = await get('/v1/trades/recent?limit=3')
+    expect(r.status).toBe(200)
+    expect(r.headers['cache-control']).toContain('s-maxage=3')
+    expect(r.body.trades.map((x: Json) => [x.source, x.side, x.assetId, x.algo])).toEqual([
+      ['terminal', 'sell', '504', '4000000'],
+      ['qwoop', 'window', '502', '3000000'],
+      ['qwoop', 'buy', '502', '7000000'],
+    ])
+    const [swap, deposit, buy] = r.body.trades
+    expect(swap).toMatchObject({ ticker: 'RUG', name: 'Rug Cat', trader: ALICE, launchId: null, imageCid: null })
+    expect(deposit).toMatchObject({ ticker: 'KOI', trader: CARL, launchId: '3', factoryAppId: '7', txid: 'RW' })
+    expect(buy).toMatchObject({ txid: 'R1', trader: BOB, logo: null })
+    // the default page goes on with older trades (the OCAT swap through Qwoop an hour ago), newest first
+    const all = (await get('/v1/trades/recent')).body.trades as Json[]
+    expect(all.length).toBeLessThanOrEqual(12)
+    expect(all.some((x) => x.ticker === 'OCAT' && x.source === 'terminal')).toBe(true)
+    expect(all.some((x) => x.assetId === HID.toString() || x.txid === 'R2')).toBe(false)
+    const times = all.map((x) => x.time as number)
+    expect([...times].sort((a, b) => b - a)).toEqual(times)
+    expect((await get('/v1/trades/recent?limit=0')).status).toBe(400)
+    expect((await get('/v1/trades/recent?limit=31')).status).toBe(400)
+  })
+})

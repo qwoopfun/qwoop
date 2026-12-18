@@ -374,7 +374,7 @@ export function LocksPanel({ asset, ticker, rev }: { asset: string; ticker: stri
   const active = data.activeLocks ?? data.openLocks ?? 0
   const expired = data.expiredLocks ?? 0
   return (
-    <section className="panel locks" aria-label="Token locks">
+    <section className="panel locks" id="locks" aria-label="Token locks">
       <div className="locks-head">
         <h2>Locks</h2>
         {/* with a clawback the creator could take locked tokens back, so no share of the supply is claimed; none before the chain check either */}

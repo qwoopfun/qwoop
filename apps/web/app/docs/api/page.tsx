@@ -88,6 +88,12 @@ const GROUPS: { id: string; title: string; intro: string; base?: string; routes:
         params: 'sinceRound (only later rounds); limit 1 to 100 (50)',
         returns: '{ trades: [{ source, txid, round, time, creator, side, phase, algo, tokens, assetId, name, ticker, decimals, supply, launchId, heldAfter }] } (heldAfter: on a Qwoop launch, what the creator wallet bought minus what it sold)',
       },
+      {
+        path: '/trades/recent',
+        what: 'The newest trades made on Qwoop: buys and sells on every launch, Window deposits, and Terminal swaps of other tokens that went through Qwoop. Newest first; hidden tokens left out.',
+        params: 'limit 1 to 30 (12)',
+        returns: '{ trades: [{ source, txid, round, time, trader, side (buy, sell or window), algo, assetId, name, ticker, imageCid, logo, launchId, factoryAppId }] }',
+      },
     ],
   },
   {

@@ -3,10 +3,10 @@
 import Link from 'next/link'
 import { useEffect, useId, useMemo, useState } from 'react'
 import { api, roundOf } from '@/lib/api'
-import { type CoinRow, TABS, TAB_SOURCE, type Tab, algoToBond, liveCoinRow, nextToBond, tabRows } from '@/lib/coins'
-import { fmtAge, fmtAlgo, fmtPct, fmtPrice } from '@/lib/format'
+import { type CoinRow, TABS, TAB_SOURCE, type Tab, liveCoinRow, tabRows } from '@/lib/coins'
+import { fmtAge, fmtPct, fmtPrice } from '@/lib/format'
 import { Label, NotOfficial, OfficialQwoop } from './NotOfficial'
-import { Icon, Progress, ScoreBadge, TokenImage } from './bits'
+import { Icon, ScoreBadge, TokenImage } from './bits'
 import { anchors } from './TokenLinks'
 import { Upcoming } from './Upcoming'
 import { UsdCompact } from './Usd'
@@ -97,71 +97,8 @@ export function CoinListRow({ r, now }: { r: CoinRow; now: number }) {
   )
 }
 
-const NEXT_REFRESH_MS = 15_000 // the card moves slowly: half the list's pace is enough
 /** Typing waits this long before the list asks the API again. */
 const SEARCH_DEBOUNCE_MS = 300
-
-/**
- * "Next to bond" (7 Dec): the coin on its curve closest to graduation, in front of the list, with what
- * is still missing. Hidden while no coin is past NEXT_TO_BOND_MIN_PCT (lib/coins.ts).
- */
-export function NextToBond({ demo }: { demo?: readonly CoinRow[] | undefined }) {
-  const [rows, setRows] = useState<CoinRow[] | null>(demo ? [...demo] : null)
-  useEffect(() => {
-    if (demo) return
-    let alive = true
-    const load = async () => {
-      if (document.visibilityState !== 'visible') return
-      try {
-        const l = await api.launches(TAB_SOURCE.graduating, 10)
-        const round = await roundOf(l)
-        if (alive) setRows(l.launches.map((x) => liveCoinRow(x, round)))
-      } catch {
-        // the card is extra: on a failed read it keeps what it showed
-      }
-    }
-    void load()
-    const t = setInterval(() => void load(), NEXT_REFRESH_MS)
-    document.addEventListener('visibilitychange', load)
-    return () => {
-      alive = false
-      clearInterval(t)
-      document.removeEventListener('visibilitychange', load)
-    }
-  }, [demo])
-  const r = rows ? nextToBond(rows) : null
-  if (!r) return null
-  const t = r.t
-  const left = algoToBond(r)
-  return (
-    <Link href={`/t/${t.asset}`} className="ntb" aria-label={`Next to bond: ${t.ticker}, ${t.progress}% of its curve filled, ${fmtAlgo(left)} ALGO to go`}>
-      <span className="ntb-tag">
-        <span className="live-dot" aria-hidden /> Next to bond
-      </span>
-      <span className="ntb-main">
-        <TokenImage t={t} size={40} />
-        <span className="ntb-id">
-          <b>
-            <Label s={t.ticker} />
-          </b>
-          {t.name.trim().toUpperCase() !== t.ticker.trim().toUpperCase() && (
-            <span className="mut">
-              <Label s={t.name} />
-            </span>
-          )}
-        </span>
-        <b className="ntb-pct tnum">{t.progress}%</b>
-      </span>
-      <Progress value={t.progress} />
-      <span className="ntb-foot">
-        <span className="tnum">
-          <b>{fmtAlgo(left)} ALGO</b> to go, then Tinyman with the liquidity locked
-        </span>
-        <span className="ntb-cta">Trade</span>
-      </span>
-    </Link>
-  )
-}
 
 /** The home's Coins panel: compact rows of the coins table's data, its sorts as tabs. */
 export function CoinsBody({ demo, now: demoNow }: { demo?: readonly CoinRow[] | undefined; now?: number }) {
@@ -251,7 +188,6 @@ export function CoinsBody({ demo, now: demoNow }: { demo?: readonly CoinRow[] | 
 
   return (
     <div className="cp">
-      <NextToBond demo={demo} />
       {!demo && <Upcoming />}
       <div className="cp-tabs">
         {/* the tabs scroll sideways; the Socials button stays outside the scroller, so it never covers one */}

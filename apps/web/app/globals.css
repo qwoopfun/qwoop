@@ -1149,20 +1149,115 @@ a.wallet-who:hover { background: var(--s2); }
 .tag.up { color: var(--up); background: rgba(61, 255, 176, .1); }
 .tag.dn { color: var(--dn); background: rgba(255, 77, 122, .1); }
 
-/* next to bond (7 Dec): the coin closest to graduation, in front of the coins list */
-.ntb { display: flex; flex-direction: column; gap: 9px; margin: 0 0 10px; padding: 12px 12px 11px; border: 1px solid rgba(61, 255, 176, .35); border-radius: 14px; background: linear-gradient(180deg, rgba(61, 255, 176, .08), rgba(61, 255, 176, .02)); }
-a.ntb:hover { border-color: var(--up); }
-.ntb-tag { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--up); }
-.ntb-tag .live-dot { width: 8px; height: 8px; }
-.ntb-main { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
-.ntb-id { display: flex; flex-direction: column; min-width: 0; }
-.ntb-id b { font-size: 16px; font-weight: 900; }
-.ntb-id .mut { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ntb-pct { font-size: 22px; font-weight: 900; color: var(--up); }
-.ntb .progress { height: 8px; }
-.ntb-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--mut); }
-.ntb-foot b { color: var(--tx); font-weight: 800; }
-.ntb-cta { flex: none; font-size: 13px; font-weight: 800; color: #00131f; background: var(--up); border-radius: 99px; padding: 5px 14px; }
+/* the home's pulse (18 Dec, Neon item 3): Window, live trades and the closest curve above the three panels,
+   on the same three columns. Green only for what is live (an open Window, a trade in the last minutes). */
+.term-page { --pulse-h: 156px; }
+.pulse { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px; }
+.pulse-card { display: flex; flex-direction: column; gap: 9px; height: var(--pulse-h); min-width: 0; padding: 12px 14px; background: var(--s1); border: 1px solid var(--line2); border-radius: 18px; overflow: hidden; }
+.pulse-card.is-live.pc-window { border-color: rgba(61, 255, 176, .4); }
+.pc-tag { display: flex; align-items: center; gap: 7px; min-height: 18px; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--sky); flex: none; }
+.pulse-card.is-live .pc-tag { color: var(--up); }
+.pc-tag .live-dot, .pc-tag .idle-dot { width: 8px; height: 8px; flex: none; }
+.idle-dot { display: inline-block; border-radius: 50%; background: var(--s3); }
+.pc-more { margin-left: auto; font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--sky); }
+.pc-more:hover { text-decoration: underline; }
+.pc-main { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 10px; height: 42px; flex: none; border-radius: 10px; }
+a.pc-main:hover .pc-id b { text-decoration: underline; }
+.pc-id { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.pc-id b { font-size: 16px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc-id .mut { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc-idle .pc-id b { font-size: 14px; }
+.pc-idle { grid-template-columns: 40px minmax(0, 1fr); }
+.pc-ico { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 24%; background: var(--s2); color: var(--sky); }
+.pc-big { font-size: 22px; font-weight: 900; color: var(--tx); }
+.pulse-card.is-live .pc-big { color: var(--up); }
+.pc-bar { display: block; height: 6px; border-radius: 99px; background: var(--s3); overflow: hidden; flex: none; }
+.pc-bar b { display: block; height: 100%; border-radius: 99px; background: var(--sky); transition: width .9s linear; }
+.pc-bar.is-window b { background: var(--up); }
+.pc-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; min-height: 32px; }
+.pc-note { font-size: 12px; color: var(--mut); line-height: 1.35; min-width: 0; }
+.pc-note b { color: var(--tx); font-weight: 800; }
+.pc-link { flex: none; display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 10px; background: var(--s2); border: 1px solid var(--line2); font-size: 13px; font-weight: 800; color: var(--tx); }
+.pc-link:hover { background: var(--s3); }
+.pulse-buy { flex: none; }
+.pc-empty { margin: auto 0; font-size: 13px; color: var(--mut); line-height: 1.45; }
+/* the tape: the newest trades, one line each; a new one tints its row once */
+.tape { list-style: none; padding: 0; display: grid; gap: 1px; min-height: 0; overflow: hidden; }
+.tape li { border-radius: 8px; }
+.tape li.fresh { animation: tape-in .6s ease-out; }
+@keyframes tape-in { from { background: rgba(165, 219, 251, .16); } to { background: transparent; } }
+.tape-row { display: grid; grid-template-columns: 52px 20px minmax(0, auto) minmax(0, 1fr) auto 30px; align-items: center; gap: 8px; height: 24px; padding: 0 4px; border-radius: 8px; font-size: 13px; }
+.tape-row:hover { background: var(--s2); }
+.tape-side { font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.tape-tk { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 110px; }
+.tape-who { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tape-algo { font-weight: 800; white-space: nowrap; text-align: right; }
+.tape-age { font-size: 12px; text-align: right; }
+.term-page .tp { height: calc(100dvh - 104px - var(--pulse-h)); }
+@media (prefers-reduced-motion: reduce) { .tape li.fresh { animation: none; } .pc-bar b { transition: none; } }
+@media (max-width: 1180px) {
+  .pulse { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .term-page .tp-leaderboard { height: auto; }
+  .tape-who { display: none; }
+  .tape-row { grid-template-columns: 52px 20px minmax(0, 1fr) auto 30px; }
+}
+/* phones and narrow tablets: one row of cards that scrolls sideways, the next card peeking in. No scroll
+   snap: a snapped row keeps its snapped card in place when a card loads in front of it, and the first card
+   would start half out of view */
+@media (max-width: 900px) {
+  .term-page { --pulse-h: 150px; }
+  .pulse { display: flex; gap: 10px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin: 0 -12px; padding: 0 12px; }
+  .pulse::-webkit-scrollbar { display: none; }
+  .pulse-card { flex: 0 0 min(86%, 380px); }
+  /* an open Window first, then the closest curve, then the tape; an idle card last */
+  .pulse .pc-bond { order: 1; }
+  .pulse .pc-tape { order: 2; }
+  .pulse .is-idle { order: 3; }
+  .term-page .tp { height: auto; }
+  .tape-who { display: none; }
+}
+@media (pointer: coarse) { .pc-link { height: 40px; } }
+
+/* /me (18 Dec, Neon item 8): first steps for a new wallet, and watch-only for any address */
+.me-bad, .watch-form .fine.dn { color: var(--dn); }
+.me-bad { margin: 10px 0 0; }
+.first-steps { margin-top: 24px; }
+.fs-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.fs-head h2 { font-size: 17px; font-weight: 900; letter-spacing: -.01em; }
+.fs-grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.fs-step { display: flex; flex-direction: column; gap: 8px; padding: 16px; background: var(--s1); border: 1px solid var(--line2); border-radius: 16px; min-width: 0; }
+.fs-step.is-next { border-color: var(--brand); }
+.fs-step.is-done { opacity: .7; }
+.fs-n { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9px; background: var(--s2); color: var(--sky); font-size: 14px; font-weight: 900; flex: none; }
+.fs-step.is-next .fs-n { background: var(--brand); color: #fff; }
+.fs-step.is-done .fs-n { color: var(--tx); }
+.fs-title { font-size: 15px; font-weight: 900; }
+.fs-text { font-size: 13px; color: var(--mut); line-height: 1.45; }
+.fs-act { margin-top: auto; display: block; text-align: center; padding: 10px 14px; font-size: 14px; border: 1px solid transparent; }
+.btn-soft { background: var(--s2); border: 1px solid var(--line2); color: var(--tx); }
+.btn-soft:hover { background: var(--s3); }
+.watch-form { margin-top: 28px; padding: 18px; background: var(--s1); border: 1px solid var(--line2); border-radius: 16px; display: grid; gap: 8px; }
+.watch-title { font-size: 17px; font-weight: 900; letter-spacing: -.01em; }
+.watch-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; margin-top: 6px; }
+.watch-input { height: 46px; min-width: 0; padding: 0 14px; border: 1px solid var(--line2); border-radius: 12px; background: var(--bg); color: var(--tx); font: inherit; font-size: 14px; font-weight: 700; letter-spacing: .02em; }
+.watch-input:focus { outline: none; border-color: var(--brand); }
+.watch-input[aria-invalid] { border-color: var(--dn); }
+.watch-row .btn { height: 46px; padding: 0 22px; }
+.watch-bar { display: flex; align-items: center; gap: 10px; margin: 18px 0 8px; padding: 12px 14px; background: var(--s1); border: 1px solid var(--line2); border-radius: 16px; }
+.watch-bar .wdot { width: 32px; height: 32px; border-radius: 10px; }
+.watch-who { display: flex; flex-direction: column; min-width: 0; margin-right: auto; line-height: 1.25; }
+.watch-who b { font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.watch-who .mut { font-size: 12px; }
+.watch-ro { flex: none; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--sky); padding: 4px 8px; border-radius: 99px; background: rgba(165, 219, 251, .1); }
+.watch-h { font-size: 15px; font-weight: 800; margin: 26px 0 8px; }
+@media (max-width: 640px) {
+  .fs-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  /* a phone: the number beside the words, the button under them */
+  .fs-step { display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: 12px; row-gap: 4px; padding: 14px; }
+  .fs-n { grid-row: span 2; }
+  .fs-act { grid-column: 2; margin-top: 8px; }
+  .watch-bar { flex-wrap: wrap; }
+}
 
 /* scheduled launches (7 Dec): the form's When switch, the countdown page, the share banner after a launch */
 .launch-when { border: 1px solid var(--line2); border-radius: 14px; padding: 14px; margin: 0; display: grid; gap: 10px; min-width: 0; }
@@ -1432,3 +1527,24 @@ a.fund-attr:hover .fund-ss { color: #fff; }
   .fund-check path { animation: none; stroke-dashoffset: 0; }
   .fund-tile { transition: none; }
 }
+
+/* governance pop-up (18 Dec): once per browser, centred, site colours */
+.gov-pop-back { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 18px; background: rgba(0, 6, 14, .72); backdrop-filter: blur(3px); animation: gov-fade .18s ease-out; }
+.gov-pop { position: relative; width: min(480px, 100%); padding: 26px 24px 20px; border-radius: 22px; background: radial-gradient(420px 260px at 85% 0%, rgba(45,45,241,.45), transparent 70%), var(--s1); border: 1px solid var(--line2); box-shadow: 0 30px 80px rgba(0, 8, 60, .6); animation: gov-rise .22s ease-out; }
+.gov-pop-x { position: absolute; top: 10px; right: 12px; width: 36px; height: 36px; border-radius: 10px; font-size: 24px; line-height: 1; color: var(--mut); }
+.gov-pop-x:hover { color: var(--tx); background: var(--s2); }
+.gov-pop-kick { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; color: var(--sky); }
+.gov-pop-kick i { width: 8px; height: 8px; border-radius: 50%; background: var(--up); box-shadow: 0 0 10px var(--up); }
+.gov-pop h2 { margin: 10px 0 10px; font-size: 28px; line-height: 1.08; font-weight: 1000; letter-spacing: -.02em; }
+.gov-pop h2 span { color: #8f8fff; }
+.gov-pop p { color: var(--mut); font-size: 15px; line-height: 1.5; }
+.gov-pop .gov-pop-next { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--s2); border: 1px solid var(--line2); color: var(--tx); }
+.gov-pop-act { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
+.gov-pop-act .btn { text-align: center; }
+.gov-pop-ghost { border: 1px solid var(--line2); background: transparent; color: var(--tx); }
+.gov-pop-ghost:hover { background: var(--s2); }
+.gov-pop .gov-pop-fine { margin-top: 12px; font-size: 12px; text-align: center; }
+@keyframes gov-fade { from { opacity: 0 } }
+@keyframes gov-rise { from { opacity: 0; transform: translateY(10px) } }
+@media (max-width: 420px) { .gov-pop-act { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .gov-pop-back, .gov-pop { animation: none; } }

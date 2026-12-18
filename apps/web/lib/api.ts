@@ -186,6 +186,27 @@ export interface BuyOfTx {
   refCode: string
 }
 
+/** One trade on the home's live tape (GET /v1/trades/recent): a launch's buy, sell or Window deposit, or a Terminal swap through Qwoop. */
+export interface RecentTrade {
+  source: 'qwoop' | 'terminal'
+  txid: string
+  eventIndex: number
+  round: string
+  time: number
+  trader: string
+  side: 'buy' | 'sell' | 'window'
+  /** microALGO in (buy, deposit) or out (sell). */
+  algo: Micro
+  assetId: string
+  name: string
+  ticker: string
+  imageCid: string | null
+  /** A Terminal token's logo path on the API, or null. */
+  logo: string | null
+  launchId: string | null
+  factoryAppId: string | null
+}
+
 export interface Positions {
   address: string
   positions: { factoryAppId: string; launchId: string; assetId: string; name: string; ticker: string; status: string; inApp: Micro; wallet: Micro; locked: Micro; price: string; claimable: Micro; lockerLocked?: Micro; pnl?: PositionPnl | null }[]
@@ -458,6 +479,8 @@ export const api = {
   launchOfAsset: (asset: string, revalidate?: number) => call<LaunchRef>(`/v1/assets/${asset}`, cached(revalidate)),
   launch: (r: LaunchRef, revalidate?: number) => call<LaunchDetail>(launchPath(r), cached(revalidate)),
   trades: (r: LaunchRef, limit = 60) => call<{ trades: TradeRow[] }>(launchPath(r, '/trades', `limit=${limit}`), fresh),
+  /** The newest trades made on Qwoop, for the home's live tape. */
+  recentTrades: (limit = 12) => call<{ trades: RecentTrade[] }>(`/v1/trades/recent?limit=${limit}`, fresh),
   candles: (r: LaunchRef, span = '1m', limit = 1500) => call<{ candles: Candle[] }>(launchPath(r, '/candles', `span=${span}&limit=${limit}`), fresh),
   holders: (r: LaunchRef) => call<{ holders: HolderRow[] }>(launchPath(r, '/holders', 'limit=20'), fresh),
   theses: (r: LaunchRef, minAlgo = '10000000') => call<{ theses: Thesis[] }>(launchPath(r, '/theses', `minAlgo=${minAlgo}&limit=20`), fresh),

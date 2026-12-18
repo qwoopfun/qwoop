@@ -12,8 +12,11 @@ import { ORDERS_ON } from '@/lib/orders'
 import { UnitSwitch, Worth } from './Usd'
 import { ConnectButton } from './Wallet'
 
-/** The connected wallet's positions: in the app (on the curve), in the wallet, locked, and Window deposits. */
-export function MyTokens() {
+/**
+ * The connected wallet's positions: in the app (on the curve), in the wallet, locked, and Window deposits.
+ * `steps`: what an empty wallet sees instead of the empty line (/me's first steps).
+ */
+export function MyTokens({ steps }: { steps?: React.ReactNode } = {}) {
   const { activeAddress } = useWallet()
   // /me claims and locks: the wallet stack loads once the page has settled (lib/wallet.ts)
   useWalletPreload()
@@ -43,9 +46,11 @@ export function MyTokens() {
   if (pos.positions.length === 0 && pos.windowDeposits.length === 0) {
     return (
       <>
-        <p className="empty">
-          No Qwoop tokens in this wallet yet. <Link href="/">See the launches</Link>.
-        </p>
+        {steps ?? (
+          <p className="empty">
+            No Qwoop tokens in this wallet yet. <Link href="/">See the launches</Link>.
+          </p>
+        )}
         {ORDERS_ON && <AccountOrders address={activeAddress} />}
       </>
     )

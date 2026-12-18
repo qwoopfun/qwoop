@@ -336,6 +336,68 @@ export async function creatorTrades(db: QwoopDb, q: { limit: number; sinceRound?
   return r.rows
 }
 
+/** The most trades the home's live tape asks for at once. */
+export const RECENT_TRADES_MAX = 30
+
+/** A row of the home's live tape. */
+export interface RecentTradeRow {
+  source: 'qwoop' | 'terminal'
+  txid: string
+  event_index: number
+  round: bigint
+  intra_round_offset: number
+  block_time: Date
+  trader: string
+  side: 'buy' | 'sell' | 'window'
+  algo_micro: bigint
+  asset_id: bigint
+  name: string | null
+  unit_name: string | null
+  image_cid: string | null
+  logo: boolean
+  launch_id: bigint | null
+  factory_app_id: bigint | null
+}
+
+/**
+ * The newest trades made on Qwoop, for the home's live tape: buys and sells on every launch (curve and
+ * pool), Window deposits, and Terminal swaps of any other token that went through Qwoop (via 'qwoop';
+ * a graduated launch's pool trades are already in the first part). Tokens the moderation hides are left
+ * out. Each part reads its own newest `limit` from its block_time index, so the union sorts at most
+ * three pages; the Window's settlement rows (no trader) are not trades of anyone.
+ */
+export async function recentTrades(db: QwoopDb, limit: number): Promise<RecentTradeRow[]> {
+  const newest = sql`order by x.block_time desc, x.round desc, x.intra_round_offset desc, x.event_index desc limit ${limit}`
+  const r = await sql<RecentTradeRow>`
+    select * from (
+      (select x.* from (
+        select 'qwoop' as source, t.txid, t.event_index, t.round, t.intra_round_offset, t.block_time, t.trader, t.side, t.algo_micro,
+          l.asset_id, l.name, l.unit_name, l.image_cid, false as logo, l.launch_id, l.factory_app_id
+        from qwoop.trades t join qwoop.launches l on l.factory_app_id = t.factory_app_id and l.launch_id = t.launch_id
+        where t.phase <> 'window' and t.trader is not null and not ${hiddenAsset(sql`l.asset_id`)}
+      ) x ${newest})
+      union all
+      (select x.* from (
+        select 'qwoop' as source, d.txid, d.event_index, d.round, 0 as intra_round_offset, d.block_time, d.depositor as trader, 'window' as side, d.amount as algo_micro,
+          l.asset_id, l.name, l.unit_name, l.image_cid, false as logo, l.launch_id, l.factory_app_id
+        from qwoop.window_deposits d join qwoop.launches l on l.factory_app_id = d.factory_app_id and l.launch_id = d.launch_id
+        where not ${hiddenAsset(sql`l.asset_id`)}
+      ) x ${newest})
+      union all
+      (select x.* from (
+        select 'terminal' as source, t.txid, t.event_index, t.round, t.intra_round_offset, t.block_time, t.trader, t.side, t.algo_micro,
+          t.asset_id, a.name, a.unit_name, null::text as image_cid, (g.location is not null) as logo, null::bigint as launch_id, null::bigint as factory_app_id
+        from qwoop.market_trades t join qwoop.market_assets a on a.asset_id = t.asset_id
+          left join qwoop.market_logos g on g.asset_id = t.asset_id
+        where t.via = 'qwoop' and coalesce(a.deleted, false) = false
+          and not exists (select 1 from qwoop.launches l where l.asset_id = t.asset_id)
+          and not ${hiddenAsset(sql`t.asset_id`)}
+      ) x ${newest})
+    ) x
+    ${newest}`.execute(db)
+  return r.rows
+}
+
 export const marketRoutes: FastifyPluginAsync = async (app) => {
   // per app instance, so tests (and two apps in one process) never share results
   const memo = makeMemo()
@@ -572,6 +634,25 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
         launchId: t.launch_id, factoryAppId: t.factory_app_id, heldAfter: t.held_after,
       })),
     }
+    })
+  })
+
+  // The home's live tape: the newest trades made on Qwoop (launches, Window deposits and Terminal swaps
+  // through Qwoop), read-only. One answer per limit is shared for 3 s, whatever the number of visitors.
+  app.get('/trades/recent', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(RECENT_TRADES_MAX).default(12) }).parse(req.query)
+    cache(reply, 3)
+    return memo(`recent-trades:${q.limit}`, shared(3_000), async () => {
+      const rows = await recentTrades(db, q.limit)
+      return {
+        trades: rows.map((t) => ({
+          source: t.source, txid: t.txid, eventIndex: t.event_index, round: t.round, time: Math.floor(t.block_time.getTime() / 1000),
+          trader: t.trader, side: t.side, algo: t.algo_micro,
+          assetId: t.asset_id, name: t.name ?? '', ticker: t.unit_name ?? '',
+          imageCid: t.image_cid, logo: t.logo ? `/v1/market/logo/${t.asset_id}` : null,
+          launchId: t.launch_id, factoryAppId: t.factory_app_id,
+        })),
+      }
     })
   })
 
