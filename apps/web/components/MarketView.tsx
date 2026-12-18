@@ -24,7 +24,8 @@ const QUICK_SLIPPAGE_BPS = 200
 const int = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
 
 /** Where a row leads: a Qwoop launch has its own page, any other token the Terminal's. */
-export const tokenHref = (t: Pick<MarketToken, 'assetId' | 'qwoop'>) => (t.qwoop ? `/t/${t.assetId}` : `/m/${t.assetId}`)
+// every token in the Terminal opens on its Terminal page (limit orders, full chart); a Qwoop launch's page links back
+export const tokenHref = (t: Pick<MarketToken, 'assetId' | 'qwoop'>) => `/m/${t.assetId}`
 
 /**
  * The token's logo (Tinyman's list, ARC-19, ARC-3 or ARC-69, through the API's copy); a token that

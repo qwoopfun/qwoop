@@ -334,10 +334,10 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
             : 'On the bonding curve. When it fills, trading moves to Tinyman v2 with the liquidity locked.'}
       </p>
       {stage === 'graduated' && asset !== undefined && (
-        <p className="fine">
-          {/* limit orders and the full chart live on the Terminal page only */}
-          <Link href={`/m/${asset}`}>{ORDERS_ON ? 'Limit orders and the full chart: open it in the Terminal →' : 'Full chart and trades: open it in the Terminal →'}</Link>
-        </p>
+        // limit orders and the full chart live on the Terminal page only: a button, not a footnote, so it is found
+        <Link className="btn btn-sm wide" href={`/m/${asset}`}>
+          {ORDERS_ON ? 'Limit order or full chart: open in the Terminal →' : 'Full chart and trades: open in the Terminal →'}
+        </Link>
       )}
       {creatorWindow && (
         <p className="fine" role="status">
