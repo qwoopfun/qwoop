@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { DEFAULT_MARKET_QUERY, estimateBuy, estimateSell, explorer, fromBase, marketApiQuery, marketHref, parseMarketQuery, poolBuyInput, poolSellNet, priceImpactBps, tinymanOut, toBase, tokenLabel, tokenWarnings, usdChangeBps, watchlistApiQuery } from '../lib/market'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_MARKET_QUERY, bpsText, estimateBuy, estimateSell, explorer, fromBase, marketApiQuery, marketHref, parseMarketQuery, poolBuyInput, poolSellNet, priceImpactBps, readTinymanFeeBps, tinymanOut, toBase, tokenLabel, tokenWarnings, usdChangeBps, watchlistApiQuery } from '../lib/market'
 import { activeEntry } from '../lib/nav'
 
 const from = (o: Record<string, string>) => (k: string) => o[k] ?? null
@@ -119,5 +119,29 @@ describe('usdChangeBps', () => {
     expect(usdChangeBps(null, 100)).toBeNull()
     expect(usdChangeBps(100, null)).toBeNull()
     expect(usdChangeBps(100, -10_000)).toBeNull()
+  })
+})
+
+describe("the Tinyman pool's own fee for the trade panel", () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const kv = (o: Record<string, number>) => Object.entries(o).map(([k, v]) => ({ key: btoa(k), value: { type: 2, uint: v } }))
+  const answer = (status: number, body: unknown) => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status })))
+
+  it('reads total_fee_share from the pool of this token and ALGO', async () => {
+    answer(200, { 'app-local-state': { 'key-value': kv({ asset_1_id: 77, asset_2_id: 0, total_fee_share: 36, asset_1_reserves: 5 }) } })
+    expect(await readTinymanFeeBps('mainnet', 1002541853n, 'POOL', 77n)).toBe(36n)
+    expect(bpsText(36n)).toBe('0.36%')
+    expect(bpsText(30n)).toBe('0.3%')
+    expect(bpsText(25n)).toBe('0.25%')
+  })
+
+  it('says nothing for another pair, a missing fee, an error or an unknown network', async () => {
+    answer(200, { 'app-local-state': { 'key-value': kv({ asset_1_id: 78, asset_2_id: 0, total_fee_share: 36 }) } })
+    expect(await readTinymanFeeBps('mainnet', 1n, 'POOL', 77n)).toBeNull()
+    answer(200, { 'app-local-state': { 'key-value': kv({ asset_1_id: 77, asset_2_id: 0 }) } })
+    expect(await readTinymanFeeBps('mainnet', 1n, 'POOL', 77n)).toBeNull()
+    answer(404, {})
+    expect(await readTinymanFeeBps('mainnet', 1n, 'POOL', 77n)).toBeNull()
+    expect(await readTinymanFeeBps('localnet', 1n, 'POOL', 77n)).toBeNull()
   })
 })

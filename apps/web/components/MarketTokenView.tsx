@@ -7,7 +7,8 @@ import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { type MarketCandle, type MarketHolders, type MarketToken, type MarketTrade, NETWORK, api } from '@/lib/api'
 import { fmtAge, fmtAlgo, fmtCompact, fmtPct, fmtPrice, fmtUsd, fmtUsdCompact, shortAddress } from '@/lib/format'
-import { TERMINAL_FEE_BPS, estimateBuy, estimateSell, explorer, fromBase, priceImpactBps, toBase, tokenLabel, tokenWarnings, wholeTokens } from '@/lib/market'
+import { TERMINAL_FEE_BPS, bpsText, estimateBuy, estimateSell, explorer, fromBase, priceImpactBps, readTinymanFeeBps, routeText, toBase, tokenLabel, tokenWarnings, wholeTokens } from '@/lib/market'
+import { KNOWN_APPS } from '@/lib/apps'
 import { maxBuyText, useAlgoBalance } from '@/lib/useAlgoBalance'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
 import { useSwapSettings } from '@/lib/useSwapSettings'
@@ -465,6 +466,19 @@ function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: str
   const { spendable, reload: reloadAlgo } = useAlgoBalance()
   const decimals = t.decimals ?? 0
   const label = tokenLabel(t)
+  // the Tinyman pool's own fee (most take 0.36%), read from the public node for the line above the box
+  const [poolFeeBps, setPoolFeeBps] = useState<bigint | null>(null)
+  useEffect(() => {
+    setPoolFeeBps(null)
+    if (t.amm === 'pact' || KNOWN_APPS.tinyman === null) return
+    let live = true
+    void readTinymanFeeBps(NETWORK, KNOWN_APPS.tinyman, t.pool, BigInt(t.assetId)).then((f) => {
+      if (live) setPoolFeeBps(f)
+    })
+    return () => {
+      live = false
+    }
+  }, [t.amm, t.pool, t.assetId])
 
   const loadBalance = useCallback(async () => {
     if (!activeAddress) return setHeld(null)
@@ -522,6 +536,8 @@ function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: str
   const callAuthor = tx.quote?.callAuthor
   const callAuthorFee = tx.quote?.callAuthorMicro
   const feeDiscount = tx.quote?.feeDiscount === true
+  // a trade split across the token's Tinyman and Pact pools (routing v2): shown only then
+  const route = routeText(tx.quote?.route)
   return (
     <section className="panel buy" aria-label={`Buy and sell ${label}`}>
       {t.amm === 'pact' ? (
@@ -532,7 +548,7 @@ function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: str
           </p>
         </>
       ) : (
-        <p className="buy-lead">Trades on its Tinyman v2 pool. Tinyman takes 0.3%, Qwoop 1%; the network fee is on us for most trades.</p>
+        <p className="buy-lead">Trades on its Tinyman v2 pool. Tinyman takes {poolFeeBps === null ? "its pool's fee" : bpsText(poolFeeBps)}, Qwoop 1%; the network fee is on us for most trades.</p>
       )}
       <TradeHead side={side} onSide={switchSide} settings={settings} onSave={save} />
       <div className="pay">
@@ -581,6 +597,12 @@ function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: str
         )}
         <dt>Price impact</dt>
         <dd className={impact >= 500 ? 'dn' : ''}>{(impact / 100).toFixed(2)}%</dd>
+        {route !== null && (
+          <>
+            <dt>Route</dt>
+            <dd>{route}</dd>
+          </>
+        )}
         <dt>Max slippage</dt>
         <dd>
           {slippageBps / 100}%{settings.slippagePct === null ? ' (auto)' : ''}

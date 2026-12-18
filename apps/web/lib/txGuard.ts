@@ -3,11 +3,11 @@
  * this module with the first trade, so algosdk and the guards stay off pages that only show tokens).
  */
 import * as C from '@qwoop/curve'
-import { type PactPool, type ThesisKind, pactSwapOut, thesisNote } from '@qwoop/market'
+import { type PactPool, type ThesisKind, bestSplit, pactLeg, pactSwapOut, thesisNote, tinymanLeg } from '@qwoop/market'
 import algosdk from 'algosdk'
 import { NETWORK } from './api'
 import { type ChainPool, ChainUnreadable, GENESIS, readAssetDecimals, readAssetLabels, readCurve, readLockBox, readPactPool, readPool, readPoolOrNull, readRound, tradeState } from './chain'
-import { GroupRefused, type Intent, KNOWN_APPS, checkGroup, minOutFloor, tinymanPool } from './guard'
+import { GroupRefused, type Intent, KNOWN_APPS, type SplitLegs, checkGroup, minOutFloor, tinymanPool } from './guard'
 import { rewardsAppsOf } from './apps'
 import { LOCKER_APP, isLockerMethod } from './locker'
 import { type LockerGuardOpts, checkLockerGroup, lockerIntent } from './lockerGuard'
@@ -33,7 +33,7 @@ export const MIN_POOL_ALGO_MICRO = 50_000_000n
  * are the main defences.
  */
 export const MAX_PRICE_IMPACT_BPS = 5_000n
-/** The chosen venue must pay at least this share of the best venue's output (99.5%), both read on chain. */
+/** The route the group takes must pay at least this share of the best route the browser finds (99.5%), all read on chain. */
 const VENUE_KEEP_BPS = 9_950n
 
 /** What a Terminal trade gets on one pool, read on chain: the output, its price impact and the pool's ALGO. */
@@ -66,15 +66,64 @@ export function pactQuote(p: PactPool, buy: boolean, amountIn: bigint): VenueQuo
 }
 
 /**
- * Why a Terminal trade must not go through the venue the API chose, or null. `chosen`: the pool the
- * group calls; `other`: the token's other venue (its Tinyman v2 pool when the group calls Pact),
- * null when there is none. All from the chain, none from the API.
+ * Why a Terminal trade must not take the route the API chose, or null. `route`: the pool the group
+ * calls, or each leg of a split trade (routing v2: the token's Tinyman v2 pool and its Pact pool), each
+ * deep enough (MIN_POOL_ALGO_MICRO) and not moved past MAX_PRICE_IMPACT_BPS on its own; `best`: the
+ * most the browser's own quote gets for the same input (the token's other pool, or bestRouteOut: the
+ * best single pool and the best split), null when there is nothing to compare with. The route as a
+ * whole must pay at least 99.5% of it. All from the chain, none from the API.
  */
-export function venueProblem(chosen: VenueQuote, other: VenueQuote | null): string | null {
-  if (chosen.reserveAlgo < MIN_POOL_ALGO_MICRO) return `This pool holds less than ${Number(MIN_POOL_ALGO_MICRO) / 1e6} ALGO, too little to trade on safely. Nothing was sent.`
-  if (chosen.impactBps > MAX_PRICE_IMPACT_BPS) return `This trade would move the pool's price by more than ${Number(MAX_PRICE_IMPACT_BPS) / 100}%. Nothing was sent; try a smaller amount.`
-  if (other !== null && chosen.out * 10_000n < other.out * VENUE_KEEP_BPS) return "This trade goes through a pool that pays less than the token's other pool. Nothing was sent; refresh and try again."
+export function venueProblem(route: VenueQuote | readonly VenueQuote[], best: VenueQuote | bigint | null): string | null {
+  const legs: readonly VenueQuote[] = Array.isArray(route) ? route : [route as VenueQuote]
+  if (legs.length === 0) return 'This trade goes through no pool. Nothing was sent.'
+  for (const leg of legs) {
+    if (leg.reserveAlgo < MIN_POOL_ALGO_MICRO) return `This pool holds less than ${Number(MIN_POOL_ALGO_MICRO) / 1e6} ALGO, too little to trade on safely. Nothing was sent.`
+    if (leg.impactBps > MAX_PRICE_IMPACT_BPS) return `This trade would move the pool's price by more than ${Number(MAX_PRICE_IMPACT_BPS) / 100}%. Nothing was sent; try a smaller amount.`
+  }
+  const out = legs.reduce((s, l) => s + l.out, 0n)
+  const bestOut = best === null ? null : typeof best === 'bigint' ? best : best.out
+  if (bestOut !== null && out * 10_000n < bestOut * VENUE_KEEP_BPS) {
+    return legs.length > 1 ? "This trade's split across the token's pools pays less than the best route. Nothing was sent; refresh and try again." : "This trade goes through a pool that pays less than the token's other pool. Nothing was sent; refresh and try again."
+  }
   return null
+}
+
+/**
+ * The most the browser's own quote gets for `amountIn` (what reaches the pools) on the token's Tinyman
+ * v2 pool and a Pact pool: the better pool alone, or the best split between the two (packages/market
+ * bestSplit with no threshold and no least leg, so never less than what the API may have chosen). A
+ * Tinyman pool under MIN_POOL_ALGO_MICRO is never split into: it only counts alone.
+ */
+export function bestRouteOut(tm: ChainPool, pact: PactPool, buy: boolean, amountIn: bigint): bigint {
+  const a = tinymanQuote(tm, buy, amountIn).out
+  const b = pactQuote(pact, buy, amountIn).out
+  let best = a > b ? a : b
+  if (tm.reserveAlgo >= MIN_POOL_ALGO_MICRO && pact.reserveAlgo >= MIN_POOL_ALGO_MICRO) {
+    const s = bestSplit(tinymanLeg(tm, buy), pactLeg(pact, buy), amountIn, { minGainBps: 0n, minLegIn: 0n })
+    if (s !== null && s.out > best) best = s.out
+  }
+  return best
+}
+
+/**
+ * What a split group puts into each pool (routing v2): the user's transaction right before the
+ * Tinyman swap and the one right before the Pact swap (lib/guard.ts checks again that they are the
+ * user's own deposits into those pools, of exactly these amounts). Null when the group is no split.
+ */
+export function splitInputs(group: readonly Uint8Array[], tinyman: bigint, pactApp: bigint): { tinymanIn: bigint; pactIn: bigint } | null {
+  const txns = group.map((b) => algosdk.decodeUnsignedTransaction(b))
+  const at = (app: bigint) => txns.filter((t) => t.type === algosdk.TransactionType.appl && t.applicationCall?.appIndex === app).map((t) => txns.indexOf(t))
+  const tCalls = at(tinyman)
+  const pCalls = at(pactApp)
+  if (tCalls.length === 0 || pCalls.length === 0) return null
+  if (tCalls.length !== 1 || pCalls.length !== 1) throw new GroupRefused("This trade should be one swap on Tinyman and one on Pact, on the token's own pools. Nothing was sent.")
+  const amount = (i: number): bigint => {
+    const t = txns[i - 1]
+    if (t?.payment !== undefined) return t.payment.amount
+    if (t?.assetTransfer !== undefined) return t.assetTransfer.amount
+    throw new GroupRefused('The input of a swap in this trade is not right before it. Nothing was sent.')
+  }
+  return { tinymanIn: amount(tCalls[0]!), pactIn: amount(pCalls[0]!) }
 }
 
 /**
@@ -225,10 +274,26 @@ export async function intentFor(method: string, body: Record<string, unknown>, a
       const tm = await readPoolOrNull(NETWORK, KNOWN_APPS.tinyman, tinymanPool(KNOWN_APPS.tinyman, assetId), assetId).catch((e) => {
         throw e instanceof ChainUnreadable ? unreadable() : e
       })
+      // routing v2: a group that calls both the token's Tinyman pool and its Pact pool is one trade in two legs
+      const legs = pact !== null ? splitInputs(group, KNOWN_APPS.tinyman, pact.app) : null
+      if (legs !== null) {
+        if (tm === null || pact === null) throw new GroupRefused('This token has no Tinyman pool to trade on. Nothing was sent.')
+        const buy = side === 'buy'
+        const tq = tinymanQuote(tm, buy, legs.tinymanIn)
+        const pq = pactQuote(pact, buy, legs.pactIn)
+        // the whole route against the best this browser finds for the same input: either pool alone, or the best split
+        const problem = venueProblem([tq, pq], bestRouteOut(tm, pact, buy, legs.tinymanIn + legs.pactIn))
+        if (problem !== null) throw new GroupRefused(problem)
+        const split: SplitLegs = { tinyman: { amountIn: legs.tinymanIn, minOutFloor: poolFloor(tq.out) }, pact: { amountIn: legs.pactIn, minOutFloor: poolFloor(pq.out) } }
+        const floorSum = split.tinyman.minOutFloor + split.pact.minOutFloor
+        if (side === 'buy') return { kind: 'poolBuy', algoIn: amountIn, minOutFloor: floorSum, note: utf8('qwoop/terminal'), split }
+        return { kind: 'poolSell', tokensIn: amountIn, minOutFloor: floorSum, note: utf8('qwoop/terminal'), slippageBps: slip, outEstimate: tq.out + pq.out, split }
+      }
       const tmQuote = tm !== null ? tinymanQuote(tm, side === 'buy', toPool) : null
       const chosen = pact !== null ? pactQuote(pact, side === 'buy', toPool) : tmQuote
       if (chosen === null) throw new GroupRefused('This token has no Tinyman pool to trade on. Nothing was sent.')
-      const problem = venueProblem(chosen, pact !== null ? tmQuote : null)
+      // a Pact pool is held to the best route this browser finds: the Tinyman pool alone, or a split of the two
+      const problem = venueProblem(chosen, pact !== null && tm !== null ? bestRouteOut(tm, pact, side === 'buy', toPool) : null)
       if (problem !== null) throw new GroupRefused(problem)
       // a Pact pool is held to the canonical Tinyman pool above only when that pool is deep enough to
       // price the token; without one, to the price the user was shown

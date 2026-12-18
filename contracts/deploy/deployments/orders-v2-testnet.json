@@ -1,0 +1,16 @@
+{
+  "network": "testnet",
+  "deployedAt": "2026-12-17T20:05:47.367Z",
+  "startRound": "70316255",
+  "deployer": "ID3IJFZO2HECQ34QHG3LU3ENIL3YQSG3RXKFFMHQ7RYEF7ENU3PKKRG4CM",
+  "orders": {
+    "appId": "781648451",
+    "address": "WMNKEHPP5CPYZV4FBULFEG7VB5AD3TEMQ65KNMC7KTJ7ZSINPNTP4L54RE",
+    "code": "0819aadac19ef509a241bb0aa08e8222b138bf3d3682785e9999bde53710d0d4"
+  },
+  "tinyman": "148607000",
+  "treasury": "F54OPKOGZ6AMCPMRJCGTSEVIPFPMQSU64RSQNJYHFDYVYFZ7GEUBYWPR6U",
+  "version": "qwoop-orders/2",
+  "commit": "eab010ee19a9b65116a2972768f8d94bd4641d1f",
+  "dirty": true
+}

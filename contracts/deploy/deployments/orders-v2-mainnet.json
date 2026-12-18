@@ -1,0 +1,16 @@
+{
+  "network": "mainnet",
+  "deployedAt": "2026-12-17T22:52:19.463Z",
+  "startRound": "67980340",
+  "deployer": "7VPPPFINTXKARA5QP4NTXJNR2MOZ5Z5HKERQDLOJ4RFU5NJAG2S755JLPI",
+  "orders": {
+    "appId": "3816385589",
+    "address": "KSMAG46PZ6JVZJUAPZA4Y244ZUUQFHUT75IZGWDMMQZ2AGTJESSAH5TZWQ",
+    "code": "0819aadac19ef509a241bb0aa08e8222b138bf3d3682785e9999bde53710d0d4"
+  },
+  "tinyman": "1002541853",
+  "treasury": "RIVA7IW4GABEUIL67JV6HUOZGE72GGUJVNBVFQ2DXRKDLFVLXFZ5ZA5TYQ",
+  "version": "qwoop-orders/2",
+  "commit": "55ccb2c271ebc7e53b03b8af9d18c038b8f9d4f3",
+  "dirty": true
+}

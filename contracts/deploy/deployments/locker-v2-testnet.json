@@ -1,0 +1,14 @@
+{
+  "network": "testnet",
+  "version": "qwoop-locker/2",
+  "deployedAt": "2026-12-17T20:05:28.286Z",
+  "startRound": "70316247",
+  "deployer": "ID3IJFZO2HECQ34QHG3LU3ENIL3YQSG3RXKFFMHQ7RYEF7ENU3PKKRG4CM",
+  "locker": {
+    "appId": "781648440",
+    "address": "33IGGMDLJMYHQEDVN4OQZMM334QU76PQNSSSJEKZG7XJW3LICKNJ632EHQ",
+    "code": "06010d4800bac59aae653797c382056bfa933a811327dba88c7d331d230f9bca"
+  },
+  "commit": "eab010ee19a9b65116a2972768f8d94bd4641d1f",
+  "dirty": true
+}

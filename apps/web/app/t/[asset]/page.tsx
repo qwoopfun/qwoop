@@ -8,6 +8,7 @@ import { TokenPageView } from '@/components/TokenPageView'
 import { LIVE, api } from '@/lib/api'
 import { DEMO_NOW, demoToken } from '@/lib/demo'
 import { demoCallsFor } from '@/lib/demoSocial'
+import { launchShareText, shareMetadata, withTimeout } from '@/lib/shareMeta'
 import { tokenView } from '@/lib/view'
 
 type Params = { params: Promise<{ asset: string }> }
@@ -23,19 +24,29 @@ function loadDemo(asset: string) {
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const asset = (await params).asset
   if (!valid(asset)) return {}
+  const path = `/t/${asset}`
   if (LIVE) {
     try {
-      // cached for a day: a token's name and ticker never change
-      const ref = await api.launchOfAsset(asset, 86_400)
-      const d = await api.launch(ref, 86_400)
+      // the launch behind the asset is cached for a day (it never changes); its stage and the curve's
+      // fill for a minute. Past 2.5 s the page goes out with the site's own title and card text.
+      const d = await withTimeout(
+        api.launchOfAsset(asset, 86_400).then((ref) => api.launch(ref, 60)),
+        2_500,
+      )
+      const l = d.launch
       // a tab title shows no bidi override or zero-width character from the chain
-      return { title: `${cleanLabel(d.launch.name)} ($${cleanLabel(d.launch.ticker)})` }
+      return shareMetadata(path, `${cleanLabel(l.name)} ($${cleanLabel(l.ticker)})`, launchShareText(l))
     } catch {
-      return {}
+      return { alternates: { canonical: path } }
     }
   }
   const t = loadDemo(asset)
-  return t ? { title: `${t.name} ($${t.ticker})` } : {}
+  if (!t) return {}
+  return shareMetadata(
+    path,
+    `${t.name} ($${t.ticker})`,
+    launchShareText({ name: t.name, ticker: t.ticker, assetId: t.asset, status: t.stage, progressBps: Math.round(t.progress * 100), holders: t.holders }),
+  )
 }
 
 export default async function TokenPage({ params }: Params) {

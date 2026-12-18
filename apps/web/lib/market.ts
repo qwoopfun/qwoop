@@ -1,4 +1,5 @@
 import type { MarketToken } from './api'
+import { ALGOD } from './nodes'
 
 /**
  * The Terminal for every Algorand token (/market, /m/<asset>): the list's state in the URL, and the
@@ -163,6 +164,42 @@ export function poolBuyInput(algoIn: bigint): { fee: bigint; swapIn: bigint } {
 export function poolSellNet(grossOut: bigint): { fee: bigint; out: bigint } {
   const fee = grossOut > 0n ? (grossOut * TERMINAL_FEE_BPS) / 10_000n : 0n
   return { fee, out: grossOut - fee }
+}
+
+/**
+ * A Tinyman v2 pool's own swap fee (its total_fee_share, in bps) from the public node, for the trade
+ * panel's text: most pools take 0.36%, not the 0.3% they start with. Plain fetch, no SDK on the page;
+ * null when the node cannot say (the panel then names no number).
+ */
+export async function readTinymanFeeBps(network: string, tinyman: bigint, pool: string, assetId: bigint): Promise<bigint | null> {
+  const base = ALGOD[network]
+  if (!base) return null
+  try {
+    const r = await fetch(`${base}/v2/accounts/${pool}/applications/${tinyman}`, { cache: 'no-store' })
+    if (!r.ok) return null
+    const j = (await r.json()) as { 'app-local-state'?: { 'key-value'?: { key: string; value: { uint?: number } }[] } }
+    const m = new Map((j['app-local-state']?.['key-value'] ?? []).map((e) => [atob(e.key), BigInt(e.value.uint ?? 0)] as const))
+    if (m.get('asset_1_id') !== assetId || (m.get('asset_2_id') ?? 0n) !== 0n) return null
+    return m.get('total_fee_share') ?? null
+  } catch {
+    return null
+  }
+}
+
+/** A fee in bps as the panel writes it: 36 -> "0.36%", 30 -> "0.3%". */
+export const bpsText = (bps: bigint): string => `${Number(bps) / 100}%`
+
+/**
+ * A split Terminal trade's route as the trade panel shows it (routing v2): each pool's share of what
+ * goes into the pools, in whole percent ("60% Tinyman · 40% Pact"); null when the trade is not split.
+ */
+export function routeText(route: { tinymanIn: string; pactIn: string } | undefined): string | null {
+  if (route === undefined) return null
+  const t = BigInt(route.tinymanIn)
+  const p = BigInt(route.pactIn)
+  if (t <= 0n || p <= 0n) return null
+  const tPct = Number((t * 100n + (t + p) / 2n) / (t + p))
+  return `${tPct}% Tinyman · ${100 - tPct}% Pact`
 }
 
 /** How far a trade moves the price, in bps (from the pool's price before to the price it pays). */

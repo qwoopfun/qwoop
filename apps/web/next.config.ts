@@ -17,7 +17,19 @@ const securityHeaders = [
   { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()' },
 ]
 
+// Link previews read the title, description and share card from <head>. Next.js streams a page's
+// metadata into <body> for any visitor it does not know as such a bot, so an unknown unfurler (Mastodon,
+// Bluesky, iframely, a wallet's in-app preview) found an empty <head> and the page's first words,
+// "Loading…". Next's own list (16.5) plus the other unfurlers and anything that calls itself a bot,
+// crawler, spider or preview: a person matched by mistake only waits for the metadata, nothing breaks.
+const NEXT_DEFAULT_BOTS =
+  '[\\w-]-Google|Google-[\\w-]|Chrome-Lighthouse|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Yeti|googleweblight'
+const MORE_UNFURLERS =
+  'TelegramBot|Mastodon|Pleroma|Akkoma|Misskey|Bluesky|Cardyb|Iframely|Embedly|Pinterest|Viber|Signal|KakaoTalk|Snapchat|MicrosoftPreview|Teams|Zoom|Valve|Steam|Nuzzel|Qwantify|Feedly|bot\\b|bot/|crawler|spider|preview|unfurl|fetcher'
+const HTML_LIMITED_BOTS = new RegExp(`${NEXT_DEFAULT_BOTS}|${MORE_UNFURLERS}`, 'i')
+
 const config: NextConfig = {
+  htmlLimitedBots: HTML_LIMITED_BOTS,
   // a second build next to the main one (a local preview against other data), never on Vercel
   ...(process.env.QWOOP_DIST_DIR ? { distDir: process.env.QWOOP_DIST_DIR } : {}),
   // the dev badge would sit on the wallet button (bottom left)

@@ -53,6 +53,10 @@ export { GroupRefused } from './refused'
  *     bytes, so this is the only place a "minOut = 0" or another launch id can be caught;
  *   - on a pool trade, put exactly one input into the swap (the ALGO or the tokens, into the pool or
  *     Pact's vault, right before the swap call) and pay nothing else but the Qwoop fee and its shares;
+ *     or, for a Terminal trade split across the token's Tinyman v2 pool and its Pact pool (routing v2,
+ *     Intent.split, which lib/txGuard.ts priced from the chain), exactly two swaps, one on each, each
+ *     with its own input right before it and a minimum out no lower than its own floor, the inputs
+ *     adding up to what was typed (with the one Qwoop fee on a buy);
  *   - opt in to a token only where the action brings one (a pool buy, a token claim), and only to it;
  *   - carry no note the user did not write: the thesis typed (or the API's fixed swap note) on the main
  *     call, the fee and share notes on their payments, nothing anywhere else. The indexer shows notes
@@ -115,6 +119,8 @@ const INNER_ROOM: Readonly<Record<Intent['kind'], bigint>> = {
   poolBuy: 4n,
   poolSell: 4n,
 }
+/** The inner transactions a split trade's second swap adds, in minimum fees. */
+const SPLIT_INNER_ROOM = 2n
 /**
  * The most a user pays in fees for this action. The API asks one minimum fee per transaction in the
  * group, inner ones included, plus one, plus 2 per transaction a Falcon account signs
@@ -123,7 +129,9 @@ const INNER_ROOM: Readonly<Record<Intent['kind'], bigint>> = {
  * every trade; the fee goes to the network, never to it, so this only bounds a nuisance.
  */
 export function maxUserFee(intent: Intent, signed: number, appCalls: number): bigint {
-  const inner = intent.kind === 'claimRewards' ? INNER_ROOM.claimRewards * BigInt(Math.max(1, appCalls)) : INNER_ROOM[intent.kind]
+  // a split trade's second swap brings its own inner transactions (Tinyman pays out in one, Pact in two)
+  const split = (intent.kind === 'poolBuy' || intent.kind === 'poolSell') && intent.split !== undefined ? SPLIT_INNER_ROOM : 0n
+  const inner = (intent.kind === 'claimRewards' ? INNER_ROOM.claimRewards * BigInt(Math.max(1, appCalls)) : INNER_ROOM[intent.kind]) + split
   return feeCapFor(signed, inner)
 }
 
@@ -190,13 +198,25 @@ export type Intent =
    */
   | { kind: 'launch'; creatorBuy: bigint; name: string; unitName: string; url: string; metadataHash: Uint8Array; note?: Uint8Array }
   | { kind: 'claimRewards' }
-  | { kind: 'poolBuy'; algoIn: bigint; minOutFloor: bigint; note?: Uint8Array }
+  /** `split`: a Terminal trade in two legs (routing v2), each leg's input as the group has it and its own floor, both priced here from the chain. */
+  | { kind: 'poolBuy'; algoIn: bigint; minOutFloor: bigint; note?: Uint8Array; split?: SplitLegs }
   /**
    * `outEstimate`: the gross ALGO the swap pays, as the browser priced it from the chain (the API takes
    * the 1% Terminal fee on its own simulation of that output); `slippageBps`: the user's slippage, for
    * LocalNet, where there is no public node to price it. Without both the fee is capped on the minimum out.
    */
-  | { kind: 'poolSell'; tokensIn: bigint; minOutFloor: bigint; note?: Uint8Array; outEstimate?: bigint; slippageBps?: number }
+  | { kind: 'poolSell'; tokensIn: bigint; minOutFloor: bigint; note?: Uint8Array; outEstimate?: bigint; slippageBps?: number; split?: SplitLegs }
+
+/** One leg of a split Terminal trade: what goes into its pool (ALGO on a buy, tokens on a sell) and the least its swap may ask back. */
+export interface SplitLeg {
+  amountIn: bigint
+  minOutFloor: bigint
+}
+/** A Terminal trade split across the token's Tinyman v2 pool and its Pact pool (the one GuardOpts.pactPool names). */
+export interface SplitLegs {
+  tinyman: SplitLeg
+  pact: SplitLeg
+}
 
 export interface GuardOpts {
   intent?: Intent
@@ -316,14 +336,18 @@ export function checkGroup(blobs: Uint8Array[], signIndexes: number[], me: strin
   }
   for (const t of txns) {
     const call = t.applicationCall
-    if (t.type === algosdk.TransactionType.appl && call && pactPool !== undefined && call.appIndex === pactPool && isPactSwap(call.appArgs)) swapMinOut = argU64(call.appArgs[1])
+    // a split trade has two swaps: the minimum out of the trade is the sum of both
+    const addMin = (v: bigint | null) => {
+      if (v !== null) swapMinOut = (swapMinOut ?? 0n) + v
+    }
+    if (t.type === algosdk.TransactionType.appl && call && pactPool !== undefined && call.appIndex === pactPool && isPactSwap(call.appArgs)) addMin(argU64(call.appArgs[1]))
     if (t.type === algosdk.TransactionType.appl && call && apps.tinyman !== null && call.appIndex === apps.tinyman) {
       for (const acct of call.accounts) {
         allowed.add(acct.toString())
         pools.add(acct.toString())
       }
       const a = call.appArgs
-      if (a.length === 3 && new TextDecoder().decode(a[0]) === 'swap' && a[2]!.length === 8) swapMinOut = algosdk.bytesToBigInt(a[2]!)
+      if (a.length === 3 && new TextDecoder().decode(a[0]) === 'swap' && a[2]!.length === 8) addMin(algosdk.bytesToBigInt(a[2]!))
     }
   }
   // the Terminal fee: its cap is read from the swap in the same group, never from the API's quote
@@ -505,14 +529,15 @@ function checkIntent(txns: algosdk.Transaction[], signIndexes: number[], me: str
  * API's fixed swap note, or none); on a pool trade's Qwoop fee its fixed note, on a referral or call
  * author's share its own; nothing on any other transaction, the sponsor's carrier included.
  */
-function checkNotes(txns: algosdk.Transaction[], signIndexes: number[], apps: KnownApps, intent: Intent, main: number | null): void {
+function checkNotes(txns: algosdk.Transaction[], signIndexes: number[], apps: KnownApps, intent: Intent, main: number | readonly number[] | null): void {
+  const mains = new Set(main === null ? [] : typeof main === 'number' ? [main] : main)
   const signing = new Set(signIndexes)
   const pool = intent.kind === 'poolBuy' || intent.kind === 'poolSell'
   const feeTo = feeReceivers(apps)
   const want = ('note' in intent ? intent.note : undefined) ?? NO_NOTE
   txns.forEach((t, i) => {
     const n = t.note ?? NO_NOTE
-    if (i === main) {
+    if (mains.has(i)) {
       if (!eq(n, want)) throw new GroupRefused('This group carries a different note than the one you wrote (your thesis, or none), which would show in your name. Nothing was sent.')
       return
     }
@@ -528,8 +553,8 @@ function checkNotes(txns: algosdk.Transaction[], signIndexes: number[], apps: Kn
 const isOptIn = (t: algosdk.Transaction, me: string, asset: bigint) =>
   t.type === algosdk.TransactionType.axfer && t.assetTransfer!.amount === 0n && t.assetTransfer!.receiver.toString() === me && t.sender.toString() === me && t.assetTransfer!.assetIndex === asset
 
-/** The intent's checks on methods, amounts and transfers; returns the index of the main call (null: a rebate claim, which has several). */
-function intentShape(txns: algosdk.Transaction[], signIndexes: number[], me: string, apps: KnownApps, intent: Intent, assetId: bigint | undefined, pactPool?: bigint): number | null {
+/** The intent's checks on methods, amounts and transfers; returns the index of the main call, both swaps of a split trade (null: a rebate claim, which has several). */
+function intentShape(txns: algosdk.Transaction[], signIndexes: number[], me: string, apps: KnownApps, intent: Intent, assetId: bigint | undefined, pactPool?: bigint): number | readonly number[] | null {
   const mine = signIndexes.map((i) => ({ i, t: txns[i]! }))
   const isFactory = (a: bigint) => apps.factories.includes(a)
   const calls = mine.filter(({ t }) => t.type === algosdk.TransactionType.appl)
@@ -547,6 +572,7 @@ function intentShape(txns: algosdk.Transaction[], signIndexes: number[], me: str
   const feePay = (t: algosdk.Transaction) => t.type === algosdk.TransactionType.pay && (feeTo.has(t.payment!.receiver.toString()) || refLevelOf(t.note) !== null || isCallNote(t.note))
 
   const pool = intent.kind === 'poolBuy' || intent.kind === 'poolSell'
+  if (pool && intent.split !== undefined) return splitShape({ txns, mine, me, apps, intent: intent as SplitIntent, assetId, tinymanCalls, pactCalls, calls: calls.length, ownCalls: ownCalls.length, algoOut, sends, axfers, feePay })
   if (pool) {
     if (tinymanCalls.length + pactCalls.length !== 1 || calls.length !== 1 || ownCalls.length !== 0) throw new GroupRefused('This trade should be exactly one swap, on Tinyman or Pact. Nothing was sent.')
     if (assetId === undefined) throw new GroupRefused('The site does not know which token this trade is for. Nothing was sent.')
@@ -692,4 +718,79 @@ function intentShape(txns: algosdk.Transaction[], signIndexes: number[], me: str
     }
   }
   return call.i
+}
+
+type SplitIntent = Extract<Intent, { kind: 'poolBuy' | 'poolSell' }> & { split: SplitLegs }
+
+/**
+ * A Terminal trade split across the token's Tinyman v2 pool and its Pact pool (routing v2): exactly two
+ * swaps, one Tinyman fixed-input swap on the token's own pool and one swap on the Pact pool
+ * lib/txGuard.ts checked, nothing else called; each leg's input is the user's transaction right
+ * before its swap, into that leg's pool (or Pact's vault), of exactly the amount the leg was priced
+ * for, and each swap's minimum out is at least that leg's floor. A buy pays nothing else but the
+ * Qwoop fee and its shares, and all its ALGO adds up to what was typed; a sell sends exactly the
+ * tokens typed, split between the two pools, and pays only the Qwoop fee. Returns both swaps' indexes.
+ */
+function splitShape(o: {
+  txns: algosdk.Transaction[]
+  mine: { i: number; t: algosdk.Transaction }[]
+  me: string
+  apps: KnownApps
+  intent: SplitIntent
+  assetId: bigint | undefined
+  tinymanCalls: algosdk.Transaction[]
+  pactCalls: algosdk.Transaction[]
+  calls: number
+  ownCalls: number
+  algoOut: bigint
+  sends: { i: number; t: algosdk.Transaction }[]
+  axfers: { i: number; t: algosdk.Transaction }[]
+  feePay: (t: algosdk.Transaction) => boolean
+}): number[] {
+  const { txns, mine, me, apps, intent, assetId } = o
+  if (o.tinymanCalls.length !== 1 || o.pactCalls.length !== 1 || o.calls !== 2 || o.ownCalls !== 0 || apps.tinyman === null || apps.pact == null) {
+    throw new GroupRefused("This trade should be one swap on Tinyman and one on Pact, on the token's own pools. Nothing was sent.")
+  }
+  if (assetId === undefined) throw new GroupRefused('The site does not know which token this trade is for. Nothing was sent.')
+  const tCall = o.tinymanCalls[0]!
+  const pCall = o.pactCalls[0]!
+  const ta = tCall.applicationCall!.appArgs
+  const tMin = argU64(ta[2])
+  if (ta.length !== 3 || new TextDecoder().decode(ta[0]) !== 'swap' || new TextDecoder().decode(ta[1]) !== 'fixed-input' || tMin === null) throw new GroupRefused('The Tinyman call in this group is not a plain swap. Nothing was sent.')
+  const pa = pCall.applicationCall!.appArgs
+  const pMin = argU64(pa[1])
+  if (!isPactSwap(pa) || pa.length !== 2 || pMin === null) throw new GroupRefused('The Pact call in this group is not a plain swap. Nothing was sent.')
+  if (tMin < intent.split.tinyman.minOutFloor || pMin < intent.split.pact.minOutFloor) throw new GroupRefused('The minimum you would get back is far below the price on chain right now. Nothing was sent; check the quote and try again.')
+  const legs = [
+    { call: tCall, venue: tinymanPool(apps.tinyman, assetId), amount: intent.split.tinyman.amountIn },
+    { call: pCall, venue: apps.pact.vaultAddress, amount: intent.split.pact.amountIn },
+  ]
+  const inputs: algosdk.Transaction[] = []
+  for (const leg of legs) {
+    // each leg's one input: the user's transaction right before its swap, into its own pool, of the amount priced
+    const at = txns.indexOf(leg.call)
+    const input = mine.find(({ i }) => i === at - 1)?.t
+    if (input === undefined) throw new GroupRefused('The input of a swap in this trade is not right before it. Nothing was sent.')
+    if (intent.kind === 'poolBuy') {
+      if (input.type !== algosdk.TransactionType.pay || input.payment!.receiver.toString() !== leg.venue) throw new GroupRefused('The ALGO of this buy does not go into each pool right before its swap. Nothing was sent.')
+      if (input.payment!.amount !== leg.amount) throw new GroupRefused('A leg of this trade puts a different amount into its pool than was priced. Nothing was sent.')
+    } else {
+      if (input.type !== algosdk.TransactionType.axfer || input.assetTransfer!.receiver.toString() !== leg.venue || input.assetTransfer!.assetIndex !== assetId) throw new GroupRefused('The tokens of this sell do not go into each pool right before its swap. Nothing was sent.')
+      if (input.assetTransfer!.amount !== leg.amount) throw new GroupRefused('A leg of this trade puts a different amount into its pool than was priced. Nothing was sent.')
+    }
+    inputs.push(input)
+  }
+  if (intent.kind === 'poolBuy') {
+    // every other payment is the Qwoop fee or one of its shares, and all of it is what was typed
+    if (mine.some(({ t }) => t.type === algosdk.TransactionType.pay && !inputs.includes(t) && !o.feePay(t))) throw new GroupRefused('This buy pays something other than the pools and the Qwoop fee. Nothing was sent.')
+    if (o.algoOut !== intent.algoIn) throw new GroupRefused(`This trade would take ${Number(o.algoOut) / 1e6} ALGO, not the ${Number(intent.algoIn) / 1e6} you typed. Nothing was sent.`)
+    if (o.sends.length !== 0) throw new GroupRefused('A buy does not send tokens. Nothing was sent.')
+    if (o.axfers.length > 1 || o.axfers.some(({ t }) => !isOptIn(t, me, assetId))) throw new GroupRefused('This group would add a token to your wallet that this action does not need. Nothing was sent.')
+  } else {
+    const sent = o.sends.reduce((s, { t }) => s + t.assetTransfer!.amount, 0n)
+    if (o.sends.length !== 2 || o.sends.some(({ t }) => !inputs.includes(t)) || sent !== intent.tokensIn) throw new GroupRefused('This trade would send a different amount of tokens than you typed. Nothing was sent.')
+    if (o.axfers.length !== 2) throw new GroupRefused('This group would add a token to your wallet that this action does not need. Nothing was sent.')
+    if (mine.some(({ t }) => t.type === algosdk.TransactionType.pay && !o.feePay(t))) throw new GroupRefused('A sell pays only the Qwoop fee. Nothing was sent.')
+  }
+  return [txns.indexOf(tCall), txns.indexOf(pCall)]
 }

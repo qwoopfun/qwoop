@@ -47,8 +47,10 @@ const NET = LOCAL
 // container and volume; the 4 Dec set's (qwoop-db-rehearsal, qwoop-rehearsal-data) stays as it was.
 const ENV_FILE = process.env.QWOOP_REHEARSAL_ENV ?? NET.envFile
 const DEPLOYMENT = `${ROOT}contracts/deploy/deployments/${NET.name}.json`
-const LOCKER_DEPLOYMENT = `${ROOT}contracts/deploy/deployments/locker-${NET.name}.json`
-const ORDERS_DEPLOYMENT = `${ROOT}contracts/deploy/deployments/orders-${NET.name}.json`
+// v2 of both (qwoop-locker/2, qwoop-orders/2): their deploy scripts write locker-v2-<net>.json and
+// orders-v2-<net>.json and leave the v1 records (locker-<net>.json, orders-<net>.json) as they were
+const LOCKER_DEPLOYMENT = `${ROOT}contracts/deploy/deployments/locker-v2-${NET.name}.json`
+const ORDERS_DEPLOYMENT = `${ROOT}contracts/deploy/deployments/orders-v2-${NET.name}.json`
 /** What a submission needs locked on the rehearsal: 1,000 tokens of 6 decimals (mainnet: 1% of the $QWOOP supply). */
 const REHEARSAL_PROPOSAL_MIN_LOCKED = '1000000000'
 const DB_PORT = NET.dbPort
@@ -286,7 +288,7 @@ async function deployLocker(): Promise<void> {
  */
 async function deployOrders(): Promise<void> {
   // LocalNet resets: its record is rewritten every time
-  if (!LOCAL && existsSync(ORDERS_DEPLOYMENT)) throw new Error(`contracts/deploy/deployments/orders-${NET.name}.json exists: the orders app is deployed already (move the file away to deploy a new one)`)
+  if (!LOCAL && existsSync(ORDERS_DEPLOYMENT)) throw new Error(`contracts/deploy/deployments/orders-v2-${NET.name}.json exists: the orders app is deployed already (move the file away to deploy a new one)`)
   await chainNode()
   const e = readEnv()
   // node itself, not npx: no shell in between (the mnemonic goes through the environment only)
@@ -340,7 +342,7 @@ async function up(): Promise<void> {
   const d = JSON.parse(readFileSync(DEPLOYMENT, 'utf8')) as { network: string; startRound?: string; factory: { appId: string }; buyback: { appId: string }; rewards?: { appId: string }; tinyman: string }
   if (d.network !== NET.name || d.startRound === undefined) throw new Error(`deployments/${NET.name}.json is not a ${NET.name} deploy with a start round`)
   const lk = existsSync(LOCKER_DEPLOYMENT) ? (JSON.parse(readFileSync(LOCKER_DEPLOYMENT, 'utf8')) as { network: string; locker: { appId: string } }) : undefined
-  if (lk !== undefined && lk.network !== NET.name) throw new Error(`deployments/locker-${NET.name}.json is not a ${NET.name} deploy`)
+  if (lk !== undefined && lk.network !== NET.name) throw new Error(`deployments/locker-v2-${NET.name}.json is not a ${NET.name} deploy`)
   const locker = lk?.locker.appId
   const govAsset = process.env.QWOOP_REHEARSAL_GOV_ASSET?.trim()
   if (govAsset !== undefined && govAsset !== '' && !/^[1-9][0-9]{0,19}$/.test(govAsset)) throw new Error('QWOOP_REHEARSAL_GOV_ASSET is an ASA id')

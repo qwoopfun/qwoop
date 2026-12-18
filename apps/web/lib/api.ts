@@ -278,6 +278,8 @@ export interface TxQuote {
   callAuthorMicro?: Micro
   /** True when this trader pays the lower Terminal fee ($QWOOP holders); the site says "discounted fees" only. */
   feeDiscount?: boolean
+  /** A Terminal trade split across the token's Tinyman and Pact pools (routing v2): what goes into each, microALGO on a buy, base units on a sell; absent otherwise. */
+  route?: { tinymanIn: Micro; pactIn: Micro }
 }
 
 /**

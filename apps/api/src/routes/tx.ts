@@ -4,7 +4,7 @@ import type { AppClient } from '@algorandfoundation/algokit-utils/types/app-clie
 import rewardsSpec from '@qwoop/contracts/artifacts/qwoop_rewards/QwoopRewards.arc56.json' with { type: 'json' }
 import rewardsV2Spec from '@qwoop/contracts/artifacts/qwoop_rewards_v2/QwoopRewardsV2.arc56.json' with { type: 'json' }
 import { type QwoopDb, currentFactory } from '@qwoop/db'
-import { PACT_MAINNET, PACT_SWAP_SELECTOR, type PactPool, TINYMAN_DEFAULT_FEE_BPS, decodeTinymanPoolState, pactPoolOf, pactSwapOut, parseThesis, poolProgram, textProblem, thesisNote, type ThesisKind, tinymanSwapOut, windowClaimHold } from '@qwoop/market'
+import { PACT_MAINNET, PACT_SWAP_SELECTOR, type PactPool, TINYMAN_DEFAULT_FEE_BPS, bestSplit, decodeTinymanPoolState, pactLeg, pactPoolOf, pactSwapOut, parseThesis, poolProgram, textProblem, thesisNote, type ThesisKind, tinymanLeg, tinymanSwapOut, windowClaimHold } from '@qwoop/market'
 import { sql } from 'kysely'
 import { MAINNET_GENESIS_HASH } from '../startup.js'
 import algosdk from 'algosdk'
@@ -218,6 +218,8 @@ interface Quote {
   carrierIdx: number | null
   /** The transaction whose logs and return value are the result. */
   mainIdx: number
+  /** A split trade's swap calls (the first is mainIdx): the result adds up their outputs. */
+  legIdx?: number[]
   /** The launch the group trades or claims on (for the live channel), or null. */
   launch: LaunchRef | null
   feeMicro: bigint
@@ -347,8 +349,92 @@ function swapOutput(r: algosdk.modelsv2.PendingTransactionResponse): bigint | nu
   return null
 }
 
+/**
+ * A split Terminal trade's two legs (routing v2 (a)), added to `g` in this order: the deposit into
+ * Pact's vault, the Pact swap (`legMins[1]`; it carries the group's fee, `mainFee`), the deposit into
+ * the Tinyman pool, the Tinyman swap (fixed input, `legMins[0]`). Each input sits right before its
+ * swap, as the browser's guard requires. The Pact swap comes first because the API fills the group's
+ * shared references (populateAppCallResources) into the first app call with room: there they land on
+ * the Pact call, as on a Pact trade today, and never on the Tinyman call, whose references the guard
+ * holds to the token's own pool. A minimum of 0 (the first pass) is written as 1.
+ */
+export function addSplitLegs(
+  g: ReturnType<AlgorandClient['newGroup']>,
+  o: { sender: string; asset: bigint; buy: boolean; tinymanApp: bigint; pact: { vault: bigint; vaultAddress: string }; split: Pick<SplitVenue, 'tinymanIn' | 'pactIn'> & { tinyman: { pool: string }; pact: { app: bigint } }; legMins: readonly bigint[]; note: Uint8Array; mainFee: bigint },
+): void {
+  const fee = (v: bigint) => ({ staticFee: microAlgo(v), validityWindow: VALIDITY_ROUNDS })
+  const min = (m: bigint | undefined) => algosdk.bigIntToBytes(m !== undefined && m > 0n ? m : 1n, 8)
+  const deposit = (receiver: string, amount: bigint) =>
+    o.buy ? g.addPayment({ sender: o.sender, receiver, amount: microAlgo(amount), ...fee(0n) }) : g.addAssetTransfer({ sender: o.sender, receiver, assetId: o.asset, amount, ...fee(0n) })
+  deposit(o.pact.vaultAddress, o.split.pactIn)
+  // the vault's boxes of the pair, by asset id (ALGO's is 0)
+  g.addAppCall({
+    sender: o.sender,
+    appId: o.split.pact.app,
+    args: [PACT_SWAP_SELECTOR, min(o.legMins[1])],
+    appReferences: [o.pact.vault],
+    assetReferences: [o.asset],
+    boxReferences: [
+      { appId: o.pact.vault, name: algosdk.bigIntToBytes(0n, 8) },
+      { appId: o.pact.vault, name: algosdk.bigIntToBytes(o.asset, 8) },
+    ],
+    note: o.note,
+    ...fee(o.mainFee),
+  })
+  deposit(o.split.tinyman.pool, o.split.tinymanIn)
+  g.addAppCall({
+    sender: o.sender,
+    appId: o.tinymanApp,
+    args: [utf8('swap'), utf8('fixed-input'), min(o.legMins[0])],
+    accountReferences: [o.split.tinyman.pool],
+    assetReferences: [o.asset, 0n],
+    note: o.note,
+    ...fee(0n),
+  })
+}
+
+/**
+ * Whether a split group's Tinyman call still names only what the browser's guard allows after the
+ * references were filled in: the token's own pool, the token and ALGO, no app, no box.
+ */
+export function tinymanLegClean(t: algosdk.Transaction, pool: string, asset: bigint): boolean {
+  const c = t.applicationCall
+  if (c === undefined) return false
+  return c.accounts.every((a) => a.toString() === pool) && c.foreignAssets.every((a) => a === asset || a === 0n) && c.foreignApps.length === 0 && c.boxes.length === 0
+}
+
 /** One part of a group: built again for each pass, with the fee and the minimum output of that pass. */
-type Compose = (o: { minOut: bigint; out?: bigint | null; mainFee: bigint; carrier: { sender: string; fee: bigint } | null }) => Promise<{ txns: algosdk.Transaction[]; mainIdx: number; terminalFee?: bigint; refPending?: string | null; feeDiscount?: boolean; callAuthor?: string; callAuthorFee?: bigint }>
+type Compose = (o: { minOut: bigint; out?: bigint | null; mainFee: bigint; carrier: { sender: string; fee: bigint } | null; legMins?: readonly bigint[] }) => Promise<Composed>
+
+/**
+ * A built group. `legs`: a split Terminal trade's swaps (routing v2 (a)), each read for its own
+ * output; the next pass gets one minimum out per leg (`legMins`) in the same order. `route`: what
+ * each leg takes in, shown before signing.
+ */
+interface Composed {
+  txns: algosdk.Transaction[]
+  mainIdx: number
+  terminalFee?: bigint
+  refPending?: string | null
+  feeDiscount?: boolean
+  callAuthor?: string
+  callAuthorFee?: bigint
+  legs?: { idx: number; read: (r: algosdk.modelsv2.PendingTransactionResponse) => bigint | null }[]
+  route?: { tinymanIn: bigint; pactIn: bigint }
+}
+
+/**
+ * Each leg's minimum out from its simulated output: the slippage on each, or, with a client's own
+ * minimum for the whole trade, that minimum shared in proportion to the legs' outputs, rounded up
+ * (so the legs' minimums add up to at least it). A leg with no output gets 0, which the caller refuses.
+ */
+export function legMinimums(legOuts: readonly (bigint | null)[], out: bigint | null, slippageBps: bigint, explicitMin: bigint | undefined): bigint[] {
+  return legOuts.map((o) => {
+    if (o === null || o <= 0n) return 0n
+    if (explicitMin !== undefined && out !== null && out > 0n) return (explicitMin * o + out - 1n) / out
+    return (o * (10_000n - slippageBps)) / 10_000n
+  })
+}
 
 interface Plan {
   compose: Compose
@@ -539,6 +625,8 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
   // ------------------------------------------------------------ plans, one per method
 
   const base = z.object({ sender: address })
+  /** Whether the client says the sender signs with a Falcon account (its signatures cost more: a split must pay for them). */
+  const falconOf = (body: unknown): boolean => (body as { falcon?: unknown } | null)?.falcon === true
   /** The referral code a client sends from the link the trader opened (?ref=), if any. */
   const refOf = (body: unknown): string | undefined => {
     const v = (body as { ref?: unknown } | null)?.ref
@@ -691,10 +779,19 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
    * so a pool's existence says nothing: one with under MIN_POOL_ALGO_MICRO, or where this trade alone
    * moves the price more than MAX_PRICE_IMPACT_BPS, is refused (the browser's guard checks the same).
    */
-  async function marketVenue(asset: bigint, side: 'buy' | 'sell', amountIn: bigint): Promise<{ pool: string; pact?: PactPool; reserves?: Reserves }> {
-    const best = bestVenue(await tinymanNow(asset), await pactPoolsFor(asset), pact?.vaultAddress ?? null, side === 'buy', amountIn)
+  async function marketVenue(asset: bigint, side: 'buy' | 'sell', amountIn: bigint): Promise<Venue> {
+    const tm = await tinymanNow(asset)
+    const pactPools = await pactPoolsFor(asset)
+    const best = bestVenue(tm, pactPools, pact?.vaultAddress ?? null, side === 'buy', amountIn)
     if (best.pact) pactApps.add(best.pact.app)
-    return best.pact ? { pool: best.pool, pact: best.pact } : { pool: best.pool, reserves: { algo: best.algo, token: best.token } }
+    const v: Venue = best.pact ? { pool: best.pool, pact: best.pact } : { pool: best.pool, reserves: { algo: best.algo, token: best.token } }
+    // routing v2 (a): both venues are there and deep enough, so poolSwap may split the trade between them
+    // (it decides on the exact amount that reaches the pools, once the Terminal fee is known)
+    const deepPact = pact !== null ? pactPools.filter((p) => p.reserveAlgo >= MIN_POOL_ALGO_MICRO) : []
+    if (tm !== null && tm.algo >= MIN_POOL_ALGO_MICRO && deepPact.length > 0) {
+      v.splitWith = { tinyman: tm, pactPools: deepPact }
+    }
+    return v
   }
 
   /**
@@ -730,60 +827,75 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
    * With `pactPool`, the same group on Pact V2: the deposit goes to Pact's vault (`pool` is then the
    * vault's address) and the call to the pool app, swap(txn,uint64)uint64 with the minimum out. The
    * reserve watch reads Tinyman pools only, so it does not stop a Pact buy.
+   *
+   * With `venue.splitWith` (routing v2 (a), a Terminal trade of a token with both a deep Tinyman v2
+   * pool and deep Pact pools), the trade is split between the Tinyman pool and one Pact pool when that
+   * pays more than the chosen pool alone (splitVenue, on the exact amount that reaches the pools):
+   * [opt-in,] deposit to the Tinyman pool, the Tinyman swap, deposit to Pact's vault, the Pact swap,
+   * each swap with its own minimum out (`legMins`), then the one Terminal fee payment and its shares,
+   * as on one pool (a buy: 1% of the ALGO given; a sell: 1% of both legs' ALGO out together). No split
+   * into a Tinyman pool the reserve watch holds buys on: the trade then stays on the chosen pool.
    */
-  async function poolSwap(sender: string, asset: bigint, side: 'buy' | 'sell', amountIn: bigint, n: Uint8Array | undefined, venue?: { pool: string; reserves?: Reserves }, refCode?: string, pactPool?: PactPool): Promise<Compose> {
+  async function poolSwap(sender: string, asset: bigint, side: 'buy' | 'sell', amountIn: bigint, n: Uint8Array | undefined, venue?: { pool: string; reserves?: Reserves; splitWith?: Venue['splitWith'] }, refCode?: string, pactPool?: PactPool, falcon = false): Promise<Compose> {
     const pool = venue?.pool ?? algorand.account.logicsig(poolProgram(config.tinymanAppId, asset)).addr.toString()
     // the reserve watch: no buy into a pool that lost value, nor into any pool during a Tinyman-wide alarm
-    if (side === 'buy' && pactPool === undefined) {
-      const held = await buyHeld(pool)
-      if (held !== null) throw new Refused(held)
-    }
+    // (a split's Tinyman leg is a buy into the Tinyman pool too: held, the trade stays on its chosen pool)
+    const splitWith = venue?.splitWith
+    const held = side === 'buy' && (pactPool === undefined || splitWith !== undefined) ? await buyHeld(splitWith?.tinyman.pool ?? pool) : null
+    if (held !== null && pactPool === undefined) throw new Refused(held)
     const needsOptIn = side === 'buy' && !(await optedIn(sender, asset))
     // fixed before building, like everything the fee pays: both passes hold the same transactions
     const terminalFeeBps = await feeBpsFor(sender)
     const feeDiscount = terminalFeeBps < baseFeeBps
     const buyFee = side === 'buy' ? (amountIn * terminalFeeBps) / 10_000n : 0n
     if (side === 'buy' && amountIn - buyFee <= 0n) throw new Refused('This amount buys nothing after fees.')
+    // routing v2 (a): two legs only when they pay more than the chosen pool, on what reaches the pools
+    const twoLegs = splitWith !== undefined && held === null && pact !== null ? splitVenue(splitWith.tinyman, splitWith.pactPools, side === 'buy', amountIn - buyFee, SPLIT_EXTRA_FEE_MICRO + (falcon ? SPLIT_FALCON_EXTRA_MICRO : 0n)) : null
+    if (twoLegs !== null) pactApps.add(twoLegs.pact.app)
     // the referral levels are fixed before building: both passes must hold the same transactions
     const chain = terminalFeeBps > 0n ? await chainFor(db, sender, refCode) : { levels: [], pending: null }
     // a rough ALGO out for a sell (only to decide which referral levels to pay), from the reserves the venue check just read
-    const sellOut = () => (pactPool !== undefined ? pactSwapOut(pactPool, false, amountIn) : venue?.reserves !== undefined ? roughSellOut(venue.reserves, amountIn) : 0n)
+    const sellOut = () => (twoLegs !== null ? twoLegs.out : pactPool !== undefined ? pactSwapOut(pactPool, false, amountIn) : venue?.reserves !== undefined ? roughSellOut(venue.reserves, amountIn) : 0n)
     const feeEstimate = side === 'buy' || terminalFeeBps === 0n ? buyFee : (sellOut() * terminalFeeBps) / 10_000n
     const refs = chain.levels.length > 0 ? await payableLevels(chain, feeEstimate, balanceOf) : []
     const refPending = refs.some((x) => x.level === 1) ? chain.pending : null
     // who else the fee pays is fixed before building too: the liked call's author, the treasury
     const call = terminalFeeBps > 0n ? await payableCall(sender, asset, feeEstimate) : null
     const treasuryTo = terminalFeeBps > 0n ? await treasuryAddr() : null
-    return async ({ minOut, out, mainFee, carrier }) => {
+    return async ({ minOut, out, mainFee, carrier, legMins }) => {
       const g = composer()
       if (needsOptIn) g.addAssetOptIn({ sender, assetId: asset, ...fee(0n) })
-      if (side === 'buy') g.addPayment({ sender, receiver: pool, amount: microAlgo(amountIn - buyFee), ...fee(0n) })
-      else g.addAssetTransfer({ sender, receiver: pool, assetId: asset, amount: amountIn, ...fee(0n) })
-      if (pactPool !== undefined && pact !== null) {
-        // the vault's boxes of the pair, by asset id (ALGO's is 0)
-        g.addAppCall({
-          sender,
-          appId: pactPool.app,
-          args: [PACT_SWAP_SELECTOR, algosdk.bigIntToBytes(minOut > 0n ? minOut : 1n, 8)],
-          appReferences: [pact.vault],
-          assetReferences: [asset],
-          boxReferences: [
-            { appId: pact.vault, name: algosdk.bigIntToBytes(0n, 8) },
-            { appId: pact.vault, name: algosdk.bigIntToBytes(asset, 8) },
-          ],
-          note: n ?? utf8('qwoop/swap'),
-          ...fee(mainFee),
-        })
-      } else
-        g.addAppCall({
-          sender,
-          appId: config.tinymanAppId,
-          args: [utf8('swap'), utf8('fixed-input'), algosdk.bigIntToBytes(minOut > 0n ? minOut : 1n, 8)],
-          accountReferences: [pool],
-          assetReferences: [asset, 0n],
-          note: n ?? utf8('qwoop/swap'),
-          ...fee(mainFee),
-        })
+      if (twoLegs !== null && pact !== null) {
+        addSplitLegs(g, { sender, asset, buy: side === 'buy', tinymanApp: config.tinymanAppId, pact, split: twoLegs, legMins: legMins ?? [0n, 0n], note: n ?? utf8('qwoop/swap'), mainFee })
+      } else {
+        if (side === 'buy') g.addPayment({ sender, receiver: pool, amount: microAlgo(amountIn - buyFee), ...fee(0n) })
+        else g.addAssetTransfer({ sender, receiver: pool, assetId: asset, amount: amountIn, ...fee(0n) })
+        if (pactPool !== undefined && pact !== null) {
+          // the vault's boxes of the pair, by asset id (ALGO's is 0)
+          g.addAppCall({
+            sender,
+            appId: pactPool.app,
+            args: [PACT_SWAP_SELECTOR, algosdk.bigIntToBytes(minOut > 0n ? minOut : 1n, 8)],
+            appReferences: [pact.vault],
+            assetReferences: [asset],
+            boxReferences: [
+              { appId: pact.vault, name: algosdk.bigIntToBytes(0n, 8) },
+              { appId: pact.vault, name: algosdk.bigIntToBytes(asset, 8) },
+            ],
+            note: n ?? utf8('qwoop/swap'),
+            ...fee(mainFee),
+          })
+        } else
+          g.addAppCall({
+            sender,
+            appId: config.tinymanAppId,
+            args: [utf8('swap'), utf8('fixed-input'), algosdk.bigIntToBytes(minOut > 0n ? minOut : 1n, 8)],
+            accountReferences: [pool],
+            assetReferences: [asset, 0n],
+            note: n ?? utf8('qwoop/swap'),
+            ...fee(mainFee),
+          })
+      }
       // always there when the fee is on, so both passes have the same transactions (a sell's fee is
       // 0 in the first pass, before the output is known); a sell's fee is on the ALGO out the first
       // pass simulated, not on the minimum out: a wide slippage must not shrink it (sellFeeBase)
@@ -805,7 +917,11 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       if (call !== null) g.addPayment({ sender, receiver: call.author, amount: microAlgo(authorAmt), note: utf8(callNote(call.postId)), ...fee(0n) })
       if (carrier) g.addPayment({ sender: carrier.sender, receiver: carrier.sender, amount: microAlgo(0), ...fee(carrier.fee) })
       const { transactions } = await g.buildTransactions()
-      return { txns: transactions, mainIdx: needsOptIn ? 2 : 1, terminalFee, refPending, ...(feeDiscount ? { feeDiscount } : {}), ...(call !== null ? { callAuthor: call.author, callAuthorFee: authorAmt } : {}) }
+      const mainIdx = needsOptIn ? 2 : 1
+      // a split: each leg's output is read from its own swap (Tinyman pays it in an inner transaction, Pact
+      // returns it); the legs in legMins' order, Tinyman then Pact (the Pact swap is mainIdx, addSplitLegs)
+      const legs = twoLegs !== null ? { legs: [{ idx: mainIdx + 2, read: swapOutput }, { idx: mainIdx, read: abiReturnU64 }], route: { tinymanIn: twoLegs.tinymanIn, pactIn: twoLegs.pactIn } } : {}
+      return { txns: transactions, mainIdx, terminalFee, refPending, ...legs, ...(feeDiscount ? { feeDiscount } : {}), ...(call !== null ? { callAuthor: call.author, callAuthorFee: authorAmt } : {}) }
     }
   }
 
@@ -962,12 +1078,12 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
         // any token with a Tinyman v2 ASA/ALGO pool, launched on Qwoop or anywhere else
         const b = base.extend({ assetId: assetIdField, algoIn: amount, slippageBps: slippage, minOut: u64.optional() }).parse(body)
         const v = await marketVenue(b.assetId, 'buy', b.algoIn)
-        return { compose: await poolSwap(b.sender, b.assetId, 'buy', b.algoIn, utf8('qwoop/terminal'), v, refOf(body), v.pact), trade: () => b.algoIn, slippage: true, output: v.pact ? abiReturnU64 : swapOutput, launch: null }
+        return { compose: await poolSwap(b.sender, b.assetId, 'buy', b.algoIn, utf8('qwoop/terminal'), v, refOf(body), v.pact, falconOf(body)), trade: () => b.algoIn, slippage: true, output: v.pact ? abiReturnU64 : swapOutput, launch: null }
       }
       case 'marketSell': {
         const b = base.extend({ assetId: assetIdField, tokensIn: u64, slippageBps: slippage, minOut: u64.optional() }).parse(body)
         const v = await marketVenue(b.assetId, 'sell', b.tokensIn)
-        return { compose: await poolSwap(b.sender, b.assetId, 'sell', b.tokensIn, utf8('qwoop/terminal'), v, refOf(body), v.pact), trade: (out) => out, slippage: true, poolSell: true, output: v.pact ? abiReturnU64 : swapOutput, launch: null }
+        return { compose: await poolSwap(b.sender, b.assetId, 'sell', b.tokensIn, utf8('qwoop/terminal'), v, refOf(body), v.pact, falconOf(body)), trade: (out) => out, slippage: true, poolSell: true, output: v.pact ? abiReturnU64 : swapOutput, launch: null }
       }
       case 'launch': {
         // a page from before the rename would otherwise launch without the first buy it shows
@@ -1097,10 +1213,31 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(202).send({ txid, state: 'sent' })
     }
     const events = await settle(q, txid, confirmed, false)
-    const result = SWAP_METHODS.has(q.method) ? (abiReturnU64(confirmed) ?? swapOutput(confirmed)) : abiReturnU64(confirmed)
+    let result = SWAP_METHODS.has(q.method) ? (abiReturnU64(confirmed) ?? swapOutput(confirmed)) : abiReturnU64(confirmed)
+    if (q.legIdx !== undefined && result !== null) result = await splitResult(q, result)
     if (q.launch !== null) app.hub.fast(q.launch, { txid, round: confirmed.confirmedRound, method: q.method, sender: q.address, events })
     return { txid, state: 'confirmed', round: confirmed.confirmedRound, result, sponsored: q.carrierIdx !== null, events }
   })
+
+  /**
+   * A split trade's output: the main leg's (already read) and the other legs', each read from the
+   * node; null when one cannot be read (the trade landed either way: the group is atomic).
+   */
+  async function splitResult(q: Quote, mainOut: bigint): Promise<bigint | null> {
+    let total = mainOut
+    for (const i of q.legIdx ?? []) {
+      if (i === q.mainIdx) continue
+      try {
+        const r = await algod.pendingTransactionInformation(q.txns[i]!.txID()).do()
+        const o = abiReturnU64(r) ?? swapOutput(r)
+        if (o === null) return null
+        total += o
+      } catch {
+        return null
+      }
+    }
+    return total
+  }
 
   /** A confirmed group: its sponsor record, the order lists, and the API's own rows (src/confirmation.ts). */
   async function settle(q: Quote, txid: string, confirmed: algosdk.modelsv2.PendingTransactionResponse, late: boolean) {
@@ -1172,7 +1309,7 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
     // pass 1: as asked, to read the output, the inner transactions and any refusal
     const simCarrier = usable ? { sender: sponsor.address, fee: SIM_FEE } : null
     let first: algosdk.modelsv2.PendingTransactionResponse[]
-    let firstBuilt: { txns: algosdk.Transaction[]; mainIdx: number }
+    let firstBuilt: Composed
     try {
       firstBuilt = await p.compose({ minOut: 0n, mainFee: simCarrier ? 0n : SIM_FEE, carrier: simCarrier })
       first = await simulate(firstBuilt.txns)
@@ -1180,7 +1317,9 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       if (e instanceof Refused) return fail(reply, 422, 'refused', e.message)
       throw e
     }
-    const out = p.output(first[firstBuilt.mainIdx]!)
+    // a split trade (routing v2): each leg's output from its own swap, the result is their sum
+    const legOuts = firstBuilt.legs?.map((l) => l.read(first[l.idx]!))
+    const out = legOuts !== undefined ? (legOuts.some((o) => o === null) ? null : legOuts.reduce<bigint>((s, o) => s + o!, 0n)) : p.output(first[firstBuilt.mainIdx]!)
     const inner = first.reduce((s, r) => s + innerCount(r), 0)
     const userCount = firstBuilt.txns.length - (simCarrier ? 1 : 0)
     // one min fee per transaction, inner ones included, plus one for the opcode budget moving a little
@@ -1190,6 +1329,8 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
     if (p.poolSell === true && minOutTooLow(explicitMin, out)) return fail(reply, 422, 'min_out_too_low', 'The minimum you would get back is more than 50% under the expected amount. Raise it, or leave it out.')
     const minOut = p.slippage ? (explicitMin ?? (out !== null ? (out * (10_000n - slippageBps)) / 10_000n : 0n)) : 0n
     if (p.slippage && minOut === 0n) return fail(reply, 422, 'amount_too_small', 'This amount buys nothing after fees.')
+    const legMins = legOuts !== undefined ? legMinimums(legOuts, out, slippageBps, explicitMin) : undefined
+    if (p.slippage && legMins?.some((m) => m === 0n)) return fail(reply, 422, 'amount_too_small', 'This amount buys nothing after fees.')
 
     let sponsored = false
     let reason: string | undefined = !sponsor ? 'sponsor_not_configured' : config.pause?.sponsor ? 'sponsor_paused' : usable ? undefined : 'sponsor_low_balance'
@@ -1206,7 +1347,9 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
     }
 
     // pass 2: the real group, references filled in by simulation, then the group id
-    const built = await p.compose({ minOut, out, mainFee: sponsored ? 0n : feeMicro, carrier: sponsored ? { sender: sponsor!.address, fee: feeMicro } : null })
+    const built = await p.compose({ minOut, out, mainFee: sponsored ? 0n : feeMicro, carrier: sponsored ? { sender: sponsor!.address, fee: feeMicro } : null, ...(legMins !== undefined ? { legMins } : {}) })
+    // both passes hold the same transactions: a split decided on the first stays a split on the second
+    if ((built.legs === undefined) !== (legMins === undefined)) throw new Error('the route changed between the two passes')
     const atc = new algosdk.AtomicTransactionComposer()
     const empty = algosdk.makeEmptyTransactionSigner()
     for (const t of built.txns) {
@@ -1221,6 +1364,17 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       if ((e as { publicError?: string }).publicError === 'busy') throw e
       const msg = (e as Error).message
       return fail(reply, 422, 'refused', why(msg, method))
+    }
+    // a split's Tinyman call must still name only its own pool once references are filled in, or the
+    // browser's guard refuses it: answer here instead of handing out a group nobody can sign
+    if (built.legs !== undefined && built.route !== undefined) {
+      const tIdx = built.legs[0]!.idx
+      const tCall = txns[tIdx]
+      const tPool = txns[tIdx - 1]?.payment?.receiver.toString() ?? txns[tIdx - 1]?.assetTransfer?.receiver.toString() ?? ''
+      if (tCall === undefined || !tinymanLegClean(tCall, tPool, tradedAsset(txns) ?? 0n)) {
+        app.log.warn({ method }, 'split trade: the Tinyman call got references the guard refuses')
+        return fail(reply, 422, 'refused', 'This trade could not be split safely between the pools right now. Try a smaller amount.')
+      }
     }
     // the API composed this group; still, nothing is kept (or paid for) that calls an app it does not serve
     for (const t of txns) {
@@ -1240,6 +1394,7 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       userIdx,
       carrierIdx,
       mainIdx: built.mainIdx,
+      ...(built.legs !== undefined ? { legIdx: built.legs.map((l) => l.idx) } : {}),
       launch: p.launch,
       feeMicro,
       nonTrade: tradeMicro === null,
@@ -1267,6 +1422,8 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
       minOut: p.slippage ? minOut : null,
       // the Terminal fee in this group (microAlgo), shown before signing; null: none
       terminalFeeMicro: built.terminalFee ?? null,
+      // a split trade (routing v2): what goes into each pool, shown before signing
+      ...(built.route !== undefined ? { route: built.route } : {}),
       // the first limit order on a token pays the orders contract's opt-in to it (0.1 ALGO), shown before signing
       ...(p.contractOptIn !== undefined ? { contractOptInMicro: p.contractOptIn } : {}),
       // a $QWOOP holder's lower fee (the site shows "discounted fees")
@@ -1302,6 +1459,12 @@ export const MAX_PRICE_IMPACT_BPS = 5_000n
 type Reserves = { algo: bigint; token: bigint }
 /** The token's canonical Tinyman v2 pool now: its address, reserves and fee (total_fee_share, bps). */
 export type TinymanNow = Reserves & { pool: string; feeBps: bigint }
+/**
+ * Where a Terminal trade goes: the best single pool (`pool`, with `pact` for a Pact pool or the
+ * Tinyman pool's `reserves`), and, when the token has both a deep Tinyman v2 pool and deep Pact pools,
+ * those pools for a split (`splitWith`, decided in poolSwap on the exact amount).
+ */
+type Venue = { pool: string; pact?: PactPool; reserves?: Reserves; splitWith?: { tinyman: TinymanNow; pactPools: PactPool[] } }
 
 /** Tinyman v2's output for a fixed input: the pool's fee share of the input (rounded up) stays in the pool. */
 const tinymanOut = (t: Reserves & { feeBps: bigint }, buy: boolean, amountIn: bigint): bigint => tinymanSwapOut({ reserveAlgo: t.algo, reserveAsset: t.token }, buy, amountIn, t.feeBps)
@@ -1332,6 +1495,57 @@ export function bestVenue(tinyman: TinymanNow | null, pactPools: readonly PactPo
   if (best.out === 0n || priceImpactBps(best, buy, amountIn) > MAX_PRICE_IMPACT_BPS)
     throw new Refused(`This trade alone would move the price more than ${Number(MAX_PRICE_IMPACT_BPS) / 100}%: try a smaller amount.`)
   return best
+}
+
+/**
+ * What a split's two more transactions (a second deposit and a second swap call) and their inner
+ * transactions cost in network fees, microAlgo; a Falcon account pays SPLIT_FALCON_EXTRA_MICRO more
+ * (2 more min fees on each of the 2 transactions it signs). A split must gain more than this.
+ */
+export const SPLIT_EXTRA_FEE_MICRO = 4_000n
+export const SPLIT_FALCON_EXTRA_MICRO = 4_000n
+
+/** One Terminal trade in two legs: `tinymanIn` to the token's Tinyman v2 pool, `pactIn` to its Pact pool. */
+export interface SplitVenue {
+  tinyman: TinymanNow
+  pact: PactPool
+  tinymanIn: bigint
+  pactIn: bigint
+  tinymanOut: bigint
+  pactOut: bigint
+  /** tinymanOut + pactOut. */
+  out: bigint
+}
+
+/**
+ * Routing v2 (a): the split of `toPool` (a buy's ALGO after the Terminal fee, or a sell's tokens)
+ * between the token's Tinyman v2 pool and one Pact pool, or null to stay on one pool. A split is
+ * chosen only when it pays more than the better pool alone by 0.05% of the output and by more than
+ * its extra network fee (`extraFeeMicro`, priced in tokens at Tinyman's price on a buy), with each
+ * leg at least 5% of the input (packages/market bestSplit), both pools at least MIN_POOL_ALGO_MICRO
+ * deep and neither leg moving its pool's price past MAX_PRICE_IMPACT_BPS. Of several Pact pools the
+ * one that pays the most for the whole trade is the second leg.
+ */
+export function splitVenue(tinyman: TinymanNow | null, pactPools: readonly PactPool[], buy: boolean, toPool: bigint, extraFeeMicro: bigint): SplitVenue | null {
+  if (tinyman === null || tinyman.algo < MIN_POOL_ALGO_MICRO || toPool <= 0n) return null
+  let pact: PactPool | null = null
+  let pactBest = -1n
+  for (const p of pactPools) {
+    if (p.reserveAlgo < MIN_POOL_ALGO_MICRO) continue
+    const o = pactSwapOut(p, buy, toPool)
+    if (o > pactBest) {
+      pact = p
+      pactBest = o
+    }
+  }
+  if (pact === null) return null
+  const minGainOut = buy ? (tinyman.algo > 0n ? (extraFeeMicro * tinyman.token) / tinyman.algo : 0n) : extraFeeMicro
+  const r = bestSplit(tinymanLeg({ reserveAlgo: tinyman.algo, reserveAsset: tinyman.token, feeBps: tinyman.feeBps }, buy), pactLeg(pact, buy), toPool, { minGainOut })
+  if (r === null || r.aOut === 0n || r.bOut === 0n) return null
+  // the cap applies to each leg on its own pool
+  if (priceImpactBps({ algo: tinyman.algo, token: tinyman.token, out: r.aOut }, buy, r.aIn) > MAX_PRICE_IMPACT_BPS) return null
+  if (priceImpactBps({ algo: pact.reserveAlgo, token: pact.reserveAsset, out: r.bOut }, buy, r.bIn) > MAX_PRICE_IMPACT_BPS) return null
+  return { tinyman, pact, tinymanIn: r.aIn, pactIn: r.bIn, tinymanOut: r.aOut, pactOut: r.bOut, out: r.out }
 }
 
 /** A sell's ALGO out on the constant product, fee left out: only to decide which referral levels to pay. */
