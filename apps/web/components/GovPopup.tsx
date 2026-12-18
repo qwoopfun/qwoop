@@ -12,7 +12,7 @@ import { API, LIVE } from '@/lib/api'
  *   in time: a vote's snapshot only counts locks made at least a day before it opens.
  * It never asks to sign anything, stays off /vote, and closes with Esc, the backdrop or the button.
  */
-const TEASER = { id: 'launch-1', on: false }
+const TEASER = { id: 'launch-1', on: true }
 const LOCK_HREF = '/m/3802719869#locks'
 
 type Open = { id: string; title: string; endsAt: number }
