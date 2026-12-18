@@ -28,6 +28,8 @@ export const DEFAULT_LIMIT = 50
 export const MAX_OFFSET = 10_000
 /** Candles one request may return at most: a longer range asks for a narrower one. */
 export const MAX_CANDLES = 1_500
+/** Our own candles one aggregated request may read (an interval we do not keep is summed from a finer one). */
+export const MAX_BASE_CANDLES = 6_000
 
 /** Vestige's candle interval (seconds) to our candle span. */
 export const INTERVAL_SPANS: ReadonlyMap<number, CandleSpan> = new Map([
@@ -39,10 +41,64 @@ export const INTERVAL_SPANS: ReadonlyMap<number, CandleSpan> = new Map([
   [86_400, '1d'],
 ])
 
+/** The seconds of each span we keep, finest first. */
+export const SPAN_SECONDS: readonly (readonly [CandleSpan, number])[] = [...INTERVAL_SPANS].map(([s, span]) => [span, s] as const)
+
+/**
+ * The candles to read for a Vestige interval: our own span when we keep it, or else the coarsest span
+ * we keep that divides it exactly (1800 from 15m, 604800 from 1d), summed into buckets aligned on the
+ * Unix epoch, as Vestige aligned them (its weeks start on Thursdays). An interval no span divides
+ * (90 s, 1234 s) is refused: summing would cut a candle in two.
+ */
+export function candlePlan(interval: number): { span: CandleSpan; spanSeconds: number; aggregate: boolean } | null {
+  const exact = INTERVAL_SPANS.get(interval)
+  if (exact !== undefined) return { span: exact, spanSeconds: interval, aggregate: false }
+  for (let i = SPAN_SECONDS.length - 1; i >= 0; i--) {
+    const [span, seconds] = SPAN_SECONDS[i]!
+    if (interval > seconds && interval % seconds === 0) return { span, spanSeconds: seconds, aggregate: true }
+  }
+  return null
+}
+
+/** One candle before it goes out: prices in the asked asset, volumes in ALGO and in the token when known. */
+export interface RawCandle {
+  t: number
+  open: number
+  high: number
+  low: number
+  close: number
+  /** ALGO traded. */
+  volumeAlgo: number
+  /** The same volume in the asked asset, at each candle's own rate. */
+  volumeDenom: number
+}
+
+/** Sums candles of a finer span into buckets of `interval` seconds aligned on the epoch, oldest first. */
+export function aggregateCandles(rows: RawCandle[], interval: number): RawCandle[] {
+  const out: RawCandle[] = []
+  for (const c of rows) {
+    const t = Math.floor(c.t / interval) * interval
+    const last = out[out.length - 1]
+    if (last === undefined || last.t !== t) {
+      out.push({ ...c, t })
+      continue
+    }
+    last.high = Math.max(last.high, c.high)
+    last.low = Math.min(last.low, c.low)
+    last.close = c.close
+    // the bucket's volume in the asked asset adds each part at its own rate
+    last.volumeAlgo += c.volumeAlgo
+    last.volumeDenom += c.volumeDenom
+  }
+  return out
+}
+
 /** The routes we answer, as Vestige names them (the 404 for any other path lists these). */
 export const SUPPORTED_ENDPOINTS = [
   'GET /networks',
   'GET /networks/{network_id}',
+  'GET /protocols',
+  'GET /protocols/{protocol_id}',
   'GET /assets?asset_ids=',
   'GET /assets/price?asset_ids=&denominating_asset_id=',
   'GET /assets/list',
@@ -52,35 +108,89 @@ export const SUPPORTED_ENDPOINTS = [
 ] as const
 
 /**
+ * The DEXes our indexer reads, with the ids Vestige gave them (and Nodely kept): Tinyman v2 is 2,
+ * Pact's weighted pools (one vault, a pool app each) are 100, as Nodely numbered them after Vestige.
+ * Qwoop's own bonding curves are 200 (Vestige listed rug.ninja's curves as protocol 12; 100-105 are
+ * Nodely's): a token there until it graduates to a Tinyman pool.
+ */
+export const PROTOCOLS = [
+  { id: 2, amm: 'tinyman', name: 'Tinyman', version: '2.0', url: 'https://tinyman.org' },
+  { id: 100, amm: 'pact', name: 'Pact Weighted', version: '1.0', url: 'https://pact.fi' },
+  { id: 200, amm: 'qwoop', name: 'Qwoop', version: '1.0', url: 'https://qwoop.fun' },
+] as const
+export type Amm = (typeof PROTOCOLS)[number]['amm']
+
+/** ALGO itself as an asset (id 0), as Vestige listed it: first by rank, created with the chain. */
+export const ALGO_ASSET = { id: 0n, name: 'Algorand', ticker: 'ALGO', decimals: 6, createdAt: 1_560_211_200 } as const
+
+/**
+ * Vestige's label 8 ("blue chip": LSTs, stablecoins, bridged majors), copied from its own list on
+ * 18 Dec 2026 (33 assets), and label 9 (the native asset, ALGO). The only labels we give: the others
+ * (Vestige's own verification and risk flags) are Vestige's judgement, not ours to guess.
+ */
+export const LABEL_BLUE_CHIP = 8
+export const LABEL_NATIVE = 9
+export const BLUE_CHIPS: ReadonlySet<string> = new Set(
+  [1134696561n, 2537013734n, 31566704n, 1185173782n, 386192725n, 465865291n, 793124631n, 386195940n, 246516580n, 312769n, 1200094857n, 246519683n, 841126810n, 227855942n, 1058926737n, 672913181n, 3495558025n, 887406851n, 694432641n, 3495722210n, 887648583n, 893309613n, 760037151n, 744665252n, 1105062628n, 684649988n, 2320775407n, 792313023n, 1189552380n, 2400334372n, 320259224n, 2757561n, 1163259470n].map(String),
+)
+export const KNOWN_LABELS: readonly number[] = [LABEL_BLUE_CHIP, LABEL_NATIVE]
+export function labelsOf(id: bigint): number[] {
+  if (id === 0n) return [LABEL_NATIVE]
+  return BLUE_CHIPS.has(id.toString()) ? [LABEL_BLUE_CHIP] : []
+}
+
+/**
+ * A price confidence from the depth of the pool the price comes from (its ALGO side, r):
+ * r / (r + HALF_CONFIDENCE_ALGO), so 100 ALGO gives 0.5, 1,000 ALGO 0.91, 10,000 ALGO 0.99, never
+ * above MAX_CONFIDENCE (one pool's spot price can be moved in one swap); 0 when we have no price.
+ * Vestige's own scores ran from 0 to 1 (0.99 for USDC on 18 Dec 2026); the formula is ours.
+ */
+export const HALF_CONFIDENCE_ALGO = 100
+export const MAX_CONFIDENCE = 0.99
+export function confidenceOf(price: number | null, reserveAlgo: number | null): number {
+  if (price === null || price <= 0 || reserveAlgo === null || reserveAlgo <= 0) return 0
+  return Math.min(MAX_CONFIDENCE, reserveAlgo / (reserveAlgo + HALF_CONFIDENCE_ALGO))
+}
+
+/**
  * Fields of Vestige's schemas we always send as null, and why. Our data does not hold them (view
  * counts, Vestige's own confidence score and labels), or their meaning is Vestige's alone.
  */
 export const NULL_FIELDS: Readonly<Record<string, string>> = {
-  rank: "Vestige's own ranking",
-  confidence: "Vestige's price confidence score",
   views1h: 'page views: not tracked',
   views1d: 'page views: not tracked',
-  total_lockup: "Vestige's own lockup measure",
   burn_lockup: "Vestige's own lockup measure",
   vault_supply: 'Vestige vaults',
   vault_lockup: 'Vestige vaults',
   description: 'not stored',
   replies: 'not stored',
   last_reply_at: 'not stored',
-  bond_progress: 'Qwoop launches on their curve are not in this API (read /v1/launches)',
   'created_at (assets launched outside Qwoop)': 'the ASA creation time is not stored',
   'burn_supply (assets launched outside Qwoop)': 'burns are only followed for Qwoop launches',
-  'volume (candles, unless volume_in_denominating_asset=true)': 'candles keep the ALGO volume, not the token volume',
+  'volume (candles, unless volume_in_denominating_asset=true)': 'candles keep the ALGO volume, not the token volume (ALGO, id 0, has it)',
+  'total_supply and circulating_supply (ALGO, id 0)': 'not read here',
+}
+
+/**
+ * What a filled field means here, where Vestige's meaning was its own: so a client reads our number
+ * for what it is.
+ */
+export const FIELD_NOTES: Readonly<Record<string, string>> = {
+  rank: 'position by tvl, deepest first, ALGO first, over the assets this API knows',
+  confidence: `r / (r + ${HALF_CONFIDENCE_ALGO}), r the ALGO side of the pool the price comes from (100 ALGO: 0.5, 10,000 ALGO: 0.99), at most ${MAX_CONFIDENCE}; 0 when there is no price; 1 for an asset in itself`,
+  total_lockup: 'the asset held by the pool its price comes from, in whole tokens, as Vestige counted pool lockup (ALGO: the ALGO in every pool here)',
+  tvl: 'both sides of the pool the price comes from, valued in the asked asset; on a Qwoop curve (protocol 200), the ALGO the curve holds (one side: its tokens are not a deposit)',
+  bond_progress: 'Qwoop launches only: 0 to 1, how far the curve is to graduation (1 once it has graduated); null for every other asset',
+  labels: `only ${LABEL_BLUE_CHIP} (blue chip, Vestige's own list of 18 Dec 2026) and ${LABEL_NATIVE} (ALGO); include_labels and exclude_labels take only these two`,
+  'price (an id we do not price)': 'one row per asked id, as Vestige answered: price 0 and confidence 0. This API knows fewer assets than Vestige did: 0 often means "not indexed here", not "worthless"; check confidence',
+  'price1h, price1d, price7d (in USDC)': 'the ALGO price then, at the USD rate then (from the USDC pool)',
 }
 
 /** Unsupported Vestige filters on /assets/list: refused, so a bot never takes an unfiltered list for a filtered one. */
-export const UNSUPPORTED_LIST_FILTERS = [
-  'include_labels', 'exclude_labels', 'rank__lt', 'rank__gt', 'market_cap__lt', 'market_cap__gt',
-  'fully_diluted_market_cap__lt', 'fully_diluted_market_cap__gt', 'created_at__lt', 'created_at__gt', 'protocol_id',
-] as const
+export const UNSUPPORTED_LIST_FILTERS = ['created_at__lt', 'created_at__gt'] as const
 
 /** The fields /assets/list and /assets/search sort on (Vestige's names). */
-export const ORDER_FIELDS = ['tvl', 'volume1h', 'volume1d', 'volume7d', 'swaps1h', 'swaps1d', 'swaps7d', 'price', 'market_cap', 'fully_diluted_market_cap', 'circulating_supply', 'total_supply', 'id'] as const
+export const ORDER_FIELDS = ['rank', 'tvl', 'volume1h', 'volume1d', 'volume7d', 'swaps1h', 'swaps1d', 'swaps7d', 'price', 'market_cap', 'fully_diluted_market_cap', 'circulating_supply', 'total_supply', 'id'] as const
 export type OrderField = (typeof ORDER_FIELDS)[number]
 export const DEFAULT_ORDER: OrderField = 'tvl'
 
@@ -152,7 +262,8 @@ export function assetIdsParam(q: Record<string, unknown>, required: boolean): bi
     seen.add(k)
     out.push(id)
   }
-  if (out.length > MAX_ASSET_IDS) return bad('asset_ids', `at most ${MAX_ASSET_IDS} asset ids per request`)
+  // Vestige's own answer to too many ids: 406 {"detail": "Too many assets"} (routes/vestige.ts)
+  if (out.length > MAX_ASSET_IDS) return bad('asset_ids', 'Too many assets', 'too_many_assets')
   return out
 }
 
@@ -186,10 +297,45 @@ export function refuseUnsupported(q: Record<string, unknown>): void {
 }
 
 /**
+ * `include_labels` / `exclude_labels`: comma-separated label ids, only the labels we give (8, 9).
+ * Any other is refused, both ways: an empty list would read as "none has it", and excluding a label
+ * we do not compute (Vestige's 7, unverified) would quietly send back what the client asked to drop.
+ */
+export function labelParams(q: Record<string, unknown>): { include: number[] | null; exclude: number[] } {
+  const list = (name: string): number[] | null => {
+    const s = one(q, name)
+    if (s === undefined) return null
+    const parts = s.split(',').map((x) => x.trim()).filter((x) => x !== '')
+    if (parts.length === 0 || parts.length > 20 || parts.some((x) => !/^\d{1,3}$/.test(x))) return bad(name, 'label ids are whole numbers, separated by commas', 'int_parsing')
+    return parts.map(Number)
+  }
+  const include = list('include_labels')
+  const exclude = list('exclude_labels') ?? []
+  for (const [name, ls] of [['include_labels', include ?? []], ['exclude_labels', exclude]] as const) {
+    const unknown = ls.filter((l) => !KNOWN_LABELS.includes(l))
+    if (unknown.length > 0) bad(name, `only labels ${KNOWN_LABELS.join(' and ')} are given here (see /): ${unknown.join(', ')} is not`, 'unsupported_label')
+  }
+  return { include, exclude }
+}
+
+/** The protocol a request filters on (`protocol_id`), or null; one we do not index is refused. */
+export function protocolParam(q: Record<string, unknown>): Amm | null {
+  const id = intParam(q, 'protocol_id', { min: 0, max: 1_000_000 })
+  if (id === undefined) return null
+  const p = PROTOCOLS.find((x) => x.id === id)
+  if (p === undefined) return bad('protocol_id', `protocols indexed here: ${PROTOCOLS.map((x) => `${x.id} (${x.name})`).join(', ')}`, 'unsupported_protocol')
+  return p.amm
+}
+
+/**
  * One Terminal token as the compatible routes need it: ALGO prices per whole token, ALGO volumes,
  * swap counts and the pool's liquidity, with its supply. Built from our rows (routes/vestige.ts).
  */
 export interface CompatAsset {
+  /** Position by tvl over every asset here, ALGO first (filled once the universe is sorted). */
+  rank: number | null
+  /** The DEX of the pool the price comes from (null for ALGO). */
+  amm: Amm | null
   id: bigint
   name: string | null
   ticker: string | null
@@ -205,6 +351,10 @@ export interface CompatAsset {
   swaps7d: number
   /** Both sides of the pool valued in ALGO (2 x its ALGO reserve). */
   tvlAlgo: number | null
+  /** The token held by that pool, in whole tokens. */
+  reserveWhole: number | null
+  /** A Qwoop launch: 0 to 1 along its curve, 1 once graduated; null for any other asset. */
+  bondProgress: number | null
   supply: Supply | null
   /** Absolute URL of the token's image, or null. */
   image: string | null
@@ -217,6 +367,14 @@ export interface PricesAgo {
   price1d: number | null
   price7d: number | null
 }
+
+/** The asked asset per ALGO 1 hour, 1 day and 7 days ago (1 for ALGO; null when unknown then). */
+export interface RatesAgo {
+  rate1h: number | null
+  rate1d: number | null
+  rate7d: number | null
+}
+export const ALGO_RATES: RatesAgo = { rate1h: 1, rate1d: 1, rate7d: 1 }
 
 /** ALGO amounts in the asked asset: `usdPerAlgo` for USDC, 1 for ALGO. */
 export interface Denomination {
@@ -232,6 +390,8 @@ const wholeNumber = (v: bigint | null, decimals: number): number | null => (v ==
 export function orderValue(a: CompatAsset, f: OrderField): number | null {
   const supply = a.supply
   switch (f) {
+    case 'rank':
+      return a.rank
     case 'tvl':
       return a.tvlAlgo
     case 'volume1h':
@@ -261,6 +421,21 @@ export function orderValue(a: CompatAsset, f: OrderField): number | null {
   }
 }
 
+/**
+ * Ranks every asset by tvl, deepest first (ties by id), with ALGO (id 0) first: Vestige's rank
+ * followed tvl exactly (ALGO 1, xALGO 2, tALGO 3, USDC 4 on 18 Dec 2026).
+ */
+export function rankAssets(list: CompatAsset[]): CompatAsset[] {
+  const sorted = [...list].sort((a, b) => {
+    if (a.id === 0n || b.id === 0n) return a.id === 0n ? -1 : 1
+    const x = a.tvlAlgo ?? -1
+    const y = b.tvlAlgo ?? -1
+    if (x !== y) return y - x
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+  })
+  return sorted.map((a, i) => ({ ...a, rank: i + 1 }))
+}
+
 /** Sorts by `f`, nulls last whatever the direction, then by asset id. */
 export function sortAssets(list: CompatAsset[], f: OrderField, dir: 'asc' | 'desc'): CompatAsset[] {
   const sign = dir === 'asc' ? 1 : -1
@@ -275,26 +450,27 @@ export function sortAssets(list: CompatAsset[], f: OrderField, dir: 'asc' | 'des
   })
 }
 
-/** Vestige's AssetDetailSerializer for one token, in the asked denomination. */
-export function assetDetail(a: CompatAsset, ago: PricesAgo, d: Denomination) {
+/** Vestige's AssetDetailSerializer for one token, in the asked denomination (prices then at the rates then). */
+export function assetDetail(a: CompatAsset, ago: PricesAgo, d: Denomination, then: RatesAgo = d.id === 0 ? ALGO_RATES : { rate1h: d.perAlgo, rate1d: d.perAlgo, rate7d: d.perAlgo }) {
   const k = d.perAlgo
+  const at = (v: number | null, rate: number | null) => (v === null || rate === null ? null : v * rate)
   const s = a.supply
   const total = s ? wholeNumber(s.total, a.decimals) : null
   const circulating = s ? wholeNumber(s.circulating, a.decimals) : null
   const price = times(a.priceAlgo, k)
   return {
-    rank: null,
+    rank: a.rank,
     network_id: ALGORAND_NETWORK_ID,
     id: a.id,
     decimals: a.decimals,
     created_at: a.createdAt,
     name: a.name,
     ticker: a.ticker,
-    confidence: null,
+    confidence: a.id === 0n ? 1 : confidenceOf(a.priceAlgo, a.tvlAlgo === null ? null : a.tvlAlgo / 2),
     price,
-    price1h: times(ago.price1h, k),
-    price1d: times(ago.price1d, k),
-    price7d: times(ago.price7d, k),
+    price1h: at(ago.price1h, then.rate1h),
+    price1d: at(ago.price1d, then.rate1d),
+    price7d: at(ago.price7d, then.rate7d),
     volume1h: a.volume1hAlgo * k,
     volume1d: a.volume1dAlgo * k,
     volume7d: a.volume7dAlgo * k,
@@ -303,7 +479,7 @@ export function assetDetail(a: CompatAsset, ago: PricesAgo, d: Denomination) {
     swaps7d: a.swaps7d,
     views1h: null,
     views1d: null,
-    total_lockup: null,
+    total_lockup: a.reserveWhole,
     total_supply: total,
     circulating_supply: circulating,
     burn_supply: s ? wholeNumber(s.burned, a.decimals) : null,
@@ -313,12 +489,12 @@ export function assetDetail(a: CompatAsset, ago: PricesAgo, d: Denomination) {
     market_cap: price === null || circulating === null ? null : price * circulating,
     fully_diluted_market_cap: price === null || total === null ? null : price * total,
     tvl: times(a.tvlAlgo, k),
-    labels: [] as number[],
+    labels: labelsOf(a.id),
     image: a.image,
     description: null,
     replies: null,
     last_reply_at: null,
-    bond_progress: null,
+    bond_progress: a.bondProgress,
   }
 }
 
@@ -335,6 +511,9 @@ export function paginated<T>(results: T[], o: { count: number; limit: number; of
 const MARK = `\u0000big${randomBytes(6).toString('hex')}:`
 const MARK_RE = new RegExp(`"${MARK.replace('\u0000', '\\\\u0000')}(-?\\d+)"`, 'g')
 export function compatJson(value: unknown): string {
+  // nothing to write (a 204) or text already written: as it is
+  if (value === undefined || value === null) return ''
+  if (typeof value === 'string') return value
   return JSON.stringify(value, (_k, v) => (typeof v === 'bigint' ? `${MARK}${v.toString()}` : v)).replace(MARK_RE, '$1')
 }
 

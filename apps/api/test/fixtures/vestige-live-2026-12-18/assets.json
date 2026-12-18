@@ -1,0 +1,61 @@
+{
+ "request": "GET /assets?asset_ids=0,31566704,3802719869",
+ "fetched_at": 1797594426,
+ "status": 200,
+ "headers": {
+  "Content-Type": "application/json",
+  "x-ratelimit-limit": "120",
+  "x-ratelimit-remaining": "179",
+  "Access-Control-Allow-Origin": "*"
+ },
+ "body": [
+  {
+   "network_id": 0,
+   "id": 0,
+   "created_at": 1560211200,
+   "updated_at": 1560211200,
+   "name": "Algorand",
+   "ticker": "ALGO",
+   "decimals": 6,
+   "creator": "",
+   "manager": null,
+   "reserve": null,
+   "clawback": null,
+   "freeze": null,
+   "url": null,
+   "total_supply": 10000000000000000
+  },
+  {
+   "network_id": 0,
+   "id": 31566704,
+   "created_at": 1599252577,
+   "updated_at": 1599252577,
+   "name": "USDC",
+   "ticker": "USDC",
+   "decimals": 6,
+   "creator": "2UEQTE5QDNXPI7M3TU44G6SYKLFWLPQO7EBZM7K7MHMQQMFI4QJPLHQFHM",
+   "manager": "37XL3M57AXBUJARWMT5R7M35OERXMH3Q22JMMEFLBYNDXXADGFN625HAL4",
+   "reserve": "2UEQTE5QDNXPI7M3TU44G6SYKLFWLPQO7EBZM7K7MHMQQMFI4QJPLHQFHM",
+   "clawback": null,
+   "freeze": "3ERES6JFBIJ7ZPNVQJNH2LETCBQWUPGTO4ROA6VFUR25WFSYKGX3WBO5GE",
+   "url": "https://www.centre.io/usdc",
+   "total_supply": 18446744073709551615
+  },
+  {
+   "network_id": 0,
+   "id": 3802719869,
+   "created_at": 1796569313,
+   "updated_at": 1796569313,
+   "name": "qwoop",
+   "ticker": "QWOOP",
+   "decimals": 6,
+   "creator": "JDZGAZL644WP7MPSE3377YPFRSHKFTLOZF66KVHBCNFQE7NB4BV4AQCIW4",
+   "manager": null,
+   "reserve": null,
+   "clawback": null,
+   "freeze": null,
+   "url": "ipfs://bafybeibbkxmoicg6fuoxyyuu7nrjmmyp7vnurt3fi6sctkahv2we2okgqu",
+   "total_supply": 1000000000000000
+  }
+ ]
+}

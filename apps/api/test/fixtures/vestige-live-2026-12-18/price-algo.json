@@ -1,0 +1,61 @@
+{
+ "request": "GET /assets/price?asset_ids=0,31566704,386192725,3802719869,1134696561,999999999999&denominating_asset_id=0",
+ "fetched_at": 1797594426,
+ "status": 200,
+ "headers": {
+  "Content-Type": "application/json",
+  "x-ratelimit-limit": "120",
+  "x-ratelimit-remaining": "179",
+  "Access-Control-Allow-Origin": "*"
+ },
+ "body": [
+  {
+   "network_id": 0,
+   "asset_id": 0,
+   "denominating_asset_id": 0,
+   "price": 1.0,
+   "confidence": 1.0,
+   "total_lockup": 299905017.984428
+  },
+  {
+   "network_id": 0,
+   "asset_id": 31566704,
+   "denominating_asset_id": 0,
+   "price": 9.5666,
+   "confidence": 0.9925183934911875,
+   "total_lockup": 1240785.945308
+  },
+  {
+   "network_id": 0,
+   "asset_id": 386192725,
+   "denominating_asset_id": 0,
+   "price": 408340.0,
+   "confidence": 0.9901203824147053,
+   "total_lockup": 2.18876339
+  },
+  {
+   "network_id": 0,
+   "asset_id": 3802719869,
+   "denominating_asset_id": 0,
+   "price": 0.00058675,
+   "confidence": 0.9996084372159646,
+   "total_lockup": 120664022.449427
+  },
+  {
+   "network_id": 0,
+   "asset_id": 1134696561,
+   "denominating_asset_id": 0,
+   "price": 1.24,
+   "confidence": 0.9999420456376517,
+   "total_lockup": 201121974.185264
+  },
+  {
+   "network_id": 0,
+   "asset_id": 999999999999,
+   "denominating_asset_id": 0,
+   "price": 0.0,
+   "confidence": 0.0,
+   "total_lockup": 0.0
+  }
+ ]
+}

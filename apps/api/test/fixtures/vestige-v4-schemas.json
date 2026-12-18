@@ -546,6 +546,185 @@
           "title": "Confidence"
         }
       }
+    },
+    "ProtocolSerializer": {
+      "properties": {
+        "id": {
+          "type": "integer",
+          "title": "Id"
+        },
+        "active": {
+          "type": "boolean",
+          "title": "Active"
+        },
+        "name": {
+          "type": "string",
+          "title": "Name"
+        },
+        "type": {
+          "type": "integer",
+          "title": "Type"
+        },
+        "version": {
+          "type": "string",
+          "title": "Version"
+        },
+        "url": {
+          "type": "string",
+          "title": "Url"
+        },
+        "tvl": {
+          "type": "number",
+          "title": "Tvl"
+        }
+      },
+      "type": "object",
+      "required": [
+        "id",
+        "active",
+        "name",
+        "type",
+        "version",
+        "url",
+        "tvl"
+      ],
+      "title": "ProtocolSerializer"
+    },
+    "PoolSerializer": {
+      "properties": {
+        "id": {
+          "type": "integer",
+          "title": "Id"
+        },
+        "network_id": {
+          "type": "integer",
+          "title": "Network Id"
+        },
+        "protocol_id": {
+          "type": "integer",
+          "title": "Protocol Id"
+        },
+        "created_at": {
+          "type": "integer",
+          "title": "Created At"
+        },
+        "updated_at": {
+          "type": "integer",
+          "title": "Updated At"
+        },
+        "address": {
+          "type": "string",
+          "title": "Address"
+        },
+        "application_id": {
+          "type": "integer",
+          "title": "Application Id"
+        },
+        "fee": {
+          "type": "integer",
+          "title": "Fee"
+        },
+        "token_id": {
+          "type": "integer",
+          "title": "Token Id"
+        },
+        "token_supply": {
+          "type": "integer",
+          "title": "Token Supply"
+        },
+        "asset_1_id": {
+          "type": "integer",
+          "title": "Asset 1 Id"
+        },
+        "asset_1_supply": {
+          "type": "integer",
+          "title": "Asset 1 Supply"
+        },
+        "asset_2_id": {
+          "type": "integer",
+          "title": "Asset 2 Id"
+        },
+        "asset_2_supply": {
+          "type": "integer",
+          "title": "Asset 2 Supply"
+        }
+      },
+      "type": "object",
+      "required": [
+        "id",
+        "network_id",
+        "protocol_id",
+        "created_at",
+        "updated_at",
+        "address",
+        "application_id",
+        "fee",
+        "token_id",
+        "token_supply",
+        "asset_1_id",
+        "asset_1_supply",
+        "asset_2_id",
+        "asset_2_supply"
+      ],
+      "title": "PoolSerializer"
+    },
+    "AssetHistorySerializer": {
+      "properties": {
+        "network_id": {
+          "type": "integer",
+          "title": "Network Id"
+        },
+        "asset_id": {
+          "type": "integer",
+          "title": "Asset Id"
+        },
+        "interval": {
+          "type": "integer",
+          "title": "Interval"
+        },
+        "denominating_asset_id": {
+          "type": "integer",
+          "title": "Denominating Asset Id"
+        },
+        "timestamp": {
+          "type": "integer",
+          "title": "Timestamp"
+        },
+        "volume": {
+          "type": "number",
+          "title": "Volume"
+        },
+        "tvl": {
+          "type": "number",
+          "title": "Tvl"
+        },
+        "swaps": {
+          "type": "integer",
+          "title": "Swaps"
+        },
+        "vwap": {
+          "type": "number",
+          "title": "Vwap"
+        },
+        "confidence": {
+          "type": "number",
+          "title": "Confidence"
+        }
+      },
+      "type": "object",
+      "required": [
+        "network_id",
+        "asset_id",
+        "interval",
+        "denominating_asset_id",
+        "timestamp",
+        "volume",
+        "tvl",
+        "swaps",
+        "vwap",
+        "confidence"
+      ],
+      "title": "AssetHistorySerializer"
     }
   }
 }

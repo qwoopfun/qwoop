@@ -92,7 +92,7 @@ export const DEFAULT_BOX_MBR = 38_100n
 export const EXEC_DEPOSIT = 10_000n
 export const ORDER_FEE_BPS = 100n
 export const MIN_ORDER_ALGO = 1_000_000n
-/** Tinyman v2's swap fee on these pools, 0.3%: only for the "fills around" estimate. */
+/** Tinyman v2's starting swap fee, 0.3%: the "fills around" estimate's fallback when the pool's own fee is not known. */
 const TINYMAN_FEE_BPS = 30n
 
 export const DAY = 86_400
@@ -218,10 +218,11 @@ export function orderPrice(o: Pick<AccountOrderRow, 'side' | 'amountIn' | 'minOu
 
 /**
  * About where the pool's own price must be for the order to fill: under a buy's price by the 1% fee
- * and Tinyman's 0.3%, above a sell's by the same. The order's own price impact comes on top.
+ * and the pool's own swap fee (its total_fee_share, read from the chain; most pools take 0.36%, not
+ * the 0.3% they start with), above a sell's by the same. The order's own price impact comes on top.
  */
-export function fillsAround(side: OrderSide, price: number): number {
-  const keep = (Number(10_000n - ORDER_FEE_BPS) / 10_000) * (Number(10_000n - TINYMAN_FEE_BPS) / 10_000)
+export function fillsAround(side: OrderSide, price: number, poolFeeBps: bigint = TINYMAN_FEE_BPS): number {
+  const keep = (Number(10_000n - ORDER_FEE_BPS) / 10_000) * (Number(10_000n - poolFeeBps) / 10_000)
   return side === 'buy' ? price * keep : price / keep
 }
 

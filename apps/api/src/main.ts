@@ -90,6 +90,9 @@ function intEnv(name: string, fallback: number, min: number, max: number): numbe
 
 const pool = createPool({ connectionString: env('QWOOP_DATABASE_URL'), applicationName: 'qwoop-api', max: intEnv('QWOOP_DB_POOL_MAX', 5, 1, 60) })
 const db = createDb(pool)
+// the Vestige-compatible API's own few connections: a flood of public reads waits there, not on the Terminal's
+const publicPool = createPool({ connectionString: env('QWOOP_DATABASE_URL'), applicationName: 'qwoop-api-public', max: intEnv('QWOOP_PUBLIC_DB_POOL_MAX', 3, 1, 20), statementTimeoutMs: 3_000 })
+const publicDb = createDb(publicPool)
 // the node tokens may be empty (Nodely's free tier has none): read them as they are, never through env()
 // algosdk takes the port apart: with port '' it would drop one written in the URL and use 80/443
 const node = (url: string) => {
@@ -140,6 +143,9 @@ if (trustCloudflare && originSecret.length < 32) throw new Error('QWOOP_TRUST_CF
 // the image links of the Vestige-compatible API point here
 const publicApiUrl = process.env.QWOOP_PUBLIC_API_URL ? process.env.QWOOP_PUBLIC_API_URL.trim().replace(/\/$/, '') : genesisHash === MAINNET_GENESIS_HASH ? 'https://api.qwoop.fun' : undefined
 if (publicApiUrl !== undefined && !/^https:\/\/[a-z0-9.-]+(:\d+)?$/.test(publicApiUrl)) throw new Error('QWOOP_PUBLIC_API_URL must be an https origin, like https://api.qwoop.fun')
+// hosts that serve the Vestige-compatible API at their root, comma-separated (vestige.api.qwoop.fun)
+const vestigeHosts = (process.env.QWOOP_VESTIGE_HOSTS ?? '').split(',').map((h) => h.trim().toLowerCase()).filter((h) => h !== '')
+for (const h of vestigeHosts) if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h)) throw new Error(`QWOOP_VESTIGE_HOSTS: ${h} is not a host name`)
 
 const sk = process.env.QWOOP_SPONSOR_SK
 const sponsor =
@@ -154,6 +160,7 @@ const sideshift = sideshiftId !== '' && sideshiftKey !== '' ? new SideShift({ af
 
 const app = await buildApp({
   db,
+  publicDb,
   algorand,
   logger: true,
   ...(sponsor ? { sponsor } : {}),
@@ -190,6 +197,7 @@ const app = await buildApp({
     ...(process.env.QWOOP_NFD_API ? { nfdApi: process.env.QWOOP_NFD_API.replace(/\/$/, '') } : {}),
     ...(process.env.QWOOP_IPFS_GATEWAYS ? { ipfsGateways: process.env.QWOOP_IPFS_GATEWAYS.split(',').map((g) => g.trim().replace(/\/$/, '')).filter(Boolean) } : {}),
     ...(publicApiUrl !== undefined ? { publicApiUrl } : {}),
+    ...(vestigeHosts.length > 0 ? { vestigeHosts } : {}),
     ...(process.env.QWOOP_PINATA_JWT ? { pinataJwt: process.env.QWOOP_PINATA_JWT } : {}),
     ...(process.env.QWOOP_UPLOADS_PER_DAY ? { uploadsPerDayTotal: intEnv('QWOOP_UPLOADS_PER_DAY', 50, 0, 10_000) } : {}),
     ...(process.env.QWOOP_UPLOADS_TOTAL ? { uploadsTotal: intEnv('QWOOP_UPLOADS_TOTAL', 450, 0, 1_000_000) } : {}),
@@ -217,6 +225,7 @@ try {
 const close = async () => {
   await app.close()
   await pool.end()
+  await publicPool.end()
   process.exit(0)
 }
 process.on('SIGTERM', () => void close())

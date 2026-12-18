@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type MarketToken, NETWORK } from '@/lib/api'
 import { fmtAlgo, fmtCompact, fmtPrice } from '@/lib/format'
-import { TINYMAN_FEE_BPS, explorer, fromBase, toBase, tokenLabel, wholeTokens } from '@/lib/market'
+import { TINYMAN_FEE_BPS, bpsText, explorer, fromBase, toBase, tokenLabel, wholeTokens } from '@/lib/market'
 import {
   type AccountOrderRow,
   DEFAULT_EXPIRY,
@@ -197,7 +197,7 @@ export function LimitOrderPanel({ t, buyHeld, onDone, limit }: { t: MarketToken;
   const quote = pool !== null && inBase > 0n ? fillQuote(side, inBase, pool) : 0n
   const { minOut, clamped } = userMinOut === 0n ? { minOut: 0n, clamped: false } : protectMinOut(userMinOut, quote)
   const priceNum = p === null ? null : Number(p.num) / Number(p.den)
-  const trigger = priceNum === null ? null : fillsAround(side, priceNum)
+  const trigger = priceNum === null ? null : fillsAround(side, priceNum, pool?.feeBps)
   const now = Math.floor(Date.now() / 1000)
   const until = now + EXPIRY_PRESETS[expiry]!.seconds
   const sellsOff = t.flags.freeze || t.flags.clawback
@@ -324,7 +324,7 @@ export function LimitOrderPanel({ t, buyHeld, onDone, limit }: { t: MarketToken;
         <b className="tnum">{minOut === 0n || decimals === null ? '0' : side === 'buy' ? `${fmtCompact(wholeTokens(minOut, decimals))} ${label}` : `${fmtAlgo(Number(minOut) / 1e6)} ALGO`}</b>
       </div>
       <dl className="quote">
-        <dt title="The Tinyman pool's own price must reach about this, its 0.3% and Qwoop's 1% included; your order's own price impact comes on top">Fills when the pool price is</dt>
+        <dt title={`The Tinyman pool's own price must reach about this, its ${pool ? bpsText(pool.feeBps) : 'own'} fee and Qwoop's 1% included; your order's own price impact comes on top`}>Fills when the pool price is</dt>
         <dd className="tnum">{trigger === null ? 'n/a' : `about ${fmtPrice(trigger)} or ${side === 'buy' ? 'lower' : 'higher'}`}</dd>
         <dt>Qwoop fee ({Number(ORDER_FEE_BPS) / 100}%)</dt>
         <dd>on the fill only; cancelling is free</dd>

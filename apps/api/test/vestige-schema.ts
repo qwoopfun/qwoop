@@ -60,11 +60,11 @@ export function schemaProblems(name: string, value: unknown, nullable: readonly 
 
 /** The AssetDetailSerializer fields we send as null for some or all tokens (src/vestige.ts NULL_FIELDS). */
 export const DETAIL_NULLABLE = [
-  'rank', 'confidence', 'views1h', 'views1d', 'total_lockup', 'burn_lockup', 'vault_supply', 'vault_lockup', 'created_at', 'burn_supply',
+  'views1h', 'views1d', 'total_lockup', 'burn_lockup', 'vault_supply', 'vault_lockup', 'created_at', 'burn_supply',
   // unknown for a token whose pool has no price yet, or whose reserve balance is unread
   'price', 'price1h', 'price1d', 'price7d', 'market_cap', 'fully_diluted_market_cap', 'circulating_supply', 'total_supply', 'tvl',
 ] as const
 export const ASSET_NULLABLE = ['created_at', 'creator'] as const
-export const PRICE_NULLABLE = ['confidence', 'total_lockup'] as const
+export const PRICE_NULLABLE = [] as const
 export const CANDLE_NULLABLE = ['confidence', 'volume'] as const
 export const NETWORK_NULLABLE = ['block', 'network_block', 'blocks_behind', 'cache_updated_at'] as const

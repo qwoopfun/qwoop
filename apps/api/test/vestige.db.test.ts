@@ -3,7 +3,7 @@ import { type MarketTrade, type QwoopDb, createDb, createPool, loadMigrations, m
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type ApiConfig, buildApp } from '../src/app.js'
-import { VESTIGE_RATE_PER_MINUTE } from '../src/routes/vestige.js'
+import { VESTIGE_HEAVY_RATE_PER_MINUTE, VESTIGE_RATE_PER_MINUTE } from '../src/routes/vestige.js'
 import { SESSION_COOKIE, createSession } from '../src/session.js'
 import { ASSET_NULLABLE, CANDLE_NULLABLE, DETAIL_NULLABLE, NETWORK_NULLABLE, PRICE_NULLABLE, schemaProblems } from './vestige-schema.js'
 
@@ -130,11 +130,25 @@ describe('GET /vestige/v4/assets', () => {
 })
 
 describe('GET /vestige/v4/assets/price', () => {
-  it('prices per whole token in ALGO, ALGO itself at 1, unknown ids left out', async () => {
+  it('prices per whole token in ALGO, one row per id asked: ALGO at 1, an unknown id at 0', async () => {
     const r = await get(`${V}/assets/price?asset_ids=${OCAT},0,${KOI},999`)
     expect(r.status).toBe(200)
     for (const p of r.body) expect(schemaProblems('AssetPriceSerializer', p, PRICE_NULLABLE)).toEqual([])
-    expect(r.body.map((p: Json) => [p.asset_id, p.denominating_asset_id, p.price])).toEqual([[501, 0, 0.5], [0, 0, 1], [502, 0, 0.0002]])
+    expect(r.body.map((p: Json) => [p.asset_id, p.denominating_asset_id, p.price])).toEqual([[501, 0, 0.5], [0, 0, 1], [502, 0, 0.0002], [999, 0, 0]])
+    // confidence from the pool's depth (500 ALGO: 500/600); an unknown id has none
+    expect(r.body[0].confidence).toBeCloseTo(500 / 600, 12)
+    expect(r.body[3]).toMatchObject({ confidence: 0, total_lockup: 0 })
+    // lockup: the pool's tokens (OCAT: 1e13 base units at 8 decimals); ALGO: the ALGO in every pool
+    expect(r.body[0].total_lockup).toBe(100_000)
+    expect(r.body[1]).toMatchObject({ confidence: 1, total_lockup: 500 + 5_000 + 1_000 + 5_000_000 })
+  })
+
+  it('answers more than 100 ids with Vestige’s 406, and an asset in itself is exactly 1', async () => {
+    const many = await get(`${V}/assets/price?asset_ids=${Array.from({ length: 101 }, (_, i) => i + 1).join(',')}`)
+    expect(many.status).toBe(406)
+    expect(many.body).toEqual({ detail: 'Too many assets' })
+    const usd = await get(`${V}/assets/price?asset_ids=${USDC}&denominating_asset_id=31566704`)
+    expect(usd.body[0]).toMatchObject({ asset_id: 31566704, price: 1, confidence: 1 })
   })
 
   it('prices in USDC from the deepest USDC pool, and refuses other denominations', async () => {
@@ -147,11 +161,12 @@ describe('GET /vestige/v4/assets/price', () => {
     expect(bad.body.detail[0]).toMatchObject({ loc: ['query', 'denominating_asset_id'], type: 'unsupported_denominating_asset' })
   })
 
-  it('refuses USDC when no USDC pool is deep enough to set the dollar price', async () => {
+  it('answers a 503 no cache keeps when no USDC pool is deep enough to set the dollar price', async () => {
     await db.updateTable('market_pools').set({ reserve_algo: 1_000_000n }).where('asset_id', '=', USDC).execute()
     const r = await get(`${V}/assets/price?asset_ids=${OCAT}&denominating_asset_id=31566704`)
-    expect(r.status).toBe(422)
-    expect(r.body.detail[0].type).toBe('price_unavailable')
+    expect(r.status).toBe(503)
+    expect(r.body.error).toBe('price_unavailable')
+    expect(r.headers['cache-control']).toBe('no-store')
     await db.updateTable('market_pools').set({ reserve_algo: 5n * 10n ** 12n }).where('asset_id', '=', USDC).execute()
   })
 })
@@ -161,8 +176,11 @@ describe('GET /vestige/v4/assets/list and /assets/search', () => {
     const r = await get(`${V}/assets/list`)
     expect(r.status).toBe(200)
     expect(schemaProblems('PaginatedResponse_AssetDetailSerializer_NoneType_', { ...r.body, results: [] })).toEqual([])
-    expect(r.body).toMatchObject({ count: 4, limit: 50, offset: 0, order_by: 'tvl', order_dir: 'desc', extra: null })
-    expect(r.body.results.map((a: Json) => a.ticker)).toEqual(['USDC', 'KOI', 'PLN', 'OCAT'])
+    expect(r.body).toMatchObject({ count: 6, limit: 50, offset: 0, order_by: 'tvl', order_dir: 'desc', extra: null })
+    // ALGO itself first (its tvl: every pool here), then by depth; rank follows; the launch on its curve holds no ALGO yet
+    expect(r.body.results.map((a: Json) => [a.ticker, a.rank])).toEqual([['ALGO', 1], ['USDC', 2], ['KOI', 3], ['PLN', 4], ['OCAT', 5], ['CRV', 6]])
+    expect(r.body.results[0]).toMatchObject({ id: 0, price: 1, confidence: 1, labels: [9], created_at: 1560211200, price1h: 1 })
+    expect(r.body.results[1].labels).toEqual([8])
     for (const a of r.body.results) expect(schemaProblems('AssetDetailSerializer', a, DETAIL_NULLABLE)).toEqual([])
   })
 
@@ -182,9 +200,17 @@ describe('GET /vestige/v4/assets/list and /assets/search', () => {
 
   it('sorts, cuts and filters as asked, in ALGO or USDC', async () => {
     const order = async (q: string) => (await get(`${V}/assets/list?${q}`)).body.results.map((a: Json) => a.ticker)
-    expect(await order('order_by=volume1d&order_dir=asc')).toEqual(['PLN', 'USDC', 'OCAT', 'KOI'])
-    expect(await order('order_by=id&order_dir=asc&limit=2&offset=1')).toEqual(['KOI', 'PLN'])
+    expect(await order('order_by=volume1d&order_dir=asc')).toEqual(['CRV', 'PLN', 'USDC', 'OCAT', 'KOI', 'ALGO'])
+    expect(await order('order_by=id&order_dir=asc&limit=2&offset=2')).toEqual(['KOI', 'PLN'])
     expect(await order('tvl__gt=1500&tvl__lt=100000')).toEqual(['KOI', 'PLN'])
+    // Vestige's rank order: deepest first; rank and market cap bounds; labels; a protocol
+    expect(await order('order_by=rank&order_dir=asc&limit=3')).toEqual(['ALGO', 'USDC', 'KOI'])
+    expect(await order('rank__gt=1&rank__lt=4&order_by=rank&order_dir=asc')).toEqual(['USDC', 'KOI'])
+    expect(await order('market_cap__gt=200000000&market_cap__lt=1000000000')).toEqual(['OCAT'])
+    expect(await order('exclude_labels=8,9&order_by=rank&order_dir=asc')).toEqual(['KOI', 'PLN', 'OCAT', 'CRV'])
+    expect(await order('include_labels=9')).toEqual(['ALGO'])
+    expect(await order('protocol_id=2&order_by=rank&order_dir=asc')).toEqual(['USDC', 'KOI', 'PLN', 'OCAT'])
+    expect(await order('protocol_id=100')).toEqual([])
     // in USDC the filter's number is dollars: 10,000 ALGO of liquidity is $2,000
     expect(await order('tvl__gt=1999&tvl__lt=2001&denominating_asset_id=31566704')).toEqual(['KOI'])
     const usd = (await get(`${V}/assets/list?asset_ids=${OCAT}&denominating_asset_id=31566704`)).body.results[0]
@@ -193,7 +219,7 @@ describe('GET /vestige/v4/assets/list and /assets/search', () => {
   })
 
   it('refuses what it cannot do honestly, the FastAPI way (422)', async () => {
-    for (const [q, loc] of [['include_labels=1', 'include_labels'], ['market_cap__gt=5', 'market_cap__gt'], ['limit=251', 'limit'], ['order_by=rank', 'order_by'], ['network_id=1', 'network_id'], ['asset_ids=1,x', 'asset_ids']]) {
+    for (const [q, loc] of [['include_labels=1', 'include_labels'], ['exclude_labels=8,7', 'exclude_labels'], ['created_at__gt=5', 'created_at__gt'], ['protocol_id=3', 'protocol_id'], ['limit=251', 'limit'], ['order_by=views1d', 'order_by'], ['network_id=1', 'network_id'], ['asset_ids=1,x', 'asset_ids']]) {
       const r = await get(`${V}/assets/list?${q}`)
       expect(r.status, q).toBe(422)
       expect(r.body.detail[0].loc).toEqual(['query', loc])
@@ -208,8 +234,10 @@ describe('GET /vestige/v4/assets/list and /assets/search', () => {
     expect(await s('%')).toEqual([])
     expect((await get(`${V}/assets/search`)).status).toBe(422)
     expect((await get(`${V}/assets/search?query=${'x'.repeat(65)}`)).status).toBe(422)
+    expect(await s('algo')).toEqual(['ALGO'])
     const r = await get(`${V}/assets/search?query=o&limit=1`)
-    expect(r.body).toMatchObject({ count: 3, limit: 1 })
+    expect(r.body).toMatchObject({ count: 5, limit: 1 })
+    expect((await get(`${V}/assets/search?query=a&query=b`)).status).toBe(422)
   })
 })
 
@@ -235,9 +263,34 @@ describe('GET /vestige/v4/assets/:id/candles', () => {
     expect(all.body).toHaveLength(2)
   })
 
+  it('sums an interval we do not keep from a finer span, aligned on the epoch', async () => {
+    const r = await get(`${V}/assets/${OCAT}/candles?interval=86400&start=${now() - 3 * 86400}`)
+    const two = await get(`${V}/assets/${OCAT}/candles?interval=172800&start=${now() - 4 * 86400}&volume_in_denominating_asset=true`)
+    expect(two.status).toBe(200)
+    for (const c of two.body) expect(c.timestamp % 172800).toBe(0)
+    // the same trades, in fewer and wider buckets: the volume adds up the same
+    const sum = (b: Json[]) => b.reduce((t: number, c: Json) => t + c.volume, 0)
+    expect(sum(two.body)).toBeCloseTo(sum((await get(`${V}/assets/${OCAT}/candles?interval=3600&start=${now() - 4 * 86400}&volume_in_denominating_asset=true`)).body), 9)
+    expect(two.body.at(-1).close).toBe(r.body.at(-1).close)
+  })
+
+  it('gives ALGO (id 0) in USDC as USDC’s candles turned over, and USDC in USDC flat at 1', async () => {
+    const r = await get(`${V}/assets/0/candles?interval=3600&start=${now() - 10 * 3600}&denominating_asset_id=31566704`)
+    expect(r.status).toBe(200)
+    expect(r.body).toHaveLength(1)
+    // USDC at 5 ALGO: an ALGO is $0.2; its volume in ALGO (the token), as Vestige gave it
+    expect(r.body[0]).toMatchObject({ asset_id: 0, denominating_asset_id: 31566704, close: 0.2, volume: 5 })
+    const flat = await get(`${V}/assets/${USDC}/candles?interval=3600&start=${now() - 10 * 3600}&denominating_asset_id=31566704`)
+    expect(flat.body[0]).toMatchObject({ open: 1, high: 1, low: 1, close: 1 })
+    const inAlgo = await get(`${V}/assets/0/candles?interval=3600&start=${now() - 10 * 3600}`)
+    expect(inAlgo.body[0]).toMatchObject({ close: 1, volume: 5 })
+  })
+
   it('refuses an interval we do not keep, a reversed or too long range, a bad id', async () => {
-    expect((await get(`${V}/assets/${OCAT}/candles?interval=120&start=1`)).body.detail[0].type).toBe('unsupported_interval')
+    expect((await get(`${V}/assets/${OCAT}/candles?interval=90&start=1`)).body.detail[0].type).toBe('unsupported_interval')
     expect((await get(`${V}/assets/${OCAT}/candles?interval=60&start=${now() - 3 * 86400}`)).body.detail[0].type).toBe('range_too_long')
+    // summed from 1-minute candles: at most MAX_BASE_CANDLES of them
+    expect((await get(`${V}/assets/${OCAT}/candles?interval=120&start=${now() - 5 * 86400}`)).body.detail[0].type).toBe('range_too_long')
     expect((await get(`${V}/assets/${OCAT}/candles?interval=60&start=${now()}&end=${now() - 60}`)).status).toBe(422)
     expect((await get(`${V}/assets/${OCAT}/candles?start=1`)).body.detail[0]).toMatchObject({ loc: ['query', 'interval'], type: 'missing' })
     expect((await get(`${V}/assets/abc/candles?interval=60&start=1`)).status).toBe(422)
@@ -254,7 +307,11 @@ describe('networks, ping, and anything else', () => {
     const r = await get(`${V}/networks`)
     expect(r.body).toHaveLength(1)
     expect(schemaProblems('NetworkSerializer', r.body[0], NETWORK_NULLABLE)).toEqual([])
-    expect(r.body[0]).toMatchObject({ id: 0, name: 'Algorand', block: 12_345, network_block: null })
+    expect(r.body[0]).toMatchObject({ id: 0, name: 'Algorand', stage: 'Testnet', block: 12_345, network_block: null })
+    // how fresh the data is, on every answer
+    expect(r.headers['x-qwoop-last-round']).toBe('12345')
+    expect(Number(r.headers['x-qwoop-data-age-seconds'])).toBeGreaterThanOrEqual(0)
+    expect(r.headers['x-request-id']).toBeTruthy()
     expect((await get(`${V}/networks/0`)).body.id).toBe(0)
     expect((await get(`${V}/networks/1`)).status).toBe(404)
     expect((await get(`${V}/ping`)).body).toEqual({})
@@ -264,14 +321,125 @@ describe('networks, ping, and anything else', () => {
     for (const path of ['/swap/v4?from=0&to=1', '/wallets/X/value', '/pools', '/swaps', '/assets/1/history']) {
       const r = await get(`${V}${path}`)
       expect(r.status, path).toBe(404)
-      expect(r.body.error).toBe('not_supported')
+      expect(r.body).toMatchObject({ detail: 'Not Found', error: 'not_supported' })
+      expect(r.headers['cache-control']).toContain('s-maxage=60')
       expect(r.body.supported).toContain('GET /assets/price?asset_ids=&denominating_asset_id=')
     }
     const post = await app.inject({ method: 'POST', url: `${V}/swap/v4/transactions`, payload: {}, remoteAddress: '10.9.9.9' })
     expect(post.statusCode).toBe(404)
     const root = await get(V)
-    expect(root.body.supported).toHaveLength(8)
-    expect(Object.keys(root.body.null_fields)).toContain('confidence')
+    expect(root.body.supported).toHaveLength(10)
+    expect(Object.keys(root.body.field_notes)).toContain('confidence')
+    // a trailing slash goes to the path without it, as on Vestige
+    const slash = await get(`${V}/assets/list/?limit=1`)
+    expect(slash.status).toBe(307)
+    expect(slash.headers.location).toBe(`${V}/assets/list?limit=1`)
+  })
+
+  it('lists the DEXes indexed here, with Vestige’s and Nodely’s ids', async () => {
+    const r = await get(`${V}/protocols`)
+    expect(r.status).toBe(200)
+    for (const p of r.body) expect(schemaProblems('ProtocolSerializer', p)).toEqual([])
+    expect(r.body.map((p: Json) => [p.id, p.name])).toEqual([[2, 'Tinyman'], [100, 'Pact Weighted'], [200, 'Qwoop']])
+    // both sides of every Tinyman pool, in ALGO
+    expect(r.body[0].tvl).toBe(2 * (500 + 5_000 + 1_000 + 5_000_000))
+    expect((await get(`${V}/protocols/100`)).body).toMatchObject({ id: 100, tvl: 0 })
+    expect((await get(`${V}/protocols/3`)).status).toBe(404)
+  })
+
+  it('answers a preflight for a GET from any site, and nothing else from it', async () => {
+    const pre = await app.inject({ method: 'OPTIONS', url: `${V}/assets/price?asset_ids=1`, headers: { origin: 'https://bot.example', 'access-control-request-method': 'GET', 'access-control-request-headers': 'x-api-key' }, remoteAddress: '10.8.8.8' })
+    expect(pre.statusCode).toBe(204)
+    expect(pre.headers['access-control-allow-origin']).toBe('*')
+    expect(String(pre.headers['access-control-allow-headers'])).toContain('x-api-key')
+    const post = await app.inject({ method: 'OPTIONS', url: '/v1/me/market-watchlist', headers: { origin: 'https://bot.example', 'access-control-request-method': 'POST' }, remoteAddress: '10.8.8.9' })
+    expect(post.headers['access-control-allow-origin']).toBeUndefined()
+  })
+
+  it('serves the same API at the root of a Vestige host, and nothing else there', async () => {
+    const host = await buildApp({ db, algorand: AlgorandClient.defaultLocalNet(), config: { ...CONFIG, vestigeHosts: ['vestige.qwoop.test'] } })
+    try {
+      const h = { host: 'vestige.qwoop.test' }
+      const r = await get(`/assets/price?asset_ids=${OCAT}`, h, host)
+      expect(r.status).toBe(200)
+      expect(r.body[0]).toMatchObject({ asset_id: 501, price: 0.5 })
+      expect((await get('/', h, host)).body.name).toMatch(/Vestige-compatible/)
+      expect((await get(`${V}/ping`, h, host)).status).toBe(200)
+      // the rest of the API is not reachable on that host
+      expect((await get('/v1/market/algo-usd', h, host)).status).toBe(404)
+      // and on any other host nothing changes
+      expect((await get('/v1/market/algo-usd', {}, host)).status).toBe(200)
+      expect((await get('/assets/list', {}, host)).status).toBe(404)
+    } finally {
+      await host.close()
+    }
+  })
+})
+
+describe('Qwoop launches on their curve (protocol 200)', () => {
+  const now = () => Math.floor(Date.now() / 1000)
+  beforeAll(async () => {
+    // 3,000 ALGO in the curve; two hourly candles of the launch
+    await db.updateTable('curves').set({ real_algo: 3_000_000_000n, token_reserve: 500_000_000_000_000n, price: '0.000004', last_trade_at: ago(0.2) }).where('launch_id', '=', 4n).execute()
+    const candle = (h: number, o: string, c: string, v: bigint) => ({ factory_app_id: F, launch_id: 4n, span: '1h' as const, start_at: new Date(Math.floor((Date.now() - h * 3_600_000) / 3_600_000) * 3_600_000), open: o, high: c, low: o, close: c, volume_micro: v, buys: 2, sells: 1, last_round: 9n, last_offset: 0, last_event: 0, phase: 'curve' as const })
+    await db.insertInto('candles').values([candle(2, '0.000002', '0.000003', 40_000_000n), candle(0.1, '0.000003', '0.000004', 60_000_000n)]).execute()
+  })
+  // the supply tests read this launch as it was
+  afterAll(async () => {
+    await db.updateTable('curves').set({ real_algo: 0n, token_reserve: 600_000_000_000_000n, price: '0.000002', last_trade_at: null }).where('launch_id', '=', 4n).execute()
+    await db.deleteFrom('candles').where('launch_id', '=', 4n).execute()
+  })
+
+  it('lists them as protocol 200 with their bond progress, priced from the curve', async () => {
+    const r = await get(`${V}/assets/list?protocol_id=200`)
+    expect(r.status).toBe(200)
+    expect(r.body.results.map((a: Json) => a.ticker)).toEqual(['CRV'])
+    const crv = r.body.results[0]
+    expect(schemaProblems('AssetDetailSerializer', crv, DETAIL_NULLABLE)).toEqual([])
+    // the ALGO the curve holds, one side; its unsold tokens
+    expect(crv).toMatchObject({ id: 600, price: 0.000004, tvl: 3_000, total_lockup: 500_000_000, volume1d: 100, swaps1d: 6, created_at: expect.any(Number) })
+    expect(crv.bond_progress).toBeGreaterThan(0)
+    expect(crv.bond_progress).toBeLessThan(1)
+    // a graduated Qwoop launch in its pool is at 1; any other token has none
+    const koi = (await get(`${V}/assets/list?asset_ids=${KOI},${OCAT}`)).body.results
+    expect(koi.map((a: Json) => [a.ticker, a.bond_progress])).toEqual([['KOI', 1], ['OCAT', null]])
+  })
+
+  it('prices them, describes them, and charts them from the launch’s own candles', async () => {
+    const p = await get(`${V}/assets/price?asset_ids=${CURVE},${KOI}`)
+    expect(p.body[0]).toMatchObject({ asset_id: 600, price: 0.000004, total_lockup: 500_000_000 })
+    expect(p.body[0].confidence).toBeCloseTo(3_000 / 3_100, 12)
+    const a = await get(`${V}/assets?asset_ids=${CURVE}`)
+    expect(a.body).toHaveLength(1)
+    expect(schemaProblems('AssetSerializer', a.body[0], [...ASSET_NULLABLE, 'manager', 'url'])).toEqual([])
+    expect(a.body[0]).toMatchObject({ id: 600, ticker: 'CRV', decimals: 6, total_supply: 1_000_000_000_000_000 })
+    const c = await get(`${V}/assets/${CURVE}/candles?interval=3600&start=${now() - 5 * 3600}&volume_in_denominating_asset=true`)
+    expect(c.body.map((x: Json) => [x.close, x.volume])).toEqual([[0.000003, 40], [0.000004, 60]])
+    // summed from the hourly candles into 2-hour buckets: the same volume
+    const wide = await get(`${V}/assets/${CURVE}/candles?interval=7200&start=${now() - 6 * 3600}&volume_in_denominating_asset=true`)
+    expect(wide.body.reduce((t: number, x: Json) => t + x.volume, 0)).toBe(100)
+    const search = await get(`${V}/assets/search?query=curve`)
+    expect(search.body.results.map((x: Json) => x.id)).toEqual([600])
+  })
+
+  it('counts the ALGO in the curves under protocol 200, once', async () => {
+    const r = await get(`${V}/protocols/200`)
+    expect(r.body).toMatchObject({ id: 200, name: 'Qwoop', tvl: 3_000 })
+  })
+
+  it('leaves out a launch moderation hides', async () => {
+    await db.insertInto('moderation').values({ target: 'launch', target_id: CURVE.toString(), action: 'hide', reason: 'test', moderator: A('M') } as never).execute()
+    try {
+      const other = await buildApp({ db, algorand: AlgorandClient.defaultLocalNet(), config: CONFIG })
+      try {
+        expect((await get(`${V}/assets/list?protocol_id=200`, {}, other)).body.results).toEqual([])
+        expect((await get(`${V}/assets/price?asset_ids=${CURVE}`, {}, other)).body[0]).toMatchObject({ price: 0, confidence: 0 })
+      } finally {
+        await other.close()
+      }
+    } finally {
+      await db.deleteFrom('moderation').where('target_id', '=', CURVE.toString()).execute()
+    }
   })
 })
 
@@ -294,7 +462,7 @@ describe('the same answer for everyone', () => {
     const other = await buildApp({ db, algorand: AlgorandClient.defaultLocalNet(), config: CONFIG })
     try {
       const paths = [`${V}/ping`, `${V}/networks`, `${V}/assets/price?asset_ids=${OCAT}`]
-      for (let i = 0; i < VESTIGE_RATE_PER_MINUTE; i++) expect((await get(paths[i % 3]!, {}, other, '10.200.0.1')).status).toBe(200)
+      for (let i = 0; i < VESTIGE_RATE_PER_MINUTE; i++) expect((await get(paths[i % 3]!, {}, other, '10.200.0.1')).status, `request ${i}`).toBe(200)
       const over = await get(`${V}/assets?asset_ids=${OCAT}`, {}, other, '10.200.0.1')
       expect(over.status).toBe(429)
       expect(over.body.error).toBe('rate_limited')
@@ -302,6 +470,18 @@ describe('the same answer for everyone', () => {
       // another client is not held back, nor the rest of the API
       expect((await get(`${V}/ping`, {}, other, '10.200.0.2')).status).toBe(200)
       expect((await get('/v1/market/algo-usd', {}, other, '10.200.0.1')).status).toBe(200)
+    } finally {
+      await other.close()
+    }
+  })
+
+  it(`limits candles and search to ${VESTIGE_HEAVY_RATE_PER_MINUTE} a minute per client`, async () => {
+    const other = await buildApp({ db, algorand: AlgorandClient.defaultLocalNet(), config: CONFIG })
+    try {
+      for (let i = 0; i < VESTIGE_HEAVY_RATE_PER_MINUTE; i++) expect((await get(`${V}/assets/search?query=k${i}`, {}, other, '10.201.0.1')).status, `request ${i}`).toBe(200)
+      expect((await get(`${V}/assets/${OCAT}/candles?interval=3600&start=1`, {}, other, '10.201.0.1')).status).toBe(429)
+      // the cheap routes still answer
+      expect((await get(`${V}/assets/price?asset_ids=${OCAT}`, {}, other, '10.201.0.1')).status).toBe(200)
     } finally {
       await other.close()
     }

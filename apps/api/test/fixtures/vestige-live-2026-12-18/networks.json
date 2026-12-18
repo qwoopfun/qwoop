@@ -1,0 +1,23 @@
+{
+ "request": "GET /networks",
+ "fetched_at": 1797594426,
+ "status": 200,
+ "headers": {
+  "Content-Type": "application/json",
+  "x-ratelimit-limit": "120",
+  "x-ratelimit-remaining": "179",
+  "Access-Control-Allow-Origin": "*"
+ },
+ "body": [
+  {
+   "id": 0,
+   "name": "Algorand",
+   "stage": "Mainnet",
+   "block": 67996924,
+   "network_block": 66684509,
+   "blocks_behind": -1312412,
+   "cache_updated_at": 1797594425,
+   "cache_seconds": 1
+  }
+ ]
+}

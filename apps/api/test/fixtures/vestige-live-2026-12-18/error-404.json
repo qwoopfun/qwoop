@@ -1,0 +1,14 @@
+{
+ "request": "GET /does/not/exist",
+ "fetched_at": 1797594426,
+ "status": 404,
+ "headers": {
+  "Content-Type": "application/json",
+  "x-ratelimit-limit": "120",
+  "x-ratelimit-remaining": "179",
+  "Access-Control-Allow-Origin": "*"
+ },
+ "body": {
+  "detail": "Not Found"
+ }
+}

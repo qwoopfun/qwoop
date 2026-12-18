@@ -20,6 +20,8 @@ export interface PoolOptions {
   applicationName?: string
   /** Told about an error on an idle client (default: console.error). */
   onIdleError?: (e: Error) => void
+  /** Longest a statement may run, in ms (default 15 s); a public read pool sets less. */
+  statementTimeoutMs?: number
 }
 
 export function createPool(o: PoolOptions): pg.Pool {
@@ -29,7 +31,7 @@ export function createPool(o: PoolOptions): pg.Pool {
     application_name: o.applicationName ?? 'qwoop',
     types,
     // a statement that hangs must not hold a round's transaction forever
-    statement_timeout: 15_000,
+    statement_timeout: o.statementTimeoutMs ?? 15_000,
     idle_in_transaction_session_timeout: 30_000,
   })
   // an idle client the server dropped (Supavisor idle disconnect, maintenance) emits 'error' on the

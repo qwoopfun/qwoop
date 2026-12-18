@@ -380,6 +380,9 @@ describe('the price math', () => {
   it('places the fill point under a buy and above a sell, by the two fees', () => {
     expect(fillsAround('buy', 1)).toBeCloseTo(0.99 * 0.997, 9)
     expect(fillsAround('sell', 1)).toBeCloseTo(1 / (0.99 * 0.997), 9)
+    // the pool's own fee from the chain, when the panel has it: 0.36% on most pools
+    expect(fillsAround('buy', 1, 36n)).toBeCloseTo(0.99 * 0.9964, 9)
+    expect(fillsAround('sell', 1, 36n)).toBeCloseTo(1 / (0.99 * 0.9964), 9)
   })
 
   it('says the contract refusals plainly', () => {

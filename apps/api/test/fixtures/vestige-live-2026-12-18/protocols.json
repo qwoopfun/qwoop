@@ -1,0 +1,166 @@
+{
+ "request": "GET /protocols?network_id=0",
+ "fetched_at": 1797594426,
+ "status": 200,
+ "headers": {
+  "Content-Type": "application/json",
+  "x-ratelimit-limit": "120",
+  "x-ratelimit-remaining": "179",
+  "Access-Control-Allow-Origin": "*"
+ },
+ "body": [
+  {
+   "id": 0,
+   "active": false,
+   "name": "Tinyman",
+   "type": 0,
+   "version": "1.0",
+   "url": "https://tinyman.org",
+   "tvl": 31192.295751
+  },
+  {
+   "id": 1,
+   "active": true,
+   "name": "Tinyman",
+   "type": 0,
+   "version": "1.1",
+   "url": "https://tinyman.org",
+   "tvl": 526197.811835
+  },
+  {
+   "id": 2,
+   "active": true,
+   "name": "Tinyman",
+   "type": 0,
+   "version": "2.0",
+   "url": "https://tinyman.org",
+   "tvl": 45110629.744915
+  },
+  {
+   "id": 3,
+   "active": true,
+   "name": "Pact",
+   "type": 0,
+   "version": "1.0",
+   "url": "https://pact.fi",
+   "tvl": 3586313.987864
+  },
+  {
+   "id": 4,
+   "active": true,
+   "name": "Pact StableSwap",
+   "type": 0,
+   "version": "1.0",
+   "url": "https://pact.fi",
+   "tvl": 731968.947471
+  },
+  {
+   "id": 5,
+   "active": true,
+   "name": "Algofi",
+   "type": 0,
+   "version": "1.0",
+   "url": "https://algofi.org",
+   "tvl": 591089.835862
+  },
+  {
+   "id": 6,
+   "active": true,
+   "name": "Algofi",
+   "type": 0,
+   "version": "2.0",
+   "url": "https://algofi.org",
+   "tvl": 0.0
+  },
+  {
+   "id": 7,
+   "active": true,
+   "name": "Algofi StableSwap",
+   "type": 0,
+   "version": "1.0",
+   "url": "https://algofi.org",
+   "tvl": 320202.304311
+  },
+  {
+   "id": 8,
+   "active": false,
+   "name": "HumbleSwap",
+   "type": 0,
+   "version": "1.0",
+   "url": "https://app.humble.sh/",
+   "tvl": 3872.743506
+  },
+  {
+   "id": 9,
+   "active": true,
+   "name": "HumbleSwap",
+   "type": 0,
+   "version": "2.0",
+   "url": "https://app.humble.sh/",
+   "tvl": 394896.496035
+  },
+  {
+   "id": 10,
+   "active": false,
+   "name": "Vestige Vault",
+   "type": 1,
+   "version": "1.0",
+   "url": "https://vestige.fi/",
+   "tvl": 0.0
+  },
+  {
+   "id": 12,
+   "active": true,
+   "name": "rug.ninja",
+   "type": 0,
+   "version": "1.0",
+   "url": "https://rug.ninja/",
+   "tvl": 207399.884277
+  },
+  {
+   "id": 13,
+   "active": true,
+   "name": "gALGO LST",
+   "type": 2,
+   "version": "1.0",
+   "url": "https://folks.finance/",
+   "tvl": 0.0
+  },
+  {
+   "id": 14,
+   "active": true,
+   "name": "xALGO LST",
+   "type": 2,
+   "version": "1.0",
+   "url": "https://folks.finance/",
+   "tvl": 492680300.964068
+  },
+  {
+   "id": 15,
+   "active": true,
+   "name": "tALGO LST",
+   "type": 2,
+   "version": "1.0",
+   "url": "https://tinyman.org/",
+   "tvl": 62742005.672869
+  },
+  {
+   "id": 16,
+   "active": true,
+   "name": "mALGO LST",
+   "type": 2,
+   "version": "1.0",
+   "url": "https://messina.one/",
+   "tvl": 5640926.155522
+  },
+  {
+   "id": 17,
+   "active": true,
+   "name": "cALGO LST",
+   "type": 2,
+   "version": "1.0",
+   "url": "https://compx.io/",
+   "tvl": 0.0
+  }
+ ]
+}

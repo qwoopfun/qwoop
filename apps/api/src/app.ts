@@ -152,6 +152,12 @@ export interface ApiConfig {
    * Vestige-compatible API (routes/vestige.ts); unset: those links are null.
    */
   publicApiUrl?: string
+  /**
+   * Hosts that serve the Vestige-compatible API at their root (QWOOP_VESTIGE_HOSTS), as Vestige served
+   * api.vestigelabs.org: a client that builds `new URL('/assets/price', base)` drops any path in its
+   * base, so /vestige/v4 alone does not reach it. Every path on such a host is read under /vestige/v4.
+   */
+  vestigeHosts?: string[]
   /** Pinata JWT for the creator's image upload; unset: uploads are off, the creator pastes a link. */
   pinataJwt?: string
   /** Uploads by everyone in a day (default 50). */
@@ -162,6 +168,11 @@ export interface ApiConfig {
 
 export interface ApiDeps {
   db: QwoopDb
+  /**
+   * The Vestige-compatible routes' own connections (a few, with a short statement timeout), so a
+   * flood of public reads cannot take the Terminal's; unset: they share `db`.
+   */
+  publicDb?: QwoopDb
   algorand: AlgorandClient
   config: ApiConfig
   /** Pays the network fee of eligible groups; undefined: users pay their own fees. */
@@ -216,6 +227,15 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
     logger: deps.logger === true ? { serializers: { req: (req: FastifyRequest) => requestLogFields(req) }, ...(deps.logStream ? { stream: deps.logStream } : {}) } : false,
     trustProxy: (_addr: string, hop: number) => hop < hops,
     bodyLimit: 64 * 1024,
+    // a Vestige host (vestigeHosts): every path is the Vestige-compatible API's, read under its prefix
+    rewriteUrl: (req) => {
+      const url = req.url ?? '/'
+      const hosts = deps.config.vestigeHosts
+      if (hosts === undefined || hosts.length === 0) return url
+      const host = String(req.headers.host ?? '').toLowerCase().replace(/:\d+$/, '')
+      if (!hosts.includes(host) || url.startsWith('/vestige/v4/') || url === '/vestige/v4' || url.startsWith('/vestige/v4?')) return url
+      return `/vestige/v4${url === '/' ? '' : url}`
+    },
   })
   app.decorateRequest('clientIp', '')
   // Behind Cloudflare, the origin answers only what came through Cloudflare (it adds the secret): a
@@ -269,7 +289,9 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
     delegator: (req, cb) => {
       const origin = req.headers.origin
       const ours = origin === undefined || deps.config.origins.includes(origin)
-      cb(null, ours ? { origin: true, credentials: true, methods: ['GET', 'POST', 'PUT', 'DELETE'], maxAge: 600 } : { origin: req.method === 'GET' ? '*' : false, credentials: false, methods: ['GET'], maxAge: 600 })
+      // a preflight for a GET (a public client that sends a header, an API key) is a read too
+      const read = req.method === 'GET' || req.method === 'HEAD' || (req.method === 'OPTIONS' && String(req.headers['access-control-request-method'] ?? '').toUpperCase() === 'GET')
+      cb(null, ours ? { origin: true, credentials: true, methods: ['GET', 'POST', 'PUT', 'DELETE'], maxAge: 600 } : { origin: read ? '*' : false, credentials: false, methods: ['GET'], allowedHeaders: ['content-type', 'x-api-key', 'accept'], maxAge: 600 })
     },
   })
   await app.register(cookie)

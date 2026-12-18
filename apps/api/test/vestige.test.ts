@@ -5,7 +5,14 @@ import {
   CompatInputError,
   INTERVAL_SPANS,
   MAX_ASSET_IDS,
+  aggregateCandles,
   algoPerWhole,
+  candlePlan,
+  confidenceOf,
+  labelParams,
+  labelsOf,
+  protocolParam,
+  rankAssets,
   assetDetail,
   assetIdsParam,
   compatJson,
@@ -38,7 +45,8 @@ describe('request parsing', () => {
     expect(issue(() => assetIdsParam({}, true))).toMatchObject({ loc: ['query', 'asset_ids'], type: 'missing' })
     for (const bad of ['abc', '1.5', '-3', '1e9', '1,,x', '99999999999999999999', '9223372036854775808']) expect(() => assetIdsParam({ asset_ids: bad }, true)).toThrow(CompatInputError)
     const many = Array.from({ length: MAX_ASSET_IDS + 1 }, (_, i) => i + 1).join(',')
-    expect(issue(() => assetIdsParam({ asset_ids: many }, true)).msg).toMatch(/at most 100/)
+    // Vestige's own words (the route answers them as a 406)
+    expect(issue(() => assetIdsParam({ asset_ids: many }, true))).toMatchObject({ msg: 'Too many assets', type: 'too_many_assets' })
     // a repeated parameter is refused, not half read
     expect(() => assetIdsParam({ asset_ids: ['1', '2'] }, true)).toThrow(CompatInputError)
   })
@@ -64,10 +72,40 @@ describe('request parsing', () => {
   it('sorts on the fields we hold, and refuses the filters we do not', () => {
     expect(orderParams({})).toEqual({ orderBy: 'tvl', orderDir: 'desc' })
     expect(orderParams({ order_by: 'volume1d', order_dir: 'asc' })).toEqual({ orderBy: 'volume1d', orderDir: 'asc' })
-    expect(() => orderParams({ order_by: 'rank' })).toThrow(CompatInputError)
+    expect(orderParams({ order_by: 'rank', order_dir: 'asc' })).toEqual({ orderBy: 'rank', orderDir: 'asc' })
+    expect(() => orderParams({ order_by: 'views1d' })).toThrow(CompatInputError)
     expect(() => orderParams({ order_dir: 'up' })).toThrow(CompatInputError)
-    expect(issue(() => refuseUnsupported({ include_labels: '1' })).type).toBe('unsupported_filter')
-    expect(() => refuseUnsupported({ limit: '5' })).not.toThrow()
+    expect(issue(() => refuseUnsupported({ created_at__gt: '1' })).type).toBe('unsupported_filter')
+    for (const ok of ['include_labels', 'exclude_labels', 'rank__lt', 'market_cap__gt', 'protocol_id', 'limit']) expect(() => refuseUnsupported({ [ok]: '5' })).not.toThrow()
+  })
+
+  it('reads labels: only the ones we give, both ways', () => {
+    expect(labelParams({})).toEqual({ include: null, exclude: [] })
+    expect(labelParams({ include_labels: '9', exclude_labels: '8' })).toEqual({ include: [9], exclude: [8] })
+    expect(issue(() => labelParams({ include_labels: '8,2' }))).toMatchObject({ loc: ['query', 'include_labels'], type: 'unsupported_label' })
+    // excluding a label we do not compute would hand back what the client asked to drop
+    expect(issue(() => labelParams({ exclude_labels: '8,7' }))).toMatchObject({ loc: ['query', 'exclude_labels'], type: 'unsupported_label' })
+    expect(() => labelParams({ exclude_labels: 'x' })).toThrow(CompatInputError)
+    expect(labelsOf(0n)).toEqual([9])
+    expect(labelsOf(31566704n)).toEqual([8])
+    expect(labelsOf(3802719869n)).toEqual([])
+  })
+
+  it('filters on the protocols we index, with Vestige’s and Nodely’s ids', () => {
+    expect(protocolParam({})).toBeNull()
+    expect(protocolParam({ protocol_id: '2' })).toBe('tinyman')
+    expect(protocolParam({ protocol_id: '100' })).toBe('pact')
+    expect(issue(() => protocolParam({ protocol_id: '3' })).type).toBe('unsupported_protocol')
+  })
+
+  it('gives a price confidence from the depth of its pool', () => {
+    expect(confidenceOf(null, 5_000)).toBe(0)
+    expect(confidenceOf(0, 5_000)).toBe(0)
+    expect(confidenceOf(0.1, null)).toBe(0)
+    expect(confidenceOf(0.1, 100)).toBe(0.5)
+    expect(confidenceOf(0.1, 1_000)).toBeCloseTo(0.909, 3)
+    // never sure of one pool's spot price
+    expect(confidenceOf(0.1, 1e9)).toBe(0.99)
   })
 
   it('maps Vestige intervals (seconds) to our candle spans', () => {
@@ -75,6 +113,28 @@ describe('request parsing', () => {
     expect(INTERVAL_SPANS.get(3600)).toBe('1h')
     expect(INTERVAL_SPANS.get(86400)).toBe('1d')
     expect(INTERVAL_SPANS.get(120)).toBeUndefined()
+  })
+
+  it('sums an interval we do not keep from the coarsest span that divides it, and refuses one none divides', () => {
+    expect(candlePlan(3600)).toEqual({ span: '1h', spanSeconds: 3600, aggregate: false })
+    expect(candlePlan(1800)).toEqual({ span: '15m', spanSeconds: 900, aggregate: true })
+    expect(candlePlan(7200)).toEqual({ span: '1h', spanSeconds: 3600, aggregate: true })
+    expect(candlePlan(604800)).toEqual({ span: '1d', spanSeconds: 86400, aggregate: true })
+    expect(candlePlan(120)).toEqual({ span: '1m', spanSeconds: 60, aggregate: true })
+    expect(candlePlan(90)).toBeNull()
+    expect(candlePlan(1234)).toBeNull()
+    expect(candlePlan(30)).toBeNull()
+  })
+
+  it('sums candles into epoch-aligned buckets: first open, last close, extremes, volumes added', () => {
+    const c = (t: number, o: number, h: number, l: number, cl: number, v: number, rate = 1) => ({ t, open: o, high: h, low: l, close: cl, volumeAlgo: v, volumeDenom: v * rate })
+    const out = aggregateCandles([c(0, 1, 2, 0.5, 1.5, 10), c(900, 1.5, 3, 1, 2, 5, 2), c(1800, 2, 2.5, 1.8, 2.2, 1)], 1800)
+    expect(out).toEqual([
+      { t: 0, open: 1, high: 3, low: 0.5, close: 2, volumeAlgo: 15, volumeDenom: 20 },
+      { t: 1800, open: 2, high: 2.5, low: 1.8, close: 2.2, volumeAlgo: 1, volumeDenom: 1 },
+    ])
+    // a week starts on a Thursday, as the epoch did
+    expect(aggregateCandles([c(86_400 * 8, 1, 1, 1, 1, 1)], 604_800)[0]!.t).toBe(604_800)
   })
 })
 
@@ -88,6 +148,7 @@ describe('compatJson', () => {
 
 const supply = (o: Partial<Supply> = {}): Supply => ({ assetId: 1n, decimals: 6, total: 1_000_000_000_000n, burned: null, locked: 0n, lockedTrusted: true, reserve: 0n, unsold: 0n, circulating: 1_000_000_000_000n, qwoop: null, ...o })
 const asset = (o: Partial<CompatAsset> = {}): CompatAsset => ({
+  rank: 2, amm: 'tinyman', reserveWhole: 400,
   id: 1n, name: 'One', ticker: 'ONE', decimals: 6, createdAt: null, priceAlgo: 0.5, volume1hAlgo: 1, volume1dAlgo: 10, volume7dAlgo: 70, swaps1h: 1, swaps1d: 5, swaps7d: 30,
   tvlAlgo: 200, supply: supply(), image: null, lastTradeAt: 0, ...o,
 })
@@ -96,7 +157,7 @@ describe('the AssetDetailSerializer rows', () => {
   it('match the Vestige schema, with the documented fields null', () => {
     const d = assetDetail(asset(), { price1h: 0.4, price1d: 0.3, price7d: null }, { id: 0, perAlgo: 1 })
     expect(schemaProblems('AssetDetailSerializer', JSON.parse(compatJson(d)), DETAIL_NULLABLE)).toEqual([])
-    expect(d).toMatchObject({ id: 1n, price: 0.5, price1h: 0.4, price1d: 0.3, price7d: null, tvl: 200, total_supply: 1_000_000, circulating_supply: 1_000_000, market_cap: 500_000, fully_diluted_market_cap: 500_000, labels: [] })
+    expect(d).toMatchObject({ rank: 2, confidence: 0.5, total_lockup: 400, id: 1n, price: 0.5, price1h: 0.4, price1d: 0.3, price7d: null, tvl: 200, total_supply: 1_000_000, circulating_supply: 1_000_000, market_cap: 500_000, fully_diluted_market_cap: 500_000, labels: [] })
     // every field the schema names, nothing more
     expect(Object.keys(d).sort()).toEqual(Object.keys(SCHEMAS.AssetDetailSerializer!.properties).sort())
     const page = paginated([d], { count: 1, limit: 50, offset: 0, orderBy: 'tvl', orderDir: 'desc' })
@@ -120,6 +181,13 @@ describe('the AssetDetailSerializer rows', () => {
     expect(sortAssets(list, 'tvl', 'desc').map((a) => a.id)).toEqual([2n, 1n, 4n, 3n])
     expect(sortAssets(list, 'tvl', 'asc').map((a) => a.id)).toEqual([1n, 4n, 2n, 3n])
     expect(sortAssets(list, 'id', 'asc').map((a) => a.id)).toEqual([1n, 2n, 3n, 4n])
+  })
+
+  it('ranks by tvl, deepest first, ALGO first whatever its tvl, ties by id', () => {
+    const list = [asset({ id: 3n, tvlAlgo: null }), asset({ id: 1n, tvlAlgo: 10 }), asset({ id: 0n, tvlAlgo: 1 }), asset({ id: 2n, tvlAlgo: 30 }), asset({ id: 4n, tvlAlgo: 10 })]
+    expect(rankAssets(list).map((a) => [a.id, a.rank])).toEqual([[0n, 1], [2n, 2], [1n, 3], [4n, 4], [3n, 5]])
+    // order_by=rank asc is the deepest first, as on Vestige
+    expect(sortAssets(rankAssets(list), 'rank', 'asc').map((a) => a.id)).toEqual([0n, 2n, 1n, 4n, 3n])
   })
 })
 

@@ -1,0 +1,12 @@
+{
+ "request": "GET /assets/list/?network_id=0&limit=1",
+ "fetched_at": 1797594426,
+ "status": 307,
+ "headers": {
+  "location": "http://api.vestigelabs.org/assets/list?network_id=0&limit=1",
+  "x-ratelimit-limit": "120",
+  "x-ratelimit-remaining": "179",
+  "Access-Control-Allow-Origin": "*"
+ },
+ "body": ""
+}

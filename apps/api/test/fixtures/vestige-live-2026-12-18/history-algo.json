@@ -1,0 +1,145 @@
+{
+ "request": "GET /assets/0/history?network_id=0&interval=86400&start=1796730426&end=1797594426&denominating_asset_id=31566704",
+ "fetched_at": 1797594426,
+ "status": 200,
+ "headers": {
+  "Content-Type": "application/json",
+  "x-ratelimit-limit": "120",
+  "x-ratelimit-remaining": "179",
+  "Access-Control-Allow-Origin": "*"
+ },
+ "body": [
+  {
+   "network_id": 0,
+   "asset_id": 0,
+   "interval": 86400,
+   "denominating_asset_id": 31566704,
+   "timestamp": 1796688000,
+   "volume": 1229191.1544718929,
+   "tvl": 301981360.404126,
+   "swaps": 47357,
+   "vwap": 0.10548534333896976,
+   "confidence": 1.0
+  },
+  {
+   "network_id": 0,
+   "asset_id": 0,
+   "interval": 86400,
+   "denominating_asset_id": 31566704,
+   "timestamp": 1796774400,
+   "volume": 5386199.294365302,
+   "tvl": 302260888.574994,
+   "swaps": 33910,
+   "vwap": 0.09456890763454792,
+   "confidence": 1.0
+  },
+  {
+   "network_id": 0,
+   "asset_id": 0,
+   "interval": 86400,
+   "denominating_asset_id": 31566704,
+   "timestamp": 1796860800,
+   "volume": 630113.5968928884,
+   "tvl": 301936843.699346,
+   "swaps": 34138,
+   "vwap": 0.09640133805057213,
+   "confidence": 1.0
+  },
+  {
+   "network_id": 0,
+   "asset_id": 0,
+   "interval": 86400,
+   "denominating_asset_id": 31566704,
+   "timestamp": 1796947200,
+   "volume": 864839.2357849482,
+   "tvl": 301656186.362719,
+   "swaps": 43534,
+   "vwap": 0.10069171178326632,
+   "confidence": 1.0
+  },
+  {
+   "network_id": 0,
+   "asset_id": 0,
+   "interval": 86400,
+   "denominating_asset_id": 31566704,
+   "timestamp": 1797033600,
+   "volume": 296138.0929378896,
+   "tvl": 302464592.793242,
+   "swaps": 15425,
+   "vwap": 0.09786046682769932,
+   "confidence": 1.0
+  },
+  {
+   "network_id": 0,
+   "asset_id": 0,
+   "interval": 86400,
+   "denominating_asset_id": 31566704,
+   "timestamp": 1797120000,
+   "volume": 408791.1507129552,
+   "tvl": 302431438.977201,
+   "swaps": 11742,
+   "vwap": 0.09354464319874785,
+   "confidence": 1.0
+  },
+  {
+   "network_id": 0,
+   "asset_id": 0,
+   "interval": 86400,
+   "denominating_asset_id": 31566704,
+   "timestamp": 1797206400,
+   "volume": 393242.22381626244,
+   "tvl": 303446979.298606,
+   "swaps": 19058,
+   "vwap": 0.09369664269000812,
+   "confidence": 1.0
+  },
+  {
+   "network_id": 0,
+   "asset_id": 0,
+   "interval": 86400,
+   "denominating_asset_id": 31566704,
+   "timestamp": 1797292800,
+   "volume": 734217.9369911789,
+   "tvl": 300969648.866562,
+   "swaps": 31659,
+   "vwap": 0.09720643292731826,
+   "confidence": 1.0
+  },
+  {
+   "network_id": 0,
+   "asset_id": 0,
+   "interval": 86400,
+   "denominating_asset_id": 31566704,
+   "timestamp": 1797379200,
+   "volume": 377806.0348712873,
+   "tvl": 301005428.82999,
+   "swaps": 20483,
+   "vwap": 0.09655864972384226,
+   "confidence": 1.0
+  },
+  {
+   "network_id": 0,
+   "asset_id": 0,
+   "interval": 86400,
+   "denominating_asset_id": 31566704,
+   "timestamp": 1797465600,
+   "volume": 375093.5035251525,
+   "tvl": 300571222.745925,
+   "swaps": 20309,
+   "vwap": 0.10095371988714585,
+   "confidence": 1.0
+  },
+  {
+   "network_id": 0,
+   "asset_id": 0,
+   "interval": 86400,
+   "denominating_asset_id": 31566704,
+   "timestamp": 1797552000,
+   "volume": 146970.33175576187,
+   "tvl": 299905017.984428,
+   "swaps": 6816,
+   "vwap": 0.10373072747915142,
+   "confidence": 1.0
+  }
+ ]
+}

@@ -1,0 +1,27 @@
+{
+ "request": "GET /assets/list?network_id=0&limit=9999",
+ "fetched_at": 1797594426,
+ "status": 422,
+ "headers": {
+  "Content-Type": "application/json",
+  "x-ratelimit-limit": "120",
+  "x-ratelimit-remaining": "179",
+  "Access-Control-Allow-Origin": "*"
+ },
+ "body": {
+  "detail": [
+   {
+    "type": "less_than_equal",
+    "loc": [
+     "query",
+     "limit"
+    ],
+    "msg": "Input should be less than or equal to 250",
+    "input": "9999",
+    "ctx": {
+     "le": 250
+    }
+   }
+  ]
+ }
+}
