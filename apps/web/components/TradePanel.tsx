@@ -335,7 +335,7 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
       </p>
       {stage === 'graduated' && asset !== undefined && (
         // limit orders and the full chart live on the Terminal page only: a button, not a footnote, so it is found
-        <Link className="btn btn-sm wide" href={`/m/${asset}`}>
+        <Link className="btn btn-sm btn-soft wide term-link" href={`/m/${asset}`}>
           {ORDERS_ON ? 'Limit order or full chart: open in the Terminal →' : 'Full chart and trades: open in the Terminal →'}
         </Link>
       )}

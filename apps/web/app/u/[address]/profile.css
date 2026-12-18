@@ -4,8 +4,8 @@
 .pf-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 16px; }
 .pf-av .wdot { width: 72px; height: 72px; border-radius: 22px; box-shadow: 0 0 0 1px var(--line2); }
 .pf-id { min-width: 0; display: grid; gap: 6px; }
-.pf-id h1 { font-size: 34px; font-weight: 900; letter-spacing: -.03em; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pf-addr { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; color: var(--mut); font-size: 14px; font-weight: 700; }
+.pf-id h1 { font-size: 34px; font-weight: 600; letter-spacing: -.03em; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-addr { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; color: var(--mut); font-size: 14px; font-weight: 600; }
 .pf-icon { display: inline-grid; place-items: center; width: 40px; height: 40px; margin: -8px -6px; border-radius: 10px; color: var(--mut); }
 .pf-icon:hover { color: var(--tx); background: var(--s2); }
 .pf-ext { display: inline-flex; align-items: center; min-height: 40px; }
@@ -21,22 +21,22 @@
 .pf-stats-wrap { margin-top: 24px; display: grid; gap: 12px; }
 .pf-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 .pf-stats > div { background: var(--s1); border: 1px solid var(--line2); border-radius: 16px; padding: 12px 14px; min-width: 0; }
-.pf-stats dt { font-size: 12px; font-weight: 800; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pf-stats dd { margin-top: 4px; font-size: 20px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-stats dt { font-size: 12px; font-weight: 600; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-stats dd { margin-top: 4px; font-size: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pf-pnl { background: var(--s1); border: 1px solid var(--line2); border-radius: 16px; padding: 14px; display: grid; gap: 8px; }
 .pf-pnl-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.pf-pnl-v { font-size: 28px; font-weight: 900; letter-spacing: -.02em; }
-.pf-pnl-v .fine { font-size: 13px; font-weight: 700; }
-.pf-pnl-v .mut { font-size: 16px; font-weight: 700; }
+.pf-pnl-v { font-size: 28px; font-weight: 600; letter-spacing: -.02em; }
+.pf-pnl-v .fine { font-size: 13px; font-weight: 600; }
+.pf-pnl-v .mut { font-size: 16px; font-weight: 600; }
 
 .pf-tabs { display: flex; gap: 4px; margin-top: 26px; border-bottom: 1px solid var(--line2); padding-bottom: 8px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
 .pf-tabs::-webkit-scrollbar { display: none; }
-.pf-tabs button { flex: none; display: inline-flex; align-items: center; min-height: 40px; padding: 6px 14px; border-radius: 99px; color: var(--mut); font-weight: 800; font-size: 14px; white-space: nowrap; }
+.pf-tabs button { flex: none; display: inline-flex; align-items: center; min-height: 40px; padding: 6px 14px; border-radius: 99px; color: var(--mut); font-weight: 600; font-size: 14px; white-space: nowrap; }
 .pf-tabs button:hover { color: var(--tx); background: var(--s2); }
 .pf-tabs button.on { color: var(--tx); background: var(--s3); }
 .pf-panel { padding-top: 10px; min-width: 0; }
 .pf-creator { margin: 4px 0 8px; }
-.pf-creator b { color: var(--tx); font-weight: 800; }
+.pf-creator b { color: var(--tx); font-weight: 600; }
 .pf-coins .cp-row { min-height: 56px; }
 
 @media (max-width: 760px) {
@@ -63,7 +63,7 @@
 .pf-edit-pic { display: flex; align-items: center; gap: 14px; }
 .pf-edit-pic-btns { display: flex; align-items: center; gap: 12px; }
 .pf-edit-field { display: grid; gap: 6px; }
-.pf-edit-field > span { font-weight: 700; font-size: 14px; }
+.pf-edit-field > span { font-weight: 600; font-size: 14px; }
 .pf-edit-field input, .pf-edit-field textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line2); border-radius: 10px; background: var(--bg); color: inherit; font: inherit; resize: vertical; }
 .pf-edit-field input[aria-invalid='true'] { border-color: var(--dn, #e5484d); }
 .pf-edit-actions { display: flex; gap: 8px; }
@@ -74,7 +74,7 @@
 .pf-head.with-banner .pf-av .wdot { box-shadow: 0 0 0 4px var(--bg), 0 0 0 5px var(--line2); }
 .pf-head.with-banner .pf-id { padding-top: 48px; }
 .pf-head.with-banner .pf-actions { padding-top: 48px; }
-.pf-links { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; font-weight: 700; }
+.pf-links { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; font-weight: 600; }
 .pf-links a { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; color: var(--tx); }
 .pf-links a:hover { text-decoration: underline; }
 .pf-links a span { color: var(--mut); }
@@ -101,7 +101,7 @@
 .pf-dialog::backdrop { background: rgba(0, 6, 14, .78); }
 .pf-dialog-card { background: var(--s1); border: 1px solid var(--line2); border-radius: 20px; padding: 16px 18px 18px; max-height: calc(100dvh - 24px); overflow-y: auto; display: grid; gap: 12px; }
 .pf-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.pf-dialog-head h2 { font-size: 18px; font-weight: 900; }
+.pf-dialog-head h2 { font-size: 18px; font-weight: 600; }
 .pf-dialog-head .pf-icon { margin: -6px -8px -6px 0; }
 .pf-dialog .seg2 { justify-self: start; }
 .pf-follows { list-style: none; padding: 0; display: grid; }
@@ -110,7 +110,7 @@
 .pf-follow-row:hover b { text-decoration: underline; }
 .pf-follow-row .wdot { width: 36px; height: 36px; border-radius: 12px; flex: none; }
 .pf-follow-name { min-width: 0; display: grid; }
-.pf-follow-name b { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-follow-name b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pf-follows .call-follow { flex: none; }
 @media (max-width: 760px) {
   .pf-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -6,7 +6,10 @@ import { Shell } from '@/components/bits'
 import { LIVE } from '@/lib/api'
 import './globals.css'
 
-const nunito = localFont({ src: './fonts/nunito-latin-wght.woff2', variable: '--font-nunito', weight: '200 1000', display: 'swap' })
+// Geist for the UI and the numbers (tabular figures, ₀–₉ for the small-price zeros, arrows), Geist Mono for
+// addresses, asset ids and transaction ids. Self-hosted variable files, SIL OFL 1.1 (app/fonts/LICENSE.txt).
+const geist = localFont({ src: './fonts/Geist-Variable.woff2', variable: '--font-geist', weight: '100 900', display: 'swap' })
+const geistMono = localFont({ src: './fonts/GeistMono-Variable.woff2', variable: '--font-geist-mono', weight: '100 900', display: 'swap' })
 
 export const metadata: Metadata = {
   // the share cards' URLs are absolute: X and Telegram fetch them from the real domain
@@ -24,7 +27,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // every page renders on request, so Next.js can put the CSP nonce from proxy.ts on its scripts
   await connection()
   return (
-    <html lang="en" className={nunito.variable}>
+    <html lang="en" className={`${geist.variable} ${geistMono.variable}`}>
       <body>
         <Wallets>
           <Shell wallet={<WalletButton />} canLaunch={LIVE}>

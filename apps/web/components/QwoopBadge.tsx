@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { qwoopVerified } from '@/lib/verify'
+import { Icon } from './Icon'
 
 /** "Verified by Qwoop": the team checked this project by hand (qwoop.fun/verify). Nothing for the rest. */
 export function QwoopBadge({ asset }: { asset: string }) {
@@ -17,7 +18,7 @@ export function QwoopBadge({ asset }: { asset: string }) {
   if (!ok) return null
   return (
     <Link className="mk-flag ok qwoop-flag" href="/verify" title="The Qwoop team checked this project by hand: links, code, team and a call with the lead.">
-      ✓ Verified by Qwoop
+      <Icon name="check" size={12} /> Verified by Qwoop
     </Link>
   )
 }

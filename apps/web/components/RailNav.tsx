@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { type NavKey, activeEntry } from '@/lib/nav'
-import { Icon } from './bits'
+import { Icon } from './Icon'
 
 /** The main navigation: icon and label in the rail on desktop, a tab bar at the bottom on phones. */
 export function RailNav({ canLaunch }: { canLaunch: boolean }) {

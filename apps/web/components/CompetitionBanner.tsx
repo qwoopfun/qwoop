@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { ROUND, utc } from '@/lib/competition'
+import { Icon } from './Icon'
 
 const KEY = `qwoop-comp-banner-${ROUND.id}`
 
@@ -31,20 +32,20 @@ export function CompetitionBanner() {
       <Link href="/compete">
         {open ? (
           <>
-            🏆 <b>Competition:</b> 1,000 ALGO for the best utility, 500 ALGO for the best meme token. Entries close {utc(ROUND.closesAt)} <span aria-hidden>→</span>
+            <Icon name="trophy" size={16} /> <b>Competition:</b> 1,000 ALGO for the best utility, 500 ALGO for the best meme token. Entries close {utc(ROUND.closesAt)} <span aria-hidden>→</span>
           </>
         ) : now < ROUND.resultsAt ? (
           <>
-            🏆 <b>Competition:</b> entries are closed. Results {utc(ROUND.resultsAt)} <span aria-hidden>→</span>
+            <Icon name="trophy" size={16} /> <b>Competition:</b> entries are closed. Results {utc(ROUND.resultsAt)} <span aria-hidden>→</span>
           </>
         ) : (
           <>
-            🏆 <b>Competition results are out</b> <span aria-hidden>→</span>
+            <Icon name="trophy" size={16} /> <b>Competition results are out</b> <span aria-hidden>→</span>
           </>
         )}
       </Link>
       <button type="button" onClick={close} aria-label="Hide the competition banner">
-        ×
+        <Icon name="close" size={16} />
       </button>
     </div>
   )

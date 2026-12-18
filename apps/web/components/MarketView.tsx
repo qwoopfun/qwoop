@@ -13,6 +13,7 @@ import { marketNotOfficial } from '@/lib/reserved'
 import { social } from '@/lib/social'
 import { useSession } from '@/lib/useSession'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
+import { Icon } from './Icon'
 import { Bolt, Missing, useQuickBuy } from './CoinsView'
 import { Label, NotOfficial } from './NotOfficial'
 import { openWallet, useIsFalcon } from './Wallet'
@@ -52,7 +53,7 @@ export function Flags({ t, compact = false, fake = false }: { t: MarketToken; co
   const w = tokenWarnings(t.flags)
   const verified = t.verified ? (
     <span className="mk-flag ok" title="In Tinyman's verified asset list: this is the real token of that name">
-      ✓ Verified
+      <Icon name="check" size={12} /> Verified
     </span>
   ) : null
   // the reserve watch comes before everything else: it is about the pool the money goes into
@@ -342,7 +343,7 @@ export function MarketView() {
           <div className="seg2" role="group" aria-label="Which tokens">
             {(['all', 'memes', 'watchlist'] as const).map((k) => (
               <button key={k} type="button" aria-pressed={k === query.kind} className={k === query.kind ? 'on' : ''} onClick={() => go({ kind: k })} title={k === 'memes' ? 'Without stablecoins, wrapped coins and liquid-staked ALGO' : k === 'watchlist' ? 'The tokens you saved, any pool size (sign in with your wallet)' : 'Every token with a pool'}>
-                {k === 'all' ? 'All' : k === 'memes' ? 'Memes' : '★ Watchlist'}
+                {k === 'all' ? 'All' : k === 'memes' ? 'Memes' : <><Icon name="star" size={13} /> Watchlist</>}
               </button>
             ))}
           </div>

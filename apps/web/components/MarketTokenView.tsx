@@ -27,6 +27,8 @@ import { type LimitDraftApi, draftLinePrice, useLimitDraft } from '@/lib/limitLi
 import { LOCKER_ON } from '@/lib/locker'
 import { LocksPanel } from './LocksPanel'
 import { TokenLinks } from './TokenLinks'
+import { TradeLayout } from './TradeLayout'
+import { type TapeTrade, TradeTape } from './TradeTape'
 import { PresetRow, TradeHead } from './SwapSettings'
 import { openWallet, useIsFalcon } from './Wallet'
 
@@ -50,6 +52,8 @@ export function MarketTokenView({ asset }: { asset: string }) {
   const limit = useLimitDraft()
   const { dispatch: limitDispatch } = limit
   const onLimitPrice = useCallback((p: number) => limitDispatch({ type: 'drag', price: p }), [limitDispatch])
+  // the tape reads the trades this page already polls (no request of its own)
+  const tape = useMemo<TapeTrade[]>(() => trades.map((x) => ({ key: x.txid, side: x.side === 'buy' ? 'buy' : 'sell', algo: Number(x.algo) / 1e6, trader: x.trader, time: x.time })), [trades])
 
   useEffect(() => {
     let alive = true
@@ -137,6 +141,7 @@ export function MarketTokenView({ asset }: { asset: string }) {
   const limitLine = limitsHere && draft.active ? { side: draft.side, price: draftLinePrice(draft.price), orders: draft.orders, onPrice: onLimitPrice } : undefined
   return (
     <main className="tpage mk-token">
+      <TradeTape trades={tape} now={now} label={label} />
       <header className="tbar">
         <Link href="/market" className="tbar-back" aria-label="Back to the market">
           ‹
@@ -195,7 +200,7 @@ export function MarketTokenView({ asset }: { asset: string }) {
             <dd className="num">{int.format(t.traders24h)}</dd>
           </div>
           <div>
-            <dt title="Price times the total supply (fully diluted)">Market cap</dt>
+            <dt title="Fully diluted value: the price times the total supply">FDV</dt>
             <dd className="num">{t.total !== null && t.decimals !== null && t.price !== null ? (usd !== null ? fmtUsdCompact(wholeTokens(t.total, t.decimals) * price * usd) : `${fmtCompact(wholeTokens(t.total, t.decimals) * price)} ALGO`) : <Missing label="n/a" why="Asset parameters or price not read yet" />}</dd>
             {t.total !== null && t.decimals !== null && <dd className="fine num">Supply {fmtCompact(wholeTokens(t.total, t.decimals))}</dd>}
           </div>
@@ -207,12 +212,15 @@ export function MarketTokenView({ asset }: { asset: string }) {
           <b>Pool alert.</b> On {new Date(t.poolAlert.at * 1000).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}, the value behind each share of this token's Tinyman pool fell {(t.poolAlert.dropBps / 100).toFixed(1)}% without a matching withdrawal: value left the pool, which is what a drain looks like. Qwoop does not build buys into this pool for 7 days; selling still works. This is a reading of the chain by our reserve watch, not a verdict. <Link href="/risks">Risks</Link>
         </div>
       )}
-      <div className="tlayout">
-        <section className="tchart" aria-label="Price chart">
-          <Chart prints={[]} firstOpen={0} price={price} change24h={(t.change24hBps ?? 0) / 100} candles={candles} onInterval={setIv} defaultInterval="15m" usdPerAlgo={usd} emptyText="No trades in this interval yet. Pick a longer one." tall limit={limitLine} />
-        </section>
-
-        <div className="tside">
+      <TradeLayout
+        store="qwoop-split-terminal"
+        chartLabel="Price chart"
+        chart={
+          <Chart prints={[]} firstOpen={0} price={price} change24h={(t.change24hBps ?? 0) / 100} candles={candles} onInterval={setIv} defaultInterval="15m" usdPerAlgo={usd} emptyText="No trades in this interval yet. Pick a longer one." tall fill limit={limitLine} />
+        }
+        sideLabel="Trade"
+        side={
+          <>
           {limitsHere ? <TradeModes t={t} buyHeld={buyHeld} onDone={() => setRev((n) => n + 1)} limit={limit} /> : <MarketTradePanel t={t} buyHeld={buyHeld} onDone={() => setRev((n) => n + 1)} />}
           {t.qwoop && (
             <p className="fine">
@@ -246,12 +254,11 @@ export function MarketTokenView({ asset }: { asset: string }) {
           </section>
           {/* token locks for any Algorand token (QwoopLocker takes any ASA; the panel warns on clawback and freeze) */}
           {LOCKER_ON && <LocksPanel asset={asset} ticker={t.unitName ?? ''} rev={String(rev)} />}
-        </div>
-
-        <div className="tbottom solo">
-          <MarketTabs t={t} label={label} trades={trades} now={now} />
-        </div>
-      </div>
+          </>
+        }
+        bottomClass="solo"
+        bottom={<MarketTabs t={t} label={label} trades={trades} now={now} />}
+      />
     </main>
   )
 }

@@ -328,7 +328,7 @@ function TapeCard({ rows, fresh, now, demo }: { rows: RecentTrade[] | null | 'fa
             return (
               <li key={key} className={fresh.has(key) ? 'fresh' : undefined}>
                 <Link prefetch={false} href={r.source === 'terminal' ? `/m/${r.assetId}` : `/t/${r.assetId}`} className="tape-row">
-                  <span className={`tape-side ${r.side === 'buy' ? 'up' : r.side === 'sell' ? 'dn' : 'sky'}`}>{SIDE[r.side]}</span>
+                  <span className={`tape-side ${r.side === 'buy' ? 'up' : r.side === 'sell' ? 'dn' : 'mut'}`}>{SIDE[r.side]}</span>
                   <TokenImage t={{ hue: hueOf(r.assetId), ticker, name: cleanLabel(r.name) || ticker, imageCid: r.imageCid, ...(r.logo ? { image: `${API}${r.logo}` } : {}) }} size={20} />
                   <span className="tape-tk">${ticker}</span>
                   <span className="tape-who mut">

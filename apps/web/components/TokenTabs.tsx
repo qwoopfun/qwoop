@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useState } from 'react'
-import { fmtAge, fmtBps, fmtTokens } from '@/lib/format'
+import { fmtAge, fmtBps, fmtInt, fmtTokens } from '@/lib/format'
 import type { TokenView } from '@/lib/view'
 import { WalletDot } from './bits'
 import { Name } from './Name'
@@ -36,7 +36,7 @@ interface Props {
 }
 
 type Tab = 'holders' | 'trades' | 'about'
-const SIDE = { buy: '↗ Buy', sell: '↘ Sell', window: '◆ Window' } as const
+const SIDE = { buy: 'Buy', sell: 'Sell', window: 'Window' } as const
 const LABEL: Record<Tab, string> = { holders: 'Holders', trades: 'Trades', about: 'About' }
 
 /** A holder's share: small ones keep two decimals, and a holder under one basis point is not shown as 0%. */
@@ -53,8 +53,8 @@ export function TokenTabs({ ticker, now, trades, holders, holderCount, price, tr
           {(Object.keys(LABEL) as Tab[]).map((k) => (
             <button key={k} role="tab" id={`tab-${k}`} aria-controls="panel-tok" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
               {LABEL[k]}
-              {k === 'holders' && <span className="tab-n tnum">{holderCount}</span>}
-              {k === 'trades' && <span className="tab-n tnum">{tradeCount}</span>}
+              {k === 'holders' && <span className="tab-n tnum">{fmtInt(holderCount)}</span>}
+              {k === 'trades' && <span className="tab-n tnum">{fmtInt(tradeCount)}</span>}
             </button>
           ))}
         </div>
@@ -84,7 +84,7 @@ export function TokenTabs({ ticker, now, trades, holders, holderCount, price, tr
             )}
             {trades.map((r, i) => (
               <div key={i} className="drow">
-                <span className={r.side === 'sell' ? 'dn' : r.side === 'buy' ? 'up' : 'sky'}>{SIDE[r.side]}</span>
+                <span className={r.side === 'sell' ? 'dn' : r.side === 'buy' ? 'up' : 'mut'}>{SIDE[r.side]}</span>
                 <span className="who" title={r.trader}>
                   <Link prefetch={false} href={`/u/${r.trader}`} className="who-dot" tabIndex={-1} aria-hidden>
                     <WalletDot address={r.trader} />

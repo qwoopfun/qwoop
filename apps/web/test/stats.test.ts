@@ -54,8 +54,8 @@ describe('the filters in the URL', () => {
 
 describe('the numbers in words', () => {
   it('says the change, or why there is none', () => {
-    expect(changeWords(118, 100, 'November 2026')).toEqual({ text: '+18% vs November 2026', tone: 'up' })
-    expect(changeWords(95, 100, 'November 2026')).toEqual({ text: '-5% vs November 2026', tone: 'dn' })
+    expect(changeWords(118, 100, 'November 2026')).toEqual({ text: '+18.0% vs November 2026', tone: 'up' })
+    expect(changeWords(95, 100, 'November 2026')).toEqual({ text: '\u22125.0% vs November 2026', tone: 'dn' })
     expect(changeWords(3, 0, 'November 2026')).toEqual({ text: 'none in November 2026', tone: 'up' })
     expect(changeWords(0, 0, 'November 2026')?.text).toBe('none in November 2026 either')
     expect(changeWords(3, null, null)).toBeNull()
@@ -63,8 +63,8 @@ describe('the numbers in words', () => {
   })
 
   it('titles a chart with its conclusion', () => {
-    expect(chartTitle(stats({ volume: '3500000' }, { volume: '2500000' }), 'volume')).toBe('Volume up 40% vs Nov 1 – Nov 3, 2026')
-    expect(chartTitle(stats({ trades: 3 }, { trades: 4 }), 'trades')).toBe('Trades down 25% vs Nov 1 – Nov 3, 2026')
+    expect(chartTitle(stats({ volume: '3500000' }, { volume: '2500000' }), 'volume')).toBe('Volume up 40.0% vs Nov 1 – Nov 3, 2026')
+    expect(chartTitle(stats({ trades: 3 }, { trades: 4 }), 'trades')).toBe('Trades down 25.0% vs Nov 1 – Nov 3, 2026')
     expect(chartTitle(stats({ launches: 1 }, { launches: 0 }), 'launches')).toBe('Launches: 1, none in Nov 1 – Nov 3, 2026')
     expect(chartTitle(stats({}, {}), 'graduations')).toBe('No graduations yet in December 2026')
     expect(chartTitle(stats({ volume: '3500000' }, null), 'volume')).toBe('3.5 ALGO of volume, most on Dec 3, 2026')

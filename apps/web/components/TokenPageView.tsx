@@ -7,7 +7,7 @@ import { type HolderNote, TokenTabs } from '@/components/TokenTabs'
 import { Label, NotOfficial, OfficialQwoop } from '@/components/NotOfficial'
 import { Creator, DemoNote, Progress, SafetyCard, TokenImage } from '@/components/bits'
 import type { Thesis } from '@/lib/api'
-import { fmtAge, fmtAlgo, fmtCompact, fmtPct, fmtPrice } from '@/lib/format'
+import { fmtAge, fmtAlgo, fmtCompact, fmtInt, fmtPct, fmtPrice } from '@/lib/format'
 import type { CallItem } from '@/lib/social'
 import type { TokenView } from '@/lib/view'
 import { vestingWords } from '@/lib/vesting'
@@ -17,6 +17,8 @@ import { CopyAsa } from './CopyAsa'
 import { PeraBadge } from './PeraBadge'
 import { QwoopBadge } from './QwoopBadge'
 import { TokenLinks } from './TokenLinks'
+import { TradeLayout } from './TradeLayout'
+import { type TapeTrade, TradeTape } from './TradeTape'
 import { UsdCompact } from './Usd'
 
 const launched = (s: number) =>
@@ -86,6 +88,18 @@ export function TokenPageView({ t, now, demo, panel, theses, graduating, calls, 
 
   const onCard = useCallback((id: string) => showCard(id), [])
 
+  // the tape reads the trades the page already holds (no request of its own); they carry no txid, so the key
+  // is the trade's own fields
+  const tape = useMemo<TapeTrade[]>(() => {
+    const n = new Map<string, number>()
+    return t.recentTrades.map((r) => {
+      const base = `${r.time}:${r.trader}:${r.side}:${r.algo}:${r.tokens}`
+      const k = (n.get(base) ?? 0) + 1
+      n.set(base, k)
+      return { key: k === 1 ? base : `${base}:${k}`, side: r.side, algo: r.algo, trader: r.trader, time: r.time }
+    })
+  }, [t.recentTrades])
+
   const curve = t.stage === 'graduated' ? 'complete, on Tinyman v2' : graduating ? 'complete, graduating…' : `${t.progress}%`
 
   const about = (
@@ -140,6 +154,7 @@ export function TokenPageView({ t, now, demo, panel, theses, graduating, calls, 
 
   return (
     <main className="tpage token">
+      <TradeTape trades={tape} now={now} label={t.ticker} />
       <header className="tbar">
         <Link href="/" className="tbar-back" aria-label="Back to the launches">
           ‹
@@ -186,19 +201,21 @@ export function TokenPageView({ t, now, demo, panel, theses, graduating, calls, 
           </div>
           <div>
             <dt>Holders</dt>
-            <dd className="tnum">{t.holders}</dd>
+            <dd className="tnum">{fmtInt(t.holders)}</dd>
           </div>
           <div>
             <dt>Trades</dt>
-            <dd className="tnum">{t.trades}</dd>
+            <dd className="tnum">{fmtInt(t.trades)}</dd>
           </div>
         </dl>
       </header>
       {demo && <DemoNote />}
 
-      <div className="tlayout">
-        <section className="tchart" aria-label={t.stage === 'window' ? 'The Window' : 'Price chart'}>
-          {t.stage === 'window' ? (
+      <TradeLayout
+        store="qwoop-split-token"
+        chartLabel={t.stage === 'window' ? 'The Window' : 'Price chart'}
+        chart={
+          t.stage === 'window' ? (
             <div className="window-live">
               <div className="window-count">
                 <span className="live-dot" />
@@ -213,11 +230,12 @@ export function TokenPageView({ t, now, demo, panel, theses, graduating, calls, 
               {t.windowVesting && <p>On this launch the Window tokens unlock over time: {vestingWords(t.windowVesting)}.</p>}
             </div>
           ) : (
-            <Chart prints={t.prints} firstOpen={t.firstOpen} price={t.price} change24h={t.change24h} markers={markers} onMarker={onCard} tall {...(demo ? { clock: now } : {})} />
-          )}
-        </section>
-
-        <aside className="tside">
+            <Chart prints={t.prints} firstOpen={t.firstOpen} price={t.price} change24h={t.change24h} markers={markers} onMarker={onCard} tall fill {...(demo ? { clock: now } : {})} />
+          )
+        }
+        sideLabel="Trade"
+        side={
+          <>
           {panel}
           <section className="tstats" aria-label="Volume and the bonding curve">
             <dl className="tstats-vol">
@@ -246,13 +264,15 @@ export function TokenPageView({ t, now, demo, panel, theses, graduating, calls, 
             </div>
           </section>
           <SafetyCard safety={t.safety} stage={t.stage} />
-        </aside>
-
-        <div className="tbottom">
+          </>
+        }
+        bottom={
+          <>
           <TokenTabs ticker={t.ticker} now={now} trades={t.recentTrades} holders={t.topHolders} holderCount={t.holders} price={t.price} tradeCount={t.trades} notes={notes} onNote={onCard} about={about} />
           <div className="tcalls">{calls ?? (theses && theses.length > 0 ? <ThesisFeed theses={theses} now={now} ticker={t.ticker} /> : <p className="empty">No calls on this coin yet.</p>)}</div>
-        </div>
-      </div>
+          </>
+        }
+      />
     </main>
   )
 }

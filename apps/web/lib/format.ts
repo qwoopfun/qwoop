@@ -87,13 +87,24 @@ export function fmtAge(seconds: number): string {
   return `${Math.floor(s / 86_400)}d`
 }
 
-/** Signed percent change: one decimal under 10%, whole above. */
+/** The typographic minus (U+2212): as wide as the plus, so signed figures line up in a column. */
+export const MINUS = '−'
+
+/**
+ * Signed percent change, always with its sign and one decimal (+38.0%, −2.1%), whole from 1,000% up
+ * (+1,250%). A change that rounds to zero has no sign ("0.0%", never "−0.0%").
+ */
 export function fmtPct(v: number): string {
+  if (!Number.isFinite(v)) return '0.0%'
   const a = Math.abs(v)
-  const d = a < 10 ? 1 : 0
-  // a change that rounds to zero is shown without a sign ("0%", never "-0%")
-  const sign = Math.round(a * 10 ** d) === 0 ? '' : v > 0 ? '+' : '-'
-  return `${sign}${nf(d).format(a)}%`
+  const d = a < 1_000 ? 1 : 0
+  const sign = Math.round(a * 10 ** d) === 0 ? '' : v > 0 ? '+' : MINUS
+  return `${sign}${new Intl.NumberFormat('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }).format(a)}%`
+}
+
+/** A whole count with thousands separators: 5638 is "5,638". */
+export function fmtInt(v: number): string {
+  return nf(0).format(Math.round(v))
 }
 
 /** A transaction on Pera's explorer (Lora on LocalNet, which has no public explorer). */

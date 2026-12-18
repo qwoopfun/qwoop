@@ -7,6 +7,7 @@ import type { Slot } from '@/lib/chart'
 import { type LimitOrderLine, type PriceAxis, priceToY, yToPrice } from '@/lib/limitLine'
 import { fmtAlgo, fmtPct, fmtPrice, fmtUsd } from '@/lib/format'
 import { WalletDot } from './bits'
+import { Icon } from './Icon'
 import { Name } from './Name'
 
 /** A call (or an on-chain thesis) drawn on the chart: the author's picture above the candle of its time. */
@@ -56,6 +57,8 @@ interface ChartProps extends Props {
   readonly onMarker?: (id: string) => void
   /** The token page's big chart: its height follows the window's (about half of it). */
   readonly tall?: boolean
+  /** On a desktop screen (1024 px and wider) the chart fills its box (the resizable trading layout sets its size). */
+  readonly fill?: boolean
   /** The demo's simulated clock (unix seconds); the chart no longer draws quiet buckets, so it is unused. */
   readonly clock?: number
   /** A limit order to draw and let the user drag (only while the order form's Limit tab is open). */
@@ -85,7 +88,7 @@ const cssVar = (name: string, fallback: string) => getComputedStyle(document.doc
  * stretch it, double-click the axis to reset it; the OHLC of the candle under the pointer above it.
  * Calls sit on their candles as the writers' pictures.
  */
-export function Chart({ prints, firstOpen, price, change24h, candles: given, onInterval, emptyText, usdPerAlgo, defaultInterval = '5m', markers, onMarker, tall = false, limit }: ChartProps) {
+export function Chart({ prints, firstOpen, price, change24h, candles: given, onInterval, emptyText, usdPerAlgo, defaultInterval = '5m', markers, onMarker, tall = false, fill = false, limit }: ChartProps) {
   const [iv, setIvState] = useState<IntervalName>(defaultInterval)
   const [mode, setMode] = useState<'line' | 'candles'>('candles')
   const [unit, setUnit] = useState<'usd' | 'algo'>('usd')
@@ -150,19 +153,43 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
   const byTimeRef = useRef(new Map<number, Slot>())
   byTimeRef.current = useMemo(() => new Map(slots.map((s) => [s.time, s])), [slots])
 
-  // height: a phone gets a fixed 320; the token page's big chart follows the window; full screen fills it
+  // height: a phone gets a fixed 320; the token page's big chart follows the window; full screen fills it;
+  // with `fill` on a desktop screen the box decides (a resizable panel) and the chart follows it
   const [vh, setVh] = useState(0)
   const [narrow, setNarrow] = useState(false)
+  const [desk, setDesk] = useState(false)
   useEffect(() => {
-    const onResize = () => {
-      setVh(window.innerHeight)
+    const onWindow = () => setVh(window.innerHeight)
+    onWindow()
+    window.addEventListener('resize', onWindow)
+    const mq = window.matchMedia('(min-width: 1024px)')
+    const onMq = () => setDesk(mq.matches)
+    onMq()
+    mq.addEventListener('change', onMq)
+    // the box, not the window: a dragged panel handle changes the chart's width or height with the window still.
+    // The library resizes its canvas itself (autoSize); the call markers and the limit strip are placed again.
+    let frame = 0
+    const onBox = () => {
       setNarrow((box.current?.clientWidth ?? window.innerWidth) < 600)
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        setView((v) => v + 1)
+        syncRef.current()
+      })
     }
-    onResize()
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
+    onBox()
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onBox)
+    if (box.current) ro?.observe(box.current)
+    return () => {
+      window.removeEventListener('resize', onWindow)
+      mq.removeEventListener('change', onMq)
+      ro?.disconnect()
+      cancelAnimationFrame(frame)
+    }
   }, [])
+  const filled = fill && desk && !full
   const H = full && vh > 0 ? Math.max(260, vh - (narrow ? 230 : 180)) : narrow ? 320 : tall && vh > 0 ? Math.min(560, Math.max(280, Math.round(vh * 0.58 - 265))) : 400
+  const rootClass = `chart${full ? ' chart-full' : filled ? ' chart-fill' : ''}`
 
   // full screen: Escape closes it, and the page under it does not scroll
   useEffect(() => {
@@ -508,7 +535,7 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
             Now
           </button>
           <button aria-pressed={full} className={full ? 'on' : ''} aria-label={full ? 'Exit full screen' : 'Full screen'} title={full ? 'Exit full screen (Esc)' : 'Full screen'} onClick={() => setFull((v) => !v)}>
-            {full ? '✕' : '⤢'}
+            <Icon name={full ? 'close' : 'expand'} size={14} />
           </button>
         </div>
       )}
@@ -537,7 +564,7 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
 
   if (empty) {
     return (
-      <div className={`chart${full ? ' chart-full' : ''}`} ref={box}>
+      <div className={rootClass} ref={box}>
         <div className="chart-bar">
           {price > 0 && head}
           {given && controls}
@@ -571,7 +598,7 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
   }
 
   return (
-    <div className={`chart${full ? ' chart-full' : ''}`} ref={box}>
+    <div className={rootClass} ref={box}>
       <div className="chart-bar">
         {head}
         {controls}
@@ -591,7 +618,7 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
         )}
       </div>
       <div className="chart-plot">
-        <div ref={plot} className="chart-canvas" style={{ height: H }} role="img" aria-label={`Price chart, ${inUsd ? 'US dollars' : 'ALGO'} per token, ${iv} candles`} />
+        <div ref={plot} className="chart-canvas" style={filled ? undefined : { height: H }} role="img" aria-label={`Price chart, ${inUsd ? 'US dollars' : 'ALGO'} per token, ${iv} candles`} />
         {ready && limit && (
           // the price field is the accessible control; this strip is the pointer's way to the same price
           <div

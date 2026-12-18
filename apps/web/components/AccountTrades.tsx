@@ -7,7 +7,7 @@ import { explorerTx, fmtAge, fmtAlgo, fmtPrice, fmtTokens } from '@/lib/format'
 import { hueOf } from '@/lib/live'
 import { TokenImage } from './TokenImage'
 
-const SIDE = { buy: '↗ Buy', sell: '↘ Sell', window: '◆ Window' } as const
+const SIDE = { buy: 'Buy', sell: 'Sell', window: 'Window' } as const
 
 /**
  * A wallet's trades and Window deposits on its profile, newest first, 30 at a time: the rows its
@@ -70,7 +70,7 @@ export function AccountTrades({ address }: { address: string }) {
         </div>
         {rows.map((t) => (
           <div key={`${t.txid}:${t.side}:${t.round}`} className="drow">
-            <span className={t.side === 'sell' ? 'dn' : t.side === 'buy' ? 'up' : 'sky'}>{SIDE[t.side]}</span>
+            <span className={t.side === 'sell' ? 'dn' : t.side === 'buy' ? 'up' : 'mut'}>{SIDE[t.side]}</span>
             <Link prefetch={false} href={`/t/${t.launch.assetId}`} className="who plink">
               <TokenImage t={{ hue: hueOf(t.launch.assetId), ticker: t.launch.ticker, name: t.launch.name, imageCid: t.launch.imageCid }} size={26} />
               <span className="who-name">
