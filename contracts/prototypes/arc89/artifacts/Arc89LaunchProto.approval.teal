@@ -1,0 +1,788 @@
+#pragma version 11
+#pragma typetrack false
+
+// @algorandfoundation/algorand-typescript/arc4/index.d.ts::Contract.approvalProgram() -> uint64:
+main:
+    intcblock 0 1 2 8 100000
+    bytecblock 0x151f7c75
+    // contract.algo.ts:37
+    // export class Arc89LaunchProto extends Contract {
+    txn NumAppArgs
+    bz main___algots__.defaultCreate@13
+    txn OnCompletion
+    !
+    assert
+    txn ApplicationID
+    assert
+    pushbytess 0x739bd8fc 0x38e62f7e 0xb5bd8689 0x362c4605 0xfe8482fe 0x5cc2c535 // method "launch(pay,uint64,string,string,byte[],byte[32],byte[],uint64,bool)uint64", method "create(pay,string,string,byte[],byte[32])uint64", method "publish(pay,uint64,uint64,byte[])void", method "clearAllRoles(uint64)void", method "pad()void", method "arc62_get_circulating_supply(uint64)uint64"
+    txna ApplicationArgs 0
+    match launch create publish clearAllRoles main_pad_route@8 arc62_get_circulating_supply
+    err
+
+main_pad_route@8:
+    // contract.algo.ts:150
+    // pad(): void {}
+    intc_1 // 1
+    return
+
+main___algots__.defaultCreate@13:
+    // contract.algo.ts:37
+    // export class Arc89LaunchProto extends Contract {
+    txn OnCompletion
+    !
+    txn ApplicationID
+    !
+    &&
+    return
+
+
+// contract.algo.ts::Arc89LaunchProto.launch[routing]() -> void:
+launch:
+    // contract.algo.ts:100
+    // launch(pay: gtxn.PaymentTxn, registry: Application, name: string, unitName: string, url: bytes, am: bytes<32>, metadata: bytes, mbr: uint64, separateLock: boolean): uint64 {
+    txn GroupIndex
+    intc_1 // 1
+    -
+    dup
+    gtxns TypeEnum
+    intc_1 // pay
+    ==
+    assert // transaction type is pay
+    txna ApplicationArgs 1
+    dup
+    len
+    intc_3 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    txna ApplicationArgs 2
+    dup
+    intc_0 // 0
+    extract_uint16 // on error: invalid array length header
+    intc_2 // 2
+    +
+    dig 1
+    len
+    ==
+    assert // invalid number of bytes for arc4.dynamic_array<arc4.uint8>
+    extract 2 0
+    txna ApplicationArgs 3
+    dup
+    intc_0 // 0
+    extract_uint16 // on error: invalid array length header
+    intc_2 // 2
+    +
+    dig 1
+    len
+    ==
+    assert // invalid number of bytes for arc4.dynamic_array<arc4.uint8>
+    extract 2 0
+    txna ApplicationArgs 4
+    dup
+    intc_0 // 0
+    extract_uint16 // on error: invalid array length header
+    intc_2 // 2
+    +
+    dig 1
+    len
+    ==
+    assert // invalid number of bytes for arc4.dynamic_array<arc4.uint8>
+    extract 2 0
+    txna ApplicationArgs 5
+    dup
+    len
+    pushint 32
+    ==
+    assert // invalid number of bytes for arc4.static_array<arc4.uint8, 32>
+    txna ApplicationArgs 6
+    dup
+    intc_0 // 0
+    extract_uint16 // on error: invalid array length header
+    intc_2 // 2
+    +
+    dig 1
+    len
+    ==
+    assert // invalid number of bytes for arc4.dynamic_array<arc4.uint8>
+    extract 2 0
+    txna ApplicationArgs 7
+    dup
+    len
+    intc_3 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    txna ApplicationArgs 8
+    dup
+    len
+    intc_1 // 1
+    ==
+    assert // invalid number of bytes for arc4.bool
+    intc_0 // 0
+    getbit
+    // contract.algo.ts:101
+    // this.checkPay(pay)
+    dig 8
+    callsub checkPay
+    // contract.algo.ts:102
+    // assert(pay.amount >= ASA_MBR + mbr, 'pay the ASA and registry box MBR')
+    uncover 8
+    gtxns Amount
+    intc 4 // 100000
+    dig 3
+    +
+    >=
+    assert // pay the ASA and registry box MBR
+    // contract.algo.ts:103
+    // const asset = this.createToken(name, unitName, url, am)
+    cover 6
+    cover 6
+    cover 6
+    callsub createToken
+    // contract.algo.ts:104
+    // this.writeMetadata(registry, asset, separateLock ? IRR_NATIVE : IRR_NATIVE | IRR_IMMUTABLE, metadata, mbr, separateLock)
+    pushint 130
+    intc_2 // 2
+    dig 3
+    select
+    uncover 5
+    dig 2
+    uncover 2
+    uncover 6
+    uncover 6
+    uncover 6
+    callsub writeMetadata
+    // contract.algo.ts:105
+    // this.clearManager(asset)
+    dup
+    callsub clearManager
+    // contract.algo.ts:100
+    // launch(pay: gtxn.PaymentTxn, registry: Application, name: string, unitName: string, url: bytes, am: bytes<32>, metadata: bytes, mbr: uint64, separateLock: boolean): uint64 {
+    itob
+    bytec_0 // 0x151f7c75
+    swap
+    concat
+    log
+    intc_1 // 1
+    return
+
+
+// contract.algo.ts::Arc89LaunchProto.create[routing]() -> void:
+create:
+    // contract.algo.ts:110
+    // create(pay: gtxn.PaymentTxn, name: string, unitName: string, url: bytes, am: bytes<32>): uint64 {
+    txn GroupIndex
+    intc_1 // 1
+    -
+    dup
+    gtxns TypeEnum
+    intc_1 // pay
+    ==
+    assert // transaction type is pay
+    txna ApplicationArgs 1
+    dup
+    intc_0 // 0
+    extract_uint16 // on error: invalid array length header
+    intc_2 // 2
+    +
+    dig 1
+    len
+    ==
+    assert // invalid number of bytes for arc4.dynamic_array<arc4.uint8>
+    extract 2 0
+    txna ApplicationArgs 2
+    dup
+    intc_0 // 0
+    extract_uint16 // on error: invalid array length header
+    intc_2 // 2
+    +
+    dig 1
+    len
+    ==
+    assert // invalid number of bytes for arc4.dynamic_array<arc4.uint8>
+    extract 2 0
+    txna ApplicationArgs 3
+    dup
+    intc_0 // 0
+    extract_uint16 // on error: invalid array length header
+    intc_2 // 2
+    +
+    dig 1
+    len
+    ==
+    assert // invalid number of bytes for arc4.dynamic_array<arc4.uint8>
+    extract 2 0
+    txna ApplicationArgs 4
+    dup
+    len
+    pushint 32
+    ==
+    assert // invalid number of bytes for arc4.static_array<arc4.uint8, 32>
+    // contract.algo.ts:111
+    // this.checkPay(pay)
+    dig 4
+    callsub checkPay
+    // contract.algo.ts:112
+    // assert(pay.amount >= ASA_MBR, 'pay the ASA MBR')
+    uncover 4
+    gtxns Amount
+    intc 4 // 100000
+    >=
+    assert // pay the ASA MBR
+    // contract.algo.ts:113
+    // return this.createToken(name, unitName, url, am).id
+    callsub createToken
+    // contract.algo.ts:110
+    // create(pay: gtxn.PaymentTxn, name: string, unitName: string, url: bytes, am: bytes<32>): uint64 {
+    itob
+    bytec_0 // 0x151f7c75
+    swap
+    concat
+    log
+    intc_1 // 1
+    return
+
+
+// contract.algo.ts::Arc89LaunchProto.publish[routing]() -> void:
+publish:
+    // contract.algo.ts:121
+    // publish(pay: gtxn.PaymentTxn, registry: Application, asset: Asset, metadata: bytes): void {
+    txn GroupIndex
+    intc_1 // 1
+    -
+    dup
+    gtxns TypeEnum
+    intc_1 // pay
+    ==
+    assert // transaction type is pay
+    txna ApplicationArgs 1
+    dup
+    len
+    intc_3 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    txna ApplicationArgs 2
+    dup
+    len
+    intc_3 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    txna ApplicationArgs 3
+    dup
+    intc_0 // 0
+    extract_uint16 // on error: invalid array length header
+    intc_2 // 2
+    +
+    dig 1
+    len
+    ==
+    assert // invalid number of bytes for arc4.dynamic_array<arc4.uint8>
+    extract 2 0
+    // contract.algo.ts:122
+    // assert(pay.receiver === Global.currentApplicationAddress, 'pay the factory')
+    dig 3
+    gtxns Receiver
+    global CurrentApplicationAddress
+    ==
+    assert // pay the factory
+    // contract.algo.ts:123
+    // assert(asset.creator === Global.currentApplicationAddress, 'not our token')
+    dig 1
+    asset_params_get AssetCreator
+    assert // asset exists
+    global CurrentApplicationAddress
+    ==
+    assert // not our token
+    // contract.algo.ts:124
+    // assert(asset.manager === Global.currentApplicationAddress, 'already published')
+    dig 1
+    asset_params_get AssetManager
+    assert // asset exists
+    global CurrentApplicationAddress
+    ==
+    assert // already published
+    // contract.algo.ts:125
+    // this.writeMetadata(registry, asset, IRR_NATIVE | IRR_IMMUTABLE, metadata, pay.amount, false)
+    uncover 3
+    gtxns Amount
+    uncover 3
+    dig 3
+    pushint 130
+    uncover 4
+    uncover 4
+    intc_0 // 0
+    callsub writeMetadata
+    // contract.algo.ts:126
+    // this.clearManager(asset)
+    callsub clearManager
+    // contract.algo.ts:121
+    // publish(pay: gtxn.PaymentTxn, registry: Application, asset: Asset, metadata: bytes): void {
+    intc_1 // 1
+    return
+
+
+// contract.algo.ts::Arc89LaunchProto.clearAllRoles[routing]() -> void:
+clearAllRoles:
+    // contract.algo.ts:134
+    // clearAllRoles(asset: Asset): void {
+    txna ApplicationArgs 1
+    dup
+    len
+    intc_3 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    // contract.algo.ts:135
+    // assert(Txn.sender === Global.creatorAddress, 'test hook: creator only')
+    txn Sender
+    global CreatorAddress
+    ==
+    assert // test hook: creator only
+    // contract.algo.ts:136
+    // assert(asset.creator === Global.currentApplicationAddress, 'not our token')
+    dup
+    asset_params_get AssetCreator
+    assert // asset exists
+    global CurrentApplicationAddress
+    ==
+    assert // not our token
+    // contract.algo.ts:137-146
+    // itxn
+    //   .assetConfig({
+    //     configAsset: asset,
+    //     manager: Global.zeroAddress,
+    //     reserve: Global.zeroAddress,
+    //     freeze: Global.zeroAddress,
+    //     clawback: Global.zeroAddress,
+    //     fee: 0,
+    //   })
+    //   .submit()
+    itxn_begin
+    // contract.algo.ts:140
+    // manager: Global.zeroAddress,
+    global ZeroAddress
+    // contract.algo.ts:141-143
+    // reserve: Global.zeroAddress,
+    // freeze: Global.zeroAddress,
+    // clawback: Global.zeroAddress,
+    dupn 3
+    itxn_field ConfigAssetClawback
+    itxn_field ConfigAssetFreeze
+    itxn_field ConfigAssetReserve
+    itxn_field ConfigAssetManager
+    itxn_field ConfigAsset
+    // contract.algo.ts:137-145
+    // itxn
+    //   .assetConfig({
+    //     configAsset: asset,
+    //     manager: Global.zeroAddress,
+    //     reserve: Global.zeroAddress,
+    //     freeze: Global.zeroAddress,
+    //     clawback: Global.zeroAddress,
+    //     fee: 0,
+    //   })
+    pushint 3
+    itxn_field TypeEnum
+    // contract.algo.ts:144
+    // fee: 0,
+    intc_0 // 0
+    itxn_field Fee
+    // contract.algo.ts:137-146
+    // itxn
+    //   .assetConfig({
+    //     configAsset: asset,
+    //     manager: Global.zeroAddress,
+    //     reserve: Global.zeroAddress,
+    //     freeze: Global.zeroAddress,
+    //     clawback: Global.zeroAddress,
+    //     fee: 0,
+    //   })
+    //   .submit()
+    itxn_submit
+    // contract.algo.ts:134
+    // clearAllRoles(asset: Asset): void {
+    intc_1 // 1
+    return
+
+
+// contract.algo.ts::Arc89LaunchProto.arc62_get_circulating_supply[routing]() -> void:
+arc62_get_circulating_supply:
+    // contract.algo.ts:153
+    // @abimethod({ readonly: true })
+    txna ApplicationArgs 1
+    dup
+    len
+    intc_3 // 8
+    ==
+    assert // invalid number of bytes for arc4.uint64
+    btoi
+    // contract.algo.ts:157
+    // return asset.total - asset.balance(Global.currentApplicationAddress)
+    dup
+    asset_params_get AssetTotal
+    assert // asset exists
+    global CurrentApplicationAddress
+    uncover 2
+    asset_holding_get AssetBalance
+    assert // account opted into asset
+    -
+    // contract.algo.ts:153
+    // @abimethod({ readonly: true })
+    itob
+    bytec_0 // 0x151f7c75
+    swap
+    concat
+    log
+    intc_1 // 1
+    return
+
+
+// contract.algo.ts::Arc89LaunchProto.createToken(name: bytes, unitName: bytes, url: bytes, am: bytes) -> uint64:
+createToken:
+    // contract.algo.ts:39
+    // private createToken(name: string, unitName: string, url: bytes, am: bytes<32>): Asset {
+    proto 4 1
+    // contract.algo.ts:40-53
+    // return itxn
+    //   .assetConfig({
+    //     total: SUPPLY,
+    //     decimals: DECIMALS,
+    //     assetName: name,
+    //     unitName: unitName,
+    //     url: url,
+    //     metadataHash: am,
+    //     defaultFrozen: false,
+    //     manager: Global.currentApplicationAddress,
+    //     reserve: Global.currentApplicationAddress,
+    //     fee: 0,
+    //   })
+    //   .submit().createdAsset
+    itxn_begin
+    // contract.algo.ts:49
+    // manager: Global.currentApplicationAddress,
+    global CurrentApplicationAddress
+    // contract.algo.ts:50
+    // reserve: Global.currentApplicationAddress,
+    dup
+    itxn_field ConfigAssetReserve
+    itxn_field ConfigAssetManager
+    // contract.algo.ts:48
+    // defaultFrozen: false,
+    intc_0 // 0
+    itxn_field ConfigAssetDefaultFrozen
+    frame_dig -1
+    itxn_field ConfigAssetMetadataHash
+    frame_dig -2
+    itxn_field ConfigAssetURL
+    frame_dig -3
+    itxn_field ConfigAssetUnitName
+    frame_dig -4
+    itxn_field ConfigAssetName
+    // contract.algo.ts:43
+    // decimals: DECIMALS,
+    pushint 6
+    itxn_field ConfigAssetDecimals
+    // contract.algo.ts:42
+    // total: SUPPLY,
+    pushint 1000000000000000
+    itxn_field ConfigAssetTotal
+    // contract.algo.ts:40-52
+    // return itxn
+    //   .assetConfig({
+    //     total: SUPPLY,
+    //     decimals: DECIMALS,
+    //     assetName: name,
+    //     unitName: unitName,
+    //     url: url,
+    //     metadataHash: am,
+    //     defaultFrozen: false,
+    //     manager: Global.currentApplicationAddress,
+    //     reserve: Global.currentApplicationAddress,
+    //     fee: 0,
+    //   })
+    pushint 3
+    itxn_field TypeEnum
+    // contract.algo.ts:51
+    // fee: 0,
+    intc_0 // 0
+    itxn_field Fee
+    // contract.algo.ts:40-53
+    // return itxn
+    //   .assetConfig({
+    //     total: SUPPLY,
+    //     decimals: DECIMALS,
+    //     assetName: name,
+    //     unitName: unitName,
+    //     url: url,
+    //     metadataHash: am,
+    //     defaultFrozen: false,
+    //     manager: Global.currentApplicationAddress,
+    //     reserve: Global.currentApplicationAddress,
+    //     fee: 0,
+    //   })
+    //   .submit().createdAsset
+    itxn_submit
+    itxn CreatedAssetID
+    retsub
+
+
+// contract.algo.ts::Arc89LaunchProto.writeMetadata(registry: uint64, asset: uint64, irrFlags: uint64, metadata: bytes, mbr: uint64, separateLock: uint64) -> void:
+writeMetadata:
+    // contract.algo.ts:57
+    // private writeMetadata(registry: Application, asset: Asset, irrFlags: uint64, metadata: bytes, mbr: uint64, separateLock: boolean): void {
+    proto 6 0
+    // contract.algo.ts:58-69
+    // abiCall<typeof AsaMetadataRegistry.prototype.arc89_create_metadata>({
+    //   appId: registry,
+    //   args: [
+    //     new Arc4Uint64(asset.id),
+    //     new Byte(REV_FLAGS),
+    //     new Byte(irrFlags),
+    //     new Uint16(metadata.length),
+    //     new DynamicBytes(metadata),
+    //     itxn.payment({ receiver: registry.address, amount: mbr, fee: 0 }),
+    //   ],
+    //   fee: 0,
+    // })
+    itxn_begin
+    // contract.algo.ts:66
+    // itxn.payment({ receiver: registry.address, amount: mbr, fee: 0 }),
+    frame_dig -6
+    app_params_get AppAddress
+    assert // application exists
+    frame_dig -2
+    itxn_field Amount
+    itxn_field Receiver
+    intc_1 // 1
+    itxn_field TypeEnum
+    intc_0 // 0
+    itxn_field Fee
+    // contract.algo.ts:58-69
+    // abiCall<typeof AsaMetadataRegistry.prototype.arc89_create_metadata>({
+    //   appId: registry,
+    //   args: [
+    //     new Arc4Uint64(asset.id),
+    //     new Byte(REV_FLAGS),
+    //     new Byte(irrFlags),
+    //     new Uint16(metadata.length),
+    //     new DynamicBytes(metadata),
+    //     itxn.payment({ receiver: registry.address, amount: mbr, fee: 0 }),
+    //   ],
+    //   fee: 0,
+    // })
+    itxn_next
+    // contract.algo.ts:61
+    // new Arc4Uint64(asset.id),
+    frame_dig -5
+    itob
+    dup
+    // contract.algo.ts:63
+    // new Byte(irrFlags),
+    frame_dig -4
+    itob
+    dup
+    bitlen
+    intc_3 // 8
+    <=
+    assert // overflow
+    extract 7 1
+    // contract.algo.ts:64
+    // new Uint16(metadata.length),
+    frame_dig -3
+    len
+    itob
+    dup
+    bitlen
+    pushint 16
+    <=
+    assert // overflow
+    extract 6 2
+    // contract.algo.ts:65
+    // new DynamicBytes(metadata),
+    dup
+    frame_dig -3
+    concat
+    frame_dig -6
+    itxn_field ApplicationID
+    // contract.algo.ts:58-69
+    // abiCall<typeof AsaMetadataRegistry.prototype.arc89_create_metadata>({
+    //   appId: registry,
+    //   args: [
+    //     new Arc4Uint64(asset.id),
+    //     new Byte(REV_FLAGS),
+    //     new Byte(irrFlags),
+    //     new Uint16(metadata.length),
+    //     new DynamicBytes(metadata),
+    //     itxn.payment({ receiver: registry.address, amount: mbr, fee: 0 }),
+    //   ],
+    //   fee: 0,
+    // })
+    pushbytes 0x78407831 // method "arc89_create_metadata(uint64,byte,byte,uint16,byte[],pay)(uint8,uint64)"
+    itxn_field ApplicationArgs
+    uncover 3
+    itxn_field ApplicationArgs
+    // contract.algo.ts:62
+    // new Byte(REV_FLAGS),
+    pushbytes 0x02
+    itxn_field ApplicationArgs
+    uncover 2
+    itxn_field ApplicationArgs
+    swap
+    itxn_field ApplicationArgs
+    itxn_field ApplicationArgs
+    // contract.algo.ts:58-69
+    // abiCall<typeof AsaMetadataRegistry.prototype.arc89_create_metadata>({
+    //   appId: registry,
+    //   args: [
+    //     new Arc4Uint64(asset.id),
+    //     new Byte(REV_FLAGS),
+    //     new Byte(irrFlags),
+    //     new Uint16(metadata.length),
+    //     new DynamicBytes(metadata),
+    //     itxn.payment({ receiver: registry.address, amount: mbr, fee: 0 }),
+    //   ],
+    //   fee: 0,
+    // })
+    pushint 6 // appl
+    itxn_field TypeEnum
+    // contract.algo.ts:68
+    // fee: 0,
+    intc_0 // 0
+    itxn_field Fee
+    // contract.algo.ts:58-69
+    // abiCall<typeof AsaMetadataRegistry.prototype.arc89_create_metadata>({
+    //   appId: registry,
+    //   args: [
+    //     new Arc4Uint64(asset.id),
+    //     new Byte(REV_FLAGS),
+    //     new Byte(irrFlags),
+    //     new Uint16(metadata.length),
+    //     new DynamicBytes(metadata),
+    //     itxn.payment({ receiver: registry.address, amount: mbr, fee: 0 }),
+    //   ],
+    //   fee: 0,
+    // })
+    itxn_submit
+    itxn LastLog
+    dup
+    extract 4 0
+    swap
+    extract 0 4
+    bytec_0 // 0x151f7c75
+    ==
+    assert // Bytes has valid prefix
+    len
+    pushint 9
+    ==
+    assert // invalid number of bytes for MbrDelta
+    // contract.algo.ts:70
+    // if (separateLock) {
+    frame_dig -1
+    bz writeMetadata_after_if_else@5
+    // contract.algo.ts:71
+    // abiCall<typeof AsaMetadataRegistry.prototype.arc89_set_immutable>({ appId: registry, args: [new Arc4Uint64(asset.id)], fee: 0 })
+    itxn_begin
+    frame_dig -6
+    itxn_field ApplicationID
+    pushbytes 0x0b538ce3 // method "arc89_set_immutable(uint64)void"
+    itxn_field ApplicationArgs
+    frame_dig 0
+    itxn_field ApplicationArgs
+    pushint 6 // appl
+    itxn_field TypeEnum
+    intc_0 // 0
+    itxn_field Fee
+    itxn_submit
+
+writeMetadata_after_if_else@5:
+    retsub
+
+
+// contract.algo.ts::Arc89LaunchProto.clearManager(asset: uint64) -> void:
+clearManager:
+    // contract.algo.ts:76
+    // private clearManager(asset: Asset): void {
+    proto 1 0
+    // contract.algo.ts:77-86
+    // itxn
+    //   .assetConfig({
+    //     configAsset: asset,
+    //     manager: Global.zeroAddress,
+    //     reserve: Global.currentApplicationAddress,
+    //     freeze: Global.zeroAddress,
+    //     clawback: Global.zeroAddress,
+    //     fee: 0,
+    //   })
+    //   .submit()
+    itxn_begin
+    // contract.algo.ts:80
+    // manager: Global.zeroAddress,
+    global ZeroAddress
+    // contract.algo.ts:81
+    // reserve: Global.currentApplicationAddress,
+    global CurrentApplicationAddress
+    // contract.algo.ts:82
+    // freeze: Global.zeroAddress,
+    global ZeroAddress
+    // contract.algo.ts:83
+    // clawback: Global.zeroAddress,
+    dup
+    itxn_field ConfigAssetClawback
+    itxn_field ConfigAssetFreeze
+    itxn_field ConfigAssetReserve
+    itxn_field ConfigAssetManager
+    frame_dig -1
+    itxn_field ConfigAsset
+    // contract.algo.ts:77-85
+    // itxn
+    //   .assetConfig({
+    //     configAsset: asset,
+    //     manager: Global.zeroAddress,
+    //     reserve: Global.currentApplicationAddress,
+    //     freeze: Global.zeroAddress,
+    //     clawback: Global.zeroAddress,
+    //     fee: 0,
+    //   })
+    pushint 3
+    itxn_field TypeEnum
+    // contract.algo.ts:84
+    // fee: 0,
+    intc_0 // 0
+    itxn_field Fee
+    // contract.algo.ts:77-86
+    // itxn
+    //   .assetConfig({
+    //     configAsset: asset,
+    //     manager: Global.zeroAddress,
+    //     reserve: Global.currentApplicationAddress,
+    //     freeze: Global.zeroAddress,
+    //     clawback: Global.zeroAddress,
+    //     fee: 0,
+    //   })
+    //   .submit()
+    itxn_submit
+    retsub
+
+
+// contract.algo.ts::Arc89LaunchProto.checkPay(pay: uint64) -> void:
+checkPay:
+    // contract.algo.ts:89
+    // private checkPay(pay: gtxn.PaymentTxn): void {
+    proto 1 0
+    // contract.algo.ts:90
+    // assert(pay.receiver === Global.currentApplicationAddress, 'pay the factory')
+    frame_dig -1
+    gtxns Receiver
+    global CurrentApplicationAddress
+    ==
+    assert // pay the factory
+    // contract.algo.ts:91
+    // assert(pay.sender === Txn.sender, 'payer is caller')
+    frame_dig -1
+    gtxns Sender
+    txn Sender
+    ==
+    assert // payer is caller
+    retsub

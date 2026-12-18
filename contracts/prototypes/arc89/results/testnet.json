@@ -1,0 +1,135 @@
+[
+  {
+    "step": "factory",
+    "appId": "781672686",
+    "txid": "5OKR6NBB2OBKJFGSNIPHUWDJMTZEM6G6EK7CQAAF3JEGJWHIZBIA",
+    "lora": "https://lora.algokit.io/testnet/transaction/5OKR6NBB2OBKJFGSNIPHUWDJMTZEM6G6EK7CQAAF3JEGJWHIZBIA"
+  },
+  {
+    "step": "A-1",
+    "flow": "A, one app call",
+    "separateLock": false,
+    "hashLock": false,
+    "metadataBytes": 260,
+    "boxMbr": "130100",
+    "appBudgetConsumed": 1256,
+    "appBudgetAdded": 1400,
+    "unnamedBoxes": [
+      "778764613:000000002e9760f2"
+    ],
+    "innerTxns": 4,
+    "createdAsset": "781672690",
+    "ok": true,
+    "assetId": "781672690",
+    "guessedRight": true,
+    "topLevelTxns": 2,
+    "feesPaid": "6000",
+    "innerTxnsConfirmed": 4,
+    "txid": "4ZFDEGKFLP4NZ3PO4JUQSITWGF2YIXPFG7VEC4H3IXJZASWLK3FA",
+    "lora": "https://lora.algokit.io/testnet/transaction/4ZFDEGKFLP4NZ3PO4JUQSITWGF2YIXPFG7VEC4H3IXJZASWLK3FA",
+    "asset": "https://lora.algokit.io/testnet/asset/781672690",
+    "verify": {
+      "manager": "zero",
+      "reserve": "WVFQ3YISV5OV3JUHFTANJGLVTNXBLWSIG74RE6G6UDSZK5R5NEU2NC3ENA",
+      "url": "algorand://net:testnet/app/778764613?box=#arc89",
+      "bodyMatches": true,
+      "isImmutable": true,
+      "immutableOnChain": true,
+      "isArc62": true,
+      "arc62AppId": "781672686",
+      "hashMatches": true,
+      "revision": "18",
+      "circulatingSupply": "0"
+    }
+  },
+  {
+    "step": "A-2",
+    "flow": "A, one app call",
+    "separateLock": true,
+    "hashLock": false,
+    "metadataBytes": 260,
+    "boxMbr": "130100",
+    "failure": "Transaction failed at transaction(s) 1 in the group. transaction DEQEG62UQUCAMHBKKCPG4SY4AFP7IJK7HJKNLDM72FO5I6TKFBUA: account ID3IJFZO2HECQ34QHG3LU3ENIL3YQSG3RXKFFMHQ7RYEF7ENU3PKKRG4CM balance 6694500 below min 6743500 (2 assets)",
+    "ok": false,
+    "error": "Input is not a 64-bit unsigned integer"
+  },
+  {
+    "step": "A-3",
+    "flow": "A, one app call",
+    "separateLock": false,
+    "hashLock": true,
+    "metadataBytes": 260,
+    "boxMbr": "130100",
+    "failure": "Transaction failed at transaction(s) 1 in the group. transaction 7BRVSIT3YAWBU2CL7ELB4P2WGSXRJQ6WZ6RA5GYSM5TBM4RVBB5Q: account ID3IJFZO2HECQ34QHG3LU3ENIL3YQSG3RXKFFMHQ7RYEF7ENU3PKKRG4CM balance 6694500 below min 6743500 (2 assets)",
+    "ok": false,
+    "error": "Input is not a 64-bit unsigned integer"
+  },
+  {
+    "step": "B-4",
+    "flow": "B, create then publish (hash lock)",
+    "metadataBytes": 260,
+    "boxMbr": "130100",
+    "assetId": "781672705",
+    "createTxid": "BMD7GHW6VUIGGUEBQG5CLTJHSPUHBAZQTUMU6JFW3KYYIUFHN2DA",
+    "createLora": "https://lora.algokit.io/testnet/transaction/BMD7GHW6VUIGGUEBQG5CLTJHSPUHBAZQTUMU6JFW3KYYIUFHN2DA",
+    "createFee": "3000",
+    "publish": {
+      "failure": "Transaction failed at transaction(s) 1 in the group. transaction RM7JVLBM4ABUROQ4BSDZJSFC3UHZUDB6SX62ROCSBGBXDCZ5CFTQ: account ID3IJFZO2HECQ34QHG3LU3ENIL3YQSG3RXKFFMHQ7RYEF7ENU3PKKRG4CM balance 6691500 below min 6743500 (2 assets)"
+    },
+    "ok": false,
+    "error": "Error resolving execution info via simulate in transaction 1: transaction RM7JVLBM4ABUROQ4BSDZJSFC3UHZUDB6SX62ROCSBGBXDCZ5CFTQ: account ID3IJFZO2HECQ34QHG3LU3ENIL3YQSG3RXKFFMHQ7RYEF7ENU3PKKRG4CM balance 6691500 below min 6743500 (2 assets)"
+  },
+  {
+    "step": "totals",
+    "registryRevisionBefore": "17",
+    "registryRevisionAfter": "18",
+    "deployerSpentMicroAlgo": "441100"
+  },
+  {
+    "step": "B-4-publish",
+    "flow": "B, publish of a token created in an earlier run",
+    "assetId": "781672705",
+    "metadataBytes": 260,
+    "boxMbr": "130100",
+    "ok": false,
+    "error": "Error resolving execution info via simulate in transaction 1: transaction FKQMGAZMA7YNVDSQWFJ22ZDDHFGZFLLD6KNFQ6KSBVPV3CMOJVRA: account ID3IJFZO2HECQ34QHG3LU3ENIL3YQSG3RXKFFMHQ7RYEF7ENU3PKKRG4CM balance 6741500 below min 6743500 (2 assets)"
+  },
+  {
+    "step": "totals",
+    "registryRevisionBefore": "18",
+    "registryRevisionAfter": "18",
+    "deployerSpentMicroAlgo": "0"
+  },
+  {
+    "step": "B-4-publish",
+    "flow": "B, publish of a token created in an earlier run",
+    "assetId": "781672705",
+    "metadataBytes": 260,
+    "boxMbr": "130100",
+    "ok": true,
+    "publishTxid": "KRVR4ZPTOF66YFPGWDHVERFVTO3F7X3CP5GA5N4I54WHK7Q4KMVQ",
+    "publishLora": "https://lora.algokit.io/testnet/transaction/KRVR4ZPTOF66YFPGWDHVERFVTO3F7X3CP5GA5N4I54WHK7Q4KMVQ",
+    "publishFee": "5000",
+    "innerTxnsConfirmed": 3,
+    "asset": "https://lora.algokit.io/testnet/asset/781672705",
+    "verify": {
+      "manager": "zero",
+      "reserve": "WVFQ3YISV5OV3JUHFTANJGLVTNXBLWSIG74RE6G6UDSZK5R5NEU2NC3ENA",
+      "url": "algorand://net:testnet/app/778764613?box=#arc89",
+      "bodyMatches": true,
+      "isImmutable": true,
+      "immutableOnChain": true,
+      "isArc62": true,
+      "arc62AppId": "781672686",
+      "hashMatches": true,
+      "revision": "19",
+      "circulatingSupply": "0"
+    }
+  },
+  {
+    "step": "totals",
+    "registryRevisionBefore": "18",
+    "registryRevisionAfter": "19",
+    "deployerSpentMicroAlgo": "135100"
+  }
+]
