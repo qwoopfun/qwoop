@@ -3,7 +3,7 @@
 import * as C from '@qwoop/curve'
 import { cleanLabel, windowClaimHold } from '@qwoop/market'
 import { useWallet, useWalletPreload } from '@/lib/wallet'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { NETWORK, type Positions, api, micro, quoteErrorText } from '@/lib/api'
 import type { ChainCurve, ChainWindowShare } from '@/lib/chain'
@@ -13,6 +13,7 @@ import { TERMINAL_FEE_BPS, poolBuyInput, poolSellNet } from '@/lib/market'
 import { decimalToMicro, shareOf, useSwapSettings } from '@/lib/useSwapSettings'
 import { maxBuyText, useAlgoBalance } from '@/lib/useAlgoBalance'
 import { ORDERS_ON } from '@/lib/orders'
+import { onDockSide } from '@/lib/tradeDock'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
 import { VEST_CLOCK_MARGIN_S, type VestingTerms, freeInApp, shareVesting, vestingWords } from '@/lib/vesting'
 import type { Stage } from '@/lib/view'
@@ -282,6 +283,10 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
     </p>
   )
 
+  // the phone's Buy / Sell dock (lib/tradeDock): subscribed before the early return below, set further down
+  const dockRef = useRef<(s: 'buy' | 'sell') => void>(() => undefined)
+  useEffect(() => onDockSide((s) => dockRef.current(s)), [])
+
   if (graduating && !exitOpen) {
     return (
       <aside className="panel buy">
@@ -316,6 +321,11 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
     if (s !== side) setAmount('')
     setSide(s)
   }
+  // the phone's Buy / Sell dock: switch to the side it asks for (not in the Window, and only Sell while the way out is open)
+  dockRef.current = (s: 'buy' | 'sell') => {
+    if (stage === 'window' || (exitOpen && s === 'buy')) return
+    switchSide(s)
+  }
   // the creator's first buy is made in the launch transaction, before the Window: the factory refuses the creator's deposits
   const creatorWindow = stage === 'window' && activeAddress != null && activeAddress === creator
   const action = closing ? 'The Window is closing…' : creatorWindow ? 'You launched this token' : stage === 'window' ? 'Deposit' : side === 'buy' ? `Buy ${shown}` : `Sell ${shown}`
@@ -334,10 +344,10 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
             : 'On the bonding curve. When it fills, trading moves to Tinyman v2 with the liquidity locked.'}
       </p>
       {stage === 'graduated' && asset !== undefined && (
-        // limit orders and the full chart live on the Terminal page only: a button, not a footnote, so it is found
-        <Link className="btn btn-sm btn-soft wide term-link" href={`/m/${asset}`}>
-          {ORDERS_ON ? 'Limit order or full chart: open in the Terminal →' : 'Full chart and trades: open in the Terminal →'}
-        </Link>
+        // limit orders and the full chart live on the Terminal page only: one compact link (Neon, 18 Dec: a wide button above Buy/Sell was noise)
+        <p className="term-link">
+          <Link href={`/m/${asset}`}>{ORDERS_ON ? 'Limit orders and full chart' : 'Full chart and trades'} in the Terminal ↗</Link>
+        </p>
       )}
       {creatorWindow && (
         <p className="fine" role="status">
@@ -446,10 +456,11 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
         <dd>{tx.quote ? (tx.quote.sponsored ? 'paid by Qwoop' : `${fmtAlgo(micro(tx.quote.userFeeMicro))} ALGO`) : 'paid by Qwoop on most trades'}</dd>
       </dl>
       {(stage !== 'window' ? side === 'buy' : true) && (
-        <label className="thesis-in">
-          <span className="fine">Why? (optional, public, on chain)</span>
-          <textarea value={thesis} maxLength={280} rows={2} onChange={(e) => setThesis(e.target.value)} placeholder={stage === 'window' ? 'Why you are in at the start' : 'Why you are buying'} />
-        </label>
+        // the note is optional: folded behind one line until asked for (open while it holds text)
+        <details className="thesis-in" open={thesis !== '' ? true : undefined}>
+          <summary className="fine">+ Add a note (optional, public, on chain)</summary>
+          <textarea value={thesis} maxLength={280} rows={2} onChange={(e) => setThesis(e.target.value)} placeholder={stage === 'window' ? 'Why you are in at the start' : 'Why you are buying'} aria-label="Your note" />
+        </details>
       )}
       {activeAddress ? (
         <button className="btn btn-brand wide" disabled={busy || quote === null || bad || overBalance || noPoolQuote || creatorWindow} onClick={() => void submit()}>

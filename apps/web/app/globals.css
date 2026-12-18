@@ -7,7 +7,7 @@
   /* hairlines: --line between surfaces (about 1.2:1), --line2 on controls */
   --line: #132438; --line2: #1d334d;
   /* text: primary, secondary, labels, timestamps (each at least 4.5:1 on --s1 and --s2) */
-  --tx: #edf3fa; --tx2: #b4c2d1; --mut: #8a9eb5; --dim: #6b829c;
+  --tx: #edf3fa; --tx2: #b4c2d1; --mut: #8a9eb5; --dim: #7a91ab;
   /* brand blue: a fill with white text only (2.6:1 as text on the canvas); --link is the blue for text and icons */
   --brand: #2d2df1; --brand-h: #3e3eff; --brand-bg: #0d194a; --link: #788bff; --focus: #5468ff;
   /* meaning: green only for up / live / buy, red only for down / sell; sky and amber for the safety score */
@@ -221,6 +221,7 @@ a.lrow:hover { background: var(--s1); }
 .who .tag { margin-left: 0; flex: none; }
 .who-link { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; }
 .wdot-none { background: var(--s2); box-shadow: inset 0 0 0 1px var(--line2); }
+.wdot-known { display: inline-grid; place-items: center; background: var(--sky-bg); color: var(--sky); box-shadow: inset 0 0 0 1px var(--line2); }
 .tag { margin-left: 8px; font-size: 12px; font-weight: 500; line-height: 18px; color: var(--tx2); background: var(--s2); border-radius: var(--r-xs); padding: 0 6px; }
 
 /* side panels */
@@ -253,7 +254,7 @@ a.lrow:hover { background: var(--s1); }
 .preset-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-top: 6px; }
 .preset-row button { min-height: 30px; border-radius: var(--r-xs); border: 1px solid var(--line2); background: var(--s1); color: var(--tx2); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
 .preset-row button:hover:not(:disabled) { border-color: var(--mut); background: var(--s2); }
-.preset-row button.on { border-color: var(--link); background: var(--brand-bg); color: var(--tx); }
+.preset-row button.on { border-color: #2b486b; background: #152840; color: var(--tx); }
 .preset-row button:disabled { color: var(--mut); opacity: .55; }
 .preset-note { margin-top: 6px; }
 .pay-top .fine, .preset-note, .swap-card .fine { font-size: 13px; }
@@ -344,7 +345,11 @@ a.lrow:hover { background: var(--s1); }
 .wallet-who .wdot { width: 22px; height: 22px; border-radius: var(--r-sm); }
 .linkish { color: var(--link); font-size: 13px; font-weight: 500; padding: 0; }
 .linkish:hover { text-decoration: underline; }
-.thesis-in { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
+.thesis-in { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.thesis-in summary { cursor: pointer; list-style: none; min-height: 28px; display: flex; align-items: center; color: var(--mut); }
+.thesis-in summary::-webkit-details-marker { display: none; }
+.thesis-in summary:hover { color: var(--tx); }
+.thesis-in[open] summary { margin-bottom: 6px; }
 .thesis-in textarea, .launch-form input, .launch-form textarea { background: var(--s2); border: 1px solid var(--line2); border-radius: var(--r-md); color: var(--tx); font: inherit; font-size: 14px; padding: 10px 12px; resize: vertical; }
 .thesis-in textarea:focus, .launch-form input:focus, .launch-form textarea:focus { outline: none; border-color: var(--brand-h); }
 .share-buy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; padding: 12px; border-radius: var(--r-md); background: var(--s1); border: 1px solid var(--line); }
@@ -713,7 +718,12 @@ a.cp-row:hover { background: var(--s2); }
 .lead-coins .fine { font-size: 12px; margin-left: 4px; }
 .lead-pnl { font-weight: 600; font-size: 13px; white-space: nowrap; text-align: right; }
 .lead-pnl .fine { font-size: 11px; font-weight: 600; }
-.lead-foot { margin-top: 12px; }
+.lead-foot { margin-top: 10px; color: var(--mut); }
+.lead-foot summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px; min-height: 24px; }
+.lead-foot summary::-webkit-details-marker { display: none; }
+.lead-foot summary::before { content: "i"; display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--line2); font-size: 10px; font-weight: 600; font-style: normal; }
+.lead-foot summary:hover { color: var(--tx); }
+.lead-foot[open] summary { margin-bottom: 4px; }
 
 @media (max-width: 1180px) {
   .term { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
@@ -904,6 +914,14 @@ span.pera-flag { cursor: help; }
 .mk-stats dd { font-size: 16px; font-weight: 600; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mk-stats dd.fine { font-size: 12px; font-weight: 600; color: var(--mut); margin-top: 1px; }
 .mk-facts { margin-top: 18px; }
+.mk-facts summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; font-size: 14px; font-weight: 600; }
+.mk-facts summary::-webkit-details-marker { display: none; }
+.mk-facts summary::after { content: ''; width: 7px; height: 7px; border-right: 1.5px solid var(--mut); border-bottom: 1.5px solid var(--mut); transform: rotate(45deg); margin: 0 4px 3px 0; transition: transform var(--t-fast); flex: none; }
+.mk-facts[open] summary::after { transform: rotate(225deg); margin-bottom: -3px; }
+.mk-facts[open] summary { margin-bottom: 8px; }
+.mk-facts-sum { margin-left: auto; font-size: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.mk-facts-sum.ok { color: var(--sky); }
+.mk-facts-sum.warn { color: var(--warn); }
 .mk-alert { border-color: color-mix(in srgb, var(--dn) 55%, transparent); background: color-mix(in srgb, var(--dn) 8%, transparent); margin: 0 0 16px; line-height: 1.5; }
 .mk-alert b { color: var(--dn); }
 .mk-facts h2, .mk-trades h2 { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
@@ -1143,7 +1161,7 @@ a.wallet-who:hover { background: var(--s2); }
 .term-page { --pulse-h: 156px; }
 .pulse { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr); gap: 8px; }
 .pulse-card { display: flex; flex-direction: column; gap: 8px; height: var(--pulse-h); min-width: 0; padding: 10px 12px; background: var(--s1); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
-.pc-tag { display: flex; align-items: center; gap: 6px; min-height: 18px; font-size: 12px; font-weight: 500; color: var(--mut); flex: none; }
+.pc-tag { display: flex; align-items: center; gap: 6px; min-height: 20px; font-size: 13px; font-weight: 600; color: var(--tx2); flex: none; }
 .pulse-card.is-live .pc-tag { color: var(--up); }
 .pc-tag .live-dot, .pc-tag .idle-dot { width: 6px; height: 6px; flex: none; }
 .idle-dot { display: inline-block; border-radius: 50%; background: var(--s3); }
@@ -1299,16 +1317,18 @@ a.pc-main:hover .pc-id b { text-decoration: underline; }
 }
 .cp-tabs { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
 .cp-tabs .ptabs { flex: 1; min-width: 0; }
-.cp-filter { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; min-height: 28px; border-radius: var(--r-sm); border: 1px solid var(--line2); color: var(--mut); font-size: 13px; font-weight: 500; }
-.cp-filter svg { width: 13px; height: 13px; }
+.cp-filter { flex: none; position: relative; display: inline-grid; place-items: center; width: 28px; height: 28px; margin-left: 6px; border-radius: var(--r-xs); color: var(--mut); }
+.cp-filter::before { content: ""; position: absolute; left: -7px; top: 6px; bottom: 6px; width: 1px; background: var(--line2); }
+.cp-filter svg { width: 14px; height: 14px; }
 .cp-filter:hover { color: var(--tx); }
-.cp-filter.on { color: var(--tx); background: var(--s3); border-color: var(--mut); }
+.cp-filter.on { color: var(--tx); background: var(--s3); }
 .cp-name:has(.cp-socials) { display: flex; align-items: center; }
 .cp-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* one row that scrolls sideways (9 Dec: wrapped, "Graduating" and "Graduated" read like a section title); the
    Socials button sits outside the scroller, so it never covers a tab; the right edge fades when more tabs wait */
 .cp-tabs .cp-ptabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
-  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); padding-right: 18px; }
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); padding-right: 12px; gap: 0; }
+.cp-tabs .cp-ptabs button { padding: 4px 7px; }
 .cp-tabs .cp-ptabs::-webkit-scrollbar { display: none; }
 .cp-more { display: block; padding: 12px 8px 4px; text-align: center; font-size: 13px; font-weight: 600; }
 
@@ -1599,7 +1619,33 @@ a.fund-attr:hover .fund-ss { color: #fff; }
   .seg2 button { min-height: 36px; }
 }
 /* the token page's way to the Terminal: a secondary button above the trade box */
-.btn.term-link { display: block; margin: 0 0 12px; text-align: center; font-size: 13px; }
+.term-link { margin: 0 0 10px; font-size: 13px; }
+.term-link a { color: var(--link); font-weight: 500; }
 /* wallet names in the trading tables read as text; the blue is for the hover */
 .ctable .who-link.linkish { color: var(--tx); font-weight: 500; }
 .ctable .who-link.linkish:hover { color: var(--link); text-decoration: none; }
+
+/* the phone's Buy / Sell dock on the trading pages (Lucian + Neon, 18 Dec): fixed at the bottom over the page,
+   gone while the trade panel itself is on screen; the page keeps room under its last line so nothing hides behind it */
+.tdock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; gap: 8px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); background: rgba(0, 13, 26, .92); border-top: 1px solid var(--line); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); transition: transform var(--t-fast), opacity var(--t-fast); }
+.tdock .btn { flex: 1; min-height: 44px; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tdock .tdock-sell { flex: 0 0 34%; background: var(--dn-fill); color: #fff; }
+.tdock .tdock-sell:hover { filter: brightness(1.08); }
+.tdock.is-away { transform: translateY(110%); opacity: 0; pointer-events: none; }
+.tsplit:has(> .tdock) { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+@media (min-width: 1024px) { .tdock { display: none; } .tsplit:has(> .tdock) { padding-bottom: 0; } }
+@media (prefers-reduced-motion: reduce) { .tdock { transition: none; } }
+
+/* FeedState: loading skeletons and the compact "delayed" line (bits.tsx) */
+.feed-state { display: grid; gap: 6px; padding: 8px 0; }
+.feed-skel { display: block; height: 34px; border-radius: var(--r-sm); background: linear-gradient(90deg, var(--s1) 0%, var(--s2) 50%, var(--s1) 100%); background-size: 200% 100%; animation: skel 1.4s ease-in-out infinite; }
+@keyframes skel { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.feed-state.is-failed { min-height: 120px; place-content: center; justify-items: center; gap: 10px; text-align: center; border: 1px dashed var(--line2); border-radius: var(--r-md); margin: 8px 0; }
+.feed-state.is-failed p { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--tx2); }
+.feed-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); flex: none; }
+@media (prefers-reduced-motion: reduce) { .feed-skel { animation: none; } }
+/* phones with the bottom tab bar: the dock sits right above it */
+@media (max-width: 760px) {
+  .tdock { bottom: calc(58px + env(safe-area-inset-bottom)); padding-bottom: 8px; }
+  .tsplit:has(> .tdock) { padding-bottom: 72px; }
+}

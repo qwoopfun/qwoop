@@ -7,6 +7,7 @@ import { type CallItem, type CallTab, social } from '@/lib/social'
 import { useSession } from '@/lib/useSession'
 import { CallsFeedView, Composer, type ComposerProps, type FeedActions, type FeedItem, itemTime } from './CallsFeed'
 import { openWallet } from './Wallet'
+import { FeedState } from './bits'
 
 /** The first page refreshes this often while visible (the API caches each answer for a few seconds). */
 const REFRESH_MS = 15_000
@@ -203,13 +204,7 @@ export function LiveCalls({ launch: launchProp, ticker, theses, variant, onCalls
 
   const notice =
     calls === null ? (
-      failed ? (
-        <p className="empty" role="alert">
-          Can&apos;t reach the Qwoop API right now. Retrying…
-        </p>
-      ) : (
-        <p className="empty">Loading calls…</p>
-      )
+      failed ? <FeedState state="failed" what="calls" onRetry={() => void load()} /> : <FeedState state="loading" what="calls" rows={3} />
     ) : undefined
 
   return (

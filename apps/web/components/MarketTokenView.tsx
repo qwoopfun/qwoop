@@ -3,7 +3,7 @@
 import { type Candle, type IntervalName } from '@qwoop/market'
 import { useWallet, useWalletPreload } from '@/lib/wallet'
 import Link from 'next/link'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type MarketCandle, type MarketHolders, type MarketToken, type MarketTrade, NETWORK, api } from '@/lib/api'
 import { fmtAge, fmtAlgo, fmtCompact, fmtPct, fmtPrice, fmtUsd, fmtUsdCompact, shortAddress } from '@/lib/format'
 import { TERMINAL_FEE_BPS, bpsText, estimateBuy, estimateSell, explorer, fromBase, priceImpactBps, readTinymanFeeBps, routeText, toBase, tokenLabel, tokenWarnings, wholeTokens } from '@/lib/market'
@@ -23,11 +23,13 @@ import { PriceIn, UnitName, UnitSwitch, Worth } from './Usd'
 import { NotOfficial } from './NotOfficial'
 import { LimitOrderPanel } from './LimitOrders'
 import { ORDERS_ON } from '@/lib/orders'
+import { onDockSide } from '@/lib/tradeDock'
 import { type LimitDraftApi, draftLinePrice, useLimitDraft } from '@/lib/limitLine'
 import { LOCKER_ON } from '@/lib/locker'
 import { LocksPanel } from './LocksPanel'
 import { TokenLinks } from './TokenLinks'
 import { TradeLayout } from './TradeLayout'
+import { Icon, type IconName } from './Icon'
 import { type TapeTrade, TradeTape } from './TradeTape'
 import { PresetRow, TradeHead } from './SwapSettings'
 import { openWallet, useIsFalcon } from './Wallet'
@@ -213,6 +215,7 @@ export function MarketTokenView({ asset }: { asset: string }) {
         </div>
       )}
       <TradeLayout
+        dock={{ ticker: label, kind: 'trade' }}
         store="qwoop-split-terminal"
         chartLabel="Price chart"
         chart={
@@ -227,8 +230,12 @@ export function MarketTokenView({ asset }: { asset: string }) {
               <Link href={`/t/${t.assetId}`}>Launched on Qwoop: its curve, holders and theses are on its launch page →</Link>
             </p>
           )}
-          <section className="panel mk-facts">
-            <h2>Before you trade</h2>
+          {/* the asset's facts fold into one line; a clawback or freeze keeps them open (Neon, 18 Dec) */}
+          <details className="panel mk-facts" open={warnings.some((w) => w.code === 'clawback' || w.code === 'freeze') ? true : undefined}>
+            <summary>
+              <span>Asset facts</span>
+              <span className={warnings.length === 0 ? 'mk-facts-sum ok' : 'mk-facts-sum warn'}>{warnings.length === 0 ? 'No clawback, freeze or manager' : `${warnings.length} to know`}</span>
+            </summary>
             {warnings.length === 0 ? (
               <p>No clawback, no freeze, no manager: nobody can take this token out of your wallet, freeze it or change those rules.</p>
             ) : (
@@ -251,7 +258,7 @@ export function MarketTokenView({ asset }: { asset: string }) {
               ) : null}
               . They are not a verdict and not advice. <Link href="/risks">Risks</Link>
             </p>
-          </section>
+          </details>
           {/* token locks for any Algorand token (QwoopLocker takes any ASA; the panel warns on clawback and freeze) */}
           {LOCKER_ON && <LocksPanel asset={asset} ticker={t.unitName ?? ''} rev={String(rev)} />}
           </>
@@ -358,6 +365,8 @@ function TradesSection({ t, label, trades, now }: { t: MarketToken; label: strin
 
 /** Buy and sell on the token's Tinyman v2 pool: one signature, the Qwoop fee shown before it. */
 const HOLDER_LABEL = { pool: 'Tinyman pool', creator: 'Creator', reserve: 'Reserve' } as const
+/** A known wallet gets a drawn mark, not an empty square (Neon, 18 Dec). */
+const HOLDER_ICON = { pool: 'pool', creator: 'user', reserve: 'lock' } as const satisfies Record<keyof typeof HOLDER_LABEL, IconName>
 
 /** The biggest wallets, read from the chain on demand (the API keeps them 10 minutes). */
 function HoldersSection({ asset, label, price }: { asset: string; label: string; price: number | null }) {
@@ -384,8 +393,8 @@ function HoldersSection({ asset, label, price }: { asset: string; label: string;
       ) : (
         <>
           <p className="fine">
-            The 10 biggest wallets other than the pool and the reserve hold <b className={h.top10Bps >= 5_000 ? 'dn' : undefined}>{pct(h.top10Bps)}</b> of the supply{h.outsideReserve ? ' outside the reserve' : ''}.
-            {h.top10Bps >= 5_000 && ' A few wallets can move the price a lot.'}
+            <span title="The 10 biggest wallets other than the pool and the reserve">Top 10 wallets</span> hold <b className={h.top10Bps >= 5_000 ? 'dn' : undefined}>{pct(h.top10Bps)}</b> of the supply{h.outsideReserve ? ' outside the reserve' : ''}
+            {h.top10Bps >= 5_000 ? ': a few wallets can move the price a lot.' : '.'}
           </p>
           <div className="ctable-wrap" tabIndex={0} role="region" aria-label="Top holders">
             <table className="ctable plain">
@@ -414,7 +423,9 @@ function HoldersSection({ asset, label, price }: { asset: string; label: string;
                     <td>
                       {x.label ? (
                         <a className="linkish who-link" href={explorer(NETWORK, 'account', x.address)} target="_blank" rel="noopener noreferrer" title={x.address}>
-                          <span className="wdot wdot-none" aria-hidden />
+                          <span className="wdot wdot-known" aria-hidden>
+                            <Icon name={HOLDER_ICON[x.label]} size={13} />
+                          </span>
                           {HOLDER_LABEL[x.label]}
                         </a>
                       ) : (
@@ -542,6 +553,10 @@ function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: str
     if (s !== side) setAmount('')
     setSide(s)
   }
+  // the phone's Buy / Sell dock
+  const dockRef = useRef(switchSide)
+  dockRef.current = switchSide
+  useEffect(() => onDockSide((s) => dockRef.current(s)), [])
   const fee = tx.quote?.terminalFeeMicro
   const callAuthor = tx.quote?.callAuthor
   const callAuthorFee = tx.quote?.callAuthorMicro

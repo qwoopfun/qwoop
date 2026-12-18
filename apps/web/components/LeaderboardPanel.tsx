@@ -7,7 +7,7 @@ import { fmtAlgo } from '@/lib/format'
 import { hueOf } from '@/lib/live'
 import { type LeaderKind, type LeaderRow, type Period, social } from '@/lib/social'
 import { demoImage } from '@/lib/image'
-import { TokenImage, WalletDot } from './bits'
+import { FeedState, TokenImage, WalletDot } from './bits'
 import { Name } from './Name'
 
 export const PERIODS: { id: Period; label: string; long: string }[] = [
@@ -95,12 +95,8 @@ export function LeaderboardBody({ period, onPeriod, demo, hues }: Props) {
         </div>
       </div>
       {demo && <p className="demo-note">Demo leaderboard, computed from the simulated trades.</p>}
-      {rows === null && <p className="empty">Loading the leaderboard…</p>}
-      {rows === 'failed' && (
-        <p className="empty" role="alert">
-          Can&apos;t reach the Qwoop API right now. Retrying…
-        </p>
-      )}
+      {rows === null && <FeedState state="loading" what="the leaderboard" />}
+      {rows === 'failed' && <FeedState state="failed" what="leaderboard" />}
       {Array.isArray(rows) && rows.length === 0 && <p className="empty">{kind === 'traders' ? `Nobody traded in ${long}.` : `No creator earned fees in ${long}.`}</p>}
       {Array.isArray(rows) && rows.length > 0 && (
         <ol className="lead-list" aria-label={`${kind === 'traders' ? 'Traders by profit' : 'Creators by fees earned'}, ${long}`}>
@@ -135,11 +131,13 @@ export function LeaderboardBody({ period, onPeriod, demo, hues }: Props) {
           })}
         </ol>
       )}
-      <p className="fine lead-foot">
+      {/* the method in one hover or tap, not a paragraph under the list (Neon, 18 Dec) */}
+      <details className="fine lead-foot">
+        <summary>How this is counted</summary>
         {kind === 'traders'
           ? 'Profit over the period from indexed trades: sells minus buys, plus what is still held at the last indexed price (est.). Past results say nothing about the future.'
           : 'Creator fees earned by each creator’s launches over the period, from indexed trades and harvests.'}
-      </p>
+      </details>
     </div>
   )
 }

@@ -2,6 +2,7 @@
 
 import { CHART_MIN, DESK, GRIP, SIDE_DEFAULT, SIDE_MAX, SIDE_MIN, STEP, STEP_BIG, type SplitSizes, TABS_ONLY, clamp, clampBottom, readSizes } from '@/lib/tradeLayout'
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { type DockSide, askSide } from '@/lib/tradeDock'
 
 interface Props {
   /** localStorage key for the sizes (one per kind of page). */
@@ -13,6 +14,8 @@ interface Props {
   readonly bottom: ReactNode
   /** Extra class on the bottom panel (the Terminal's has no calls column). */
   readonly bottomClass?: string
+  /** The phone's sticky dock: Buy and Sell, or a single Deposit during the Window. Left out, no dock. */
+  readonly dock?: { readonly ticker: string; readonly kind: 'trade' | 'deposit' }
 }
 
 /**
@@ -21,8 +24,11 @@ interface Props {
  * and use the arrow keys) to resize; double-click it to go back to the default. The sizes stay in this browser.
  * Below 1024 px the panels stack and the handles are gone.
  */
-export function TradeLayout({ store, chart, chartLabel, side, sideLabel, bottom, bottomClass }: Props) {
+export function TradeLayout({ store, chart, chartLabel, side, sideLabel, bottom, bottomClass, dock }: Props) {
   const root = useRef<HTMLDivElement>(null)
+  const aside = useRef<HTMLElement>(null)
+  // the dock hides while the trade panel itself is on screen: it would only cover the panel's own button
+  const [panelSeen, setPanelSeen] = useState(false)
   const col = useRef<HTMLDivElement>(null)
   const [sizes, setSizes] = useState<SplitSizes>({ side: null, bottom: null })
   const [colH, setColH] = useState(0)
@@ -55,6 +61,24 @@ export function TradeLayout({ store, chart, chartLabel, side, sideLabel, bottom,
       ro?.disconnect()
     }
   }, [])
+
+  useEffect(() => {
+    const el = aside.current
+    if (!dock || !el || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(([e]) => setPanelSeen(e?.isIntersecting === true), { rootMargin: '0px 0px -72px 0px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [dock])
+
+  // a dock button: the panel switches side, the page scrolls to it and the amount field takes the focus
+  const toPanel = (s: DockSide) => {
+    askSide(s)
+    const el = aside.current
+    if (!el) return
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    el.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' })
+    window.setTimeout(() => el.querySelector<HTMLInputElement>('.pay input')?.focus({ preventScroll: true }), still ? 0 : 450)
+  }
 
   const save = useCallback(
     (next: SplitSizes) => {
@@ -161,9 +185,27 @@ export function TradeLayout({ store, chart, chartLabel, side, sideLabel, bottom,
         onKeyDown={key('v')}
         onDoubleClick={reset('v')}
       />
-      <aside className="tside" aria-label={sideLabel}>
+      <aside ref={aside} className="tside" aria-label={sideLabel}>
         {side}
       </aside>
+      {dock && !desk && (
+        <div className={`tdock${panelSeen ? ' is-away' : ''}`} aria-hidden={panelSeen ? true : undefined}>
+          {dock.kind === 'deposit' ? (
+            <button type="button" className="btn btn-brand" tabIndex={panelSeen ? -1 : undefined} onClick={() => toPanel('buy')}>
+              Deposit in the Window
+            </button>
+          ) : (
+            <>
+              <button type="button" className="btn btn-brand" tabIndex={panelSeen ? -1 : undefined} onClick={() => toPanel('buy')}>
+                Buy {dock.ticker}
+              </button>
+              <button type="button" className="btn tdock-sell" tabIndex={panelSeen ? -1 : undefined} onClick={() => toPanel('sell')}>
+                Sell
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </div>
   )
 }

@@ -155,7 +155,7 @@ export function TokenTabs({ ticker, now, trades, holders, holderCount, price, tr
                       <span className="hnote-age mut tnum">{fmtAge(now - note.time)}</span>
                     </button>
                   ) : (
-                    <span className="mut hnote-none">no call</span>
+                    <span className="mut hnote-none" aria-label="No call">—</span>
                   )}
                 </div>
               )

@@ -1,5 +1,6 @@
 'use client'
 
+import { FeedState } from './bits'
 import { cidOfUrl, cleanLabel, reservedMatch } from '@qwoop/market'
 import * as C from '@qwoop/curve'
 import Link from 'next/link'
@@ -315,9 +316,9 @@ function TapeCard({ rows, fresh, now, demo }: { rows: RecentTrade[] | null | 'fa
         </Link>
       </header>
       {rows === null ? (
-        <p className="pc-empty">Reading the latest trades…</p>
+        <FeedState state="loading" what="the latest trades" rows={5} />
       ) : rows === 'failed' ? (
-        <p className="pc-empty">Can&apos;t read the latest trades right now. Retrying by itself.</p>
+        <FeedState state="failed" what="trades" />
       ) : rows.length === 0 ? (
         <p className="pc-empty">{demo ? 'Trades show up here once the app runs on chain.' : 'No trades yet. The next one shows up here within seconds.'}</p>
       ) : (

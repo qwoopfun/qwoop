@@ -18,6 +18,7 @@ import { PeraBadge } from './PeraBadge'
 import { QwoopBadge } from './QwoopBadge'
 import { TokenLinks } from './TokenLinks'
 import { TradeLayout } from './TradeLayout'
+import { cleanLabel } from '@qwoop/market'
 import { type TapeTrade, TradeTape } from './TradeTape'
 import { UsdCompact } from './Usd'
 
@@ -212,6 +213,7 @@ export function TokenPageView({ t, now, demo, panel, theses, graduating, calls, 
       {demo && <DemoNote />}
 
       <TradeLayout
+        dock={{ ticker: cleanLabel(t.ticker), kind: t.stage === 'window' ? 'deposit' : 'trade' }}
         store="qwoop-split-token"
         chartLabel={t.stage === 'window' ? 'The Window' : 'Price chart'}
         chart={

@@ -210,7 +210,10 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
     if (empty || !plot.current) return
     let gone = false
     let cleanup = () => {}
-    void import('lightweight-charts').then(({ createChart, CandlestickSeries, AreaSeries, HistogramSeries, CrosshairMode, ColorType, LineStyle }) => {
+    // the canvas measures its labels once per font: made before Geist has loaded, it measured the fallback font and
+    // the last-price label came out narrower than the axis ticks it covers (Neon, 18 Dec). So wait for the fonts first.
+    const fontsReady: Promise<unknown> = typeof document !== 'undefined' && document.fonts ? Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))]) : Promise.resolve()
+    void Promise.all([import('lightweight-charts'), fontsReady]).then(([{ createChart, CandlestickSeries, AreaSeries, HistogramSeries, CrosshairMode, ColorType, LineStyle }]) => {
       const el = plot.current
       if (gone || !el) return
       lineStyles.current = { dashed: LineStyle.Dashed, dotted: LineStyle.Dotted }
@@ -223,7 +226,8 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
         autoSize: true,
         layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: mut, fontFamily: getComputedStyle(document.body).fontFamily, fontSize: 12, attributionLogo: true },
         grid: { vertLines: { visible: false }, horzLines: { color: line } },
-        rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.1, bottom: 0.24 } },
+        // the axis ticks a step dimmer than the last-price label, so the label reads first where they meet
+        rightPriceScale: { borderVisible: false, entireTextOnly: true, minimumWidth: 64, textColor: cssVar('--dim', '#7a91ab'), scaleMargins: { top: 0.1, bottom: 0.24 } },
         timeScale: {
           borderVisible: false,
           timeVisible: true,

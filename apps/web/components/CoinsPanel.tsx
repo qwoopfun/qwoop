@@ -6,13 +6,15 @@ import { api, roundOf } from '@/lib/api'
 import { type CoinRow, TABS, TAB_SOURCE, type Tab, liveCoinRow, tabRows } from '@/lib/coins'
 import { fmtAge, fmtPct, fmtPrice } from '@/lib/format'
 import { Label, NotOfficial, OfficialQwoop } from './NotOfficial'
-import { Icon, ScoreBadge, TokenImage } from './bits'
+import { FeedState, Icon, ScoreBadge, TokenImage } from './bits'
 import { anchors } from './TokenLinks'
 import { Upcoming } from './Upcoming'
 import { UsdCompact } from './Usd'
 
 /** The /coins table's tabs, without "Last trade" (the panel is narrow); the rows and their order come from lib/coins. */
 const PANEL_TABS = (Object.keys(TABS) as Tab[]).filter((t) => t !== 'lasttrade')
+/** Shorter names where the panel is narrow (Neon, 18 Dec: "Graduatin" was cut at the edge); /coins keeps the long ones. */
+const PANEL_LABEL: Partial<Record<Tab, string>> = { graduating: 'Near grad' }
 const SOCIALS_KEY = 'qwoop:coins:socials'
 const HOME_ROWS = 20
 const MIN_TRENDING = 5
@@ -193,15 +195,15 @@ export function CoinsBody({ demo, now: demoNow }: { demo?: readonly CoinRow[] | 
         {/* the tabs scroll sideways; the Socials button stays outside the scroller, so it never covers one */}
         <div className="ptabs cp-ptabs" role="group" aria-label="Sort coins">
           {PANEL_TABS.map((t) => (
-            <button key={t} type="button" className={t === tab ? 'on' : ''} aria-pressed={t === tab} onClick={() => setTab(t)}>
-              {TABS[t]}
+            <button key={t} type="button" className={t === tab ? 'on' : ''} aria-pressed={t === tab} onClick={() => setTab(t)} title={PANEL_LABEL[t] ? TABS[t] : undefined}>
+              {PANEL_LABEL[t] ?? TABS[t]}
             </button>
           ))}
         </div>
         {!demo && (
-          <button type="button" className={`cp-filter${socials ? ' on' : ''}`} aria-pressed={socials} onClick={toggleSocials} title="Only coins with a website or socials">
+          // an icon toggle behind a hairline divider: the word took the room the tabs need
+          <button type="button" className={`cp-filter${socials ? ' on' : ''}`} aria-pressed={socials} aria-label="Only coins with a website or socials" onClick={toggleSocials} title="Only coins with a website or socials">
             <Icon name="globe" />
-            Socials
           </button>
         )}
       </div>
@@ -212,11 +214,7 @@ export function CoinsBody({ demo, now: demoNow }: { demo?: readonly CoinRow[] | 
         </label>
       )}
       {demo && <p className="demo-note">Demo coins, simulated on the real curve.</p>}
-      {rows === null && (
-        <p className="empty" role={failed ? 'alert' : undefined}>
-          {failed ? "Can't reach the Qwoop API right now. Retrying…" : 'Loading coins…'}
-        </p>
-      )}
+      {rows === null && (failed ? <FeedState state="failed" what="coins" /> : <FeedState state="loading" what="coins" rows={6} />)}
       {rows !== null && shown.length === 0 && (
         <p className="empty">{q !== '' ? `No coin matches “${q}”.` : socials ? 'No coin in this tab has a website or socials yet.' : tab === 'window' ? 'No coin is in its Window right now.' : tab === 'graduated' ? 'No coin has graduated yet.' : 'No coins yet. Be the first to launch one.'}</p>
       )}

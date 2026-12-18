@@ -167,10 +167,19 @@ export function DemoNote() {
   return <p className="demo-note">Demo data, simulated on the real curve. Nothing here is on chain yet.</p>
 }
 
+/**
+ * The badge's colour, from the score alone, one set of bands everywhere (Neon, 18 Dec: a 90 in amber read as danger):
+ * 85 and up sky, 50 to 84 amber, under 50 red. Each signal keeps its own level in the breakdown.
+ */
+export function scoreTone(score: number): 'ok' | 'caution' | 'warning' {
+  return score >= 85 ? 'ok' : score >= 50 ? 'caution' : 'warning'
+}
+
 /** Score badge: the number is a count of signals over their thresholds, never a verdict. */
 export function ScoreBadge({ score, level }: { score: number; level: TokenView['safety']['level'] }) {
+  const tone = scoreTone(score)
   return (
-    <span className={`score score-${level}`} title="Safety score: 100 minus 10 per caution and 25 per warning" aria-label={`Safety score ${score} of 100, ${level}`}>
+    <span className={`score score-${tone}`} data-level={level} title="Safety score: 100 minus 10 per caution and 25 per warning. Open the token for each signal." aria-label={`Safety score ${score} of 100`}>
       {score}
     </span>
   )
@@ -230,5 +239,35 @@ export function SafetyCard({ safety, stage }: { safety: TokenView['safety']; sta
         {safety.signals.some((s) => s.code === 'bundle') ? '' : ' Bundled wallets are not checked yet.'}
       </p>
     </section>
+  )
+}
+
+/**
+ * One compact state for a feed that has no rows to show (Neon, 18 Dec): fixed-height skeleton lines while it loads,
+ * a short line with a status dot when the API cannot be reached, so a panel never collapses into raw text and black.
+ */
+export function FeedState({ state, what, rows = 4, onRetry }: { state: 'loading' | 'failed'; what: string; rows?: number; onRetry?: () => void }) {
+  if (state === 'loading') {
+    return (
+      <div className="feed-state is-loading" role="status" aria-label={`Loading ${what}`}>
+        {Array.from({ length: rows }, (_, i) => (
+          <span key={i} className="feed-skel" />
+        ))}
+      </div>
+    )
+  }
+  return (
+    <div className="feed-state is-failed" role="alert">
+      <p>
+        <span className="feed-dot" aria-hidden />
+        {what[0]?.toUpperCase()}
+        {what.slice(1)} delayed · reconnecting
+      </p>
+      {onRetry && (
+        <button type="button" className="btn btn-sm btn-soft" onClick={onRetry}>
+          Retry
+        </button>
+      )}
+    </div>
   )
 }

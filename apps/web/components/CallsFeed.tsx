@@ -447,11 +447,11 @@ export function Composer({ gate, coins, fixedCoin, onConnect, onSignIn, signingI
           {count}/{CALL_MAX}
         </span>
         {gate === 'connect' ? (
-          <button type="button" className="btn btn-brand btn-sm" onClick={onConnect}>
+          <button type="button" className="btn btn-soft btn-sm" onClick={onConnect}>
             Connect a wallet
           </button>
         ) : gate === 'sign-in' ? (
-          <button type="button" className="btn btn-brand btn-sm" onClick={onSignIn} disabled={signingIn}>
+          <button type="button" className="btn btn-soft btn-sm" onClick={onSignIn} disabled={signingIn}>
             {signingIn ? 'Confirm in your wallet…' : 'Sign in to post'}
           </button>
         ) : (
