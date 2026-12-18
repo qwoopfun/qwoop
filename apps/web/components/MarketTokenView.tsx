@@ -3,7 +3,6 @@
 import { type Candle, type IntervalName } from '@qwoop/market'
 import { useWallet, useWalletPreload } from '@/lib/wallet'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { type MarketCandle, type MarketHolders, type MarketToken, type MarketTrade, NETWORK, api } from '@/lib/api'
 import { fmtAge, fmtAlgo, fmtCompact, fmtPct, fmtPrice, fmtUsd, fmtUsdCompact, shortAddress } from '@/lib/format'
@@ -37,7 +36,6 @@ const toCandle = (c: MarketCandle): Candle => ({ time: c.t, open: Number(c.o), h
 
 /** The Terminal's page for one token launched anywhere on Algorand: chart, trades, the facts, buy and sell. */
 export function MarketTokenView({ asset }: { asset: string }) {
-  const router = useRouter()
   const [t, setT] = useState<MarketToken | null>(null)
   const [missing, setMissing] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -66,8 +64,8 @@ export function MarketTokenView({ asset }: { asset: string }) {
           setFailed(true)
           return
         }
-        // a Qwoop launch has its own page, with the Window, the curve and the holders
-        if (d.token.qwoop) return router.replace(`/t/${asset}`)
+        // a Qwoop launch keeps this page too: it is where limit orders and the full chart live once the token has
+        // a pool (its own page, /t/<asset>, links here and is linked back below the trade panel)
         setT(d.token)
         setUsd(d.algoUsd ?? null)
         setAlarm(d.alarm === true)
@@ -88,7 +86,7 @@ export function MarketTokenView({ asset }: { asset: string }) {
       clearInterval(id)
       document.removeEventListener('visibilitychange', load)
     }
-  }, [asset, router, rev])
+  }, [asset, rev])
 
   // the shown interval refreshes with the trades (every 10 s); the other intervals load once in the background,
   // so switching between them is instant
@@ -216,6 +214,11 @@ export function MarketTokenView({ asset }: { asset: string }) {
 
         <div className="tside">
           {limitsHere ? <TradeModes t={t} buyHeld={buyHeld} onDone={() => setRev((n) => n + 1)} limit={limit} /> : <MarketTradePanel t={t} buyHeld={buyHeld} onDone={() => setRev((n) => n + 1)} />}
+          {t.qwoop && (
+            <p className="fine">
+              <Link href={`/t/${t.assetId}`}>Launched on Qwoop: its curve, holders and theses are on its launch page →</Link>
+            </p>
+          )}
           <section className="panel mk-facts">
             <h2>Before you trade</h2>
             {warnings.length === 0 ? (
