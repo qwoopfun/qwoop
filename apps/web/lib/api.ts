@@ -489,6 +489,41 @@ export const api = {
   ticker: (ticker: string, signal?: AbortSignal) => call<{ ticker: string; launches: TickerLaunch[] }>(`/v1/tickers/${encodeURIComponent(ticker)}`, signal ? { ...fresh, signal } : fresh),
   build: (method: string, body: Record<string, unknown>) => call<TxQuote>(`/v1/tx/${method}`, { method: 'POST', body: JSON.stringify(body), credentials: 'include' }),
   submit: (quoteId: string, signed: string[]) => call<TxResult>('/v1/tx/submit', { method: 'POST', body: JSON.stringify({ quoteId, signed }), credentials: 'include' }),
+  /** Funding from other chains through SideShift (apps/api/src/routes/fund.ts). */
+  fundOptions: () => call<FundOptions>('/v1/fund/options', fresh),
+  fundPair: (from: string, to: FundTo, signal?: AbortSignal) => call<FundPair>(`/v1/fund/pair?from=${encodeURIComponent(from)}&to=${to}`, signal ? { ...fresh, signal } : fresh),
+  fundShift: (body: { from: string; to: FundTo; settleAddress: string; refundAddress: string }) => call<FundShift>('/v1/fund/shifts', { method: 'POST', body: JSON.stringify(body) }),
+  fundShiftStatus: (id: string) => call<FundShift>(`/v1/fund/shifts/${encodeURIComponent(id)}`, fresh),
+}
+
+export type FundTo = 'algo' | 'usdc'
+export interface FundOptions {
+  enabled: boolean
+  permitted: boolean
+  deposits: { key: string; coin: string; network: string; label: string }[]
+}
+export interface FundPair {
+  min: string
+  max: string
+  rate: string
+}
+export interface FundShift {
+  id: string
+  status: string
+  depositCoin: string
+  depositNetwork: string
+  depositAddress: string | null
+  depositMemo: string | null
+  depositMin: string | null
+  depositMax: string | null
+  depositAmount: string | null
+  settleCoin: string
+  settleAddress: string
+  settleAmount: string | null
+  settleHash: string | null
+  refundAddress: string | null
+  expiresAt: string
+  averageShiftSeconds: string | null
 }
 
 /** The WebSocket URL of the API. */

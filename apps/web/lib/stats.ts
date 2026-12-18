@@ -48,6 +48,30 @@ export interface Totals {
   cashbackPosted: Micro
   windowDeposits: Micro
   windowDepositors: number
+  /** How the actions made through Qwoop were signed (absent from an API before 18 Dec). */
+  postQuantum?: PostQuantum
+}
+
+/** One kind of signature's share of the actions made through Qwoop. */
+export interface SignedShare {
+  actions: number
+  volume: Micro
+  wallets: number
+  /** Of those, the swaps built by the Qwoop Terminal. */
+  terminalActions: number
+  terminalVolume: Micro
+}
+
+/**
+ * Curve buys and sells, Window deposits and the Terminal's swaps, split by the signature of each
+ * one's own transaction: Falcon-1024 (pqsig), Ed25519, or other (multisig, logicsig, not seen).
+ */
+export interface PostQuantum {
+  falcon: SignedShare
+  ed25519: SignedShare
+  other: SignedShare
+  /** Distinct wallets with at least one signed action. */
+  wallets: number
 }
 
 export interface Series {
@@ -67,7 +91,8 @@ export interface ChainFacts {
   factories: { appId: string; address: string; algo: Micro; minBalance: Micro; online: boolean; stake: Micro; incentiveEligible: boolean; voteLastValid: string | null }[]
   factoriesTotal: Micro
   buyback: { appId: string; address: string; algo: Micro }
-  treasury: { address: string; algo: Micro } | null
+  /** `signed`: its latest indexed swap and its signature (absent from an older API, null with none). */
+  treasury: { address: string; algo: Micro; signed?: { signer: string; txid: string; at: string } | null } | null
   /** `algo` is every rewards app together; `apps` (absent on an older API) holds each. */
   rewards: { appId: string; address: string; algo: Micro; apps?: { appId: string; address: string; algo: Micro }[] } | null
 }
@@ -220,6 +245,20 @@ export function changeWords(cur: number, prev: number | null, label: string | nu
   // a fall that rounds to -100% while something is left
   if (cur > 0 && p <= -99.5) return { text: `under 1% of ${label}`, tone: 'dn' }
   return { text: `${fmtPct(p)} vs ${label}`, tone: p > 0 ? 'up' : 'dn' }
+}
+
+// ------------------------------------------------------------------ post-quantum
+
+/** Falcon-1024's share of the actions, their ALGO and the wallets, in basis points (null with nothing to share). */
+export function falconShare(pq: PostQuantum): { actionsBps: number | null; volumeBps: number | null; walletsBps: number | null } {
+  const actions = pq.falcon.actions + pq.ed25519.actions + pq.other.actions
+  const volume = BigInt(pq.falcon.volume) + BigInt(pq.ed25519.volume) + BigInt(pq.other.volume)
+  const bps = (part: number, whole: number) => (whole > 0 ? Math.round((part * 10_000) / whole) : null)
+  return {
+    actionsBps: bps(pq.falcon.actions, actions),
+    volumeBps: volume > 0n ? Number((BigInt(pq.falcon.volume) * 10_000n + volume / 2n) / volume) : null,
+    walletsBps: bps(pq.falcon.wallets, pq.wallets),
+  }
 }
 
 // ------------------------------------------------------------------ dates

@@ -86,13 +86,18 @@ export default function VestigePage() {
         <li>
           <b>A watchlist</b> on the Market, saved to your wallet&apos;s sign-in, for up to 200 tokens.
         </li>
+        <li>
+          <b>Limit orders</b> on the Terminal: set a price, or drag the line on the chart, and the order waits in an immutable contract until the pool pays it. 1% only on the fill; cancel any time.
+        </li>
+        <li>
+          <b>Token locks</b> in the <Link href="/vote">Qwoop Locker</Link>: lock tokens for a set time and they come back when the lock ends.
+        </li>
       </ul>
-      <p className="vg-soon">Coming later: limit orders and token locks. They are not live yet; this page will say so when they are.</p>
 
       <h2>What works differently</h2>
       <ul>
         <li>
-          <b>One pool per swap.</b> A swap goes straight to the token&apos;s own pool, with no routing across several pools or exchanges. On a large trade, a router can sometimes find a better price.
+          <b>Two exchanges, no aggregator.</b> When a token has an ALGO pool on both Tinyman and Pact, a large swap can be split between them. Qwoop does not route through other exchanges or aggregators.
         </li>
         <li>
           <b>Fees.</b> You pay the pool&apos;s fee (0.3% on Tinyman) and a 1% Qwoop fee, both shown before you sign. We pay the network fee on most trades.

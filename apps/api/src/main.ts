@@ -6,6 +6,7 @@ import { buildApp } from './app.js'
 import { factoryKind } from './factories.js'
 import { parsePause } from './pause.js'
 import { housekeeping } from './housekeeping.js'
+import { SideShift } from './sideshift.js'
 import { Sponsor, sponsorAccountFromSecret } from './sponsor.js'
 import lockerSpec from '@qwoop/contracts/artifacts/qwoop_locker/QwoopLocker.arc56.json' with { type: 'json' }
 import ordersSpec from '@qwoop/contracts/artifacts/qwoop_orders/QwoopOrders.arc56.json' with { type: 'json' }
@@ -146,11 +147,17 @@ const sponsor =
     ? new Sponsor(db, algorand, sponsorAccountFromSecret(sk), { dailyBudgetMicro: BigInt(Math.round(Number(env('QWOOP_SPONSOR_DAILY_ALGO', '10')) * 1e6)) })
     : undefined
 
+// SideShift for /v1/fund: both values only from the environment (Railway), never in the repo
+const sideshiftId = process.env.SIDESHIFT_AFFILIATE_ID?.trim() ?? ''
+const sideshiftKey = process.env.SIDESHIFT_PRIVATE_KEY?.trim() ?? ''
+const sideshift = sideshiftId !== '' && sideshiftKey !== '' ? new SideShift({ affiliateId: sideshiftId, secret: sideshiftKey }) : undefined
+
 const app = await buildApp({
   db,
   algorand,
   logger: true,
   ...(sponsor ? { sponsor } : {}),
+  ...(sideshift ? { sideshift } : {}),
   config: {
     origins: env('QWOOP_ORIGINS').split(',').map((s) => s.trim()).filter(Boolean),
     domain: env('QWOOP_DOMAIN'),

@@ -1324,3 +1324,20 @@ a.ntb:hover { border-color: var(--up); }
 @media (max-width: 640px) { .vg-table tbody th { white-space: normal; } }
 .cp-search { width: 100%; margin: 8px 0 4px; height: 34px; }
 .cp-search input { width: 100%; }
+/* ---- /fund: funding from other chains through SideShift */
+.fund-form { display: grid; gap: 8px; margin-top: 22px; max-width: 560px; }
+.fund-form label, .fund-form legend { font-weight: 800; margin-top: 8px; }
+.fund-form select, .fund-form input:not([type="radio"]) { height: 42px; background: var(--bg); color: var(--tx); border: 1px solid var(--line2); border-radius: 14px; padding: 0 12px; font: inherit; font-size: 14px; font-weight: 700; width: 100%; }
+.fund-form select:focus, .fund-form input:focus { outline: none; border-color: var(--brand); }
+.fund-to { border: 0; padding: 0; margin: 0; display: flex; gap: 18px; flex-wrap: wrap; }
+.fund-to legend { width: 100%; margin-bottom: 6px; }
+.fund-to label { font-weight: 700; margin: 0; display: flex; gap: 6px; align-items: center; }
+.fund-form .btn { margin-top: 10px; justify-self: start; }
+.doc .fund-rate, .doc .fund-note { color: var(--mut); margin: 4px 0 0; }
+.fund-box { margin-top: 22px; border: 1px solid var(--line2); border-radius: 18px; padding: 16px 18px; max-width: 620px; }
+.doc .fund-status { margin-top: 0; font-size: 17px; }
+.fund-addr { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.fund-addr code { overflow-wrap: anywhere; font-size: 14px; }
+.doc .fund-warn { color: var(--warn); font-weight: 700; }
+.doc .fund-fine { color: var(--mut); font-size: 13px; }
+.fund-short { overflow-wrap: anywhere; }

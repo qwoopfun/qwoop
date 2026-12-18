@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify'
 import { makeMemo } from '../cache.js'
-import { type ChainFacts, buildStats, bucketLists, chainFacts, firstActivity, type StatsBody } from '../stats.js'
+import { type ChainFacts, buildStats, bucketLists, chainFacts, firstActivity, lastSigned, type StatsBody } from '../stats.js'
 import { bucketQuery, resolvePeriod, statsQuery } from '../stats-period.js'
 import { cache } from './public.js'
 import { concurrencyLimit } from './tx.js'
@@ -22,7 +22,7 @@ const CHAIN_TTL_MS = 5 * 60_000
 /**
  * GET /v1/stats?period=week|month|quarter|year|ytd|all&compare=previous|yoy|none (or from/to as
  * YYYY-MM-DD): totals for the period and its comparison, the series by bucket, and the live chain
- * facts (balances, not affected by the period).
+ * facts (balances, not affected by the period; the treasury with how its latest swap was signed).
  * GET /v1/stats/bucket?from=<iso>&to=<iso>[&list=launches|graduations|trades][&limit&offset]: the
  * launches, graduations and largest trades behind one bucket.
  * How every number is computed: src/stats.ts.
@@ -35,7 +35,10 @@ export const statsRoutes: FastifyPluginAsync = async (app) => {
   let chain: { at: number; facts: Promise<ChainFacts> } | null = null
   const liveFacts = (): Promise<ChainFacts | null> => {
     if (chain === null || Date.now() - chain.at > CHAIN_TTL_MS) {
-      const facts = chainFacts(algorand.client.algod, apps)
+      // the treasury's latest swap says how it signs (a Falcon-1024 account): one indexed read per refresh
+      const facts = chainFacts(algorand.client.algod, apps).then(async (f) =>
+        f.treasury ? { ...f, treasury: { ...f.treasury, signed: await lastSigned(db, f.treasury.address).catch(() => null) } } : f,
+      )
       chain = { at: Date.now(), facts }
       // a failed read is not kept: the next request tries again
       facts.catch(() => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type StatsResponse, type Totals, bucketLabel, changeWords, changedCount, chartCsv, chartRows, chartTitle, drillRange, microText, parseStatsQuery, statsHref, toCsv } from '../lib/stats'
+import { type StatsResponse, type Totals, bucketLabel, changeWords, changedCount, chartCsv, chartRows, chartTitle, drillRange, falconShare, microText, parseStatsQuery, statsHref, toCsv } from '../lib/stats'
 
 const q = (s: string) => {
   const p = new URLSearchParams(s)
@@ -96,5 +96,17 @@ describe('the files and labels', () => {
     expect(bucketLabel({ start: '2026-12-01T00:00:00.000Z', end: '2027-01-01T00:00:00.000Z' }, 'month')).toBe('December 2026')
     expect(bucketLabel({ start: '2026-11-15T00:00:00.000Z', end: '2026-12-01T00:00:00.000Z' }, 'month')).toBe('Nov 15 – Nov 30, 2026')
     expect(drillRange('2026-01-01T00:00:00.000Z', '2028-01-01T00:00:00.000Z')).toEqual({ from: '2026-11-27T00:00:00.000Z', to: '2028-01-01T00:00:00.000Z' })
+  })
+})
+
+describe('falconShare', () => {
+  const share = (actions: number, volume: string, wallets: number) => ({ actions, volume, wallets, terminalActions: 0, terminalVolume: '0' })
+  it("gives Falcon-1024's share of the actions, the ALGO and the wallets, other signatures included in the whole", () => {
+    const pq = { falcon: share(391, '288129714913', 29), ed25519: share(3_130, '2304152046140', 434), other: share(18, '208285009', 4), wallets: 467 }
+    expect(falconShare(pq)).toEqual({ actionsBps: 1_105, volumeBps: 1_111, walletsBps: 621 })
+  })
+  it('has no share when nothing was signed', () => {
+    const pq = { falcon: share(0, '0', 0), ed25519: share(0, '0', 0), other: share(0, '0', 0), wallets: 0 }
+    expect(falconShare(pq)).toEqual({ actionsBps: null, volumeBps: null, walletsBps: null })
   })
 })

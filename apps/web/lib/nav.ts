@@ -6,7 +6,7 @@ export function activeEntry(pathname: string, hash: string): NavKey | null {
   if (pathname === '/') return hash === '#leaderboard' ? 'leaderboard' : 'home'
   const under = (p: string) => pathname === p || pathname.startsWith(`${p}/`)
   if (under('/coins')) return 'coins'
-  if (under('/market') || under('/m') || under('/vestige')) return 'market'
+  if (under('/market') || under('/m') || under('/vestige') || under('/fund')) return 'market'
   if (under('/stats')) return 'stats'
   if (under('/burn')) return 'burn'
   if (under('/launch')) return 'launch'

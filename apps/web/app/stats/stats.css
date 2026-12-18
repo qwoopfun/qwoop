@@ -34,6 +34,13 @@
 .st-w-link { margin-top: auto; padding-top: 6px; font-size: 13px; font-weight: 800; color: var(--sky); text-align: left; align-self: flex-start; }
 .st-w-link:hover { text-decoration: underline; }
 
+/* post-quantum: how the period's actions were signed */
+.st-pq { display: grid; gap: 12px; margin-bottom: 28px; }
+.st-pq .st-facts { margin-bottom: 0; }
+.st-pq-tag { font-size: 12px; font-weight: 800; color: var(--sky); background: var(--s2); border: 1px solid var(--line2); border-radius: 99px; padding: 3px 10px; }
+.st-pq .fine a { color: var(--sky); font-weight: 700; }
+.st-pq .fine a:hover { text-decoration: underline; }
+
 /* chart cards */
 .st-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 28px; }
 .st-card { position: relative; background: var(--s1); border: 1px solid var(--line2); border-radius: 20px; padding: 16px 16px 12px; min-width: 0; }
@@ -157,7 +164,7 @@
   .st-head { display: none; }
   .st-widgets, .st-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
   .st-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .st-w, .st-card, .st-verify div, .st-table-wrap { break-inside: avoid; }
+  .st-w, .st-card, .st-verify div, .st-table-wrap, .st-pq { break-inside: avoid; }
   .st-w-v { font-size: 18px; }
   .st-legend button { pointer-events: none; }
   .st-stale { opacity: 1; }

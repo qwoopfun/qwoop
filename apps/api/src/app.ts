@@ -36,6 +36,8 @@ import { supplyRoutes } from './routes/supply.js'
 import { vestigeRoutes } from './routes/vestige.js'
 import { RewardsService, RewardsSet } from './rewards.js'
 import { txRoutes } from './routes/tx.js'
+import { fundRoutes } from './routes/fund.js'
+import type { SideShift } from './sideshift.js'
 import type { FactoryVersions } from './factories.js'
 import { locksRoutes } from './routes/locks.js'
 import { ordersRoutes } from './routes/orders.js'
@@ -174,6 +176,8 @@ export interface ApiDeps {
   rewards?: RewardsSet
   /** Live events; created here unless a test passes its own. */
   hub?: LiveHub
+  /** SideShift, for /v1/fund (funding from other chains); undefined: the routes answer fund_off. */
+  sideshift?: SideShift
   logger?: boolean
   /** Where the log goes when logger is on (default stdout); for tests. */
   logStream?: { write(line: string): void }
@@ -306,6 +310,7 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   await app.register(txRoutes, { prefix: '/v1/tx' })
   await app.register(locksRoutes, { prefix: '/v1' })
   await app.register(ordersRoutes, { prefix: '/v1' })
+  await app.register(fundRoutes(deps.sideshift), { prefix: '/v1' })
   await app.register(rewardsRoutes(deps.rewards), { prefix: '/v1' })
   await app.register(namesRoutes(deps.names ?? new NameService(deps.config.nfdApi)), { prefix: '/v1' })
   await app.register(

@@ -54,7 +54,39 @@ export interface Totals {
   cashbackPosted: bigint
   windowDeposits: bigint
   windowDepositors: number
+  postQuantum: PostQuantum
 }
+
+/** One kind of signature's share: the signed actions, their ALGO and the distinct wallets that signed them. */
+export interface SignedShare {
+  actions: number
+  volume: bigint
+  wallets: number
+  /** Of those, the swaps built by the Qwoop Terminal (any token) and their ALGO. */
+  terminalActions: number
+  terminalVolume: bigint
+}
+
+/**
+ * How the actions made through Qwoop were signed (migrations 0011, 0012): buys and sells on a
+ * bonding curve, Window deposits, and swaps built by the Qwoop Terminal (note prefix qwoop/, any
+ * token). Each one is the user's own signed transaction, so its signature says the account type:
+ *   falcon   a Falcon-1024 signature (pqsig), native or inside a logicsig: a post-quantum account
+ *   ed25519  an ordinary Ed25519 account
+ *   other    a multisig, a plain logicsig, or a signature the indexer did not see
+ * Pool swaps of graduated coins made from other apps are left out: many come through routers
+ * whose own app account is the trader, so they say nothing about a wallet's keys.
+ */
+export interface PostQuantum {
+  falcon: SignedShare
+  ed25519: SignedShare
+  other: SignedShare
+  /** Distinct wallets with at least one signed action, whatever the signature. */
+  wallets: number
+}
+
+const ZERO_SHARE: SignedShare = { actions: 0, volume: 0n, wallets: 0, terminalActions: 0, terminalVolume: 0n }
+const zeroPq = (): PostQuantum => ({ falcon: { ...ZERO_SHARE }, ed25519: { ...ZERO_SHARE }, other: { ...ZERO_SHARE }, wallets: 0 })
 
 export interface Series {
   volume: (bigint | null)[]
@@ -66,7 +98,7 @@ export interface Series {
 const ZERO: Totals = {
   launches: 0, graduations: 0, graduatedOfLaunchedBps: null, bonded: 0, bondedOfLaunchedBps: null, peakProgressAvgBps: null, reachedHalf: 0, trades: 0, traders: 0, falconTraders: 0, volume: 0n, volumeWindow: 0n, volumeCurve: 0n, volumePool: 0n,
   feesToCreators: 0n, feesToPlatform: 0n, sweptToBuyback: 0n, buybackPokes: 0, buybackSpent: 0n, qwoopBurned: 0n, cashbackPaid: 0n, cashbackClaims: 0, cashbackPosted: 0n,
-  windowDeposits: 0n, windowDepositors: 0,
+  windowDeposits: 0n, windowDepositors: 0, postQuantum: zeroPq(),
 }
 
 /** `col` inside [from, until) of range r. */
@@ -104,7 +136,7 @@ export function atMost(n: number): Run {
  * table is read on its time index), the tables as `run` lets them (in parallel by default).
  */
 export async function totals(db: QwoopDb, ranges: readonly Range[], run: Run = direct): Promise<Totals[]> {
-  const out = ranges.map(() => ({ ...ZERO }))
+  const out = ranges.map(() => ({ ...ZERO, postQuantum: zeroPq() }))
   if (ranges.length === 0) return out
   const any = (col: RawBuilder<unknown>) => sql.join(ranges.map((r) => inRange(col, r)), sql` or `)
   /** One aggregate per range: `<expr> filter (where t in range i) as <name>_<i>`. */
@@ -116,7 +148,24 @@ export async function totals(db: QwoopDb, ranges: readonly Range[], run: Run = d
 
   type Row = Record<string, string | number>
   const one = (q: RawBuilder<Row>) => run(async () => (await q.execute(db)).rows[0] ?? {})
-  const [trades, traders, launches, grads, harvests, sweeps, pokes, claims, posted, deposits] = await Promise.all([
+  /** The post-quantum split: each kind's aggregates, `<agg>_<kind>_<i>`. */
+  const kinds = { falcon: sql`signer = 'pqsig'`, ed25519: sql`signer = 'sig'`, other: sql`coalesce(signer, '') not in ('pqsig', 'sig')` } as const
+  const pqAggs = sql.join(
+    Object.entries(kinds).map(([k, is]) =>
+      sql.join(
+        [
+          per((f) => sql`(count(*) filter (where ${f} and ${is}))::int`, `n_${k}`, t),
+          per((f) => sql`coalesce(sum(amt) filter (where ${f} and ${is}), 0)::text`, `v_${k}`, t),
+          per((f) => sql`(count(distinct who) filter (where ${f} and ${is}))::int`, `w_${k}`, t),
+          per((f) => sql`(count(*) filter (where ${f} and ${is} and terminal))::int`, `tn_${k}`, t),
+          per((f) => sql`coalesce(sum(amt) filter (where ${f} and ${is} and terminal), 0)::text`, `tv_${k}`, t),
+        ],
+        sql`, `,
+      ),
+    ),
+    sql`, `,
+  )
+  const [trades, traders, launches, grads, harvests, sweeps, pokes, claims, posted, deposits, pq] = await Promise.all([
     one(sql<Row>`select ${per(count, 'n', t)}, ${per(sum('algo_micro'), 'vol', t)},
         ${per((f) => sql`coalesce(sum(algo_micro) filter (where ${f} and phase = 'window'), 0)::text`, 'vw', t)},
         ${per((f) => sql`coalesce(sum(algo_micro) filter (where ${f} and phase = 'curve'), 0)::text`, 'vc', t)},
@@ -154,6 +203,12 @@ export async function totals(db: QwoopDb, ranges: readonly Range[], run: Run = d
     one(sql<Row>`select ${per(sum('allocated'), 'v', sql`week_end`)} from qwoop.reward_epochs where state in ('posted', 'live') and (${any(sql`week_end`)})`),
     one(sql<Row>`select ${per(sum('amount'), 'v', t)}, ${per((f) => sql`(count(distinct depositor) filter (where ${f}))::int`, 'n', t)}
       from qwoop.window_deposits where ${any(t)}`),
+    // the actions made through Qwoop, each the user's own signed transaction (see PostQuantum)
+    one(sql<Row>`select ${pqAggs}, ${per((f) => sql`(count(distinct who) filter (where ${f}))::int`, 'w', t)}
+      from (select trader as who, algo_micro as amt, signer, block_time, false as terminal from qwoop.trades
+              where phase = 'curve' and trader is not null and (${any(t)})
+            union all select depositor, amount, signer, block_time, false from qwoop.window_deposits where ${any(t)}
+            union all select trader, algo_micro, signer, block_time, true from qwoop.market_trades where via = 'qwoop' and (${any(t)})) a`),
   ])
   const b = (row: Row, k: string) => BigInt(row[k] ?? 0)
   const n = (row: Row, k: string) => Number(row[k] ?? 0)
@@ -184,6 +239,14 @@ export async function totals(db: QwoopDb, ranges: readonly Range[], run: Run = d
     o.cashbackPosted = b(posted, `v_${i}`)
     o.windowDeposits = b(deposits, `v_${i}`)
     o.windowDepositors = n(deposits, `n_${i}`)
+    const share = (k: keyof typeof kinds): SignedShare => ({
+      actions: n(pq, `n_${k}_${i}`),
+      volume: b(pq, `v_${k}_${i}`),
+      wallets: n(pq, `w_${k}_${i}`),
+      terminalActions: n(pq, `tn_${k}_${i}`),
+      terminalVolume: b(pq, `tv_${k}_${i}`),
+    })
+    o.postQuantum = { falcon: share('falcon'), ed25519: share('ed25519'), other: share('other'), wallets: n(pq, `w_${i}`) }
   })
   return out
 }
@@ -262,7 +325,7 @@ export interface StatsBody {
 
 export async function buildStats(db: QwoopDb, p: Resolved, now: Date, run: Run = atMost(STATS_QUERIES_AT_ONCE)): Promise<StatsBody> {
   const ranges = p.compare ? [p.current, p.compare] : [p.current]
-  // the 10 totals and the 3 + 3 series queries share one limiter: at most STATS_QUERIES_AT_ONCE connections
+  // the 11 totals and the 3 + 3 series queries share one limiter: at most STATS_QUERIES_AT_ONCE connections
   const [t, cur, cmp] = await Promise.all([
     totals(db, ranges, run),
     series(db, p.buckets, p.current.until, run),
@@ -341,9 +404,29 @@ export interface ChainFacts {
   /** The ALGO all factories hold together. */
   factoriesTotal: bigint
   buyback: { appId: bigint; address: string; algo: bigint }
-  treasury: { address: string; algo: bigint } | null
+  /** `signed`: its latest indexed swap and how that was signed (added by the route from the database; null when none is indexed). */
+  treasury: { address: string; algo: bigint; signed?: LastSigned | null } | null
   /** The first rewards app, with `algo` the ALGO of every rewards app together (each factory pays its own); `apps` holds each. */
   rewards: { appId: bigint; address: string; algo: bigint; apps: { appId: bigint; address: string; algo: bigint }[] } | null
+}
+
+export interface LastSigned {
+  /** sig, pqsig (Falcon-1024), lsig or msig: as migration 0011 records it. */
+  signer: string
+  txid: string
+  at: Date
+}
+
+/**
+ * The latest swap an address signed itself, from the Terminal's table (every Tinyman v2 and Pact swap, by
+ * trader and time on its index): the proof on chain of the account's signature type. An inner
+ * transaction's id (`<root>/inner/<n>`) is cut to its root, the one an explorer opens.
+ */
+export async function lastSigned(db: QwoopDb, address: string): Promise<LastSigned | null> {
+  const r = await sql<{ signer: string; txid: string; at: Date }>`select signer, txid, block_time as at from qwoop.market_trades
+    where trader = ${address} and signer is not null order by block_time desc limit 1`.execute(db)
+  const row = r.rows[0]
+  return row ? { signer: row.signer, txid: row.txid.split('/')[0]!, at: row.at } : null
 }
 
 /** The treasury address, from QwoopBuyback's global state (key "tr"), where its cut is paid. */

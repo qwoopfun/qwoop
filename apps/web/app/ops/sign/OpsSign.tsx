@@ -72,9 +72,10 @@ export function OpsSign() {
                 <th>#</th>
                 <th>type</th>
                 <th>to</th>
-                <th>ALGO</th>
+                <th>amount</th>
                 <th>fee</th>
                 <th>method</th>
+                <th>what the desk reads</th>
                 <th>what the CLI says</th>
               </tr>
             </thead>
@@ -83,16 +84,23 @@ export function OpsSign() {
                 <tr key={r.i}>
                   <td>{r.i}</td>
                   <td>{r.type}</td>
-                  <td style={{ wordBreak: 'break-all' }}>{r.to}</td>
-                  <td>{algo(r.amount)}</td>
+                  <td style={{ wordBreak: 'break-all' }}>
+                    {r.label && <b>{r.label}</b>}
+                    {r.label && <br />}
+                    <span className="fine">{r.to}</span>
+                  </td>
+                  <td>{r.asset ? `${algo(r.asset.amount)} ${r.asset.name} (ASA ${r.asset.id.toString()})` : `${algo(r.amount)} ALGO`}</td>
                   <td>{algo(r.fee)}</td>
                   <td>{r.method}</td>
+                  <td>{r.detail}</td>
                   <td>{parsed.file.summary?.[r.i - 1] ?? ''}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           <p>
+            {parsed.kind === 'pol-add' && <>Recognised: the treasury&apos;s liquidity add to the Tinyman pool $QWOOP (cap {algo(parsed.cap)} ALGO). </>}
+            {parsed.kind === 'pol-lock' && <>Recognised: the lock of the treasury&apos;s LP in Locker v2. </>}
             Out of the treasury, fees included: <b>{algo(parsed.out)} ALGO</b>. Valid until round {parsed.lastValid.toString()}.
           </p>
           {parsed.problems.length > 0 && (

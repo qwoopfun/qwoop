@@ -3,7 +3,7 @@ import { type QwoopDb, createDb, createPool, loadMigrations, migrateUp } from '@
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { buildApp } from '../src/app.js'
-import { type Run, STATS_QUERIES_AT_ONCE, atMost, bucketLists, buildStats, firstActivity } from '../src/stats.js'
+import { type Run, STATS_QUERIES_AT_ONCE, atMost, bucketLists, buildStats, firstActivity, lastSigned } from '../src/stats.js'
 import { resolvePeriod } from '../src/stats-period.js'
 
 /**
@@ -22,6 +22,8 @@ const ALICE = A('A') // deposits in a Window
 const BOB = A('B') // buys and sells on the curve
 const CARL = A('K') // trades on the pool
 const FAY = A('F') // the week before
+const DAN = A('D') // swaps through the Terminal with a Falcon-1024 account
+const TREASURY = A('Y')
 const T = (s: string) => new Date(`2026-11-${s}Z`)
 
 const pool = createPool({ connectionString: DB_URL, max: 4, applicationName: 'qwoop-stats-test' })
@@ -57,6 +59,17 @@ async function seed(): Promise<void> {
   await db.insertInto('window_deposits').values([
     { txid: 'WD1', event_index: 0, factory_app_id: F1, launch_id: 1n, depositor: ALICE, amount: 10_000_000n, wallet_total: 10_000_000n, window_total: 10_000_000n, round: 101n, signer: 'pqsig', block_time: T('03T10:00:00') },
     { txid: 'WD2', event_index: 0, factory_app_id: F1, launch_id: 1n, depositor: BOB, amount: 2_000_000n, wallet_total: 2_000_000n, window_total: 12_000_000n, round: 102n, signer: 'sig', block_time: T('03T11:00:00') },
+  ]).execute()
+  // the Terminal's swaps (any token): only those built by Qwoop (note qwoop/) count in the post-quantum split
+  const swap = { event_index: 0, pool: A('P'), asset_id: 4_004n, intra_round_offset: 0, side: 'buy' as const, tokens: '1', price_after: '1' }
+  await db.insertInto('market_trades').values([
+    { ...swap, txid: 'M1', round: 170n, trader: DAN, algo_micro: 4_000_000n, via: 'qwoop', signer: 'pqsig', block_time: T('05T10:00:00') },
+    { ...swap, txid: 'M2', round: 171n, trader: BOB, algo_micro: 6_000_000n, via: 'qwoop', signer: 'sig', block_time: T('05T11:00:00') },
+    { ...swap, txid: 'M3', round: 172n, trader: DAN, algo_micro: 50_000_000n, via: 'extern', signer: 'pqsig', block_time: T('05T12:00:00') },
+    { ...swap, txid: 'M4/inner/2', round: 173n, trader: A('R'), algo_micro: 70_000_000n, via: 'qwoop', signer: null, block_time: T('06T12:00:00') },
+    // the treasury's swaps: its latest says how it signs
+    { ...swap, txid: 'M5', round: 174n, trader: TREASURY, algo_micro: 1_000_000n, via: 'extern', signer: 'sig', block_time: T('01T12:00:00') },
+    { ...swap, txid: 'M6/inner/1', round: 175n, trader: TREASURY, algo_micro: 1_000_000n, via: 'extern', signer: 'pqsig', block_time: T('07T12:00:00') },
   ]).execute()
   await db.insertInto('graduations').values({ factory_app_id: F1, launch_id: 1n, txid: 'G1', event_index: 0, caller: CARL, pool_address: A('P'), lp_asset_id: 9n, lp_locked: 1n, pool_algo: 1n, pool_tokens: 1n, locked_tokens: 1n, reward: 0n, round: 135n, block_time: T('06T12:00:00') }).execute()
   await db.insertInto('harvests').values({ txid: 'H1', event_index: 0, factory_app_id: F1, launch_id: 1n, caller: CARL, lp_removed: 1n, algo: 3_000n, creator: 1_000n, platform: 500n, burned: 1n, round: 150n, block_time: T('07T12:00:00') }).execute()
@@ -131,6 +144,14 @@ describe('/v1/stats', () => {
       cashbackPosted: '400000', // the cancelled week is not counted
       windowDeposits: '12000000',
       windowDepositors: 2,
+      // curve buys and sells (T1, T2, T4), the deposits (WD1, WD2) and the Terminal's own swaps (M1, M2, M4);
+      // the pool buy T3 and the swap from another app (M3) are left out. T1, T2, T4 have no signer seen: other.
+      postQuantum: {
+        falcon: { actions: 2, volume: '14000000', wallets: 2, terminalActions: 1, terminalVolume: '4000000' }, // Alice's deposit, Dan's swap
+        ed25519: { actions: 2, volume: '8000000', wallets: 1, terminalActions: 1, terminalVolume: '6000000' }, // Bob's deposit and swap
+        other: { actions: 4, volume: '100000000', wallets: 2, terminalActions: 1, terminalVolume: '70000000' }, // Bob's curve trades, a router's swap
+        wallets: 4, // Alice, Bob, Dan and the router
+      },
     })
     expect(totals.compare).toMatchObject({ launches: 1, graduations: 0, graduatedOfLaunchedBps: 0, bonded: 0, bondedOfLaunchedBps: 0, peakProgressAvgBps: 0, reachedHalf: 0, trades: 1, traders: 1, volume: '5000000', feesToCreators: '50000', sweptToBuyback: '7', cashbackPosted: '250000', cashbackClaims: 0 })
   })
@@ -171,6 +192,11 @@ describe('/v1/stats', () => {
     // app 2 is not a QwoopBuyback on a fresh LocalNet (or the node is not running): no facts, a reason
     if (r.chain === null) expect(r.chainUnavailable).toMatch(/node/)
     else expect(r.chain.factories.map((f: Json) => f.appId)).toEqual(['1', '5'])
+  })
+
+  it('finds how an address signs from its latest indexed swap', async () => {
+    expect(await lastSigned(db, TREASURY)).toEqual({ signer: 'pqsig', txid: 'M6', at: T('07T12:00:00') })
+    expect(await lastSigned(db, CREATOR)).toBeNull()
   })
 
   it('refuses a bad query', async () => {
@@ -248,7 +274,7 @@ describe('the stats queries and the pool (review 16 Dec, package 4)', () => {
       const [a, b] = [await buildStats(db, p, now, limited.run), await buildStats(db, p, now, all.run)]
       expect(a).toEqual(b)
       expect(limited.seen.most).toBeLessThanOrEqual(2)
-      expect(limited.seen.reads).toBe(p.compare ? 16 : 13)
+      expect(limited.seen.reads).toBe(p.compare ? 17 : 14)
       // with no limiter they all start together, as before
       expect(all.seen.most).toBe(all.seen.reads)
     }

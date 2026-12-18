@@ -62,12 +62,7 @@ export function StatsWidgets({ data, onTrades }: { readonly data: StatsResponse;
         label="Trades"
         value={count(c.trades)}
         none={`No trades${yet} ${where}`}
-        sub={
-          c.traders > 0
-            ? `by ${fmtInt(c.traders)} ${c.traders === 1 ? 'wallet' : 'wallets'} (buys, sells and Window deposits)` +
-              ((c.falconTraders ?? 0) > 0 ? ` · ${fmtInt(c.falconTraders ?? 0)} with Falcon-1024 accounts` : '')
-            : undefined
-        }
+        sub={c.traders > 0 ? `by ${fmtInt(c.traders)} ${c.traders === 1 ? 'wallet' : 'wallets'} (buys, sells and Window deposits)` : undefined}
         change={vs(c.trades, p?.trades)}
         link={{ onClick: onTrades, text: 'Largest trades of the period' }}
       />

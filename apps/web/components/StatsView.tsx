@@ -7,9 +7,10 @@ import { type Pick, StatsChartCard } from './StatsChartCard'
 import { StatsChain } from './StatsChain'
 import { StatsDrilldown } from './StatsDrilldown'
 import { StatsFilters } from './StatsFilters'
+import { StatsPostQuantum } from './StatsPostQuantum'
 import { StatsWidgets } from './StatsWidgets'
 
-/** /stats: filters, then the period's numbers, then the charts, then the live chain facts. */
+/** /stats: filters, then the period's numbers, how they were signed, the charts, then the live chain facts. */
 export function StatsView() {
   const sp = useSearchParams()
   const q = parseStatsQuery((k) => sp.get(k))
@@ -65,6 +66,7 @@ export function StatsView() {
             {filters}. Data to {fmtStamp(data.period.until)}.
           </p>
           <StatsWidgets data={data} onTrades={() => setPick({ ...drillRange(data.period.from, data.period.until), label: data.period.label, metric: 'trades' })} />
+          <StatsPostQuantum data={data} />
           <section className="st-charts" aria-label="Charts">
             {METRIC_KEYS.map((m) => (
               <StatsChartCard key={m} data={data} metric={m} onPick={setPick} />
