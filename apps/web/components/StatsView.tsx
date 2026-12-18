@@ -7,10 +7,14 @@ import { type Pick, StatsChartCard } from './StatsChartCard'
 import { StatsChain } from './StatsChain'
 import { StatsDrilldown } from './StatsDrilldown'
 import { StatsFilters } from './StatsFilters'
+import { StatsNetwork } from './StatsNetwork'
 import { StatsPostQuantum } from './StatsPostQuantum'
 import { StatsWidgets } from './StatsWidgets'
 
-/** /stats: filters, then the period's numbers, how they were signed, the charts, then the live chain facts. */
+/**
+ * /stats: what Qwoop brings to Algorand (all time, before the filters), the filters, then the period's
+ * numbers, how they were signed, the charts, then the live chain facts.
+ */
 export function StatsView() {
   const sp = useSearchParams()
   const q = parseStatsQuery((k) => sp.get(k))
@@ -50,6 +54,8 @@ export function StatsView() {
           Generated {data ? fmtStamp(data.generatedAt) : ''} · qwoop.fun/stats{key ? `?${key}` : ''}
         </p>
       </div>
+
+      {(data || !error) && <StatsNetwork data={data} />}
 
       <StatsFilters key={key} q={q} />
 

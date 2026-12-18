@@ -364,7 +364,7 @@ export default function DocsPage() {
             <h2>Public API</h2>
             <p>
               Every launch, trade, candle, holder and quote, and every token on the Terminal, as JSON at <b>api.qwoop.fun/v1</b>. Free, read only, no key: for bots, dashboards and apps. Every route is on the{' '}
-              <Link href="/docs/api">API page</Link>.
+              <Link href="/docs/api">API page</Link>. Moving off the Vestige API? Its asset, price, list, search, candle and protocol routes answer with the same fields at <b>api.qwoop.fun/vestige/v4</b>: see <Link href="/docs/vestige">migrating from Vestige</Link>.
             </p>
           </section>
 

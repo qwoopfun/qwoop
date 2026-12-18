@@ -153,6 +153,20 @@ export function confidenceOf(price: number | null, reserveAlgo: number | null): 
 }
 
 /**
+ * One asset's price confidence, the same in every route: 1 for ALGO, else confidenceOf over the ALGO
+ * side of the pool its price comes from (a pool's tvl counts both sides: half of it; a Qwoop curve
+ * holds only ALGO: all of it).
+ */
+export function assetConfidence(a: Pick<CompatAsset, 'id' | 'amm' | 'priceAlgo' | 'tvlAlgo'>): number {
+  if (a.id === 0n) return 1
+  const reserveAlgo = a.tvlAlgo === null ? null : a.amm === 'qwoop' ? a.tvlAlgo : a.tvlAlgo / 2
+  return confidenceOf(a.priceAlgo, reserveAlgo)
+}
+
+/** ALGO's total supply in whole ALGO, fixed by the protocol (10 billion). */
+export const ALGO_TOTAL_WHOLE = 10_000_000_000
+
+/**
  * Fields of Vestige's schemas we always send as null, and why. Our data does not hold them (view
  * counts, Vestige's own confidence score and labels), or their meaning is Vestige's alone.
  */
@@ -168,7 +182,7 @@ export const NULL_FIELDS: Readonly<Record<string, string>> = {
   'created_at (assets launched outside Qwoop)': 'the ASA creation time is not stored',
   'burn_supply (assets launched outside Qwoop)': 'burns are only followed for Qwoop launches',
   'volume (candles, unless volume_in_denominating_asset=true)': 'candles keep the ALGO volume, not the token volume (ALGO, id 0, has it)',
-  'total_supply and circulating_supply (ALGO, id 0)': 'not read here',
+  'circulating_supply and market_cap (ALGO, id 0)': 'the ALGO outside the protocol accounts is not read here (total_supply is the fixed 10 billion)',
 }
 
 /**
@@ -178,6 +192,7 @@ export const NULL_FIELDS: Readonly<Record<string, string>> = {
 export const FIELD_NOTES: Readonly<Record<string, string>> = {
   rank: 'position by tvl, deepest first, ALGO first, over the assets this API knows',
   confidence: `r / (r + ${HALF_CONFIDENCE_ALGO}), r the ALGO side of the pool the price comes from (100 ALGO: 0.5, 10,000 ALGO: 0.99), at most ${MAX_CONFIDENCE}; 0 when there is no price; 1 for an asset in itself`,
+  'confidence (candles)': "the asset's confidence now, as /assets/price gives it, on every candle of the answer: not a per-candle measure",
   total_lockup: 'the asset held by the pool its price comes from, in whole tokens, as Vestige counted pool lockup (ALGO: the ALGO in every pool here)',
   tvl: 'both sides of the pool the price comes from, valued in the asked asset; on a Qwoop curve (protocol 200), the ALGO the curve holds (one side: its tokens are not a deposit)',
   bond_progress: 'Qwoop launches only: 0 to 1, how far the curve is to graduation (1 once it has graduated); null for every other asset',
@@ -189,10 +204,10 @@ export const FIELD_NOTES: Readonly<Record<string, string>> = {
 /** Unsupported Vestige filters on /assets/list: refused, so a bot never takes an unfiltered list for a filtered one. */
 export const UNSUPPORTED_LIST_FILTERS = ['created_at__lt', 'created_at__gt'] as const
 
-/** The fields /assets/list and /assets/search sort on (Vestige's names). */
+/** The fields /assets/list and /assets/search sort on (Vestige's names); the default is Vestige's own: id, newest first. */
 export const ORDER_FIELDS = ['rank', 'tvl', 'volume1h', 'volume1d', 'volume7d', 'swaps1h', 'swaps1d', 'swaps7d', 'price', 'market_cap', 'fully_diluted_market_cap', 'circulating_supply', 'total_supply', 'id'] as const
 export type OrderField = (typeof ORDER_FIELDS)[number]
-export const DEFAULT_ORDER: OrderField = 'tvl'
+export const DEFAULT_ORDER: OrderField = 'id'
 
 /** One FastAPI-style validation issue, as Vestige answered a bad request (HTTP 422). */
 export interface Issue {
@@ -411,10 +426,12 @@ export function orderValue(a: CompatAsset, f: OrderField): number | null {
     case 'market_cap':
       return a.priceAlgo === null || supply?.circulating == null ? null : a.priceAlgo * wholeNumber(supply.circulating, a.decimals)!
     case 'fully_diluted_market_cap':
+      if (a.id === 0n) return a.priceAlgo === null ? null : a.priceAlgo * ALGO_TOTAL_WHOLE
       return a.priceAlgo === null || !supply ? null : a.priceAlgo * wholeNumber(supply.total, a.decimals)!
     case 'circulating_supply':
       return supply?.circulating == null ? null : wholeNumber(supply.circulating, a.decimals)
     case 'total_supply':
+      if (a.id === 0n) return ALGO_TOTAL_WHOLE
       return supply ? wholeNumber(supply.total, a.decimals) : null
     case 'id':
       return Number(a.id)
@@ -455,7 +472,7 @@ export function assetDetail(a: CompatAsset, ago: PricesAgo, d: Denomination, the
   const k = d.perAlgo
   const at = (v: number | null, rate: number | null) => (v === null || rate === null ? null : v * rate)
   const s = a.supply
-  const total = s ? wholeNumber(s.total, a.decimals) : null
+  const total = a.id === 0n ? ALGO_TOTAL_WHOLE : s ? wholeNumber(s.total, a.decimals) : null
   const circulating = s ? wholeNumber(s.circulating, a.decimals) : null
   const price = times(a.priceAlgo, k)
   return {
@@ -466,7 +483,7 @@ export function assetDetail(a: CompatAsset, ago: PricesAgo, d: Denomination, the
     created_at: a.createdAt,
     name: a.name,
     ticker: a.ticker,
-    confidence: a.id === 0n ? 1 : confidenceOf(a.priceAlgo, a.tvlAlgo === null ? null : a.tvlAlgo / 2),
+    confidence: assetConfidence(a),
     price,
     price1h: at(ago.price1h, then.rate1h),
     price1d: at(ago.price1d, then.rate1d),

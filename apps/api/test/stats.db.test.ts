@@ -3,7 +3,7 @@ import { type QwoopDb, createDb, createPool, loadMigrations, migrateUp } from '@
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { buildApp } from '../src/app.js'
-import { type Run, STATS_QUERIES_AT_ONCE, atMost, bucketLists, buildStats, firstActivity, lastSigned } from '../src/stats.js'
+import { type Run, STATS_QUERIES_AT_ONCE, atMost, bucketLists, buildStats, firstActivity, lastSigned, networkUse } from '../src/stats.js'
 import { resolvePeriod } from '../src/stats-period.js'
 
 /**
@@ -78,6 +78,17 @@ async function seed(): Promise<void> {
     { txid: 'P0', event_index: 0, factory_app_id: F1, platform: A('Q'), amount: 7n, round: 61n, block_time: new Date('2026-10-30T13:00:00Z') },
   ]).execute()
   await db.insertInto('pokes').values({ txid: 'K1', event_index: 0, caller: CARL, treasury_cut: 100_000n, spent: 1_000_000n, on_curve: false, burned: 1_234_000n, reward: 0n, round: 160n, block_time: T('08T10:00:00') }).execute()
+  // the fee sponsor's ledger: per wallet and UTC day, beside the day's totals (ALL, IP:, NT:) that must not be added again
+  await db.insertInto('sponsor_ledger').values([
+    { address: BOB, day: '2026-11-04', txns: 2, fee_micro: 6_000n },
+    { address: BOB, day: '2026-11-05', txns: 1, fee_micro: 3_000n },
+    { address: DAN, day: '2026-11-05', txns: 1, fee_micro: 4_000n },
+    { address: TREASURY, day: '2026-11-05', txns: 5, fee_micro: 15_000n },
+    { address: 'ALL', day: '2026-11-05', txns: 7, fee_micro: 22_000n },
+    { address: `IP:${'a'.repeat(64)}`, day: '2026-11-05', txns: 7, fee_micro: 22_000n },
+    { address: `NT:${BOB}`, day: '2026-11-05', txns: 1, fee_micro: 3_000n },
+    { address: 'NT:ALL', day: '2026-11-05', txns: 1, fee_micro: 3_000n },
+  ]).execute()
   await db.insertInto('reward_claims').values({ txid: 'C1', event_index: 0, rewards_app_id: 7n, account: ALICE, amount: 300_000n, total: 300_000n, round: 161n, block_time: T('08T11:00:00') }).execute()
   const epoch = { rewards_app_id: 7n, budget: 1n, to_buyback: 0n, total: 1n, list_json: '[]' }
   await db.insertInto('reward_epochs').values([
@@ -194,6 +205,13 @@ describe('/v1/stats', () => {
     else expect(r.chain.factories.map((f: Json) => f.appId)).toEqual(['1', '5'])
   })
 
+  it('has a network section only when the balances were read (the treasury must be known to leave it out)', async () => {
+    const r = (await get('/v1/stats?from=2026-11-02&to=2026-11-08')).body
+    expect(r).toHaveProperty('network')
+    if (r.chain === null) expect(r.network).toBeNull()
+    else expect(r.network.held.parts[0]).toMatchObject({ kind: 'curves', appId: '1' })
+  })
+
   it('finds how an address signs from its latest indexed swap', async () => {
     expect(await lastSigned(db, TREASURY)).toEqual({ signer: 'pqsig', txid: 'M6', at: T('07T12:00:00') })
     expect(await lastSigned(db, CREATOR)).toBeNull()
@@ -205,6 +223,53 @@ describe('/v1/stats', () => {
       expect(r.status, q).toBe(400)
       expect(r.body.error).toBe('invalid_request')
     }
+  })
+})
+
+describe('what Qwoop brings to Algorand (the network section)', () => {
+  it('counts every action made through Qwoop of all time, the wallets that signed them and the Falcon-1024 ones', async () => {
+    // curve trades T0, T1, T2, T4, T9 (the Window settlement and the pool buy T3 are not users' own actions),
+    // deposits WD1, WD2, the Terminal's swaps M1, M2, M4 (M3 and the treasury's M5, M6 come from other apps)
+    expect(await networkUse(db, [])).toEqual({
+      since: new Date('2026-10-29T10:00:00Z'),
+      wallets: 5, // Fay, Bob, Alice, Dan and the router (A('R')); Bob counted once
+      falconWallets: 2, // Alice (her deposit) and Dan (his swap)
+      actions: 10,
+      falconActions: 2,
+      sponsored: { groups: 9, fees: 28_000n }, // the wallets' rows only, not ALL, IP: or NT:
+      excludedWallets: 0,
+    })
+  })
+
+  it('leaves the team and the treasury out of every count, including the fees sponsored for them', async () => {
+    const r = await networkUse(db, [DAN, TREASURY, BOB, DAN])
+    // left: Fay's two curve buys, Alice's Falcon deposit and the router's swap
+    expect(r).toMatchObject({ wallets: 3, falconWallets: 1, actions: 4, falconActions: 1, sponsored: { groups: 0, fees: 0n }, excludedWallets: 3 })
+    // the list is a bound parameter, never SQL text: a quote in it changes nothing
+    expect(await networkUse(db, ["x') or true or ('"])).toMatchObject({ wallets: 5, actions: 10 })
+  })
+
+  it('counts a split swap (one leg per pool, in the one group the user signed) as one action', async () => {
+    const before = await networkUse(db, [])
+    // the second leg of Dan's M1, through another pool in the same group
+    const leg = { event_index: 0, pool: A('Q'), asset_id: 4_004n, intra_round_offset: 1, side: 'buy' as const, tokens: '1', price_after: '1' }
+    await db.insertInto('market_trades').values({ ...leg, txid: 'M1b', round: 170n, trader: DAN, algo_micro: 1_000_000n, via: 'qwoop', signer: 'pqsig', block_time: T('05T10:00:00') }).execute()
+    try {
+      expect(await networkUse(db, [])).toEqual(before)
+    } finally {
+      await db.deleteFrom('market_trades').where('txid', '=', 'M1b').execute()
+    }
+  })
+
+  it('makes two reads, through the limiter it is given, with the same answer as all at once', async () => {
+    let reads = 0
+    const limit = atMost(1)
+    const run: Run = (fn) => {
+      reads++
+      return limit(fn)
+    }
+    expect(await networkUse(db, [BOB], run)).toEqual(await networkUse(db, [BOB], (fn) => fn()))
+    expect(reads).toBe(2)
   })
 })
 

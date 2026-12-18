@@ -75,6 +75,23 @@ import { tinymanPoolAddress } from '../lib/tinyman.algo'
  *
  * The platform account is QwoopBuyback (fixed at deploy): sweepPlatformFees pays it, and it buys
  * and burns $QWOOP. sweepSurplus pays the surplus (block rewards, stray ALGO) to QwoopRewards.
+ *
+ * Token metadata (ARC-89, ASA Metadata Registry, with the ARC-62 circulating supply flag), when the
+ * registry app fixed at deploy is not 0. The registry only takes metadata from the ASA's manager, and
+ * names its box after the ASA id, which a launch group cannot name (see above). So it takes two steps,
+ * and neither needs a key:
+ *  - `launch` creates the ASA with this app as manager and reserve, and with `am` = the ARC-89 hash
+ *    of the metadata to come (a hash lock: the launcher commits to the exact body). The launch payment
+ *    carries a deposit on top of launchCost: the registry box MBR of that body, plus one small box;
+ *  - `publishMetadata`, open to anyone, writes the body to the registry, immutable, with the ARC-62
+ *    flag, then clears the manager. The registry recomputes the hash and refuses any other body, so
+ *    whoever calls it can only publish what the launcher committed to;
+ *  - if nobody publishes within METADATA_GRACE_ROUNDS, `abandonMetadata` (anyone) clears the manager
+ *    without metadata, and the deposit goes to the creator's fees.
+ * The reserve stays on this app for good: an AssetConfig that empties all four roles is a destroy,
+ * and this app (creator, manager, holder of the supply) would be allowed to make it.
+ * `arc62_get_circulating_supply` answers for published tokens (the metadata points ARC-62 here).
+ * With registry 0 the launch is exactly the one before: every role empty, no deposit.
  */
 
 // ---------------------------------------------------------------- parameters (mirror packages/curve)
@@ -150,6 +167,30 @@ const GRADUATION_REWARD: uint64 = 2_000_000
  * graduation stays possible. 30 days, by block timestamp (round times change; time does not).
  */
 const EXIT_DELAY_SECONDS: uint64 = 2_592_000
+
+/**
+ * ARC-89 registry box: key (the ASA id) and header sizes, normative in the ARC. Its MBR is the
+ * network's box formula over key + header + body; the deploy checks the registry reports these.
+ */
+const ARC89_KEY_SIZE: uint64 = 8
+const ARC89_HEADER_SIZE: uint64 = 51
+/**
+ * Largest metadata body a launch may commit to: with its ABI framing it stays under 2,048 bytes of
+ * arguments in this app's call and in the registry's, so neither pays the argument surcharge.
+ */
+const MAX_METADATA_BYTES: uint64 = 2_000
+/** Reversible flags of the metadata: bit 1, the ASA declares an ARC-62 circulating supply app. */
+const ARC89_REVERSIBLE_FLAGS = '02'
+/**
+ * Irreversible flags: bit 1, ARC-89 native ASA (its URL is the registry's); MSB, immutable. Never
+ * bit 0 (ARC-3): the registry skips the `am` check for ARC-3 metadata, and the check is the lock.
+ */
+const ARC89_IRREVERSIBLE_FLAGS = '82'
+/**
+ * Rounds after the launch during which only publishMetadata can clear the manager (~1 hour); after
+ * that, abandonMetadata can too, so a body nobody holds any more cannot keep the manager set.
+ */
+const METADATA_GRACE_ROUNDS: uint64 = 1_300
 
 // ---------------------------------------------------------------- types
 
@@ -354,6 +395,25 @@ function windowVested(share: uint64, settledAt: uint64, now: uint64): uint64 {
   return instant + mulDivFloor(share - instant, elapsed, WINDOW_VEST_SECONDS)
 }
 
+/**
+ * MBR of one 8-byte-keyed, 8-byte-valued box of this app (prefix + uint64 key, uint64 value): the
+ * pending metadata deposit (by launch id) and, once published, the asset-to-launch index (by ASA id).
+ * Same size, so publishing frees exactly what the index takes.
+ */
+function metadataBoxMbr(): uint64 {
+  return BOX_FLAT_MBR + BOX_BYTE_MBR * (1 + 8 + 8)
+}
+
+/** MBR of the ARC-89 registry box for a `size`-byte body (paid to the registry when publishing). */
+function arc89BoxMbr(size: uint64): uint64 {
+  return BOX_FLAT_MBR + BOX_BYTE_MBR * (ARC89_KEY_SIZE + ARC89_HEADER_SIZE + size)
+}
+
+/** Deposit a launch pays on top of launchCost when the registry is on: the registry box and this app's own box. */
+function metadataDeposit(size: uint64): uint64 {
+  return metadataBoxMbr() + arc89BoxMbr(size)
+}
+
 /** The creator's first buy needs no box: its tokens are counted in the curve box (creatorLocked). */
 function launchCost(creatorBuy: uint64): uint64 {
   return LAUNCH_FEE + Global.assetCreateMinBalance + curveBoxMbr() + creatorBuy
@@ -413,6 +473,16 @@ export class QwoopFactoryV2 extends Contract {
    * zero address keeps the surplus as platform fees (the buyback).
    */
   rewards = GlobalState<Account>({ key: 'rw' })
+  /**
+   * The ARC-89 ASA Metadata Registry (TestNet 778764613; MainNet not deployed yet). Fixed at deploy;
+   * 0 turns token metadata off and every launch is made as before (no manager, no deposit).
+   */
+  metadataRegistry = GlobalState<Application>({ key: 'mr' })
+
+  /** key: launch id. The metadata deposit still held for the registry box (its own MBR not counted), until published or abandoned. */
+  metadataDeposits = BoxMap<uint64, uint64>({ keyPrefix: 'm' })
+  /** key: ASA id. The launch id of a token whose metadata was published (arc62_get_circulating_supply reads it). */
+  assetLaunch = BoxMap<uint64, uint64>({ keyPrefix: 'a' })
 
   /** key: launch id (0, 1, 2, ...) */
   curves = BoxMap<uint64, CurveData>({ keyPrefix: 'c' })
@@ -429,6 +499,7 @@ export class QwoopFactoryV2 extends Contract {
     nfdRegistry: Application,
     nodeOperator: Account,
     rewards: Account,
+    metadataRegistry: Application,
   ): void {
     assert(platform !== Global.zeroAddress, 'platform required')
     assert(burnVault.id !== 0 && tinyman.id !== 0, 'apps required')
@@ -438,6 +509,7 @@ export class QwoopFactoryV2 extends Contract {
     this.nfdRegistry.value = nfdRegistry
     this.nodeOperator.value = nodeOperator
     this.rewards.value = rewards
+    this.metadataRegistry.value = metadataRegistry
   }
 
   // ------------------------------------------------------------ views
@@ -471,6 +543,43 @@ export class QwoopFactoryV2 extends Contract {
   @readonly
   launchCost(creatorBuy: uint64): uint64 {
     return launchCost(creatorBuy)
+  }
+
+  /**
+   * Deposit `launch` expects on top of launchCost when the metadata registry is on, for a metadata
+   * body of `size` bytes (1..MAX_METADATA_BYTES): the registry box MBR plus this app's own small box.
+   */
+  @readonly
+  metadataDeposit(size: uint64): uint64 {
+    assert(size > 0 && size <= MAX_METADATA_BYTES, 'metadata size')
+    return metadataDeposit(size)
+  }
+
+  /** The deposit still held for a launch's registry box (0: nothing pending, published or abandoned). */
+  @readonly
+  metadataPending(launchId: uint64): uint64 {
+    return this.metadataDeposits(launchId).get({ default: 0 })
+  }
+
+  /**
+   * ARC-62: the token's circulating supply. Its total, less what is not out in the market: the tokens
+   * still on the curve, the BurnVault's, the creator's first buy while it is locked (until
+   * graduation) and the window shares still vesting. 0 for an ASA that does not exist (ARC-62);
+   * refused for an ASA that is not one of this app's published tokens.
+   */
+  @readonly
+  arc62_get_circulating_supply(asset_id: uint64): uint64 {
+    const asset = Asset(asset_id)
+    const [total, exists] = op.AssetParams.assetTotal(asset)
+    if (!exists) return 0
+    assert(this.assetLaunch(asset_id).exists, 'unknown token')
+    const curve = this.loadCurve(this.assetLaunch(asset_id).value)
+    let out: uint64 = curve.tokenReserve
+    if (!curve.graduated) out += curve.creatorLocked
+    if (curve.settled) out += curve.windowTokens - windowVested(curve.windowTokens, curve.settledAt, Global.latestTimestamp)
+    const [burned, optedIn] = op.AssetHolding.assetBalance(this.burnVault.value.address, asset)
+    if (optedIn) out += burned
+    return out >= total ? 0 : total - out
   }
 
   @readonly
@@ -565,6 +674,14 @@ export class QwoopFactoryV2 extends Contract {
    * calls, paid from the group's fee credit (OpUpFeeSource.GroupCredit), like a buy.
    * The token's launch id is `launches` before this call (also in the Launched event); every other
    * method takes it. Returns the ASA id.
+   *
+   * With the metadata registry on (metadataRegistry not 0): `metadataHash` must be the ARC-89 hash of
+   * the metadata body to publish (flags: ARC-62 reversible, native + immutable irreversible), `url`
+   * the registry's ARC-89 URI (the registry checks it when publishing), and `pay` is launchCost plus a
+   * deposit between metadataDeposit(1) and metadataDeposit(MAX_METADATA_BYTES): exactly
+   * metadataDeposit(body size) for a launcher who computes it right (any excess goes to the creator's
+   * fees when publishing). The ASA is created with this app as manager and reserve until
+   * publishMetadata or abandonMetadata clears the manager. Its box: "m" + the launch id.
    */
   launch(
     pay: gtxn.PaymentTxn,
@@ -578,10 +695,24 @@ export class QwoopFactoryV2 extends Contract {
     // the creator's first buy is capped like a window wallet (0: no buy)
     assert(creatorBuy === 0 || creatorBuy >= MIN_WINDOW_DEPOSIT, 'buy below minimum')
     assert(creatorBuy <= WINDOW_WALLET_CAP, 'creator buy cap')
-    assert(pay.amount === launchCost(creatorBuy), 'wrong launch payment')
     // Boxes are keyed by the launch number, which the caller knows before sending (the ASA id is
     // only known once the transaction is in a block, too late for the box references).
     const id: uint64 = this.launches.value
+    const withMetadata = this.metadataRegistry.value.id !== 0
+    let roles = Global.zeroAddress
+    if (withMetadata) {
+      // without the hash lock the registry would take any body from whoever calls publishMetadata
+      assert(metadataHash !== op.bzero(32).toFixed({ length: 32 }), 'metadata hash required')
+      assert(pay.amount >= launchCost(creatorBuy) + metadataDeposit(1), 'wrong launch payment')
+      const deposit: uint64 = pay.amount - launchCost(creatorBuy)
+      assert(deposit <= metadataDeposit(MAX_METADATA_BYTES), 'metadata deposit above the largest body')
+      // the box's own MBR is held as minimum balance; the rest is owed (to the registry or the creator)
+      this.metadataDeposits(id).value = deposit - metadataBoxMbr()
+      this.liabilities.value += deposit - metadataBoxMbr()
+      roles = Global.currentApplicationAddress
+    } else {
+      assert(pay.amount === launchCost(creatorBuy), 'wrong launch payment')
+    }
 
     const created = itxn
       .assetConfig({
@@ -592,8 +723,9 @@ export class QwoopFactoryV2 extends Contract {
         url: url,
         metadataHash: metadataHash,
         defaultFrozen: false,
-        manager: Global.zeroAddress,
-        reserve: Global.zeroAddress,
+        // the registry takes metadata from the manager only; the reserve then stays (see clearManager)
+        manager: roles,
+        reserve: roles,
         freeze: Global.zeroAddress,
         clawback: Global.zeroAddress,
         fee: 0,
@@ -655,6 +787,81 @@ export class QwoopFactoryV2 extends Contract {
     this.launches.value = id + 1
     this.checkSolvency()
     return created.id
+  }
+
+  // ------------------------------------------------------------ token metadata (ARC-89, ARC-62)
+
+  /**
+   * Anyone: writes a launch's metadata to the ARC-89 registry and clears the ASA's manager. The
+   * registry recomputes the ARC-89 hash of `metadata` with the flags set here (ARC-62; native,
+   * immutable) and refuses it unless it equals the ASA's `am`, so only the body the launcher committed
+   * to can go in; its URL must be the registry's ARC-89 URI. The registry box MBR comes from the
+   * launch's deposit (the excess goes to the creator's fees); the caller pays only the fees: this call
+   * and 3 inner transactions, plus any op-ups the registry makes for itself. The deposit box becomes
+   * the asset-to-launch index (same MBR). Box references: this app's "c"/"m" + launch id and "a" + the
+   * ASA id, the registry's box named by the ASA id (and, for a body over ~960 bytes, empty references
+   * for the I/O budget). Returns the ASA id.
+   */
+  publishMetadata(launchId: uint64, metadata: bytes): uint64 {
+    // a payout never makes the app shorter than it was
+    const shortBefore = this.shortfall()
+    const registry = this.metadataRegistry.value
+    assert(registry.id !== 0, 'no metadata registry')
+    assert(this.metadataDeposits(launchId).exists, 'no metadata pending')
+    const curve = this.loadCurve(launchId)
+    const asset = Asset(curve.asset)
+    assert(metadata.length > 0 && metadata.length <= MAX_METADATA_BYTES, 'metadata size')
+    const held = this.metadataDeposits(launchId).value
+    const mbr = arc89BoxMbr(metadata.length)
+    assert(held >= mbr, 'metadata deposit too small')
+
+    this.metadataDeposits(launchId).delete()
+    this.assetLaunch(asset.id).value = launchId
+    itxn.submitGroup(
+      itxn.payment({ receiver: registry.address, amount: mbr, fee: 0 }),
+      itxn.applicationCall({
+        appId: registry,
+        appArgs: [
+          methodSelector('arc89_create_metadata(uint64,byte,byte,uint16,byte[],pay)(uint8,uint64)'),
+          op.itob(asset.id),
+          Bytes.fromHex(ARC89_REVERSIBLE_FLAGS),
+          Bytes.fromHex(ARC89_IRREVERSIBLE_FLAGS),
+          op.extract(op.itob(metadata.length), 6, 2),
+          op.extract(op.itob(metadata.length), 6, 2).concat(metadata),
+        ],
+        assets: [asset],
+        fee: 0,
+      }),
+    )
+    this.clearManager(asset)
+
+    // the deposit was owed: the MBR left, the rest stays owed as the creator's fees
+    curve.creatorFees += held - mbr
+    this.liabilities.value = this.liabilities.value - mbr
+    this.curves(launchId).value = clone(curve)
+    this.checkExit(shortBefore)
+    return asset.id
+  }
+
+  /**
+   * Anyone, METADATA_GRACE_ROUNDS after the launch, while its metadata is still pending: clears the
+   * ASA's manager without metadata (the reserve stays), so a body nobody can publish (lost, or not
+   * matching the hash) cannot keep the manager set. The whole deposit, its box MBR included, goes to
+   * the creator's fees (claimCreatorFees). Publishing stays possible until someone calls this.
+   */
+  abandonMetadata(launchId: uint64): void {
+    const shortBefore = this.shortfall()
+    assert(this.metadataDeposits(launchId).exists, 'no metadata pending')
+    const curve = this.loadCurve(launchId)
+    assert(Global.round >= curve.launchRound + METADATA_GRACE_ROUNDS, 'metadata grace period')
+    const held = this.metadataDeposits(launchId).value
+    this.metadataDeposits(launchId).delete()
+    this.clearManager(Asset(curve.asset))
+    curve.creatorFees += held + metadataBoxMbr()
+    // the freed box MBR is owed now too
+    this.liabilities.value += metadataBoxMbr()
+    this.curves(launchId).value = clone(curve)
+    this.checkExit(shortBefore)
   }
 
   // ------------------------------------------------------------ the window
@@ -1572,6 +1779,23 @@ export class QwoopFactoryV2 extends Contract {
       )
     }
     itxn.assetTransfer({ xferAsset: asset, assetReceiver: vault, assetAmount: amount, fee: 0 }).submit()
+  }
+
+  /**
+   * The manager cleared for good. The reserve stays on this app: an AssetConfig with all four roles
+   * empty is a destroy, and this app (creator, manager, holder of the whole supply) may destroy.
+   */
+  private clearManager(asset: Asset): void {
+    itxn
+      .assetConfig({
+        configAsset: asset,
+        manager: Global.zeroAddress,
+        reserve: Global.currentApplicationAddress,
+        freeze: Global.zeroAddress,
+        clawback: Global.zeroAddress,
+        fee: 0,
+      })
+      .submit()
   }
 
   private payTo(receiver: Account, amount: uint64): void {

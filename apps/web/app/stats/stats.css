@@ -41,6 +41,22 @@
 .st-pq .fine a { color: var(--sky); font-weight: 700; }
 .st-pq .fine a:hover { text-decoration: underline; }
 
+/* what Qwoop brings to Algorand: all time, above the filters; 3 by 2 cards, then 2 by 3, then 1 */
+.st-net { display: grid; gap: 12px; margin-bottom: 28px; }
+.st-net > .empty { padding: 12px 2px; }
+.st-net-lead { margin-top: -4px; }
+.st-net .st-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 0; }
+/* each card's title, number and note sit on rows shared across the grid row (subgrid): a title that wraps,
+   or the Online badge, moves the numbers of the whole row together, so they always line up */
+.st-net .st-w { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 6px; align-content: start; }
+.st-w-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-height: 22px; }
+.st-w-head h3 { padding-top: 2px; }
+.st-w-head .st-live { flex: none; padding: 2px 9px; }
+.st-net .fine a, .st-net-how a { color: var(--sky); font-weight: 700; }
+.st-net .fine a:hover, .st-net-how a:hover { text-decoration: underline; }
+.st-net-how div { align-content: start; }
+.st-net-how dd { color: var(--tx); line-height: 1.5; }
+
 /* chart cards */
 .st-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 28px; }
 .st-card { position: relative; background: var(--s1); border: 1px solid var(--line2); border-radius: 20px; padding: 16px 16px 12px; min-width: 0; }
@@ -120,7 +136,7 @@
 .st-print-head { display: none; }
 
 @media (max-width: 1040px) {
-  .st-widgets, .st-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .st-widgets, .st-facts, .st-net .st-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .st-charts { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
@@ -140,7 +156,7 @@
   .st-drill-row > :last-child { display: none; }
 }
 @media (max-width: 340px) {
-  .st-widgets, .st-facts { grid-template-columns: minmax(0, 1fr); }
+  .st-widgets, .st-facts, .st-net .st-facts { grid-template-columns: minmax(0, 1fr); }
 }
 @media (pointer: coarse) {
   .st-icon { width: 44px; height: 44px; }
@@ -163,8 +179,9 @@
   .st-print-title { font-size: 18px; font-weight: 900; color: var(--tx); }
   .st-head { display: none; }
   .st-widgets, .st-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .st-net .st-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .st-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .st-w, .st-card, .st-verify div, .st-table-wrap, .st-pq { break-inside: avoid; }
+  .st-w, .st-card, .st-verify div, .st-table-wrap, .st-pq, .st-net .st-facts { break-inside: avoid; }
   .st-w-v { font-size: 18px; }
   .st-legend button { pointer-events: none; }
   .st-stale { opacity: 1; }

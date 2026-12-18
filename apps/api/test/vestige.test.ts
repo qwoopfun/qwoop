@@ -70,7 +70,8 @@ describe('request parsing', () => {
   })
 
   it('sorts on the fields we hold, and refuses the filters we do not', () => {
-    expect(orderParams({})).toEqual({ orderBy: 'tvl', orderDir: 'desc' })
+    // Vestige's own default: id, newest first
+    expect(orderParams({})).toEqual({ orderBy: 'id', orderDir: 'desc' })
     expect(orderParams({ order_by: 'volume1d', order_dir: 'asc' })).toEqual({ orderBy: 'volume1d', orderDir: 'asc' })
     expect(orderParams({ order_by: 'rank', order_dir: 'asc' })).toEqual({ orderBy: 'rank', orderDir: 'asc' })
     expect(() => orderParams({ order_by: 'views1d' })).toThrow(CompatInputError)

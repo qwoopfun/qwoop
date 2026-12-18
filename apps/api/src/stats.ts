@@ -2,6 +2,7 @@ import * as C from '@qwoop/curve'
 import type { QwoopDb } from '@qwoop/db'
 import algosdk from 'algosdk'
 import { type RawBuilder, sql } from 'kysely'
+import { isCanonicalAddress } from './schemas.js'
 import type { Bucket, Range, Resolved } from './stats-period.js'
 
 /**
@@ -408,6 +409,16 @@ export interface ChainFacts {
   treasury: { address: string; algo: bigint; signed?: LastSigned | null } | null
   /** The first rewards app, with `algo` the ALGO of every rewards app together (each factory pays its own); `apps` holds each. */
   rewards: { appId: bigint; address: string; algo: bigint; apps: { appId: bigint; address: string; algo: bigint }[] } | null
+  /** QwoopOrders' app account (the open buy orders' ALGO, their boxes and deposits); null when the orders app is not configured. */
+  orders: AppBalance | null
+  /** QwoopLocker's app account (it locks tokens, never ALGO: its ALGO is its minimum balance); null when not configured. */
+  locker: AppBalance | null
+}
+
+export interface AppBalance {
+  appId: bigint
+  address: string
+  algo: bigint
 }
 
 export interface LastSigned {
@@ -440,15 +451,21 @@ export function treasuryOf(app: algosdk.modelsv2.Application): string | null {
 }
 
 /** Balances and consensus status straight from algod, in parallel. */
-export async function chainFacts(algod: algosdk.Algodv2, apps: { factories: readonly bigint[]; buyback: bigint; rewards?: readonly bigint[] | undefined }): Promise<ChainFacts> {
+export async function chainFacts(
+  algod: algosdk.Algodv2,
+  apps: { factories: readonly bigint[]; buyback: bigint; rewards?: readonly bigint[] | undefined; orders?: bigint | undefined; locker?: bigint | undefined },
+): Promise<ChainFacts> {
   const account = (addr: string) => algod.accountInformation(addr).exclude('all').do()
   const appAddr = (id: bigint) => algosdk.getApplicationAddress(id).toString()
+  const balance = async (id: bigint): Promise<AppBalance> => ({ appId: id, address: appAddr(id), algo: BigInt((await account(appAddr(id))).amount) })
   const buybackAddr = appAddr(apps.buyback)
-  const [factories, buyback, buybackApp, rewards] = await Promise.all([
+  const [factories, buyback, buybackApp, rewards, orders, locker] = await Promise.all([
     Promise.all(apps.factories.map(async (id) => ({ id, a: await account(appAddr(id)) }))),
     account(buybackAddr),
     algod.getApplicationByID(apps.buyback).do(),
-    Promise.all((apps.rewards ?? []).map(async (id) => ({ appId: id, address: appAddr(id), algo: BigInt((await account(appAddr(id))).amount) }))),
+    Promise.all((apps.rewards ?? []).map(balance)),
+    apps.orders !== undefined ? balance(apps.orders) : null,
+    apps.locker !== undefined ? balance(apps.locker) : null,
   ])
   const treasuryAddr = treasuryOf(buybackApp)
   const treasury = treasuryAddr !== null ? await account(treasuryAddr) : null
@@ -472,5 +489,126 @@ export async function chainFacts(algod: algosdk.Algodv2, apps: { factories: read
     buyback: { appId: apps.buyback, address: buybackAddr, algo: BigInt(buyback.amount) },
     treasury: treasuryAddr !== null && treasury !== null ? { address: treasuryAddr, algo: BigInt(treasury.amount) } : null,
     rewards: rewards.length > 0 ? { appId: rewards[0]!.appId, address: rewards[0]!.address, algo: rewards.reduce((s, r) => s + r.algo, 0n), apps: rewards } : null,
+    orders,
+    locker,
+  }
+}
+
+// ------------------------------------------------------------------ what Qwoop brings to Algorand
+
+/**
+ * The network section of /stats (18 Dec): what Qwoop adds to Algorand itself, all time, whatever the
+ * filters say. Every figure is either an account balance anyone can read on an explorer or a count
+ * over the indexed chain tables, with the method next to it on the page:
+ *   wallets         distinct wallets that signed at least one action made through Qwoop: a buy or
+ *                   sell on a bonding curve (the creator's first buy at launch included), a Window
+ *                   deposit, or a swap built by the Qwoop Terminal (note prefix qwoop/). The same
+ *                   actions as the post-quantum split (PostQuantum), over all time
+ *   falconWallets   of those, the wallets that signed at least one of them with Falcon-1024 (pqsig)
+ *   actions         those actions, one per user-signed transaction; falconActions: signed with Falcon-1024
+ *   sponsored       the network fees Qwoop's fee sponsor paid for users' groups (each group's fee is
+ *                   carried by one 0 ALGO payment from the sponsor account to itself), from the
+ *                   sponsor's own ledger (qwoop.sponsor_ledger, one row per wallet and UTC day). A slot
+ *                   is given back when the node refuses the group; a group sent that never confirmed
+ *                   stays counted, so this is an upper bound of what landed
+ * The team's and the treasury's wallets (`exclude`) are left out of all of them: they are not users.
+ */
+export interface NetworkUse {
+  /** The first counted action; null with none. */
+  since: Date | null
+  wallets: number
+  falconWallets: number
+  actions: number
+  falconActions: number
+  sponsored: { groups: number; fees: bigint }
+  /** How many wallets were left out (the team's and the treasury's), counted on the list, not on activity. */
+  excludedWallets: number
+}
+
+/** A list of Algorand addresses from the environment, comma-separated; a malformed one stops the start. */
+export function parseAddressList(raw: string | undefined, name: string): string[] {
+  const list = (raw ?? '')
+    .split(',')
+    .map((a) => a.trim())
+    .filter((a) => a !== '')
+  for (const a of list) if (!isCanonicalAddress(a)) throw new Error(`${name}: "${a}" is not an Algorand address`)
+  return [...new Set(list)]
+}
+
+/** The network section's database counts, all time; at most `run` lets them run at once (one by default). */
+export async function networkUse(db: QwoopDb, exclude: readonly string[], run: Run = atMost(1)): Promise<NetworkUse> {
+  // a parameter, never spliced into the text: an empty list leaves nobody out
+  const out = sql`not (${sql.ref('who')} = any(cast(${[...exclude]} as text[])))`
+  type ActRow = { n: number; nf: number; w: number; wf: number; since: Date | null }
+  type FeeRow = { n: string; f: string }
+  const [acts, fees] = await Promise.all([
+    run(() =>
+      sql<ActRow>`select count(*)::int as n, (count(*) filter (where signer = 'pqsig'))::int as nf,
+          count(distinct who)::int as w, (count(distinct who) filter (where signer = 'pqsig'))::int as wf, min(block_time) as since
+        from (select trader as who, signer, block_time from qwoop.trades where phase = 'curve' and trader is not null
+              union all select depositor, signer, block_time from qwoop.window_deposits
+              -- a split swap writes one row per pool leg, all in the user's one group: one action per trader, round, token and side
+              union all select distinct on (trader, round, asset_id, side) trader, signer, block_time from qwoop.market_trades where via = 'qwoop') a
+        where ${out}`.execute(db),
+    ),
+    // one row per wallet and day besides the day's totals ('ALL', 'IP:', 'NT:' rows): the wallets' rows add up to 'ALL'
+    run(() =>
+      sql<FeeRow>`select coalesce(sum(txns), 0)::text as n, coalesce(sum(fee_micro), 0)::text as f
+        from (select address as who, txns, fee_micro from qwoop.sponsor_ledger where address ~ '^[A-Z2-7]{58}$') l
+        where ${out}`.execute(db),
+    ),
+  ])
+  const a = acts.rows[0]
+  const f = fees.rows[0]
+  return {
+    since: a?.since ?? null,
+    wallets: a?.w ?? 0,
+    falconWallets: a?.wf ?? 0,
+    actions: a?.n ?? 0,
+    falconActions: a?.nf ?? 0,
+    sponsored: { groups: Number(f?.n ?? 0), fees: BigInt(f?.f ?? 0) },
+    excludedWallets: new Set(exclude).size,
+  }
+}
+
+/** One app account that holds ALGO for Qwoop, by what it is for. */
+export interface HeldPart {
+  kind: 'curves' | 'orders' | 'buyback' | 'cashback' | 'locker'
+  appId: bigint
+  address: string
+  algo: bigint
+}
+
+export interface NetworkSection {
+  /** When the balances were read from the node. */
+  at: Date
+  /** ALGO online in consensus: the factories' app accounts that are online (each one's whole balance is its stake). */
+  online: { stake: bigint; accounts: { appId: bigint; address: string; stake: bigint; incentiveEligible: boolean; voteLastValid: bigint | null }[] }
+  /** The ALGO balance of every Qwoop app account, by part; `total` is their sum (an explorer shows each balance). */
+  held: { total: bigint; parts: HeldPart[] }
+  use: NetworkUse
+  /** The fee sponsor's account (public: /v1/status names it too), where its fees show; null without a sponsor. */
+  sponsor: string | null
+}
+
+/** The network section from the live chain facts and the database counts. */
+export function networkSection(facts: ChainFacts, use: NetworkUse, sponsor: string | null = null): NetworkSection {
+  const online = facts.factories.filter((f) => f.online)
+  const parts: HeldPart[] = [
+    ...facts.factories.map((f) => ({ kind: 'curves' as const, appId: f.appId, address: f.address, algo: f.algo })),
+    ...(facts.orders ? [{ kind: 'orders' as const, ...facts.orders }] : []),
+    { kind: 'buyback', ...facts.buyback },
+    ...(facts.rewards?.apps ?? []).map((r) => ({ kind: 'cashback' as const, ...r })),
+    ...(facts.locker ? [{ kind: 'locker' as const, ...facts.locker }] : []),
+  ]
+  return {
+    at: facts.at,
+    online: {
+      stake: online.reduce((s, f) => s + f.stake, 0n),
+      accounts: online.map((f) => ({ appId: f.appId, address: f.address, stake: f.stake, incentiveEligible: f.incentiveEligible, voteLastValid: f.voteLastValid })),
+    },
+    held: { total: parts.reduce((s, p) => s + p.algo, 0n), parts },
+    use,
+    sponsor,
   }
 }

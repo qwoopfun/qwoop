@@ -106,6 +106,12 @@ export interface ApiConfig {
   /** The team's wallets (QWOOP_GOV_TEAM): their proposals open at once; everyone else's wait for review. */
   govTeam?: string[]
   /**
+   * More of the team's own wallets (QWOOP_STATS_EXCLUDE), left out of the user counts of the stats
+   * page's network section with QWOOP_GOV_TEAM, the treasury (read from QwoopBuyback) and the
+   * profiles' team wallets: the team's trades are not users'.
+   */
+  statsExclude?: string[]
+  /**
    * Set when the start found the vote token unsafe for voting (a clawback address: src/governance.ts,
    * governanceStartupCheck): the governance routes then answer { enabled: false } as if it were unset.
    */

@@ -2,7 +2,7 @@ import { NETWORK } from '@/lib/api'
 import { shortAddress } from '@/lib/format'
 import { INDEXER_SOURCE, type StatsResponse, accountLink, appLink, fmtMicro, fmtStamp } from '@/lib/stats'
 
-function AppId({ id }: { readonly id: string }) {
+export function AppId({ id }: { readonly id: string }) {
   const href = appLink(id)
   return href ? (
     <a href={href} target="_blank" rel="noreferrer" className="tnum">
@@ -13,7 +13,7 @@ function AppId({ id }: { readonly id: string }) {
   )
 }
 
-function Address({ address }: { readonly address: string }) {
+export function Address({ address }: { readonly address: string }) {
   const href = accountLink(address)
   return href ? (
     <a href={href} target="_blank" rel="noreferrer" className="tnum" title={address}>

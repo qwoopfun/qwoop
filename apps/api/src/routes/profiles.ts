@@ -48,7 +48,7 @@ const BLOCKED_WHOLE = new Set(['team', 'dev', 'devs', 'mod', 'mods', 'staff', 's
 const INVISIBLE = /[\u0000-\u0008\u000b-\u001f\u007f​-‏‪-‮⁠-⁤﻿]/g
 
 /** The team's own wallets, which may take the reserved names (qwoop_team and the like). Public addresses. */
-const TEAM_WALLETS = new Set(['5PDMJTSNPJT4DTQPKOYVZLXWFRV4JPRRPGSQRQSUAJXDVHRT2AJQLK2DRA'])
+export const TEAM_WALLETS: ReadonlySet<string> = new Set(['5PDMJTSNPJT4DTQPKOYVZLXWFRV4JPRRPGSQRQSUAJXDVHRT2AJQLK2DRA'])
 
 export function nameProblem(name: string, who?: string): string | null {
   if (!NAME.test(name)) return 'A name is 3 to 20 letters, digits or underscores.'

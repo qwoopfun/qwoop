@@ -526,6 +526,7 @@ describe('deployV2Set (npm run deploy:v2): the set next to the live v1, resumabl
       burnVault: v1.burnVault.appId,
       tinyman: tinyman.appId,
       nfdRegistry: 0n,
+      metadataRegistry: 0n,
       nodeOperator: treasury.toString(),
       rewardsPoster: poster.toString(),
       rewardsGuardian: treasury.toString(),

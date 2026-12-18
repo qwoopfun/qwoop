@@ -1,4 +1,4 @@
-import { Global, TransactionType, Uint64 } from '@algorandfoundation/algorand-typescript'
+import { Application as appRef, Bytes, Global, TransactionType, Uint64 } from '@algorandfoundation/algorand-typescript'
 import type { Account, Application, Asset, uint64 } from '@algorandfoundation/algorand-typescript'
 import { TestExecutionContext } from '@algorandfoundation/algorand-typescript-testing'
 import * as C from '@qwoop/curve'
@@ -21,6 +21,8 @@ import { emulatorEvent, isqrt } from './helpers'
  * After every call the money invariant holds (ALGO in - ALGO out = liabilities + MBR held), and
  * the token invariant: tokens still in the app >= curve reserve + balances + creator's locked
  * tokens + unreleased window shares.
+ * The token metadata (ARC-89 registry on): launch with the hash lock and the deposit, publish,
+ * abandon, and the ARC-62 circulating supply ("token metadata" below; LocalNet runs the real registry).
  */
 
 const P = C.DEFAULT_PARAMS
@@ -32,6 +34,10 @@ const VEST = C.WINDOW_VEST_SECONDS
 const EXIT = C.EXIT_DELAY_SECONDS
 const T0 = 1_800_000_000n
 const REWARD = 2_000_000n
+/** MBR of the factory's metadata boxes ("m" + launch id, then "a" + ASA id; uint64 value). */
+const META_BOX_MBR = 2_500n + 400n * (1n + 8n + 8n)
+/** MBR of the ARC-89 registry box for a body of `size` bytes (8-byte key, 51-byte header). */
+const arc89Mbr = (size: bigint) => 2_500n + 400n * (8n + 51n + size)
 
 const ctx = new TestExecutionContext()
 const n = (v: unknown): bigint => BigInt((v as { valueOf(): bigint | number }).valueOf())
@@ -61,13 +67,18 @@ class Harness {
   axfers: { asset: bigint; receiver: Account; amount: bigint }[] = []
   graduated = 0n
   pool?: Account
+  /** The ARC-89 registry (an empty app here: the emulator records the inner calls, it runs no code). */
+  readonly registry?: Application
+  /** This app's metadata boxes held (pending deposit, then the asset index): each holds metadataBoxMbr. */
+  metaBoxes = 0n
 
-  constructor() {
+  constructor(opts: { registry?: boolean } = {}) {
     this.creator = ctx.any.account()
     this.vault = ctx.any.application()
     this.tinyman = ctx.any.application()
+    if (opts.registry) this.registry = ctx.any.application()
     this.f = ctx.contract.create(QwoopFactoryV2)
-    this.f.createApplication(ctx.any.account(), this.vault, this.tinyman, ctx.any.application(), ctx.any.account(), ctx.any.account())
+    this.f.createApplication(ctx.any.account(), this.vault, this.tinyman, ctx.any.application(), ctx.any.account(), ctx.any.account(), this.registry ?? appRef(0))
     this.app = ctx.ledger.getApplicationForContract(this.f)
     ctx.ledger.patchAccountData(this.app.address, { account: { balance: Uint64(10n ** 18n), minBalance: Uint64(0) } })
     this.holders.push(this.creator)
@@ -140,13 +151,16 @@ class Harness {
     return ctx.any.txn.payment({ sender, receiver: this.app.address, amount: Uint64(amount) })
   }
 
-  launch(creatorBuy = 0n): Asset {
+  /** With the registry on, `metadataSize` sets the deposit paid on top (metadataDeposit of that size). */
+  launch(creatorBuy = 0n, metadataSize = 300n): Asset {
     this.round(LAUNCH_ROUND)
     this.lid = Uint64(n(this.f.launches.value))
-    const cost = n(this.f.launchCost(Uint64(creatorBuy)))
+    const deposit = this.registry ? n(this.f.metadataDeposit(Uint64(metadataSize))) : 0n
+    const cost = n(this.f.launchCost(Uint64(creatorBuy))) + deposit
     const id = this.call(this.creator, cost, () =>
       this.f.launch(this.pay(this.creator, cost), 'Test', 'TST', 'ipfs://x', ctx.any.bytes(32), Uint64(creatorBuy)),
     )
+    if (this.registry) this.metaBoxes++
     this.asset = ctx.ledger.getAsset(id)
     return this.asset
   }
@@ -272,6 +286,7 @@ class Harness {
     }
     const launches = n(this.f.launches.value)
     mbr += launches * (n(Global.assetCreateMinBalance) + n(this.f.curveBoxMbr())) + this.graduated * n(Global.assetOptInMinBalance)
+    mbr += this.metaBoxes * META_BOX_MBR
     expect(this.cash).toBe(n(this.f.liabilities.value) + mbr)
     const c = this.curve()
     expect(c.windowReleased).toBeLessThanOrEqual(c.windowTokens)
@@ -314,20 +329,34 @@ describe('version and immutability', () => {
     expect(actions.filter((a) => a === 'UpdateApplication' || a === 'DeleteApplication')).toEqual([])
     const teal = readFileSync(new URL(`${dir}QwoopFactoryV2.approval.teal`, import.meta.url), 'utf8')
     for (const field of ['RekeyTo', 'CloseRemainderTo', 'AssetCloseTo']) expect(teal).not.toContain(`itxn_field ${field}`)
-    expect((teal.match(/^\s*itxn_next\b/gm) ?? []).length).toBe(4)
+    // 1.1's four inner groups, and publishMetadata's (the registry box MBR with arc89_create_metadata)
+    expect((teal.match(/^\s*itxn_next\b/gm) ?? []).length).toBe(5)
   })
 
-  it('keeps every 1.1 method signature except the ones vesting adds', () => {
+  it('keeps every 1.1 method signature except the ones vesting and token metadata add', () => {
     const read = (p: string) =>
       (JSON.parse(readFileSync(new URL(p, import.meta.url), 'utf8')) as { methods: { name: string; args: { type: string }[]; returns: { type: string } }[] }).methods.map(
         (m) => `${m.name}(${m.args.map((a) => a.type).join(',')})${m.returns.type}`,
       )
     const v1 = read('../smart_contracts/artifacts/qwoop_factory/QwoopFactory.arc56.json')
     const v2 = read(`${dir}QwoopFactoryV2.arc56.json`)
-    // getCurve returns the longer CurveData tuple; every other 1.1 call is byte-for-byte the same
-    const same = (s: string) => !s.startsWith('getCurve(')
+    // getCurve returns the longer CurveData tuple and createApplication takes the metadata registry;
+    // every other 1.1 call (launch included) is byte-for-byte the same
+    const same = (s: string) => !s.startsWith('getCurve(') && !s.startsWith('createApplication(')
     expect(v1.filter(same).every((s) => v2.includes(s))).toBe(true)
-    expect(v2.filter((s) => !v1.includes(s)).map((s) => s.split('(')[0]).sort()).toEqual(['depositBoxMbr', 'getCurve', 'vestingOf'])
+    expect(v2.filter((s) => !v1.includes(s)).map((s) => s.split('(')[0]).sort()).toEqual([
+      'abandonMetadata',
+      'arc62_get_circulating_supply',
+      'createApplication',
+      'depositBoxMbr',
+      'getCurve',
+      'metadataDeposit',
+      'metadataPending',
+      'publishMetadata',
+      'vestingOf',
+    ])
+    expect(v2).toContain('createApplication(address,uint64,uint64,uint64,address,address,uint64)void')
+    expect(v2).toContain('arc62_get_circulating_supply(uint64)uint64')
   })
 })
 
@@ -759,6 +788,178 @@ describe('properties (random deposits, sells and claim times)', () => {
       },
     )
   }, 600_000)
+})
+
+// -------------------------------------------------------------------------------------------- token metadata
+
+describe('token metadata (ARC-89 registry on; LocalNet runs the real registry)', () => {
+  const GRACE = 1_300n
+  const role = (a: Account) => Buffer.from((a.bytes as unknown as { asUint8Array(): Uint8Array }).asUint8Array()).toString('hex')
+  /** The roles the last group's inner AssetConfig sets (the emulator does not apply it to the ledger). */
+  const innerRoles = () => {
+    const cfg = ctx.txn.lastGroup.itxnGroups.flatMap((g) => g.itxns).filter((t) => t.type === TransactionType.AssetConfig)
+    expect(cfg).toHaveLength(1)
+    const c = cfg[0] as unknown as { configAsset: Asset; manager: Account; reserve: Account; freeze: Account; clawback: Account }
+    return { asset: n(c.configAsset.id), manager: role(c.manager), reserve: role(c.reserve), freeze: role(c.freeze), clawback: role(c.clawback) }
+  }
+  const zero = role(Global.zeroAddress)
+  /** The inner app calls of the last group, with their app id and arguments. */
+  const innerAppCalls = () =>
+    ctx.txn.lastGroup.itxnGroups.flatMap((g) =>
+      g.itxns
+        .filter((t) => t.type === TransactionType.ApplicationCall)
+        .map((t) => {
+          const c = t as unknown as { appId: Application; numAppArgs: unknown; appArgs(i: uint64): { asUint8Array(): Uint8Array } }
+          return { appId: n(c.appId.id), args: Array.from({ length: Number(n(c.numAppArgs)) }, (_, i) => Buffer.from(c.appArgs(Uint64(i)).asUint8Array())) }
+        }),
+    )
+  const publish = (h: Harness, by: Account, body: Uint8Array) => n(h.call(by, 0n, () => h.f.publishMetadata(h.lid, Bytes(body))))
+  const body = (size: number) => new Uint8Array(size).fill(0x7b)
+
+  it('with the registry off, launches exactly as before: every role empty, no deposit, nothing to publish', () => {
+    const h = new Harness()
+    const a = h.launch()
+    for (const r of [a.manager, a.reserve, a.freeze, a.clawback]) expect(role(r)).toBe(zero)
+    expect(n(h.f.metadataPending(h.lid))).toBe(0n)
+    rejects(() => publish(h, h.creator, body(10)), /no metadata registry/)
+    rejects(() => h.call(h.creator, 0n, () => h.f.abandonMetadata(h.lid)), /no metadata pending/)
+    rejects(() => h.f.arc62_get_circulating_supply(a.id), /unknown token/)
+    h.expectBalanced()
+  })
+
+  it('with it on, launch needs the hash lock and a deposit within bounds, and keeps manager and reserve', () => {
+    const h = new Harness({ registry: true })
+    h.round(LAUNCH_ROUND)
+    const base = n(h.f.launchCost(Uint64(0)))
+    expect(n(h.f.metadataDeposit(Uint64(300)))).toBe(META_BOX_MBR + arc89Mbr(300n))
+    rejects(() => h.f.metadataDeposit(Uint64(0)), /metadata size/)
+    rejects(() => h.f.metadataDeposit(Uint64(2_001)), /metadata size/)
+    const go = (paid: bigint, hash = ctx.any.bytes(32)) =>
+      h.call(h.creator, paid, () => h.f.launch(h.pay(h.creator, paid), 'Test', 'TST', 'algorand://x', hash, Uint64(0)))
+    const dep = (size: bigint) => n(h.f.metadataDeposit(Uint64(size)))
+    rejects(() => go(base + dep(300n), new Uint8Array(32) as never), /metadata hash required/)
+    rejects(() => go(base), /wrong launch payment/)
+    rejects(() => go(base + dep(1n) - 1n), /wrong launch payment/)
+    rejects(() => go(base + dep(2_000n) + 1n), /metadata deposit above the largest body/)
+    h.cash = 0n
+    const a = h.launch(0n, 300n)
+    expect(role(a.manager)).toBe(role(h.app.address))
+    expect(role(a.reserve)).toBe(role(h.app.address))
+    expect(role(a.freeze)).toBe(zero)
+    expect(role(a.clawback)).toBe(zero)
+    // the box's own MBR is minimum balance; the registry part is owed
+    expect(n(h.f.metadataPending(h.lid))).toBe(arc89Mbr(300n))
+    h.expectBalanced()
+  })
+
+  it('publish: anyone, the registry gets exactly the box MBR and the committed flags, the manager goes, the reserve stays', () => {
+    const h = new Harness({ registry: true })
+    h.launch(0n, 400n)
+    const feesBefore = n(h.f.getCurve(h.lid).creatorFees)
+    const stranger = h.account()
+    // a smaller body than the deposit: the difference goes to the creator's fees
+    expect(publish(h, stranger, body(300))).toBe(n(h.asset.id))
+    expect(h.payouts).toEqual([{ receiver: h.registry!.address, amount: arc89Mbr(300n) }])
+    const calls = innerAppCalls()
+    expect(calls).toHaveLength(1)
+    expect(calls[0].appId).toBe(n(h.registry!.id))
+    const [sel, asset, rev, irr, size, payload] = calls[0].args
+    expect(sel.toString('hex')).toBe('78407831') // arc89_create_metadata(uint64,byte,byte,uint16,byte[],pay)(uint8,uint64)
+    expect(asset.readBigUInt64BE()).toBe(n(h.asset.id))
+    expect(rev.toString('hex')).toBe('02') // ARC-62
+    expect(irr.toString('hex')).toBe('82') // native + immutable, never ARC-3 (which would skip the hash check)
+    expect(size.readUInt16BE()).toBe(300)
+    expect(payload.readUInt16BE()).toBe(300)
+    expect(payload.subarray(2)).toEqual(Buffer.from(body(300)))
+    expect(innerRoles()).toEqual({ asset: n(h.asset.id), manager: zero, reserve: role(h.app.address), freeze: zero, clawback: zero })
+    expect(n(h.f.metadataPending(h.lid))).toBe(0n)
+    expect(n(h.f.getCurve(h.lid).creatorFees) - feesBefore).toBe(arc89Mbr(400n) - arc89Mbr(300n))
+    h.expectBalanced()
+    // once only, whoever tries
+    rejects(() => publish(h, h.creator, body(300)), /no metadata pending/)
+    rejects(() => h.call(stranger, 0n, () => h.f.abandonMetadata(h.lid)), /no metadata pending/)
+  })
+
+  it('publish refuses a body the deposit cannot pay for, an empty one and one over the cap', () => {
+    const h = new Harness({ registry: true })
+    h.launch(0n, 300n)
+    rejects(() => publish(h, h.creator, body(301)), /metadata deposit too small/)
+    rejects(() => publish(h, h.creator, body(0)), /metadata size/)
+    const big = new Harness({ registry: true })
+    big.launch(0n, 2_000n)
+    rejects(() => publish(big, big.creator, body(2_001)), /metadata size/)
+    expect(publish(big, big.creator, body(2_000))).toBe(n(big.asset.id))
+    big.expectBalanced()
+  })
+
+  it('abandon: only after the grace rounds, clears the manager, and the whole deposit goes to the creator', () => {
+    const h = new Harness({ registry: true })
+    h.launch(0n, 300n)
+    const stranger = h.account()
+    h.round(LAUNCH_ROUND + GRACE - 1n)
+    rejects(() => h.call(stranger, 0n, () => h.f.abandonMetadata(h.lid)), /metadata grace period/)
+    h.round(LAUNCH_ROUND + GRACE)
+    h.call(stranger, 0n, () => h.f.abandonMetadata(h.lid))
+    h.metaBoxes--
+    expect(h.payouts).toEqual([])
+    expect(innerRoles()).toEqual({ asset: n(h.asset.id), manager: zero, reserve: role(h.app.address), freeze: zero, clawback: zero })
+    expect(n(h.f.getCurve(h.lid).creatorFees)).toBe(arc89Mbr(300n) + META_BOX_MBR)
+    h.expectBalanced()
+    rejects(() => publish(h, h.creator, body(300)), /no metadata pending/)
+    // the creator takes it out like any fee
+    h.call(stranger, 0n, () => h.f.claimCreatorFees(h.lid))
+    expect(h.payouts).toEqual([{ receiver: h.creator, amount: arc89Mbr(300n) + META_BOX_MBR }])
+    h.expectBalanced()
+  })
+
+  it('publish still works after the grace rounds while nobody abandoned', () => {
+    const h = new Harness({ registry: true })
+    h.launch(0n, 300n)
+    h.round(LAUNCH_ROUND + GRACE * 10n)
+    expect(publish(h, h.account(), body(300))).toBe(n(h.asset.id))
+    h.expectBalanced()
+  })
+
+  it('ARC-62: total less the curve, the locked first buy and the vesting window', () => {
+    const h = new Harness({ registry: true })
+    const buy = 50_000_000n
+    h.launch(buy, 300n)
+    const id = h.asset.id
+    const supply = () => n(h.f.arc62_get_circulating_supply(id))
+    rejects(() => h.f.arc62_get_circulating_supply(id), /unknown token/)
+    publish(h, h.creator, body(300))
+    // everything is on the curve or locked: nothing circulates
+    expect(supply()).toBe(0n)
+    const w = h.account()
+    h.deposit(w, 100_000_000n)
+    h.round(LAUNCH_ROUND + C.WINDOW_ROUNDS)
+    at(T0)
+    h.settle(w)
+    const c = h.curve()
+    expect(supply()).toBe(C.windowVested(c.windowTokens, T0, T0))
+    at(T0 + VEST / 2n)
+    expect(supply()).toBe(C.windowVested(c.windowTokens, T0, T0 + VEST / 2n))
+    at(T0 + VEST)
+    expect(supply()).toBe(c.windowTokens)
+    const b = h.account()
+    const got = h.buy(b, 200_000_000n)
+    expect(supply()).toBe(c.windowTokens + got)
+    expect(supply()).toBe(P.supply - h.curve().tokenReserve - h.curve().creatorLocked)
+    // an ASA that does not exist answers 0 (ARC-62): on LocalNet, the emulator throws on an unknown asset
+  })
+
+  it('ARC-62 after graduation: the locked first buy counts, the BurnVault does not', () => {
+    const h = new Harness({ registry: true })
+    h.fillByWindow(MIN)
+    publish(h, h.creator, body(300))
+    at(T0 + VEST)
+    h.graduateNow(h.account())
+    const c = h.curve()
+    expect(c.graduated).toBe(true)
+    const burned = 123_456_789n
+    ctx.ledger.updateAssetHolding(h.vault.address, h.asset, Uint64(burned))
+    expect(n(h.f.arc62_get_circulating_supply(h.asset.id))).toBe(P.supply - burned)
+  })
 })
 
 // -------------------------------------------------------------------------------------------- events

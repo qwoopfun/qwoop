@@ -66,5 +66,5 @@ export const DETAIL_NULLABLE = [
 ] as const
 export const ASSET_NULLABLE = ['created_at', 'creator'] as const
 export const PRICE_NULLABLE = [] as const
-export const CANDLE_NULLABLE = ['confidence', 'volume'] as const
+export const CANDLE_NULLABLE = ['volume'] as const
 export const NETWORK_NULLABLE = ['block', 'network_block', 'blocks_behind', 'cache_updated_at'] as const

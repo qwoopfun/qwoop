@@ -13,6 +13,7 @@ import ordersSpec from '@qwoop/contracts/artifacts/qwoop_orders/QwoopOrders.arc5
 import rewardsV2Spec from '@qwoop/contracts/artifacts/qwoop_rewards_v2/QwoopRewardsV2.arc56.json' with { type: 'json' }
 import { MAINNET_GENESIS_HASH, appStartupCheck, startupChecks, withRetry } from './startup.js'
 import { governanceStartupCheck, parseGovTeam } from './governance.js'
+import { parseAddressList } from './stats.js'
 
 /**
  * The "api" service (Railway). Everything comes from the environment:
@@ -32,6 +33,9 @@ import { governanceStartupCheck, parseGovTeam } from './governance.js'
  *   QWOOP_GOV_TEAM          optional: the team's wallets, comma-separated: their proposals open at once. Anyone
  *                           else submits one for review with 1% of the vote token's supply locked
  *                           (apps/api/scripts/gov-review.ts approves or rejects it)
+ *   QWOOP_STATS_EXCLUDE     optional: more of the team's own wallets, comma-separated: left out of the user
+ *                           counts of /stats' network section, with QWOOP_GOV_TEAM, the treasury and the
+ *                           profiles' team wallets (public addresses, but not published by the API)
  *   QWOOP_PROPOSAL_MIN_LOCKED  testnet rehearsal only: the locked amount (base units) that replaces the 1% for
  *                           a submission (refused on mainnet)
  *                           Governance (holder voting) runs when the locker and the vote token ($QWOOP,
@@ -123,6 +127,8 @@ if (proposalMinLocked !== undefined && (genesisHash === MAINNET_GENESIS_HASH || 
 if (process.env.QWOOP_PROPOSAL_MIN_POWER) throw new Error('QWOOP_PROPOSAL_MIN_POWER is gone (17 Dec): the team posts, others need 1% of the supply locked (QWOOP_PROPOSAL_MIN_LOCKED on testnet)')
 // the team's wallets: their proposals open at once (a malformed address stops the start)
 const govTeam = parseGovTeam(process.env.QWOOP_GOV_TEAM)
+// more of the team's wallets, left out of the stats page's user counts (a malformed address stops the start)
+const statsExclude = parseAddressList(process.env.QWOOP_STATS_EXCLUDE, 'QWOOP_STATS_EXCLUDE')
 // $QWOOP (ASA 3802719869 on mainnet): its holders trade the Terminal at a lower fee, and its locks vote
 const qwoopAssetId = process.env.QWOOP_ASSET_ID ? BigInt(process.env.QWOOP_ASSET_ID) : genesisHash === MAINNET_GENESIS_HASH ? 3_802_719_869n : undefined
 // voting counts locks of the vote token: a clawback could take locked tokens back while they still vote
@@ -183,6 +189,7 @@ const app = await buildApp({
     ...(voteToken !== undefined ? { governanceSupply: voteToken.supply } : {}),
     ...(proposalMinLocked !== undefined ? { proposalMinLocked } : {}),
     govTeam,
+    statsExclude,
     ...(governanceOffReason !== undefined ? { governanceOffReason } : {}),
     ...(ordersAppId !== undefined ? { ordersAppId } : {}),
     secureCookies: true,

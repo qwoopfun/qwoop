@@ -4,7 +4,7 @@ Thanks for looking at Qwoop. All the code that runs the platform is in this repo
 
 ## Found a vulnerability?
 
-Don't open a public issue. Report it privately, as [SECURITY.md](SECURITY.md) explains (GitHub's "Report a vulnerability" on the Security tab, or a DM to [@qwoopfun](https://x.com/qwoopfun) on X). Private reports of real vulnerabilities are paid, up to 5,000 USD for a critical one.
+Don't open a public issue. Report it privately, as [SECURITY.md](SECURITY.md) explains: GitHub's "Report a vulnerability" on the Security tab first, email team@qwoop.fun if you cannot use it, and a DM to [@qwoopfun](https://x.com/qwoopfun) on X only to ask for a private channel, with no details. Every valid private report gets public credit; a reward is at the team's discretion (see SECURITY.md).
 
 ## Found a bug, or have an idea?
 
@@ -13,7 +13,7 @@ Open an issue. Say what you saw, what you expected, and how to reproduce it: the
 ## Want to fix it yourself?
 
 1. Fork the repository and branch from `main`.
-2. Set it up as the README's [Develop](README.md#develop) section says: Node 22.12+, then `npm ci`.
+2. Set it up as the README's [Run the tests](README.md#run-the-tests) section says: Node 22.12+, then `npm ci`.
 3. Make the change. Keep it small and focused on one thing. Code and comments are in English.
 4. Add or update a test for what you changed.
 5. Check it locally:
@@ -34,7 +34,7 @@ This repository is published from the team's own repository. When we accept your
 
 ## The contracts
 
-The contracts are immutable once deployed: no update, no delete, no admin key over the funds. A bug in a deployed contract can't be patched in place. The fix is a new version of the contract, deployed next to the old one, with every user moving over on their own. So a contract change is reviewed and tested harder than anything else, and it ships only as a new version.
+The contracts are immutable once deployed: no update, no delete, no key over user-deposited funds (the one key that decides a payout, the cashback poster, is described in SECURITY.md). A bug in a deployed contract can't be patched in place. The fix is a new version of the contract, deployed next to the old one. Users move over on their own where they can; what an old version locks for good, like the LP of tokens graduated on QwoopFactory 1.1, stays with that version. So a contract change is reviewed and tested harder than anything else, and it ships only as a new version.
 
 ## What we don't take
 

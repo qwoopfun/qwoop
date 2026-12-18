@@ -95,6 +95,32 @@ export interface ChainFacts {
   treasury: { address: string; algo: Micro; signed?: { signer: string; txid: string; at: string } | null } | null
   /** `algo` is every rewards app together; `apps` (absent on an older API) holds each. */
   rewards: { appId: string; address: string; algo: Micro; apps?: { appId: string; address: string; algo: Micro }[] } | null
+  /** QwoopOrders' and QwoopLocker's app accounts (absent from an API before 18 Dec; null when not configured). */
+  orders?: { appId: string; address: string; algo: Micro } | null
+  locker?: { appId: string; address: string; algo: Micro } | null
+}
+
+/** What the wallets that used Qwoop did, all time, the team's and the treasury's wallets left out (the API's NetworkUse). */
+export interface NetworkUse {
+  since: string | null
+  wallets: number
+  falconWallets: number
+  actions: number
+  falconActions: number
+  /** The network fees Qwoop's fee sponsor paid for users' groups, from its ledger. */
+  sponsored: { groups: number; fees: Micro }
+  excludedWallets: number
+}
+
+export type HeldKind = 'curves' | 'orders' | 'buyback' | 'cashback' | 'locker'
+
+/** What Qwoop brings to Algorand: all time and live, not affected by the filters (the API's NetworkSection). */
+export interface NetworkSection {
+  at: string
+  online: { stake: Micro; accounts: { appId: string; address: string; stake: Micro; incentiveEligible: boolean; voteLastValid: string | null }[] }
+  held: { total: Micro; parts: { kind: HeldKind; appId: string; address: string; algo: Micro }[] }
+  use: NetworkUse
+  sponsor: string | null
 }
 
 export interface StatsResponse {
@@ -105,7 +131,9 @@ export interface StatsResponse {
   generatedAt: string
   chain: ChainFacts | null
   chainUnavailable?: string
-  apps: { factories: string[]; buyback: string; rewards: string | null; tinyman: string }
+  /** Absent from an API before 18 Dec; null while the node or the counts do not answer. */
+  network?: NetworkSection | null
+  apps: { factories: string[]; buyback: string; rewards: string | null; tinyman: string; orders?: string; locker?: string }
 }
 
 export type ListKind = 'launches' | 'graduations' | 'trades'
@@ -267,6 +295,8 @@ const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'O
 const LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const DAY = 86_400_000
 const fmtDay = (d: Date, year = true) => `${SHORT[d.getUTCMonth()]} ${d.getUTCDate()}${year ? `, ${d.getUTCFullYear()}` : ''}`
+/** A day in UTC, "Dec 5, 2026". */
+export const fmtDate = (iso: string) => fmtDay(new Date(iso))
 
 /** A bucket's full name: "Dec 3, 2026", "Nov 30 – Dec 6, 2026", "December 2026". */
 export function bucketLabel(b: Bucket, unit: Unit): string {
@@ -463,6 +493,16 @@ export function accountLink(address: string): string | null {
   if (NETWORK === 'testnet') return `https://lora.algokit.io/testnet/account/${address}`
   return null
 }
+
+/**
+ * The contract that keeps the factory online in consensus: a Valar delegation (18 Dec, 120 days, to
+ * round 71,695,874), where the node runner holds only participation keys. Mainnet only; on chain its
+ * del_beneficiary is the factory's account. Shown only while a factory is online.
+ */
+export const CONSENSUS_DELEGATION: { appId: string; runner: string } | null = NETWORK === 'mainnet' ? { appId: '3816773459', runner: 'Valar' } : null
+
+/** Part of a whole in basis points, or null with no whole. */
+export const shareBps = (part: number, whole: number): number | null => (whole > 0 ? Math.round((part * 10_000) / whole) : null)
 
 /** The indexer's source, which computes every number on the page. */
 export const INDEXER_SOURCE = 'https://github.com/qwoopfun/qwoop/tree/main/apps/indexer'

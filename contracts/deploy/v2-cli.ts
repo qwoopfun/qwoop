@@ -7,10 +7,11 @@ import { fileURLToPath } from 'node:url'
 import { QwoopBuybackClient } from '../clients/QwoopBuybackClient'
 import { QwoopFactoryClient } from '../clients/QwoopFactoryClient'
 import { QwoopRewardsClient } from '../clients/QwoopRewardsClient'
-import { BUYBACK_V2_MIN_SPEND, type V2Progress, type V2SetParams, buybackV2PoolDepth, confirmTyped, deployV2Set, v2WiringProblems, verifyAppCode } from './deploy'
+import { MAINNET_TRUSTED_DEPLOYER_ADDR, TESTNET_TRUSTED_DEPLOYER_ADDR } from '@algorandfoundation/asa-metadata-registry-sdk'
+import { ARC89_REGISTRY, BUYBACK_V2_MIN_SPEND, type V2Progress, type V2SetParams, arc89RegistryProblems, buybackV2PoolDepth, confirmTyped, deployV2Set, v2WiringProblems, verifyAppCode } from './deploy'
 
 /**
- * npm run deploy:v2 -w @qwoop/contracts -- <testnet|mainnet> [--dry-run] [--yes-mainnet]
+ * npm run deploy:v2 -w @qwoop/contracts -- <testnet|mainnet> --metadata-registry=<app id|0> [--dry-run] [--yes-mainnet]
  *
  * Deploys the v2 set next to the live v1 of deploy/deployments/<network>.json:
  *   QwoopBuybackV2 -> setToken($QWOOP) -> QwoopRewardsV2 -> QwoopFactoryV2 -> buyback.setFactory.
@@ -19,6 +20,12 @@ import { BUYBACK_V2_MIN_SPEND, type V2Progress, type V2SetParams, buybackV2PoolD
  * Tinyman, $QWOOP's ASA (the one the v1 buyback burns), the node operator and NFD registry (v1
  * factory), the rewards poster and guardian (v1 rewards). The liquidity share is 5000 bps (half of
  * each spend locked as liquidity, half burned), as decided on Dec 10, 2026.
+ *
+ * --metadata-registry (required, no default: the factory keeps it forever): the ARC-89 ASA Metadata
+ * Registry app the factory writes token metadata to, or 0 for tokens without metadata (launched as
+ * before). A non-zero id is read on chain first: created by the ARC-89 trusted deployer of that
+ * network (the SDK's), answering with the partial URI and the sizes the factory pays by. TestNet's
+ * is 778764613 (ARC89_REGISTRY.testnet); MainNet has none yet (Dec 18, 2026), so a MainNet deploy today takes 0.
  *
  * Env (never in a file under git):
  *   DEPLOYER_MNEMONIC  the account that creates the v2 apps. It keeps no power over them afterwards
@@ -45,9 +52,15 @@ const TREASURY_BPS = 2_000n
 const network = process.argv[2]
 const dryRun = process.argv.includes('--dry-run')
 if (network !== 'testnet' && network !== 'mainnet') {
-  console.error('usage: deploy:v2 <testnet|mainnet> [--dry-run] [--yes-mainnet]')
+  console.error('usage: deploy:v2 <testnet|mainnet> --metadata-registry=<app id|0> [--dry-run] [--yes-mainnet]')
   process.exit(1)
 }
+const registryArg = process.argv.find((a) => a.startsWith('--metadata-registry='))?.split('=')[1]
+if (registryArg === undefined || !/^\d+$/.test(registryArg)) {
+  console.error('deploy:v2 needs --metadata-registry=<app id> (the ARC-89 registry) or --metadata-registry=0 (tokens without metadata): the factory keeps it forever')
+  process.exit(1)
+}
+const metadataRegistry = BigInt(registryArg)
 if (network === 'mainnet' && !dryRun && (!process.argv.includes('--yes-mainnet') || process.env.QWOOP_MAINNET_OK !== '1')) {
   console.error('mainnet deploy refused: needs --yes-mainnet and QWOOP_MAINNET_OK=1 (explicit owner approval); --dry-run sends nothing')
   process.exit(1)
@@ -105,6 +118,7 @@ async function main() {
     burnVault: b.burnVault!,
     tinyman: b.tinyman!,
     nfdRegistry: f.nfdRegistry!,
+    metadataRegistry,
     nodeOperator: String(f.nodeOperator),
     rewardsPoster: String(r.poster),
     rewardsGuardian: String(r.guardian),
@@ -142,6 +156,19 @@ async function main() {
     )
   }
 
+  // the ARC-89 registry the factory will write to forever: read it on chain before anything is sent
+  let registryUri = 'off (tokens without metadata)'
+  if (metadataRegistry !== 0n) {
+    const reg = await arc89RegistryProblems(algorand, metadataRegistry, {
+      netauth: network === 'mainnet' ? '' : 'net:testnet',
+      creator: network === 'mainnet' ? MAINNET_TRUSTED_DEPLOYER_ADDR : TESTNET_TRUSTED_DEPLOYER_ADDR,
+      reader: params.treasury,
+    })
+    if (network === 'testnet' && metadataRegistry !== ARC89_REGISTRY.testnet) reg.problems.push(`TestNet's registry is ${ARC89_REGISTRY.testnet}`)
+    if (reg.problems.length > 0) throw new Error(`metadata registry ${metadataRegistry}: ${reg.problems.join('; ')}. Nothing was sent.`)
+    registryUri = `${reg.partialUri}#arc89 (tokens' URL)`
+  }
+
   console.info(`v2 set on ${network}, next to v1 (buyback ${v1.buyback.appId}, factory ${v1.factory.appId}, rewards ${v1.rewards.appId})`)
   console.info('immutable parameters (fixed forever once deployed), read from the v1 apps on chain:')
   console.info(`  treasury          ${params.treasury}`)
@@ -152,6 +179,7 @@ async function main() {
   console.info(`  Tinyman           ${params.tinyman}`)
   console.info(`  $QWOOP pool       ${depth.algoReserve} microAlgo at ${depth.feeBps} bps: first poke cap ${depth.cap} (minimum ${BUYBACK_V2_MIN_SPEND})`)
   console.info(`  NFD registry      ${params.nfdRegistry}`)
+  console.info(`  ARC-89 registry   ${params.metadataRegistry}: ${registryUri}`)
   console.info(`  node operator     ${params.nodeOperator}`)
   console.info(`  rewards poster    ${params.rewardsPoster}`)
   console.info(`  rewards guardian  ${params.rewardsGuardian}`)

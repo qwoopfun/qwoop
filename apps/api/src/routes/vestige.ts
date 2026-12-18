@@ -5,6 +5,7 @@ import { notHiddenSql } from '../moderation.js'
 import { makeMemo } from '../cache.js'
 import { MAINNET_GENESIS_HASH } from '../startup.js'
 import { readSupplies } from '../supply.js'
+import { ipGroup } from '../ip.js'
 import {
   ALGORAND_NETWORK_ID,
   ALGO_ASSET,
@@ -14,6 +15,7 @@ import {
   candlePlan,
   type CompatAsset,
   CompatInputError,
+  assetConfidence,
   confidenceOf,
   DEFAULT_LIMIT,
   type Denomination,
@@ -160,13 +162,20 @@ export const vestigeRoutes: FastifyPluginAsync = async (app) => {
     ;(req as FastifyRequest & { cookies: Record<string, string> }).cookies = {}
   })
   // one counter per client for every route here, and a lower one for the heavy routes, on top of the API's own limit
-  const limiter = app.createRateLimit({ max: VESTIGE_RATE_PER_MINUTE, timeWindow: '1 minute' })
-  const heavyLimiter = app.createRateLimit({ max: VESTIGE_HEAVY_RATE_PER_MINUTE, timeWindow: '1 minute', keyGenerator: (req) => `heavy:${req.clientIp}` })
+  const limiter = app.createRateLimit({ max: VESTIGE_RATE_PER_MINUTE, timeWindow: '1 minute', keyGenerator: (req) => `vestige:${ipGroup(req.clientIp)}` })
+  const heavyLimiter = app.createRateLimit({ max: VESTIGE_HEAVY_RATE_PER_MINUTE, timeWindow: '1 minute', keyGenerator: (req) => `heavy:${ipGroup(req.clientIp)}` })
+  // the counter closest to its limit, per request: the one x-ratelimit-* shows (set at onSend, over the
+  // API's own wider limit, whose route hook writes its headers after ours)
+  const shown = new WeakMap<FastifyRequest, { max: number; remaining: number; reset: number }>()
   app.addHook('onRequest', async (req, reply) => {
     const heavy = isHeavy(req.url)
     for (const [l, max] of heavy ? ([[limiter, VESTIGE_RATE_PER_MINUTE], [heavyLimiter, VESTIGE_HEAVY_RATE_PER_MINUTE]] as const) : ([[limiter, VESTIGE_RATE_PER_MINUTE]] as const)) {
       const r = await l(req)
-      if (r.isAllowed || !r.isExceeded) continue
+      if (r.isAllowed) continue
+      const seen = shown.get(req)
+      if (seen === undefined || r.remaining < seen.remaining) shown.set(req, { max, remaining: r.remaining, reset: r.ttlInSeconds })
+      if (!r.isExceeded) continue
+      shown.set(req, { max, remaining: 0, reset: r.ttlInSeconds })
       reply.code(429).header('retry-after', String(r.ttlInSeconds)).header('cache-control', 'no-store')
       reply.send({ detail: 'Too Many Requests', error: 'rate_limited', message: `At most ${max} requests a minute per client${max === VESTIGE_HEAVY_RATE_PER_MINUTE ? ' to candles and search' : ''}: try again in ${r.ttlInSeconds} s.` })
       return reply
@@ -175,6 +184,8 @@ export const vestigeRoutes: FastifyPluginAsync = async (app) => {
   // how fresh the data is, on every answer: the round the indexer has read, and how long ago
   app.addHook('onSend', async (req, reply, payload) => {
     reply.header('x-request-id', String(req.id))
+    const limit = shown.get(req)
+    if (limit !== undefined) reply.header('x-ratelimit-limit', String(limit.max)).header('x-ratelimit-remaining', String(limit.remaining)).header('x-ratelimit-reset', String(limit.reset))
     const s = await network().catch(() => null)
     if (s?.block != null) reply.header('x-qwoop-last-round', String(s.block))
     if (s?.cache_updated_at != null) reply.header('x-qwoop-data-age-seconds', String(Math.max(0, Math.floor(Date.now() / 1000) - s.cache_updated_at)))
@@ -572,7 +583,7 @@ export const vestigeRoutes: FastifyPluginAsync = async (app) => {
       }
       const onCurve = curve.get(id.toString())
       if (onCurve !== undefined && onCurve.priceAlgo !== null && onCurve.priceAlgo > 0) {
-        row(id, onCurve.priceAlgo * d.perAlgo, confidenceOf(onCurve.priceAlgo, onCurve.tvlAlgo), onCurve.reserveWhole ?? 0)
+        row(id, onCurve.priceAlgo * d.perAlgo, assetConfidence(onCurve), onCurve.reserveWhole ?? 0)
         continue
       }
       const p = byId.get(id.toString())
@@ -680,8 +691,12 @@ export const vestigeRoutes: FastifyPluginAsync = async (app) => {
     // a bucket that starts before `start` would be cut: read from the start of the first whole bucket
     const from = Math.floor(start / interval) * interval
     type Row = { start_at: Date; decimals: number; o: string; h: string; l: string; c: string; v: string }
+    // the asset the prices come from (USDC's pool for ALGO in USDC): its curve or pool, and its confidence now
+    const entry = (await universe()).find((a) => a.id === (algo ? USDC_ASSET_ID : assetId))
     // a Qwoop launch on its curve: its own candles (the launch's), as its pool's would be once it graduates
-    const onCurve = !algo && (await universe()).some((a) => a.id === assetId && a.amm === 'qwoop')
+    const onCurve = !algo && entry?.amm === 'qwoop'
+    // Vestige sent a number here; ours is the asset's confidence now, on every candle (FIELD_NOTES)
+    const confidence = self ? 1 : entry === undefined ? 0 : assetConfidence(entry)
     const read = (id: bigint, since: Date) =>
       onCurve && id === assetId
         ? sql<Row>`
@@ -755,7 +770,7 @@ export const vestigeRoutes: FastifyPluginAsync = async (app) => {
       close: c.close,
       // the candles keep the ALGO volume: in the denominating asset always, in the token only for ALGO itself
       volume: inDenominating ? c.volumeDenom : algo ? c.volumeAlgo : null,
-      confidence: null,
+      confidence,
     }))
     // a range that ended a day ago never changes again
     if (end * 1000 < Date.now() - 86_400_000) reply.header('cache-control', 'public, max-age=3600, s-maxage=86400')
@@ -795,17 +810,17 @@ export const vestigeRoutes: FastifyPluginAsync = async (app) => {
     cache(reply, 3_600)
     return {
       name: "Qwoop's Vestige-compatible API (read-only)",
-      docs: 'https://qwoop.fun/vestige#developers',
+      docs: 'https://qwoop.fun/docs/vestige',
       supported: SUPPORTED_ENDPOINTS,
       protocols: PROTOCOLS.map((p) => ({ id: p.id, name: p.name })),
-      rate_limit: `${VESTIGE_RATE_PER_MINUTE} requests a minute per client`,
+      rate_limit: `${VESTIGE_RATE_PER_MINUTE} requests a minute per client, of which ${VESTIGE_HEAVY_RATE_PER_MINUTE} to candles and search`,
       field_notes: FIELD_NOTES,
       null_fields: NULL_FIELDS,
     }
   })
 
   // anything else under the prefix: not a Vestige endpoint we serve
-  app.route({ method: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], url: '/*', handler: async (req, reply) => {
+  async function notServed(req: FastifyRequest, reply: FastifyReply) {
     const [path, search] = [req.url.split('?')[0]!, req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '']
     // a trailing slash goes to the path without it, as Vestige (FastAPI) redirected
     if (req.method === 'GET' && path.length > 1 && path.endsWith('/') && !path.endsWith('//')) {
@@ -814,6 +829,9 @@ export const vestigeRoutes: FastifyPluginAsync = async (app) => {
     }
     // short: a route added in the next release must not stay a 404 at the CDN for long
     reply.header('cache-control', 'public, max-age=60, s-maxage=60')
-    return reply.code(404).send({ detail: 'Not Found', error: 'not_supported', message: `${req.method} ${path.slice(0, 120)} is not served by Qwoop's Vestige-compatible API.`, supported: SUPPORTED_ENDPOINTS, docs: 'https://qwoop.fun/vestige#developers' })
-  } })
+    return reply.code(404).send({ detail: 'Not Found', error: 'not_supported', message: `${req.method} ${path.slice(0, 120)} is not served by Qwoop's Vestige-compatible API.`, supported: SUPPORTED_ENDPOINTS, docs: 'https://qwoop.fun/docs/vestige' })
+  }
+  // Vestige's protocol volumes: not served (without this, /protocols/{protocol_id} would read "volume" as a bad id)
+  app.get('/protocols/volume', notServed)
+  app.route({ method: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], url: '/*', handler: notServed })
 }

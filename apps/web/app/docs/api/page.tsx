@@ -101,23 +101,24 @@ const GROUPS: { id: string; title: string; intro: string; base?: string; routes:
     title: 'Vestige-compatible',
     base: VESTIGE_BASE,
     intro:
-      "For apps that read the Vestige API, which closes on 31 December 2026: the same paths, parameters and field names as Vestige's v4 schemas, for Algorand mainnet (network_id 0) and the tokens on the Terminal. Fields we do not hold come as null; the list is at GET / under this base. 60 requests a minute per IP address across these routes.",
+      "For apps that read the Vestige API, which closes on 31 December 2026: the same paths, parameters and field names as Vestige's v4 schemas, for Algorand mainnet (network_id 0), the tokens on the Terminal and Qwoop launches on their curve. Fields we do not hold come as null; the list is at GET / under this base. 120 requests a minute per client across these routes, of which 60 to candles and search.",
     routes: [
       { path: '/assets', what: 'Assets by id.', params: 'asset_ids (up to 100); network_id = 0', returns: '[{ network_id, id, name, ticker, decimals, total_supply, url, creator, manager, reserve, freeze, clawback, created_at, updated_at }]' },
-      { path: '/assets/price', what: 'Prices per whole token.', params: 'asset_ids (up to 100); denominating_asset_id = 0 (ALGO) | 31566704 (USDC)', returns: '[{ network_id, asset_id, denominating_asset_id, price, confidence, total_lockup }]' },
+      { path: '/assets/price', what: 'Prices per whole token, one row per asked id (an id we do not index: price 0, confidence 0).', params: 'asset_ids (up to 100); denominating_asset_id = 0 (ALGO) | 31566704 (USDC)', returns: '[{ network_id, asset_id, denominating_asset_id, price, confidence, total_lockup }]' },
       {
         path: '/assets/list',
         what: 'Asset rows with prices then and now, volume, swaps, TVL, supply and market cap.',
-        params: 'order_by = tvl | volume1h | volume1d | volume7d | swaps1h | swaps1d | swaps7d | price | market_cap | fully_diluted_market_cap | circulating_supply | total_supply | id; order_dir = asc | desc; limit 1 to 250 (50); offset; asset_ids; tvl__gt, tvl__lt, volume1d__gt, volume1d__lt; denominating_asset_id',
-        returns: '{ results: [AssetDetail], count, has_next, has_previous }',
+        params: 'order_by = id (default) | rank | tvl | volume1h | volume1d | volume7d | swaps1h | swaps1d | swaps7d | price | market_cap | fully_diluted_market_cap | circulating_supply | total_supply; order_dir = desc (default) | asc; limit 1 to 250 (50); offset up to 10,000; asset_ids; protocol_id = 2 | 100 | 200; include_labels, exclude_labels (8, 9); rank, tvl, market_cap, fully_diluted_market_cap, volume1d with __gt / __lt; denominating_asset_id',
+        returns: '{ count, results: [AssetDetail], extra, limit, offset, order_by, order_dir }',
       },
-      { path: '/assets/search', what: 'The same rows, by name, ticker or asset id.', params: 'query (up to 64 characters); the list parameters', returns: '{ results, count, has_next, has_previous }' },
+      { path: '/assets/search', what: 'The same rows, by name, ticker or asset id.', params: 'query (up to 64 characters); the list parameters', returns: '{ count, results, extra, limit, offset, order_by, order_dir }' },
       {
         path: '/assets/:asset_id/candles',
         what: 'Price candles.',
-        params: 'interval = 60 | 300 | 900 | 3600 | 14400 | 86400 (seconds); start, end (unix seconds; up to 1,500 candles); denominating_asset_id; volume_in_denominating_asset',
+        params: 'interval = 60 | 300 | 900 | 3600 | 14400 | 86400 seconds, or a multiple of one; start, end (unix seconds; up to 1,500 candles); denominating_asset_id; volume_in_denominating_asset (volume is null without it)',
         returns: '[{ network_id, asset_id, interval, denominating_asset_id, timestamp, open, high, low, close, volume, confidence }]',
       },
+      { path: '/protocols', what: 'The DEXes indexed here: Tinyman v2 (2), Pact weighted (100), Qwoop curves (200), with TVL in ALGO. /protocols/:protocol_id for one.', returns: '[{ id, active, name, type, version, url, tvl }]' },
       { path: '/networks', what: 'Algorand mainnet, with the last round read.', returns: '[{ id, name, stage, block, network_block, blocks_behind, cache_updated_at, cache_seconds }]' },
       { path: '/ping', what: 'Health check.', returns: '{}' },
     ],
@@ -205,7 +206,7 @@ export default function ApiDocsPage() {
               <p>{g.intro}</p>
               {g.base && (
                 <p>
-                  Base: <code className="api-inline">{g.base}</code>. More on the <Link href="/vestige#developers">Vestige page</Link>.
+                  Base: <code className="api-inline">{g.base}</code>. Route by route, with what differs from Vestige: <Link href="/docs/vestige">migrating from Vestige</Link>.
                 </p>
               )}
               <div className="api-routes">

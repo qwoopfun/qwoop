@@ -10,6 +10,7 @@ import { QwoopFactoryV2Client, QwoopFactoryV2Factory } from '../clients/QwoopFac
 import { QwoopRewardsClient, QwoopRewardsFactory } from '../clients/QwoopRewardsClient'
 import { QwoopRewardsV2Client, QwoopRewardsV2Factory } from '../clients/QwoopRewardsV2Client'
 import { POOL_BOOTSTRAP_FUNDING, poolProgram } from '../integration/helpers'
+import { generated as arc89 } from '@algorandfoundation/asa-metadata-registry-sdk'
 
 /**
  * Deploys Qwoop in the only order that works with immutable apps:
@@ -25,6 +26,61 @@ export const TINYMAN = { mainnet: 1_002_541_853n, testnet: 148_607_000n } as con
 
 /** NFD registry app ids (the same ones Reti's pools link through). */
 export const NFD_REGISTRY = { mainnet: 760_937_186n, testnet: 84_366_825n } as const
+
+/**
+ * ARC-89 ASA Metadata Registry app ids (the singleton of @algorandfoundation/asa-metadata-registry-sdk).
+ * MainNet: not deployed yet (checked on chain on Dec 18, 2026: none of the trusted deployer's apps is
+ * the registry), so there is no MainNet entry. A factory v2 made with 0 makes tokens without metadata.
+ */
+export const ARC89_REGISTRY = { testnet: 778_764_613n } as const
+
+/**
+ * What QwoopFactoryV2 assumes of the ARC-89 registry (its ARC89_KEY_SIZE, ARC89_HEADER_SIZE and
+ * MAX_METADATA_BYTES, and the network's box MBR): publishMetadata pays the registry exactly
+ * flatMbr + byteMbr x (keySize + headerSize + body), so a registry that counts otherwise would refuse
+ * every publish (or keep the difference).
+ */
+export const ARC89_EXPECTED = { keySize: 8n, headerSize: 51n, flatMbr: 2_500n, byteMbr: 400n, minMaxMetadataSize: 2_000n } as const
+
+/**
+ * Reads an ARC-89 registry app on chain (simulated, nothing sent) and returns what does not match a
+ * factory v2: the creator, the ARC-90 partial URI tokens must carry as their URL, and the sizes and
+ * MBR the factory pays by. `netauth`: '' on MainNet, 'net:testnet', 'net:localnet'. Empty: all good.
+ */
+export async function arc89RegistryProblems(
+  algorand: AlgorandClient,
+  appId: bigint,
+  want: { netauth: string; creator?: string; reader: string },
+): Promise<{ problems: string[]; partialUri?: string }> {
+  let creator: string
+  try {
+    creator = (await algorand.app.getById(appId)).creator.toString()
+  } catch {
+    return { problems: [`app ${appId} was not found`] }
+  }
+  const problems: string[] = []
+  if (want.creator !== undefined && creator !== want.creator) problems.push(`app ${appId} was created by ${creator}, not by the ARC-89 trusted deployer ${want.creator}`)
+  const client = new arc89.AsaMetadataRegistryClient({ algorand, appId, defaultSender: want.reader })
+  let p: { keySize: number | bigint; headerSize: number | bigint; maxMetadataSize: number | bigint; flatMbr: bigint; byteMbr: bigint }
+  let partialUri: string
+  try {
+    p = (await client.send.arc89GetMetadataRegistryParameters()).return!
+    partialUri = (await client.send.arc89GetMetadataPartialUri()).return!
+  } catch (e) {
+    return { problems: [...problems, `app ${appId} does not answer as an ARC-89 registry: ${(e as Error).message.split('\n')[0]}`] }
+  }
+  const prefix = want.netauth === '' ? 'algorand://' : `algorand://${want.netauth}/`
+  if (partialUri !== `${prefix}app/${appId}?box=`) problems.push(`partial URI ${partialUri}, expected ${prefix}app/${appId}?box=`)
+  const checks: [string, bigint, bigint][] = [
+    ['keySize', BigInt(p.keySize), ARC89_EXPECTED.keySize],
+    ['headerSize', BigInt(p.headerSize), ARC89_EXPECTED.headerSize],
+    ['flatMbr', BigInt(p.flatMbr), ARC89_EXPECTED.flatMbr],
+    ['byteMbr', BigInt(p.byteMbr), ARC89_EXPECTED.byteMbr],
+  ]
+  for (const [k, got, exp] of checks) if (got !== exp) problems.push(`registry ${k} = ${got}, the factory pays by ${exp}`)
+  if (BigInt(p.maxMetadataSize) < ARC89_EXPECTED.minMaxMetadataSize) problems.push(`registry maxMetadataSize = ${p.maxMetadataSize}, below the factory's ${ARC89_EXPECTED.minMaxMetadataSize}`)
+  return { problems, partialUri }
+}
 
 export type Signer = algosdk.Address & { signer: algosdk.TransactionSigner }
 
@@ -121,15 +177,25 @@ export async function deployFactoryVersion(
  * QwoopFactoryV2 (`qwoop-factory/2`, vested window shares) next to a live deployment, wired exactly
  * like deployFactoryVersion: same buyback as platform, same QwoopRewards, BurnVault and Tinyman.
  * Its own ARC-56 and typed client: the 1.1 client keeps talking to the 1.1 factory unchanged.
+ * `metadataRegistry`: the ARC-89 registry app (0 or left out: no token metadata).
  */
 export async function deployFactoryV2(
   algorand: AlgorandClient,
-  p: { deployer: Signer; tinyman: bigint; nfdRegistry: bigint; nodeOperator: string },
+  p: { deployer: Signer; tinyman: bigint; nfdRegistry: bigint; nodeOperator: string; metadataRegistry?: bigint },
   live: Deployment,
 ): Promise<QwoopFactoryV2Client> {
   const factory = (
     await algorand.client.getTypedAppFactory(QwoopFactoryV2Factory, { defaultSender: p.deployer }).send.create.createApplication({
-      args: { platform: live.buyback.appAddress.toString(), burnVault: live.burnVault.appId, tinyman: p.tinyman, nfdRegistry: p.nfdRegistry, nodeOperator: p.nodeOperator, rewards: live.rewards.appAddress.toString() },
+      args: {
+        platform: live.buyback.appAddress.toString(),
+        burnVault: live.burnVault.appId,
+        tinyman: p.tinyman,
+        nfdRegistry: p.nfdRegistry,
+        nodeOperator: p.nodeOperator,
+        rewards: live.rewards.appAddress.toString(),
+        // 0 (the default): tokens without ARC-89 metadata, launched exactly as before
+        metadataRegistry: p.metadataRegistry ?? 0n,
+      },
       note: 'qwoop:factory:2',
     })
   ).appClient
@@ -358,12 +424,20 @@ export async function deployRewardsV2(
  */
 export async function deployFactoryForBuybackV2(
   algorand: AlgorandClient,
-  p: { deployer: Signer; burnVault: bigint; tinyman: bigint; nfdRegistry: bigint; nodeOperator: string; rewards: string },
+  p: { deployer: Signer; burnVault: bigint; tinyman: bigint; nfdRegistry: bigint; nodeOperator: string; rewards: string; metadataRegistry?: bigint },
   buyback: QwoopBuybackV2Client,
 ): Promise<QwoopFactoryV2Client> {
   const factory = (
     await algorand.client.getTypedAppFactory(QwoopFactoryV2Factory, { defaultSender: p.deployer }).send.create.createApplication({
-      args: { platform: buyback.appAddress.toString(), burnVault: p.burnVault, tinyman: p.tinyman, nfdRegistry: p.nfdRegistry, nodeOperator: p.nodeOperator, rewards: p.rewards },
+      args: {
+        platform: buyback.appAddress.toString(),
+        burnVault: p.burnVault,
+        tinyman: p.tinyman,
+        nfdRegistry: p.nfdRegistry,
+        nodeOperator: p.nodeOperator,
+        rewards: p.rewards,
+        metadataRegistry: p.metadataRegistry ?? 0n,
+      },
       note: 'qwoop:factory:2:buyback-2',
     })
   ).appClient
@@ -414,6 +488,8 @@ export interface V2SetParams {
   burnVault: bigint
   tinyman: bigint
   nfdRegistry: bigint
+  /** The ARC-89 ASA Metadata Registry app, or 0: the factory v2 then makes tokens without metadata (immutable choice). */
+  metadataRegistry: bigint
   nodeOperator: string
   rewardsPoster: string
   rewardsGuardian: string
@@ -520,6 +596,7 @@ export async function deployV2Set(
           nfdRegistry: p.nfdRegistry,
           nodeOperator: p.nodeOperator,
           rewards: rewards.appAddress.toString(),
+          metadataRegistry: p.metadataRegistry,
         },
         note: 'qwoop:factory:2:buyback-2',
       })
@@ -561,6 +638,7 @@ export async function v2WiringProblems(set: V2Set, want: Omit<V2SetParams, 'depl
     ['factory.burnVault', f.burnVault, want.burnVault],
     ['factory.tinyman', f.tinyman, want.tinyman],
     ['factory.nfdRegistry', f.nfdRegistry, want.nfdRegistry],
+    ['factory.metadataRegistry', f.metadataRegistry, want.metadataRegistry],
     ['factory.nodeOperator', f.nodeOperator, want.nodeOperator],
     ['factory.rewards', f.rewards, set.rewards.appAddress.toString()],
   ]

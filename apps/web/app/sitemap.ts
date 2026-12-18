@@ -16,6 +16,7 @@ const PAGES: { path: string; freq: MetadataRoute.Sitemap[number]['changeFrequenc
   { path: '/launch', freq: 'monthly', priority: 0.7 },
   { path: '/docs', freq: 'weekly', priority: 0.6 },
   { path: '/docs/api', freq: 'weekly', priority: 0.6 },
+  { path: '/docs/vestige', freq: 'weekly', priority: 0.6 },
   { path: '/about', freq: 'monthly', priority: 0.5 },
   { path: '/roadmap', freq: 'weekly', priority: 0.5 },
   { path: '/stats', freq: 'daily', priority: 0.5 },

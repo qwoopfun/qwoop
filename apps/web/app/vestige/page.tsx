@@ -16,9 +16,10 @@ const SUPPLY = 'https://api.qwoop.fun/v1/supply'
 const ROUTES: { path: string; what: string }[] = [
   { path: '/assets?asset_ids=', what: 'Name, ticker, decimals, total supply, creator, roles and creation time, for up to 100 assets.' },
   { path: '/assets/price?asset_ids=&denominating_asset_id=', what: 'Price per whole token, in ALGO (0) or USDC (31566704).' },
-  { path: '/assets/list', what: 'Price, price 1 h / 1 d / 7 d ago, volume, swaps, TVL, supply and market cap. order_by, order_dir, limit (up to 250), offset, asset_ids, tvl__gt/lt, volume1d__gt/lt.' },
+  { path: '/assets/list', what: 'Price, price 1 h / 1 d / 7 d ago, volume, swaps, TVL, supply and market cap. order_by, order_dir, limit (up to 250), offset, asset_ids, protocol_id, labels, range filters.' },
   { path: '/assets/search?query=', what: 'The same rows, by name, ticker or asset ID.' },
-  { path: '/assets/{asset_id}/candles', what: 'interval in seconds (60, 300, 900, 3600, 14400, 86400), start, end; up to 1,500 candles.' },
+  { path: '/assets/{asset_id}/candles', what: 'interval in seconds (60, 300, 900, 3600, 14400, 86400, or a multiple of one), start, end; up to 1,500 candles.' },
+  { path: '/protocols', what: 'Tinyman v2 (2), Pact weighted (100) and Qwoop curves (200), with TVL in ALGO.' },
   { path: '/networks', what: 'Algorand mainnet (network_id 0), with the last round read.' },
   { path: '/ping', what: 'An empty answer, for health checks.' },
 ]
@@ -139,21 +140,22 @@ export default function VestigePage() {
             <b>Algorand mainnet only.</b> network_id must be 0. Prices come in ALGO (denominating_asset_id 0) or USDC (31566704); other denominations answer 422.
           </li>
           <li>
-            <b>Tokens on the Terminal.</b> An asset with no Tinyman v2 or Pact pool is left out of the price, list and search answers. Qwoop launches still on their curve are in our own API at <Link href="/docs/api">/v1/launches</Link>.
+            <b>Tokens on the Terminal and Qwoop launches.</b> Every token with a Tinyman v2 or Pact pool against ALGO, and Qwoop launches still on their curve (protocol 200). An asset we do not index prices as 0 with confidence 0.
           </li>
           <li>
-            <b>Fields we do not have come as null</b>: rank, confidence, views, Vestige&apos;s lockup and vault figures, descriptions and replies, and the token volume of a candle (ask for volume_in_denominating_asset=true to get it in ALGO or USDC). The full list
-            is at <code>GET {COMPAT}/</code>.
+            <b>Fields we do not have come as null</b>: views, Vestige&apos;s lockup and vault figures, descriptions and replies, and the token volume of a candle (ask for volume_in_denominating_asset=true to get it in ALGO or USDC). The full list is at{' '}
+            <code>GET {COMPAT}/</code>.
           </li>
           <li>
-            <b>Not supported:</b> pools, swaps, protocols, vaults, history and composition. An unknown route answers 404 with the list of supported ones. List filters we cannot honour (labels, rank, market cap, creation time, protocol) answer 422
-            instead of an unfiltered list.
+            <b>Not supported:</b> the swap aggregator, pools, swaps, wallets, vaults, notes, history and composition. An unknown route answers 404 with the list of supported ones; a filter we cannot honour answers 422 instead of an unfiltered list.
           </li>
           <li>
-            <b>60 requests a minute</b> per IP address across these routes (an IPv6 address counts by its /64); past it, 429 with retry-after. Answers are cached for about 10 seconds, so polling faster gets nothing new. No key, no cookies, open to every
-            origin.
+            <b>120 requests a minute</b> per client across these routes, of which 60 to candles and search; past it, 429 with retry-after. No key, no cookies, open to every origin.
           </li>
         </ul>
+        <p>
+          Route by route, with what differs from Vestige and a curl for each: <Link href="/docs/vestige">migrating from the Vestige API</Link>.
+        </p>
 
         <h3>Circulating supply</h3>
         <p>

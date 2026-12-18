@@ -1,0 +1,38 @@
+/* /docs/vestige: migrating from the Vestige API, on top of docs.css and api.css. */
+.vd-bases { list-style: none; padding: 0; display: grid; gap: 8px; margin-top: 18px; }
+.vd-base { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--s1); border: 1px solid var(--line2); border-radius: 16px; min-width: 0; }
+.vd-base code { font-size: 15px; font-weight: 800; color: var(--tx); word-break: break-all; }
+.vd-tag { flex: none; min-width: 72px; text-align: center; font-size: 12px; font-weight: 1000; letter-spacing: .06em; text-transform: uppercase; border-radius: 8px; padding: 4px 8px; }
+.vd-tag-old { color: var(--mut); background: var(--s2); text-decoration: line-through; }
+.vd-tag-live { color: #001324; background: var(--up); }
+.vd-tag-soon { color: var(--warn); background: rgba(255, 197, 61, .12); border: 1px dashed rgba(255, 197, 61, .5); }
+
+.dc-sec .api-code { max-width: 100%; }
+.vd-legend { margin-top: 16px; font-size: 14px; line-height: 1.9; color: var(--mut); }
+.vd-pill { display: inline-block; font-size: 12px; font-weight: 900; letter-spacing: .03em; border-radius: 99px; padding: 2px 10px; margin-right: 6px; white-space: nowrap; }
+.vd-same { color: var(--up); background: rgba(61, 255, 176, .1); border: 1px solid rgba(61, 255, 176, .35); }
+.vd-partial { color: var(--warn); background: rgba(255, 197, 61, .1); border: 1px solid rgba(255, 197, 61, .35); }
+.api-path .vd-pill { margin-left: auto; margin-right: 0; }
+
+#routes .api-routes { grid-template-columns: minmax(0, 1fr); }
+.vd-route { scroll-margin-top: 24px; min-width: 0; }
+.vd-differs { margin-top: 12px; gap: 8px; }
+.vd-differs li { font-size: 14.5px; line-height: 1.55; }
+.vd-example { margin-top: 12px; font-size: 13px; max-width: 100%; }
+
+.vd-table-wrap { margin-top: 18px; overflow-x: auto; border: 1px solid var(--line2); border-radius: 16px; }
+.vd-table-wrap:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
+.vd-table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+.vd-table th, .vd-table td { text-align: left; vertical-align: top; padding: 12px 16px; border-bottom: 1px solid var(--line); line-height: 1.5; }
+.vd-table tr:last-child th, .vd-table tr:last-child td { border-bottom: 0; }
+.vd-table thead th { background: var(--s2); font-size: 12px; font-weight: 900; text-transform: uppercase; letter-spacing: .08em; color: var(--mut); }
+.vd-table tbody th { width: 42%; font-weight: 800; color: var(--tx); background: var(--s1); }
+.vd-table tbody td { color: var(--mut); background: var(--s1); }
+.vd-table code { font-size: 13px; color: var(--sky); word-break: break-word; }
+
+@media (max-width: 760px) {
+  .vd-base { flex-wrap: wrap; gap: 8px; }
+  .vd-base code { font-size: 14px; }
+  .api-path .vd-pill { margin-left: 0; }
+  .vd-table tbody th { width: 46%; }
+}
