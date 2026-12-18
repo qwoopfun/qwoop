@@ -1326,8 +1326,10 @@ a.ntb:hover { border-color: var(--up); }
 .cp-search input { width: 100%; }
 /* ---- /fund: funding from other chains through SideShift */
 /* /fund: a settlement ticket (FundFromChain). Green only while a swap moves or once it is delivered. */
-.fund-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(260px, .85fr); gap: 22px; align-items: start; margin-top: 22px; }
-@media (max-width: 900px) { .fund-layout { grid-template-columns: minmax(0, 1fr); } }
+.fund-layout { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: start; margin-top: 10px; }
+.fund-layout > :first-child { grid-column: span 2; }
+.fund-layout > .fund-trust { position: sticky; top: 16px; }
+@media (max-width: 900px) { .fund-layout { grid-template-columns: minmax(0, 1fr); } .fund-layout > :first-child { grid-column: auto; } .fund-layout > .fund-trust { position: static; } }
 .fund-steps3 { list-style: none; padding: 0; margin: 18px 0 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .doc .fund-steps3 li { margin: 0; }
 .fund-steps3 li { display: flex; flex-direction: column; justify-content: flex-start; border: 1px solid var(--line2); border-radius: 14px; padding: 12px 14px; background: var(--s1); }
