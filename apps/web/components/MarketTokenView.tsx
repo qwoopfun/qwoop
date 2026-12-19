@@ -29,6 +29,7 @@ import { LOCKER_ON } from '@/lib/locker'
 import { LocksPanel } from './LocksPanel'
 import { TokenLinks } from './TokenLinks'
 import { TradeLayout } from './TradeLayout'
+import { useLandOnHeader } from '@/lib/landOnHeader'
 import { Icon, type IconName } from './Icon'
 import { type TapeTrade, TradeTape } from './TradeTape'
 import { PresetRow, TradeHead } from './SwapSettings'
@@ -110,6 +111,9 @@ export function MarketTokenView({ asset }: { asset: string }) {
       clearInterval(id)
     }
   }, [asset, iv, rev])
+
+  // phones open on the token's header once it has loaded (lib/landOnHeader)
+  useLandOnHeader(t !== null)
 
   if (missing) {
     return (

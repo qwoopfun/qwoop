@@ -1060,7 +1060,16 @@ span.pera-flag { cursor: help; }
   .tbar { padding: 10px 12px; }
   .ttape { padding: 0 12px; }
   .tsplit { padding: 12px 12px 0; }
-  .tbar-stats { gap: 6px 18px; }
+  /* the stats on one row (Lucian, 18 Dec): smaller, side by side, sliding sideways when they don't fit */
+  .tbar-stats { gap: 16px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; padding-right: 16px; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 20px), transparent); }
+  .tbar-stats::-webkit-scrollbar { display: none; }
+  .tbar-stats > div { flex: none; }
+  .tbar-stats dt { font-size: 11px; }
+  .tbar-stats dd { font-size: 13px; }
+  .tbar-stats .big dd { font-size: 16px; }
+  .token .tbar-stats .st-price { display: none; }
+  /* the Terminal page: the chart already shows the price big, and the ALGO second lines make the row twice as tall */
+  .mk-token .tbar-stats > .big, .mk-token .tbar-stats .fine { display: none; }
   .tchart { padding: 10px 8px 4px; }
   .tchart .window-live { min-height: 0; padding: 24px; }
   /* on a phone the value stands in for the token count */

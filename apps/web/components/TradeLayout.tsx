@@ -65,7 +65,8 @@ export function TradeLayout({ store, chart, chartLabel, side, sideLabel, bottom,
   useEffect(() => {
     const el = aside.current
     if (!dock || !el || typeof IntersectionObserver === 'undefined') return
-    const io = new IntersectionObserver(([e]) => setPanelSeen(e?.isIntersecting === true), { rootMargin: '0px 0px -72px 0px' })
+    // the bar steps aside once the panel's first ~100px (its Buy / Sell tabs) are on screen above it, not at its first pixel
+    const io = new IntersectionObserver(([e]) => setPanelSeen(e?.isIntersecting === true), { rootMargin: '0px 0px -180px 0px' })
     io.observe(el)
     return () => io.disconnect()
   }, [dock])

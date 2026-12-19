@@ -18,6 +18,7 @@ import { PeraBadge } from './PeraBadge'
 import { QwoopBadge } from './QwoopBadge'
 import { TokenLinks } from './TokenLinks'
 import { TradeLayout } from './TradeLayout'
+import { useLandOnHeader } from '@/lib/landOnHeader'
 import { cleanLabel } from '@qwoop/market'
 import { type TapeTrade, TradeTape } from './TradeTape'
 import { UsdCompact } from './Usd'
@@ -153,6 +154,7 @@ export function TokenPageView({ t, now, demo, panel, theses, graduating, calls, 
     </>
   )
 
+  useLandOnHeader()
   return (
     <main className="tpage token">
       <TradeTape trades={tape} now={now} label={t.ticker} />
@@ -186,7 +188,7 @@ export function TokenPageView({ t, now, demo, panel, theses, graduating, calls, 
               <UsdCompact algo={t.marketCap} />
             </dd>
           </div>
-          <div>
+          <div className="st-price">
             <dt>Price (ALGO)</dt>
             <dd className="tnum">{fmtPrice(t.price)}</dd>
           </div>
