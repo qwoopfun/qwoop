@@ -2,6 +2,7 @@
 
 import { type MouseEvent, useEffect, useId, useRef, useState } from 'react'
 import { useFocusTrap } from '@/lib/useFocusTrap'
+import { tick } from '@/lib/haptics'
 import {
   AUTO_SLIPPAGE_BPS,
   DEFAULT_BUY,
@@ -23,11 +24,14 @@ export function TradeHead({
   side,
   onSide,
   title,
+  disabled,
   settings,
   onSave,
 }: {
   readonly side: Side
   readonly onSide: ((s: Side) => void) | null
+  /** While a trade is being signed: the side cannot change under it. */
+  readonly disabled?: boolean
   /** Shown instead of the tabs when there is only one action (the Window deposit). */
   readonly title?: string
   readonly settings: SwapSettings
@@ -39,10 +43,16 @@ export function TradeHead({
     <div className="swap-head">
       {onSide ? (
         <div className="swap-tabs" role="group" aria-label="Buy or sell">
-          <button type="button" aria-pressed={side === 'buy'} className={side === 'buy' ? 'on buy' : ''} onClick={() => onSide('buy')}>
+          <button type="button" disabled={disabled} aria-pressed={side === 'buy'} className={side === 'buy' ? 'on buy' : ''} onClick={() => {
+            tick()
+            onSide('buy')
+          }}>
             Buy
           </button>
-          <button type="button" aria-pressed={side === 'sell'} className={side === 'sell' ? 'on sell' : ''} onClick={() => onSide('sell')}>
+          <button type="button" disabled={disabled} aria-pressed={side === 'sell'} className={side === 'sell' ? 'on sell' : ''} onClick={() => {
+            tick()
+            onSide('sell')
+          }}>
             Sell
           </button>
         </div>
@@ -84,7 +94,10 @@ export function PresetRow({
   return (
     <div className="preset-row" role="group" aria-label={kind === 'algo' ? 'Amount presets in ALGO' : 'Share of your balance'}>
       {values.map((v, i) => (
-        <button key={i} type="button" disabled={disabled} aria-pressed={active === i} className={active === i ? 'on' : ''} onClick={() => onPick(v)}>
+        <button key={i} type="button" disabled={disabled} aria-pressed={active === i} className={active === i ? 'on' : ''} onClick={() => {
+            tick()
+            onPick(v)
+          }}>
           {kind === 'pct' ? `${v}%` : fmtPreset(v)}
         </button>
       ))}

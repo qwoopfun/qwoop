@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { type Positions, api, micro } from '@/lib/api'
 import { fmtAlgo, fmtPct, fmtTokens } from '@/lib/format'
 import { LOCKER_ON } from '@/lib/locker'
+import { isDust, positionsCsv, totalsOf } from '@/lib/portfolio'
 import { AccountLocks } from './AccountLocks'
 import { AccountOrders } from './LimitOrders'
 import { ORDERS_ON } from '@/lib/orders'
@@ -66,7 +67,33 @@ export function MyTokens({ steps }: { steps?: React.ReactNode } = {}) {
 
 /** One wallet's positions as a table (/me, and the Positions tab of a profile). */
 export function PositionsTable({ pos }: { pos: Positions }) {
+  // D7: positions worth under 1 ALGO can be hidden (off by default, so nothing disappears unasked)
+  const [hide, setHide] = useState(false)
+  const dust = pos.positions.filter(isDust).length
+  const shown = hide ? pos.positions.filter((p) => !isDust(p)) : pos.positions
+  const sum = totalsOf(shown)
+  const exportCsv = () => {
+    const url = URL.createObjectURL(new Blob([positionsCsv(pos.positions)], { type: 'text/csv;charset=utf-8' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `qwoop-positions-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  }
   return (
+    <>
+    {pos.positions.length > 0 && (
+      <div className="mine-tools">
+        {dust > 0 && (
+          <label className="chk">
+            <input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} /> Hide dust (under 1 ALGO, {dust})
+          </label>
+        )}
+        <button type="button" className="btn btn-sm mine-csv" onClick={exportCsv} title="Every position as a CSV file, at the last indexed price">
+          Export CSV
+        </button>
+      </div>
+    )}
     <div className="dtable mine">
       <div className="drow dhead">
         <span>Token</span>
@@ -94,7 +121,7 @@ export function PositionsTable({ pos }: { pos: Positions }) {
           <span className="r">–</span>
         </div>
       ))}
-      {pos.positions.map((p) => {
+      {shown.map((p) => {
         const total = micro(p.inApp) + micro(p.wallet) + micro(p.locked)
         const profit = p.pnl && p.pnl.profit !== null ? micro(p.pnl.profit) : null
         return (
@@ -124,6 +151,22 @@ export function PositionsTable({ pos }: { pos: Positions }) {
           </Link>
         )
       })}
+      {shown.length > 1 && (
+        <div className="drow dfoot">
+          <span>Total, {shown.length} tokens</span>
+          <span className="r m-hold" />
+          <span className="r" />
+          <span className="r" />
+          <span className="r" />
+          <span className="r tnum">
+            <Worth algo={sum.worth} />
+          </span>
+          <span className={`r tnum ${sum.priced === 0 ? 'mut' : sum.profit > 0 ? 'up' : sum.profit < 0 ? 'dn' : ''}`} title="Only the positions whose cost is known">
+            {sum.priced === 0 ? '–' : <Worth algo={sum.profit} signed />}
+          </span>
+        </div>
+      )}
     </div>
+    </>
   )
 }

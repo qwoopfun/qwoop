@@ -82,7 +82,7 @@ export function CoinListRow({ r, now }: { r: CoinRow; now: number }) {
           </span>
           {r.status === 'window' && <span className="badge badge-window">Window · {t.windowSecondsLeft}s</span>}
           {r.status === 'completed' && <span className="badge">Graduating</span>}
-          {r.status === 'graduated' && <span className="badge">Graduated</span>}
+          {r.status === 'graduated' && <span className="badge"><Icon name="graduated" size={12} />Graduated</span>}
           {r.status === 'curve' && t.progress >= 50 && <span className="badge">{t.progress}%</span>}
           {/* only a score with something over its threshold: a row of 100s says nothing */}
           {r.status !== 'window' && t.safety.score < 100 && <ScoreBadge score={t.safety.score} level={t.safety.level} />}

@@ -1,5 +1,6 @@
 'use client'
 
+import { Icon } from './Icon'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useId, useState } from 'react'
@@ -345,7 +346,7 @@ export function CoinsView({ rows, query, now, demo, notice, buy, toast, search }
                                 t.safety.score < 100 && <ScoreBadge score={t.safety.score} level={t.safety.level} />
                               )}
                               {inWindow && <span className="badge badge-window">Window · {t.windowSecondsLeft}s</span>}
-                              {r.status === 'graduated' && <span className="badge" title="Trades on Tinyman v2, liquidity locked forever">Graduated</span>}
+                              {r.status === 'graduated' && <span className="badge" title="Trades on Tinyman v2, liquidity locked forever"><Icon name="graduated" size={12} />Graduated</span>}
                               {r.status === 'completed' && <span className="badge" title="The curve is full: it moves to Tinyman in a few blocks">Graduating</span>}
                             </span>
                           </span>

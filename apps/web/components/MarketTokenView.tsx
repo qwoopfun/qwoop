@@ -1,7 +1,9 @@
 'use client'
 
+import { flushSync } from 'react-dom'
 import { type Candle, type IntervalName } from '@qwoop/market'
 import { useWallet, useWalletPreload } from '@/lib/wallet'
+import { useLiveTitle } from '@/lib/useLiveTitle'
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type MarketCandle, type MarketHolders, type MarketToken, type MarketTrade, NETWORK, api } from '@/lib/api'
@@ -29,6 +31,9 @@ import { LOCKER_ON } from '@/lib/locker'
 import { LocksPanel } from './LocksPanel'
 import { TokenLinks } from './TokenLinks'
 import { TradeLayout } from './TradeLayout'
+import { useSwipe } from '@/lib/useSwipe'
+import { stepTab } from '@/lib/gesture'
+import { tick } from '@/lib/haptics'
 import { useLandOnHeader } from '@/lib/landOnHeader'
 import { Icon, type IconName } from './Icon'
 import { type TapeTrade, TradeTape } from './TradeTape'
@@ -56,6 +61,15 @@ export function MarketTokenView({ asset }: { asset: string }) {
   const { dispatch: limitDispatch } = limit
   const onLimitPrice = useCallback((p: number) => limitDispatch({ type: 'drag', price: p }), [limitDispatch])
   // the tape reads the trades this page already polls (no request of its own)
+  // the connected wallet's own trades among the latest 50, as B / S marks on the chart (D2); no AVG line here:
+  // 50 trades of everyone are not a wallet's whole cost
+  const me = useWallet().activeAddress
+  const mine = useMemo(() => {
+    const own = me ? trades.filter((x) => x.trader === me) : []
+    return own.length === 0 ? undefined : { avg: null, trades: own.map((x) => ({ time: x.time, side: x.side, price: Number(x.price) })) }
+  }, [trades, me])
+  // the price in the tab's title (D3), set before the early returns below
+  useLiveTitle(t?.price != null ? Number(t.price) : null, t ? tokenLabel(t) : null)
   const tape = useMemo<TapeTrade[]>(() => trades.map((x) => ({ key: x.txid, side: x.side === 'buy' ? 'buy' : 'sell', algo: Number(x.algo) / 1e6, trader: x.trader, time: x.time })), [trades])
 
   useEffect(() => {
@@ -148,44 +162,48 @@ export function MarketTokenView({ asset }: { asset: string }) {
   return (
     <main className="tpage mk-token">
       <TradeTape trades={tape} now={now} label={label} />
+      {/* two rows, like the launch page's (Neon, phase 2): who and the price once, then the numbers and the links */}
       <header className="tbar">
-        <Link href="/market" className="tbar-back" aria-label="Back to the market">
-          ‹
-        </Link>
-        <TokenAvatar t={t} size={48} />
-        <div className="tbar-id">
-          <nav className="crumbs fine" aria-label="Breadcrumb">
-            <Link href="/market">Market</Link> / <span>{label}</span>
-          </nav>
-          <h1>
-            {t.name?.trim() || label} <span className="ticker">{label}</span>
-          </h1>
-          <div className="coin-meta">
-            <CopyAsa asset={t.assetId} prefix="Asset" />
+        <div className="tbar-top">
+          <Link href="/market" className="tbar-back" aria-label="Back to the market">
+            ‹
+          </Link>
+          <TokenAvatar t={t} size={36} />
+          <div className="tbar-id">
+            <h1>
+              {t.name?.trim() || label} <span className="ticker">{label}</span>
+            </h1>
+          </div>
+          <div className="tbar-px">
+            {t.price === null ? (
+              <b>
+                <Missing label="n/a" why="No trade with the pool's reserves yet" />
+              </b>
+            ) : (
+              <b className="tnum" title={usd !== null ? `${fmtPrice(price)} ALGO` : undefined}>
+                {usd !== null ? (
+                  fmtUsd(price * usd)
+                ) : (
+                  <>
+                    {fmtPrice(price)}
+                    <small> ALGO</small>
+                  </>
+                )}
+              </b>
+            )}
+            <span className="tbar-chg">
+              {t.change24hBps !== null ? <span className={`tnum ${t.change24hBps >= 0 ? 'up' : 'dn'}`}>{fmtPct(t.change24hBps / 100)}</span> : <Missing label="No trades" why="No trade in the last 24 hours" />} 24h
+            </span>
+          </div>
+          <div className="tbar-tags">
             <Flags t={t} />
             <PeraBadge asset={t.assetId} />
             <QwoopBadge asset={t.assetId} />
-            {!t.verified && <NotOfficial ticker={label} name={t.name ?? ''} asset={t.assetId} />}
-            <a className="linkish" href={explorer(NETWORK, 'asset', t.assetId)} target="_blank" rel="noopener noreferrer">
-              Explorer
-            </a>
-            <a className="linkish" href={explorer(NETWORK, 'account', t.pool)} target="_blank" rel="noopener noreferrer">
-              Pool
-            </a>
-            {/* set by the ASA's creator (a Qwoop launch redirects to its own page) */}
-            <TokenLinks key={t.assetId} asset={t.assetId} links={t.links} editor={t.creator} />
           </div>
         </div>
+        {!t.verified && <NotOfficial ticker={label} name={t.name ?? ''} asset={t.assetId} long />}
+        <div className="tbar-sub">
         <dl className="tbar-stats">
-          <div className="big">
-            <dt>Price</dt>
-            <dd className="num">{t.price === null ? <Missing label="n/a" why="No trade with the pool's reserves yet" /> : usd !== null ? fmtUsd(price * usd) : `${fmtPrice(price)} ALGO`}</dd>
-            {t.price !== null && usd !== null && <dd className="fine num">{fmtPrice(price)} ALGO</dd>}
-          </div>
-          <div>
-            <dt>24h</dt>
-            <dd className="num">{t.change24hBps !== null ? <span className={t.change24hBps >= 0 ? 'up' : 'dn'}>{fmtPct(t.change24hBps / 100)}</span> : <Missing label="No trades" why="No trade in the last 24 hours" />}</dd>
-          </div>
           <div title="Price x the supply in circulation: the token's total minus what its reserve address holds">
             <dt>Market cap</dt>
             <dd className="num">{t.marketCapAlgo != null ? (usd !== null ? fmtUsdCompact(Number(t.marketCapAlgo) * usd) : `${fmtCompact(Number(t.marketCapAlgo))} ALGO`) : <Missing label="n/a" why="The reserve address's balance is being read: back in a few minutes" />}</dd>
@@ -211,6 +229,18 @@ export function MarketTokenView({ asset }: { asset: string }) {
             {t.total !== null && t.decimals !== null && <dd className="fine num">Supply {fmtCompact(wholeTokens(t.total, t.decimals))}</dd>}
           </div>
         </dl>
+          <div className="lmeta">
+            <CopyAsa asset={t.assetId} prefix="Asset" />
+            <a className="linkish" href={explorer(NETWORK, 'asset', t.assetId)} target="_blank" rel="noopener noreferrer">
+              Explorer
+            </a>
+            <a className="linkish" href={explorer(NETWORK, 'account', t.pool)} target="_blank" rel="noopener noreferrer">
+              Pool
+            </a>
+            {/* set by the ASA's creator (a Qwoop launch redirects to its own page) */}
+            <TokenLinks key={t.assetId} asset={t.assetId} links={t.links} editor={t.creator} />
+          </div>
+        </div>
       </header>
 
       {t.poolAlert && (
@@ -223,7 +253,7 @@ export function MarketTokenView({ asset }: { asset: string }) {
         store="qwoop-split-terminal"
         chartLabel="Price chart"
         chart={
-          <Chart prints={[]} firstOpen={0} price={price} change24h={(t.change24hBps ?? 0) / 100} candles={candles} onInterval={setIv} defaultInterval="15m" usdPerAlgo={usd} emptyText="No trades in this interval yet. Pick a longer one." tall fill limit={limitLine} />
+          <Chart prints={[]} firstOpen={0} price={price} change24h={(t.change24hBps ?? 0) / 100} candles={candles} onInterval={setIv} defaultInterval="15m" usdPerAlgo={usd} emptyText="No trades in this interval yet. Pick a longer one." tall fill noPrice limit={limitLine} mine={mine} />
         }
         sideLabel="Trade"
         side={
@@ -275,10 +305,18 @@ export function MarketTokenView({ asset }: { asset: string }) {
 }
 
 type MarketTab = 'holders' | 'trades'
+const MARKET_TABS: readonly MarketTab[] = ['holders', 'trades']
 
 /** Under the chart: the biggest holders (read on demand) and the latest trades, in tabs. */
 function MarketTabs({ t, label, trades, now }: { t: MarketToken; label: string; trades: readonly MarketTrade[]; now: number }) {
   const [tab, setTab] = useState<MarketTab>('holders')
+  // a sideways swipe on the panel switches tab on a phone (D5)
+  const swipe = useSwipe((d) => {
+    const next = stepTab(MARKET_TABS, tab, d)
+    if (next === tab) return
+    tick()
+    setTab(next)
+  })
   return (
     <section className="ttabs">
       <div className="ttabs-bar">
@@ -292,7 +330,7 @@ function MarketTabs({ t, label, trades, now }: { t: MarketToken; label: string; 
           </button>
         </div>
       </div>
-      <div role="tabpanel" id="mk-panel" aria-labelledby={`mk-tab-${tab}`}>
+      <div role="tabpanel" id="mk-panel" aria-labelledby={`mk-tab-${tab}`} {...swipe}>
         {tab === 'holders' ? <HoldersSection asset={t.assetId} label={label} price={t.price !== null ? Number(t.price) : null} /> : <TradesSection t={t} label={label} trades={trades} now={now} />}
       </div>
     </section>
@@ -557,10 +595,19 @@ function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: str
     if (s !== side) setAmount('')
     setSide(s)
   }
-  // the phone's Buy / Sell dock
-  const dockRef = useRef(switchSide)
-  dockRef.current = switchSide
-  useEffect(() => onDockSide((s) => dockRef.current(s)), [])
+  // the phone's Buy / Sell dock and the keyboard's B / S: never while a trade is being signed; the keyboard
+  // selects the amount so typing replaces it
+  const amountRef = useRef<HTMLInputElement>(null)
+  const dockRef = useRef<(s: 'buy' | 'sell', focus: boolean) => void>(() => undefined)
+  dockRef.current = (s, focus) => {
+    if (busy) return
+    flushSync(() => switchSide(s))
+    if (focus) {
+      amountRef.current?.focus()
+      amountRef.current?.select()
+    }
+  }
+  useEffect(() => onDockSide((s, focus) => dockRef.current(s, focus)), [])
   const fee = tx.quote?.terminalFeeMicro
   const callAuthor = tx.quote?.callAuthor
   const callAuthorFee = tx.quote?.callAuthorMicro
@@ -579,7 +626,7 @@ function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: str
       ) : (
         <p className="buy-lead">Trades on its Tinyman v2 pool. Tinyman takes {poolFeeBps === null ? "its pool's fee" : bpsText(poolFeeBps)}, Qwoop 1%; the network fee is on us for most trades.</p>
       )}
-      <TradeHead side={side} onSide={switchSide} settings={settings} onSave={save} />
+      <TradeHead side={side} onSide={switchSide} disabled={busy} settings={settings} onSave={save} />
       <div className="pay">
         <span className="pay-top">
           <label htmlFor={`mk-amt-${t.assetId}`} className="fine">
@@ -600,14 +647,14 @@ function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: str
           )}
         </span>
         <span className="pay-row">
-          <input id={`mk-amt-${t.assetId}`} inputMode="decimal" placeholder="0" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value.replace(',', '.').replace(/[^0-9.]/g, ''))} aria-label={`Amount in ${side === 'buy' ? 'ALGO' : label}`} />
+          <input ref={amountRef} id={`mk-amt-${t.assetId}`} inputMode="decimal" placeholder="0" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value.replace(',', '.').replace(/[^0-9.]/g, ''))} aria-label={`Amount in ${side === 'buy' ? 'ALGO' : label}`} />
           <b>{side === 'buy' ? 'ALGO' : label}</b>
         </span>
       </div>
       {side === 'buy' ? (
-        <PresetRow values={settings.buy} kind="algo" active={null} onPick={(v) => setAmount(String(v))} />
+        <PresetRow values={settings.buy} kind="algo" active={null} disabled={busy} onPick={(v) => setAmount(String(v))} />
       ) : (
-        <PresetRow values={settings.sell} kind="pct" active={null} disabled={held === null || held === 0n} onPick={(p) => held !== null && setAmount(fromBase(p >= 100 ? held : (held * BigInt(Math.round(p * 100))) / 10_000n, decimals))} />
+        <PresetRow values={settings.sell} kind="pct" active={null} disabled={busy || held === null || held === 0n} onPick={(p) => held !== null && setAmount(fromBase(p >= 100 ? held : (held * BigInt(Math.round(p * 100))) / 10_000n, decimals))} />
       )}
       <div className="receive">
         <span className="fine">You receive (about)</span>

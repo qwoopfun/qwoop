@@ -5,6 +5,7 @@
   "license": "MIT",
   "description": "Qwoop Terminal data layer: ARC-28 event decoding, candles, holders and safety signals. Pure TypeScript, amounts in bigint, no I/O.",
   "type": "module",
+  "sideEffects": false,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

@@ -32,6 +32,13 @@ export interface ChartLimit {
   readonly onPrice: (price: number) => void
 }
 
+/** The connected wallet on this token (D2): its average buy price as a dashed AVG line, its trades as B / S marks. */
+export interface ChartMine {
+  /** ALGO per whole token; null: no cost known (tokens that only arrived by transfer). */
+  readonly avg: number | null
+  readonly trades: readonly { readonly time: number; readonly side: 'buy' | 'sell'; readonly price: number }[]
+}
+
 interface Props {
   readonly prints: readonly { time: number; price: number; volume: number }[]
   readonly firstOpen: number
@@ -63,6 +70,10 @@ interface ChartProps extends Props {
   readonly clock?: number
   /** A limit order to draw and let the user drag (only while the order form's Limit tab is open). */
   readonly limit?: ChartLimit | undefined
+  /** The page's header already shows the price and its 24h change: the chart's bar keeps the candle readout and the controls. */
+  readonly noPrice?: boolean
+  /** The connected wallet's average price and trades on this token, drawn on the chart. */
+  readonly mine?: ChartMine | undefined
 }
 
 /** The smallest price range the axis shows, as a share of the price. */
@@ -88,7 +99,7 @@ const cssVar = (name: string, fallback: string) => getComputedStyle(document.doc
  * stretch it, double-click the axis to reset it; the OHLC of the candle under the pointer above it.
  * Calls sit on their candles as the writers' pictures.
  */
-export function Chart({ prints, firstOpen, price, change24h, candles: given, onInterval, emptyText, usdPerAlgo, defaultInterval = '5m', markers, onMarker, tall = false, fill = false, limit }: ChartProps) {
+export function Chart({ prints, firstOpen, price, change24h, candles: given, onInterval, emptyText, usdPerAlgo, defaultInterval = '5m', markers, onMarker, tall = false, fill = false, limit, noPrice = false, mine }: ChartProps) {
   const [iv, setIvState] = useState<IntervalName>(defaultInterval)
   const [mode, setMode] = useState<'line' | 'candles'>('candles')
   const [unit, setUnit] = useState<'usd' | 'algo'>('usd')
@@ -108,6 +119,8 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
   const lineS = useRef<ISeriesApi<'Area'> | null>(null)
   const volS = useRef<ISeriesApi<'Histogram'> | null>(null)
   const lineStyles = useRef<{ dashed: number; dotted: number } | null>(null)
+  // the library's markers plugin, kept from the import that made the chart
+  const markersApi = useRef<typeof import('lightweight-charts').createSeriesMarkers | null>(null)
 
   const usd = usdPerAlgo != null && usdPerAlgo > 0 ? usdPerAlgo : null
   const inUsd = unit === 'usd' && usd !== null
@@ -213,10 +226,11 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
     // the canvas measures its labels once per font: made before Geist has loaded, it measured the fallback font and
     // the last-price label came out narrower than the axis ticks it covers (Neon, 18 Dec). So wait for the fonts first.
     const fontsReady: Promise<unknown> = typeof document !== 'undefined' && document.fonts ? Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))]) : Promise.resolve()
-    void Promise.all([import('lightweight-charts'), fontsReady]).then(([{ createChart, CandlestickSeries, AreaSeries, HistogramSeries, CrosshairMode, ColorType, LineStyle }]) => {
+    void Promise.all([import('lightweight-charts'), fontsReady]).then(([{ createChart, createSeriesMarkers, CandlestickSeries, AreaSeries, HistogramSeries, CrosshairMode, ColorType, LineStyle }]) => {
       const el = plot.current
       if (gone || !el) return
       lineStyles.current = { dashed: LineStyle.Dashed, dotted: LineStyle.Dotted }
+      markersApi.current = createSeriesMarkers
       const up = cssVar('--up', '#3dffb0')
       const dn = cssVar('--dn', '#ff4d7a')
       const mut = cssVar('--mut', '#8396ab')
@@ -448,6 +462,60 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
     setView((v) => v + 1)
   }, [ready, slots, k])
 
+  // the wallet on this token (D2): the AVG line and one B / S mark per candle it traded in, on the series shown
+  const mineKey = mine ? `${mine.avg ?? ''}|${mine.trades.map((x) => `${x.time}${x.side}`).join(',')}` : ''
+  useEffect(() => {
+    const s = mode === 'candles' ? candleS.current : lineS.current
+    const c = chart.current
+    const styles = lineStyles.current
+    const make = markersApi.current
+    if (!ready || !s || !c || !styles || !make || !mine || slots.length === 0) return
+    const avgLine =
+      mine.avg !== null && mine.avg > 0
+        ? s.createPriceLine({ price: mine.avg * k, color: cssVar('--link', '#788bff'), lineWidth: 1, lineStyle: styles.dashed, axisLabelVisible: true, title: 'AVG' })
+        : null
+    // each trade goes on the candle it fell in: the last slot that opened at or before it
+    const times = slots.map((x) => x.time)
+    const slotOf = (t: number) => {
+      let lo = 0
+      let hi = times.length - 1
+      if (t < times[0]!) return null
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1
+        if (times[mid]! <= t) lo = mid
+        else hi = mid - 1
+      }
+      return times[lo]!
+    }
+    const per = new Map<string, { time: number; side: 'buy' | 'sell'; n: number }>()
+    for (const x of mine.trades) {
+      const at = slotOf(x.time)
+      if (at === null) continue
+      const key = `${at}${x.side}`
+      const m = per.get(key)
+      if (m) m.n += 1
+      else per.set(key, { time: at, side: x.side, n: 1 })
+    }
+    const up = cssVar('--up', '#3dffb0')
+    const dn = cssVar('--dn', '#ff4d7a')
+    const list = [...per.values()]
+      .sort((a, b) => a.time - b.time)
+      .map((m) => ({
+        time: m.time as UTCTimestamp,
+        position: m.side === 'buy' ? ('belowBar' as const) : ('aboveBar' as const),
+        shape: m.side === 'buy' ? ('arrowUp' as const) : ('arrowDown' as const),
+        color: m.side === 'buy' ? up : dn,
+        text: `${m.side === 'buy' ? 'B' : 'S'}${m.n > 1 ? `×${m.n}` : ''}`,
+      }))
+    const plugin = make(s, list)
+    return () => {
+      if (chart.current !== c) return
+      plugin.detach()
+      if (avgLine) s.removePriceLine(avgLine)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, mode, mineKey, slots, k])
+
   // the first data of a chart (or of a new interval) starts in view
   const fitted = useRef('')
   useEffect(() => {
@@ -570,7 +638,7 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
     return (
       <div className={rootClass} ref={box}>
         <div className="chart-bar">
-          {price > 0 && head}
+          {price > 0 && !noPrice && head}
           {given && controls}
         </div>
         <p className="chart-none">{emptyText ?? 'No trades yet. The first candle prints when the Window closes.'}</p>
@@ -601,28 +669,33 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
     }
   }
 
+  // the candle under the pointer (or the last one): under the bar, or in it when the page's header has the price
+  const readout = (
+    <div className="ohlc tnum">
+      <span className="ohlc-t">{fullFmt(!local).format(new Date(shown.time * 1000))}</span>
+      {shown.gap ? (
+        <span>No trades · {money(shown.close * k)}</span>
+      ) : (
+        <>
+          <span>O {money(shown.open * k)}</span>
+          <span>H {money(shown.high * k)}</span>
+          <span>L {money(shown.low * k)}</span>
+          <span className={shown.close >= shown.open ? 'up' : 'dn'}>C {money(shown.close * k)}</span>
+          <span>Vol {inUsd ? fmtUsd((Number(shown.volume) / 1e6) * k) : `${fmtAlgo(Number(shown.volume) / 1e6)} ALGO`}</span>
+        </>
+      )}
+    </div>
+  )
+
   return (
     <div className={rootClass} ref={box}>
-      <div className="chart-bar">
-        {head}
+      <div className={`chart-bar${noPrice ? ' no-price' : ''}`}>
+        {noPrice ? readout : head}
         {controls}
       </div>
-      <div className="ohlc tnum">
-        <span className="ohlc-t">{fullFmt(!local).format(new Date(shown.time * 1000))}</span>
-        {shown.gap ? (
-          <span>No trades · {money(shown.close * k)}</span>
-        ) : (
-          <>
-            <span>O {money(shown.open * k)}</span>
-            <span>H {money(shown.high * k)}</span>
-            <span>L {money(shown.low * k)}</span>
-            <span className={shown.close >= shown.open ? 'up' : 'dn'}>C {money(shown.close * k)}</span>
-            <span>Vol {inUsd ? fmtUsd((Number(shown.volume) / 1e6) * k) : `${fmtAlgo(Number(shown.volume) / 1e6)} ALGO`}</span>
-          </>
-        )}
-      </div>
+      {!noPrice && readout}
       <div className="chart-plot">
-        <div ref={plot} className="chart-canvas" style={filled ? undefined : { height: H }} role="img" aria-label={`Price chart, ${inUsd ? 'US dollars' : 'ALGO'} per token, ${iv} candles`} />
+        <div ref={plot} className="chart-canvas" style={filled ? undefined : { height: H }} role="group" aria-label={`Price chart, ${inUsd ? 'US dollars' : 'ALGO'} per token, ${iv} candles`} />
         {ready && limit && (
           // the price field is the accessible control; this strip is the pointer's way to the same price
           <div

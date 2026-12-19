@@ -9,14 +9,14 @@ import { type ChartRow, METRICS, type Metric, fmtMetric } from '@/lib/stats'
  * classes, so the PNG export draws the same picture.
  */
 export const INK = {
-  bg: '#06172a',
+  bg: '#05111e',
   cur: '#a5dbfb',
   cmp: 'rgba(165, 219, 251, 0.34)',
-  grid: '#1d3a57',
-  axis: '#8396ab',
-  tx: '#eaf2fa',
+  grid: '#1d334d',
+  axis: '#8a9eb5',
+  tx: '#edf3fa',
   hover: 'rgba(234, 242, 250, 0.06)',
-  font: 'Nunito, system-ui, sans-serif',
+  font: 'Geist, system-ui, sans-serif',
 }
 
 export interface Hidden {

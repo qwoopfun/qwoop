@@ -4,7 +4,7 @@
 .vd-base code { font-size: 15px; font-weight: 600; color: var(--tx); word-break: break-all; }
 .vd-tag { flex: none; min-width: 72px; text-align: center; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; border-radius: 8px; padding: 4px 8px; }
 .vd-tag-old { color: var(--mut); background: var(--s2); text-decoration: line-through; }
-.vd-tag-live { color: #001324; background: var(--up); }
+.vd-tag-live { color: var(--on-light); background: var(--up); }
 .vd-tag-soon { color: var(--warn); background: rgba(255, 197, 61, .12); border: 1px dashed rgba(255, 197, 61, .5); }
 
 .dc-sec .api-code { max-width: 100%; }

@@ -6,7 +6,9 @@ import { cidOfUrl, imageSrc, uploadImage } from '@/lib/image'
 import { setOwnProfile } from '@/lib/names'
 import { useSession } from '@/lib/useSession'
 import { useWalletPreload } from '@/lib/wallet'
+import { Icon } from './Icon'
 import { WalletDot } from './WalletDot'
+import { BrandIcon } from './bits'
 
 export interface ProfileData {
   address: string
@@ -69,17 +71,17 @@ export function ProfileLinks({ profile }: { profile: ProfileData | null }) {
     <p className="pf-links">
       {x && (
         <a href={`https://x.com/${x}`} target="_blank" rel={rel}>
-          <span aria-hidden>𝕏</span> @{x}
+          <BrandIcon name="x" /> @{x}
         </a>
       )}
       {telegram && (
         <a href={`https://t.me/${telegram}`} target="_blank" rel={rel}>
-          <span aria-hidden>✈</span> @{telegram}
+          <BrandIcon name="telegram" /> @{telegram}
         </a>
       )}
       {website && host && (
         <a href={website} target="_blank" rel={rel}>
-          <span aria-hidden>🔗</span> {host}
+          <Icon name="globe" /> {host}
         </a>
       )}
     </p>

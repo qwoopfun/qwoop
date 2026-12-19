@@ -1,5 +1,7 @@
 'use client'
 
+import { flushSync } from 'react-dom'
+import { Icon } from './Icon'
 import * as C from '@qwoop/curve'
 import { cleanLabel, windowClaimHold } from '@qwoop/market'
 import { useWallet, useWalletPreload } from '@/lib/wallet'
@@ -7,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { NETWORK, type Positions, api, micro, quoteErrorText } from '@/lib/api'
 import type { ChainCurve, ChainWindowShare } from '@/lib/chain'
-import { explorerTx, fmtAlgo, fmtTokens } from '@/lib/format'
+import { fmtAlgo, fmtTokens } from '@/lib/format'
 import { findLaunch } from '@/lib/launch'
 import { TERMINAL_FEE_BPS, poolBuyInput, poolSellNet } from '@/lib/market'
 import { decimalToMicro, shareOf, useSwapSettings } from '@/lib/useSwapSettings'
@@ -15,13 +17,15 @@ import { maxBuyText, useAlgoBalance } from '@/lib/useAlgoBalance'
 import { ORDERS_ON } from '@/lib/orders'
 import { onDockSide } from '@/lib/tradeDock'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
+import { useFeedState } from '@/lib/liveFeed'
 import { VEST_CLOCK_MARGIN_S, type VestingTerms, freeInApp, shareVesting, vestingWords } from '@/lib/vesting'
 import type { Stage } from '@/lib/view'
 import { Label, NotOfficial } from './NotOfficial'
 import { PresetRow, TradeHead } from './SwapSettings'
 import { ConnectButton, useIsFalcon } from './Wallet'
 import { ShareBuy } from './ShareBuy'
-import { YourPosition } from './YourPosition'
+import { FirstTradeHint, NoAlgo } from './TradeHints'
+import { PosStrip, YourPosition } from './YourPosition'
 
 interface Props {
   readonly launchId: string
@@ -79,6 +83,8 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
   // this panel signs: the wallet stack loads once the page has settled (lib/wallet.ts)
   useWalletPreload()
   const tx = useTx()
+  // the live feed's health (D3): with no block for 15 s the numbers on screen may be old
+  const feed = useFeedState()
   const { settings, save, slippageBps } = useSwapSettings()
   const [side, setSide] = useState<'buy' | 'sell'>('buy')
   const [amount, setAmount] = useState('50')
@@ -265,14 +271,15 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
     if (m === 0n) return
     const note = thesis.trim() ? { thesis: thesis.trim() } : {}
     const common = { launchId, factoryAppId, falcon, ...note }
-    if (stage === 'window') return done(await tx.run('deposit', { ...common, amount: m.toString() }, asset))
+    const label = cleanLabel(ticker)
+    if (stage === 'window') return done(await tx.run('deposit', { ...common, amount: m.toString() }, asset, { title: `Deposit: ${amount} ALGO in the ${label} Window` }))
     setShareTx(null)
     if (side === 'buy') {
-      const r = await tx.run('buy', { ...common, algoIn: m.toString(), slippageBps }, asset)
+      const r = await tx.run('buy', { ...common, algoIn: m.toString(), slippageBps }, asset, { title: `Buy ${label} with ${amount} ALGO` })
       if (r) setShareTx(r.txid)
       return done(r)
     }
-    return done(await tx.run('sell', { ...common, tokensIn: m.toString(), slippageBps }, asset))
+    return done(await tx.run('sell', { ...common, tokensIn: m.toString(), slippageBps }, asset, { title: `Sell ${amount} ${label}` }))
   }
 
   const claim = async (method: 'claimWindow' | 'claimTokens' | 'claimCreatorFees') => done(await tx.run(method, { launchId, factoryAppId, falcon }, asset))
@@ -284,14 +291,27 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
   )
 
   // the phone's Buy / Sell dock (lib/tradeDock): subscribed before the early return below, set further down
-  const dockRef = useRef<(s: 'buy' | 'sell') => void>(() => undefined)
-  useEffect(() => onDockSide((s) => dockRef.current(s)), [])
+  const dockRef = useRef<(s: 'buy' | 'sell', focus: boolean) => void>(() => undefined)
+  useEffect(() => onDockSide((s, focus) => dockRef.current(s, focus)), [])
+  const amountRef = useRef<HTMLInputElement>(null)
 
   if (graduating && !exitOpen) {
     return (
       <aside className="panel buy">
         <NotOfficial ticker={ticker} name={name} asset={asset} creator={creator} factoryAppId={factoryAppId} long />
         <p className="buy-lead">The curve is full. Trading moves to Tinyman v2 in a few blocks, with the liquidity locked forever. Anyone can trigger the graduation; our keeper does it within seconds.</p>
+        {tx.phase === 'done' && tx.result && (
+          // a buy that filled the curve (or landed just before): it went through, any ALGO above the cap came back
+          <p className="fine up" role="status">
+            Your trade went through{tx.result.round ? ` in block ${tx.result.round}` : ''}. If it filled the curve, the ALGO above what the curve could take came back to you in the same transaction. Your tokens are yours; they move with the token to Tinyman.
+          </p>
+        )}
+        {tx.phase === 'error' && tx.error && (
+          <p className="fine dn" role="alert">
+            {tx.error}
+          </p>
+        )}
+        {activeAddress && mine && <YourPosition p={mine} ticker={ticker} />}
         {exitOpensAt !== null && (
           <p className="fine">
             If it never graduates, sells reopen on the curve on <time dateTime={new Date(exitOpensAt * 1000).toISOString()}>{fmtDate(exitOpensAt)}</time>. Nobody can keep your tokens locked.
@@ -322,12 +342,21 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
     setSide(s)
   }
   // the phone's Buy / Sell dock: switch to the side it asks for (not in the Window, and only Sell while the way out is open)
-  dockRef.current = (s: 'buy' | 'sell') => {
-    if (stage === 'window' || (exitOpen && s === 'buy')) return
-    switchSide(s)
+  // and the keyboard's B / S: never while a trade is being signed, never to a side this stage does not have
+  // (in the Window B means the deposit), and the amount is selected so typing replaces it instead of adding to it
+  dockRef.current = (s: 'buy' | 'sell', focus: boolean) => {
+    if (busy) return
+    if (stage === 'window' ? s === 'sell' : exitOpen && s === 'buy') return
+    if (stage !== 'window') flushSync(() => switchSide(s))
+    if (focus) {
+      amountRef.current?.focus()
+      amountRef.current?.select()
+    }
   }
   // the creator's first buy is made in the launch transaction, before the Window: the factory refuses the creator's deposits
   const creatorWindow = stage === 'window' && activeAddress != null && activeAddress === creator
+  // a wallet with less than 0.1 ALGO free cannot pay for anything here: it gets its address and /fund instead
+  const noAlgo = spendable !== null && spendable < 100_000n && !selling
   const action = closing ? 'The Window is closing…' : creatorWindow ? 'You launched this token' : stage === 'window' ? 'Deposit' : side === 'buy' ? `Buy ${shown}` : `Sell ${shown}`
   const isCreator = activeAddress === creator
 
@@ -354,7 +383,10 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
           You launched this token, so you cannot deposit in its Window. A creator can only buy before the Window, in the launch transaction, and any such buy stays locked until graduation.
         </p>
       )}
-      <TradeHead side={side} onSide={stage !== 'window' && !exitOpen ? switchSide : null} title={exitOpen ? 'Sell' : 'Window deposit'} settings={settings} onSave={save} />
+      {activeAddress && mine && <PosStrip p={mine} ticker={ticker} />}
+      {activeAddress && noAlgo && <NoAlgo address={activeAddress} />}
+      {activeAddress && !mine && !noAlgo && <FirstTradeHint where={stage === 'window' ? 'window' : stage === 'graduated' ? 'pool' : 'curve'} />}
+      <TradeHead side={side} onSide={stage !== 'window' && !exitOpen ? switchSide : null} disabled={busy} title={exitOpen ? 'Sell' : 'Window deposit'} settings={settings} onSave={save} />
       <div className="pay">
         <span className="pay-top">
           <label htmlFor={`amt-${factoryAppId}-${launchId}`} className="fine">
@@ -382,14 +414,14 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
           )}
         </span>
         <span className="pay-row">
-          <input id={`amt-${factoryAppId}-${launchId}`} inputMode="decimal" placeholder="0" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))} aria-label={`Amount in ${unit}`} />
+          <input ref={amountRef} id={`amt-${factoryAppId}-${launchId}`} inputMode="decimal" placeholder="0" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))} aria-label={`Amount in ${unit}`} />
           <b>{unit}</b>
         </span>
       </div>
       {selling ? (
-        <PresetRow values={settings.sell} kind="pct" active={activeSell < 0 ? null : activeSell} disabled={!activeAddress || pos === null || sellMicro === 0n} onPick={(p) => setAmount(shareOf(sellMicro, p))} />
+        <PresetRow values={settings.sell} kind="pct" active={activeSell < 0 ? null : activeSell} disabled={busy || !activeAddress || pos === null || sellMicro === 0n} onPick={(p) => setAmount(shareOf(sellMicro, p))} />
       ) : (
-        <PresetRow values={settings.buy} kind="algo" active={activeBuy < 0 ? null : activeBuy} onPick={(v) => setAmount(String(v))} />
+        <PresetRow values={settings.buy} kind="algo" active={activeBuy < 0 ? null : activeBuy} disabled={busy} onPick={(v) => setAmount(String(v))} />
       )}
       <div className="receive">
         <span className="fine">You receive{stage !== 'window' ? ' (about)' : ''}</span>
@@ -401,6 +433,11 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
           {quote === null && '0'}
         </b>
       </div>
+      {quote?.kind === 'buy' && quote.refund > 0 && (
+        <p className="fine warn-line" role="status">
+          This buy fills the curve: you get the last {fmtTokens(quote.out)} {shown}, {fmtAlgo(quote.refund)} ALGO comes back in the same transaction, and the token graduates to Tinyman right after.
+        </p>
+      )}
       {quote?.kind === 'pool' && poolError !== null && (
         <p className="fine dn quote-err" role="alert">
           <span>No quote: {poolError}</span>
@@ -453,7 +490,10 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
           </>
         )}
         <dt>Network fee</dt>
-        <dd>{tx.quote ? (tx.quote.sponsored ? 'paid by Qwoop' : `${fmtAlgo(micro(tx.quote.userFeeMicro))} ALGO`) : 'paid by Qwoop on most trades'}</dd>
+        <dd className="fee-dd">
+          {(!tx.quote || tx.quote.sponsored) && <Icon name="nogas" size={14} />}
+          {tx.quote ? (tx.quote.sponsored ? 'paid by Qwoop' : `${fmtAlgo(micro(tx.quote.userFeeMicro))} ALGO`) : 'paid by Qwoop on most trades'}
+        </dd>
       </dl>
       {(stage !== 'window' ? side === 'buy' : true) && (
         // the note is optional: folded behind one line until asked for (open while it holds text)
@@ -461,6 +501,11 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
           <summary className="fine">+ Add a note (optional, public, on chain)</summary>
           <textarea value={thesis} maxLength={280} rows={2} onChange={(e) => setThesis(e.target.value)} placeholder={stage === 'window' ? 'Why you are in at the start' : 'Why you are buying'} aria-label="Your note" />
         </details>
+      )}
+      {feed.active && feed.health === 'paused' && stage !== 'window' && (
+        <p className="fine warn-line" role="status">
+          Live data is paused, so the price shown may be old. A trade is still quoted fresh on chain when you sign, within your slippage limit.
+        </p>
       )}
       {activeAddress ? (
         <button className="btn btn-brand wide" disabled={busy || quote === null || bad || overBalance || noPoolQuote || creatorWindow} onClick={() => void submit()}>
@@ -475,14 +520,6 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
       {tx.phase === 'error' && tx.error && (
         <p className="fine dn" role="alert">
           {tx.error}
-        </p>
-      )}
-      {tx.phase === 'done' && tx.result && (
-        <p className="fine up" role="status">
-          {tx.result.state === 'confirmed' ? `Confirmed in block ${tx.result.round}.` : 'Sent; waiting for the block.'}{' '}
-          <a href={explorerTx(tx.result.txid)} target="_blank" rel="noreferrer">
-            See it on chain
-          </a>
         </p>
       )}
       {activeAddress && shareTx && <ShareBuy txid={shareTx} ticker={ticker} />}

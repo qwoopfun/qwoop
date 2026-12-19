@@ -1,4 +1,5 @@
 import { explorerTx, fmtBps, shortAddress } from '@/lib/format'
+import { Icon } from './Icon'
 import { type StatsResponse, accountLink, falconShare, fmtInt, fmtMicro, fmtStamp } from '@/lib/stats'
 
 /**
@@ -45,7 +46,7 @@ export function StatsPostQuantum({ data }: { readonly data: StatsResponse }) {
           )}
         </article>
         <article className="st-w">
-          <h3>Terminal swaps with Falcon</h3>
+          <h3 className="h-ico"><Icon name="falcon" size={18} />Terminal swaps with Falcon</h3>
           {pq.falcon.terminalActions > 0 ? <p className="st-w-v tnum">{fmtInt(pq.falcon.terminalActions)}</p> : <p className="st-w-none">No Falcon swaps in the Terminal in this period</p>}
           <p className="fine">
             {pq.falcon.terminalActions > 0 ? `${fmtMicro(pq.falcon.terminalVolume)} swapped. ` : ''}

@@ -1,0 +1,105 @@
+/* Design phase 2, the untouched pages (19 Dec, Neon's review item 11 / plan step 7): /vote, /compete, /burn, /me and
+   /u/<address> on design system v2 "Precision Instrument". Tokens from :root only. Flat: no gradients, no glow, no emoji,
+   1px hairlines, radius at most --r-md. Green only for up / live / buy, red only for down / sell.
+   The page CSS files (app/burn/burn.css, app/u/[address]/profile.css) load after this one, so every override of them
+   below carries one more class (.bn, .pf) than the rule it replaces. */
+
+/* the page header: a 20px title and one muted line under it */
+.pv-head { display: grid; gap: 4px; margin-bottom: 20px; }
+.pv-head h1 { font-size: 20px; font-weight: 600; letter-spacing: -.01em; line-height: 1.3; }
+.pv-sub { color: var(--mut); font-size: 14px; line-height: 1.45; }
+
+/* stat tiles: one block, the tiles split by shared 1px hairlines (no card in a card) */
+.pv-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; margin: 0 0 16px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
+.pv-tiles.pv-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pv-tiles.pv-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pv-tile { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 12px 14px; background: var(--s1); }
+.pv-tile dt, .pv-k { font-size: 12px; font-weight: 400; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pv-tile dd, .pv-v { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.01em; line-height: 1.25; font-variant-numeric: tabular-nums; color: var(--tx); overflow-wrap: anywhere; }
+.pv-tile .pv-note { margin: 0; font-size: 12px; font-weight: 400; letter-spacing: 0; line-height: 1.45; color: var(--mut); }
+@media (max-width: 760px) {
+  .pv-tiles, .pv-tiles.pv-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pv-tiles.pv-3 > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .pv-tile dd, .pv-v { font-size: 18px; }
+}
+@media (max-width: 420px) { .pv-tiles.pv-2 { grid-template-columns: minmax(0, 1fr); } }
+
+/* section titles between blocks, and a block head with a title and links on one line */
+.pv-h2 { font-size: 14px; font-weight: 600; margin: 28px 0 10px; }
+.pv-sec-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 24px 0 8px; }
+.pv-sec-head h2 { font-size: 14px; font-weight: 600; }
+.pv-links { display: flex; gap: 14px; font-size: 13px; font-weight: 500; }
+.pv-links a { color: var(--link); }
+.pv-links a:hover { text-decoration: underline; }
+
+/* the rules: a term and its line, hairlines between them; the term in --tx, never a colour */
+.pv-rules { display: grid; margin: 10px 0 0; border-top: 1px solid var(--line); }
+.pv-rules > div { display: grid; grid-template-columns: 152px minmax(0, 1fr); gap: 2px 16px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.pv-rules dt { font-size: 14px; font-weight: 600; color: var(--tx); line-height: 1.45; }
+.pv-rules dd { margin: 0; font-size: 14px; color: var(--tx2); line-height: 1.45; }
+.pv-rules dd b { color: var(--tx); font-weight: 600; }
+.pv-rules + .fine { margin-top: 10px; }
+@media (max-width: 640px) { .pv-rules > div { grid-template-columns: minmax(0, 1fr); } }
+
+/* the closing line of a page: the disclaimer */
+.pv-foot { margin-top: 24px; }
+
+/* /vote: the vote power and the ballot bars in the neutral accent; green stays for up and buy */
+.gov .gov-power { color: var(--tx); font-size: 20px; letter-spacing: -.01em; margin: 2px 0 6px; }
+.gov .gov-options li.mine { outline-color: var(--link); }
+.gov .gov-bar { background: color-mix(in srgb, var(--link) 12%, transparent); }
+.gov .comp-list a { color: var(--tx); }
+.gov .comp-list a:hover { color: var(--link); }
+.gov .comp-list .fine a { color: var(--link); }
+
+/* /compete: the category tags in plain tones (a prize is not a price move) */
+.comp .tag.comp-utility, .comp .tag.comp-meme { color: var(--tx2); background: var(--s2); }
+.comp .tag.winner { display: inline-flex; align-items: center; gap: 4px; color: var(--tx); background: var(--s3); }
+.comp .tag.out { color: var(--mut); }
+.comp .comp-list .fine a, .gov .fine a { color: var(--link); }
+
+/* /burn (app/burn/burn.css): flat tiles and panels, the numbers in --tx, the chart in the link blue */
+.bn .bn-row { font-size: 13px; font-weight: 400; border-top-color: var(--line); padding: 9px 4px; }
+.bn .bn-th { font-size: 12px; font-weight: 400; color: var(--mut); }
+.bn .bn-burned { color: var(--tx); font-weight: 500; }
+.bn .bn-row a, .bn .bn-links a { color: var(--link); }
+.bn .bn-more { margin-top: 12px; border: 1px solid var(--line2); background: var(--s2); border-radius: var(--r-sm); }
+.bn .bn-error { color: var(--warn); background: var(--warn-bg); border: 1px solid var(--line2); border-radius: var(--r-md); }
+.bn .bn-chart-panel { margin-bottom: 16px; }
+.bn .bn-chart-panel h2, .bn .bn-list h2 { margin-bottom: 10px; }
+.bn-area { fill: color-mix(in srgb, var(--link) 10%, transparent); stroke: none; }
+.bn-line { fill: none; stroke: var(--link); stroke-width: 1.5px; }
+
+/* /me: the next step is marked by its filled number, not a brand-blue border */
+.first-steps .fs-step.is-next { border-color: var(--line2); background: var(--s2); }
+.first-steps .fs-step { border-color: var(--line); }
+
+/* /u/<address> (app/u/[address]/profile.css): radius at most --r-md, the stats as one block of tiles */
+.pf .pf-av .wdot { width: 64px; height: 64px; border-radius: var(--r-md); }
+.pf .pf-id h1 { font-size: 20px; letter-spacing: -.01em; line-height: 1.3; }
+.pf .pf-addr { font-weight: 400; }
+.pf .pf-icon { border-radius: var(--r-sm); }
+.pf .pf-banner { border-radius: var(--r-md); }
+.pf .pf-head.with-banner .pf-av .wdot { box-shadow: 0 0 0 3px var(--bg), 0 0 0 4px var(--line2); }
+.pf .pf-links { font-weight: 500; }
+.pf .pf-links a svg { width: 14px; height: 14px; color: var(--mut); flex: none; }
+.pf .pf-stats { gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
+.pf .pf-stats > div { border: 0; border-radius: 0; background: var(--s1); }
+.pf .pf-stats dt { font-weight: 400; }
+.pf .pf-stat-btn:hover { background: var(--s2); }
+.pf .pf-stat-btn button::after { border-radius: 0; }
+.pf .pf-stat-btn button:focus-visible::after { outline-color: var(--focus); outline-offset: -2px; }
+.pf .pf-pnl { border-color: var(--line); border-radius: var(--r-md); }
+.pf .pf-tabs { border-bottom-color: var(--line); }
+.pf .pf-tabs button { border-radius: var(--r-sm); font-weight: 500; }
+.pf .pf-edit { border-color: var(--line); border-radius: var(--r-md); }
+.pf .pf-edit-field input, .pf .pf-edit-field textarea { border-radius: var(--r-sm); }
+.pf .pf-edit-banner { border-radius: var(--r-md); }
+.pf .pf-dialog-card { border-color: var(--line2); border-radius: var(--r-md); }
+.pf .pf-follow-row { border-radius: var(--r-sm); }
+.pf .pf-follow-row .wdot { border-radius: var(--r-sm); }
+@media (max-width: 760px) {
+  .pf .pf-av .wdot { width: 52px; height: 52px; border-radius: var(--r-md); }
+  .pf .pf-id h1 { font-size: 20px; }
+  .pf .pf-banner { border-radius: var(--r-md); }
+}

@@ -9,6 +9,7 @@ import { useFocusTrap } from '@/lib/useFocusTrap'
 import { ensureWallet, hasSavedWallet, preloadWallet, useWallet, useWalletWanted, walletLoadFailed } from '@/lib/wallet'
 import { Icon, WalletDot } from './bits'
 import { Name } from './Name'
+import { WalletSummary } from './WalletSummary'
 
 /**
  * Wallet connection. The wallet stack (use-wallet, Pera, Lute, algosdk) is not part of the page: it
@@ -55,7 +56,6 @@ export function useIsFalcon(): boolean {
   return useWallet().falcon
 }
 
-/** The wallet button of the rail: connect, the account's name, disconnect. */
 const OPEN_EVENT = 'qwoop:connect'
 
 /** Opens the wallet menu from anywhere (the trade panel, the launch form). */
@@ -72,29 +72,7 @@ export function ConnectButton({ label = 'Connect a wallet' }: { label?: string }
   )
 }
 
-/**
- * The home's connect button, top right next to "How Qwoop works": opens the wallet menu, or once a
- * wallet is connected shows it and links to its profile. Off in the demo.
- */
-export function TopConnect() {
-  const { activeAddress } = useWallet()
-  if (!LIVE) return null
-  if (activeAddress)
-    return (
-      <Link prefetch={false} href={`/u/${activeAddress}`} className="topconnect on" title={activeAddress}>
-        <WalletDot address={activeAddress} />
-        <span className="topconnect-name">
-          <Name address={activeAddress} />
-        </span>
-      </Link>
-    )
-  return (
-    <button type="button" className="topconnect" onClick={openWallet}>
-      Connect
-    </button>
-  )
-}
-
+/** The wallet button of the top bar: connect, the account's name, disconnect. */
 export function WalletButton() {
   if (!LIVE) {
     return (
@@ -175,8 +153,18 @@ function WalletMenu() {
 
   return (
     <div className="wallet" ref={box}>
-      <button className={`wallet-btn ${activeAddress ? 'on' : ''}`} onClick={() => (open ? setOpen(false) : show())} aria-haspopup="dialog" aria-expanded={open} aria-label={activeAddress ? `Wallet: ${walletName(activeAddress)}` : 'Connect a wallet'} title={activeAddress ? walletName(activeAddress) : 'Connect a wallet'}>
-        {activeAddress ? <WalletDot address={activeAddress} /> : <Icon name="wallet" />}
+      <button className={`wallet-btn ${activeAddress ? 'on' : 'connect'}`} onClick={() => (open ? setOpen(false) : show())} aria-haspopup="dialog" aria-expanded={open} aria-label={activeAddress ? `Wallet: ${walletName(activeAddress)}` : 'Connect a wallet'} title={activeAddress ? walletName(activeAddress) : 'Connect a wallet'}>
+        {activeAddress ? (
+          <>
+            <WalletDot address={activeAddress} />
+            <span className="wb-name">
+              <Name address={activeAddress} />
+            </span>
+            <Icon name="chevron" size={14} />
+          </>
+        ) : (
+          'Connect'
+        )}
       </button>
       {open && (
         <div ref={pop} className="wallet-pop" role="dialog" aria-label={activeAddress ? 'Your wallet' : 'Connect a wallet'}>
@@ -191,6 +179,7 @@ function WalletMenu() {
                   <span className="fine tnum">{shortAddress(activeAddress)}</span>
                 </span>
               </Link>
+              <WalletSummary address={activeAddress} onGo={() => setOpen(false)} />
               <Link prefetch={false} className="btn wide" href={`/u/${activeAddress}`} onClick={() => setOpen(false)}>
                 Your profile
               </Link>

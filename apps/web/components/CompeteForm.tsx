@@ -7,12 +7,13 @@ import { shortAddress } from '@/lib/format'
 import { useSession } from '@/lib/useSession'
 import { type MyLaunch, verify } from '@/lib/verify'
 import { useWallet, useWalletPreload } from '@/lib/wallet'
+import { Icon } from './Icon'
 import { ConnectButton } from './Wallet'
 
 type Field = 'project' | 'pitch' | 'demo' | 'xPost' | 'x' | 'telegram' | 'contact' | 'timezone'
 const EMPTY: Record<Field, string> = { project: '', pitch: '', demo: '', xPost: '', x: '', telegram: '', contact: '', timezone: '' }
 
-const STATUS: Record<Entry['status'], string> = { entered: 'Entered', finalist: 'Finalist', winner: 'Winner 🏆', out: 'Out' }
+const STATUS: Record<Entry['status'], string> = { entered: 'Entered', finalist: 'Finalist', winner: 'Winner', out: 'Out' }
 
 /** The public list of entries in the open round: project, links and creator wallet (never the contact). */
 export function CompetitionEntries({ refresh }: { refresh?: number }) {
@@ -32,7 +33,10 @@ export function CompetitionEntries({ refresh }: { refresh?: number }) {
           <div className="comp-row">
             <b>{e.project}</b>
             <span className={`tag comp-${e.category}`}>{PRIZES[e.category].title}</span>
-            <span className={`tag ${e.status}`}>{STATUS[e.status]}</span>
+            <span className={`tag ${e.status}`}>
+              {e.status === 'winner' && <Icon name="trophy" size={12} />}
+              {STATUS[e.status]}
+            </span>
           </div>
           <p className="fine">
             <Link href={`/t/${e.assetId}`}>${e.ticker || e.assetId}</Link> · creator <Link href={`/u/${e.creator}`}>{shortAddress(e.creator)}</Link>
@@ -125,7 +129,7 @@ export function CompeteForm({ onSent }: { onSent?: () => void }) {
   if (mine.length > 0)
     return (
       <p className="panel">
-        You&apos;re in ✅ <b>{mine[0]?.project}</b> is entered for {PRIZES[mine[0]?.category ?? 'utility'].title}. One entry per creator wallet. We&apos;ll reach
+        You&apos;re in: <b>{mine[0]?.project}</b> is entered for {PRIZES[mine[0]?.category ?? 'utility'].title}. One entry per creator wallet. We&apos;ll reach
         you on the contact you gave us to book the call.
       </p>
     )
@@ -164,7 +168,7 @@ export function CompeteForm({ onSent }: { onSent?: () => void }) {
     }
   }
 
-  if (sent) return <p className="panel">You&apos;re in ✅ Your entry is on the list below. We&apos;ll reach you on the contact you gave us to book the 15-minute call.</p>
+  if (sent) return <p className="panel">You&apos;re in. Your entry is on the list below. We&apos;ll reach you on the contact you gave us to book the 15-minute call.</p>
 
   return (
     <form className="launch-form verify-form" onSubmit={submit}>
@@ -253,13 +257,13 @@ export function CompeteBody() {
   return (
     <>
       <section aria-labelledby="enter-title">
-        <h2 id="enter-title" className="comp-h2">
+        <h2 id="enter-title" className="pv-h2">
           Enter
         </h2>
         <CompeteForm onSent={() => setN((x) => x + 1)} />
       </section>
       <section aria-labelledby="list-title">
-        <h2 id="list-title" className="comp-h2">
+        <h2 id="list-title" className="pv-h2">
           Who&apos;s in
         </h2>
         <CompetitionEntries refresh={n} />

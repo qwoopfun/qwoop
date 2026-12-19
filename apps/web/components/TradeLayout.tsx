@@ -3,6 +3,10 @@
 import { CHART_MIN, DESK, GRIP, SIDE_DEFAULT, SIDE_MAX, SIDE_MIN, STEP, STEP_BIG, type SplitSizes, TABS_ONLY, clamp, clampBottom, readSizes } from '@/lib/tradeLayout'
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { type DockSide, askSide } from '@/lib/tradeDock'
+import { sheetCloses, sheetOffset } from '@/lib/gesture'
+import { tick } from '@/lib/haptics'
+import { otherDialogOpen } from '@/lib/keys'
+import { useFocusTrap } from '@/lib/useFocusTrap'
 
 interface Props {
   /** localStorage key for the sizes (one per kind of page). */
@@ -22,7 +26,8 @@ interface Props {
  * The trading screen's three panels on a desktop screen (1024 px and wider): the chart, the trade panel on the
  * right and the trades and holders under the chart, with a handle on each seam. Drag a handle (or focus it
  * and use the arrow keys) to resize; double-click it to go back to the default. The sizes stay in this browser.
- * Below 1024 px the panels stack and the handles are gone.
+ * Below 1024 px the panels stack and the handles are gone; there the dock's Buy and Sell open the trade panel as a
+ * bottom sheet (drag its handle down, tap outside or press Escape to close it) that rides above the keyboard.
  */
 export function TradeLayout({ store, chart, chartLabel, side, sideLabel, bottom, bottomClass, dock }: Props) {
   const root = useRef<HTMLDivElement>(null)
@@ -71,14 +76,109 @@ export function TradeLayout({ store, chart, chartLabel, side, sideLabel, bottom,
     return () => io.disconnect()
   }, [dock])
 
-  // a dock button: the panel switches side, the page scrolls to it and the amount field takes the focus
+  // the phone's bottom sheet (D5): the trade panel slides up over the page instead of the page scrolling down to it
+  const [sheet, setSheet] = useState<'off' | 'on' | 'closing'>('off')
+  // the dock is out of the way (and out of the Tab order) once the panel is in view or open as a sheet
+  const dockAway = panelSeen || sheet !== 'off'
+  const [hold, setHold] = useState(0)
+  const [dragY, setDragY] = useState<number | null>(null)
+  const grab = useRef<{ y: number; t: number; id: number } | null>(null)
+  const opener = useRef<HTMLElement | null>(null)
+  // the open sheet is a modal: Tab stays inside it (Escape is handled below, after any dialog on top of it)
+  useFocusTrap(sheet === 'on', { ref: aside })
+  const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+  const finish = useCallback(() => {
+    setSheet('off')
+    setDragY(null)
+    const el = aside.current
+    el?.style.removeProperty('--kb')
+    el?.style.removeProperty('--vvh')
+    opener.current?.focus({ preventScroll: true })
+    opener.current = null
+  }, [])
+  const closeSheet = useCallback(() => {
+    if (still()) finish()
+    else setSheet((s) => (s === 'on' ? 'closing' : s))
+  }, [finish])
+
+  // a dock button: the panel switches side and opens as a sheet
   const toPanel = (s: DockSide) => {
     askSide(s)
+    tick()
     const el = aside.current
     if (!el) return
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    el.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' })
-    window.setTimeout(() => el.querySelector<HTMLInputElement>('.pay input')?.focus({ preventScroll: true }), still ? 0 : 450)
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    // the panel leaves the page's flow while it is a sheet: a spacer of its height keeps the page from jumping
+    setHold(el.offsetHeight)
+    setSheet('on')
+  }
+
+  useEffect(() => {
+    if (sheet === 'off') return
+    const el = aside.current
+    const root = document.documentElement
+    const prev = root.style.overflow
+    root.style.overflow = 'hidden'
+    if (sheet === 'on') el?.focus({ preventScroll: true })
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      // the wallet or the palette open over the sheet closes first
+      if (e.key === 'Escape' && !e.defaultPrevented && !otherDialogOpen(aside.current)) closeSheet()
+    }
+    window.addEventListener('keydown', onKey)
+    // the on-screen keyboard: the sheet sits on top of it and never grows taller than what is left of the screen
+    const vv = window.visualViewport
+    const fit = () => {
+      if (!vv || !el) return
+      const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop)
+      el.style.setProperty('--kb', `${Math.round(kb)}px`)
+      el.style.setProperty('--vvh', `${Math.round(vv.height)}px`)
+    }
+    fit()
+    vv?.addEventListener('resize', fit)
+    vv?.addEventListener('scroll', fit)
+    // the closing slide ends the sheet; a timer too, in case the animation event never comes
+    const done = sheet === 'closing' ? window.setTimeout(finish, 320) : 0
+    return () => {
+      root.style.overflow = prev
+      window.removeEventListener('keydown', onKey)
+      vv?.removeEventListener('resize', fit)
+      vv?.removeEventListener('scroll', fit)
+      if (done) window.clearTimeout(done)
+    }
+  }, [sheet, closeSheet, finish])
+
+  // a desktop-wide window has no sheet
+  useEffect(() => {
+    if (desk && sheet !== 'off') finish()
+  }, [desk, sheet, finish])
+
+  const gripDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || sheet !== 'on') return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    grab.current = { y: e.clientY, t: e.timeStamp, id: e.pointerId }
+    setDragY(0)
+  }
+  const gripMove = (e: PointerEvent<HTMLDivElement>) => {
+    const g = grab.current
+    if (!g || g.id !== e.pointerId) return
+    setDragY(sheetOffset(e.clientY - g.y))
+  }
+  const gripCancel = () => {
+    grab.current = null
+    setDragY(null)
+  }
+  const gripUp = (e: PointerEvent<HTMLDivElement>) => {
+    const g = grab.current
+    if (!g || g.id !== e.pointerId) return
+    grab.current = null
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
+    const dy = e.clientY - g.y
+    if (sheetCloses(dy, e.timeStamp - g.t)) {
+      // the slide out starts from where the finger left the sheet
+      setDragY(Math.max(0, dy))
+      closeSheet()
+    } else setDragY(null)
   }
 
   const save = useCallback(
@@ -186,21 +286,44 @@ export function TradeLayout({ store, chart, chartLabel, side, sideLabel, bottom,
         onKeyDown={key('v')}
         onDoubleClick={reset('v')}
       />
-      <aside ref={aside} className="tside" aria-label={sideLabel}>
+      {sheet !== 'off' && <div className="tside-hold" style={{ height: hold }} aria-hidden />}
+      {sheet !== 'off' && <div className={`tsheet-scrim${sheet === 'closing' ? ' is-out' : ''}`} onClick={closeSheet} aria-hidden />}
+      <aside
+        ref={aside}
+        className={`tside${sheet !== 'off' ? ' is-sheet' : ''}${sheet === 'closing' ? ' is-closing' : ''}${dragY !== null && sheet === 'on' ? ' is-drag' : ''}`}
+        aria-label={sideLabel}
+        role={sheet !== 'off' ? 'dialog' : undefined}
+        aria-modal={sheet !== 'off' ? true : undefined}
+        tabIndex={sheet !== 'off' ? -1 : undefined}
+        style={sheet !== 'off' && dragY !== null ? { transform: `translateY(${dragY}px)` } : undefined}
+        onAnimationEnd={(e) => {
+          if (e.target === e.currentTarget && e.animationName === 'tsheet-out') finish()
+        }}
+      >
+        {sheet !== 'off' && (
+          <div className="tsheet-grip" onPointerDown={gripDown} onPointerMove={gripMove} onPointerUp={gripUp} onPointerCancel={gripCancel}>
+            <i aria-hidden />
+            <button type="button" className="tsheet-x" aria-label="Close the trade panel" onClick={closeSheet} onPointerDown={(e) => e.stopPropagation()}>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden>
+                <path d="M6 6l12 12M18 6 6 18" />
+              </svg>
+            </button>
+          </div>
+        )}
         {side}
       </aside>
       {dock && !desk && (
-        <div className={`tdock${panelSeen ? ' is-away' : ''}`} aria-hidden={panelSeen ? true : undefined}>
+        <div className={`tdock${dockAway ? ' is-away' : ''}`} aria-hidden={dockAway ? true : undefined}>
           {dock.kind === 'deposit' ? (
-            <button type="button" className="btn btn-brand" tabIndex={panelSeen ? -1 : undefined} onClick={() => toPanel('buy')}>
+            <button type="button" className="btn btn-brand" tabIndex={dockAway ? -1 : undefined} onClick={() => toPanel('buy')}>
               Deposit in the Window
             </button>
           ) : (
             <>
-              <button type="button" className="btn btn-brand" tabIndex={panelSeen ? -1 : undefined} onClick={() => toPanel('buy')}>
+              <button type="button" className="btn btn-brand" tabIndex={dockAway ? -1 : undefined} onClick={() => toPanel('buy')}>
                 Buy {dock.ticker}
               </button>
-              <button type="button" className="btn tdock-sell" tabIndex={panelSeen ? -1 : undefined} onClick={() => toPanel('sell')}>
+              <button type="button" className="btn tdock-sell" tabIndex={dockAway ? -1 : undefined} onClick={() => toPanel('sell')}>
                 Sell
               </button>
             </>

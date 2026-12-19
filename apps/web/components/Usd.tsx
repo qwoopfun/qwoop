@@ -55,9 +55,10 @@ export function UnitSwitch() {
   const [unit, toggle] = useValueUnit()
   if (usd === null) return null
   return (
-    <button type="button" className="unit-switch" onClick={toggle} aria-label={`Show values in ${unit === 'usd' ? 'ALGO' : 'dollars'}`} title="Switch between ALGO and dollars">
+    <button type="button" className="unit-switch" onClick={toggle} title="Switch between ALGO and dollars">
       <span className={unit === 'algo' ? 'on' : ''}>ALGO</span>
       <span className={unit === 'usd' ? 'on' : ''}>$</span>
+      <span className="sr-only">: show values in {unit === 'usd' ? 'ALGO' : 'dollars'}</span>
     </button>
   )
 }

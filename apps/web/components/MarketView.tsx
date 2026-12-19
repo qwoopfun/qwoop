@@ -12,7 +12,7 @@ import { sized } from '@/lib/image'
 import { marketNotOfficial } from '@/lib/reserved'
 import { social } from '@/lib/social'
 import { useSession } from '@/lib/useSession'
-import { PHASE_LABEL, useTx } from '@/lib/useTx'
+import { useTx } from '@/lib/useTx'
 import { Icon } from './Icon'
 import { Bolt, Missing, useQuickBuy } from './CoinsView'
 import { Label, NotOfficial } from './NotOfficial'
@@ -241,65 +241,24 @@ export function MarketView() {
     })
   }
 
-  // ---- quick buy, as on /coins: one transaction at a time, the result as a toast
+  // ---- quick buy, as on /coins: one transaction at a time, followed by the page-wide toast (TxToast)
   const [amount, setAmount] = useQuickBuy()
   const micro = parseAlgo(amount)
   const { activeAddress } = useWallet()
   const falcon = useIsFalcon()
   const tx = useTx()
-  const [target, setTarget] = useState<{ asset: string; href: string; ticker: string; amount: string } | null>(null)
   const busy = tx.phase === 'building' || tx.phase === 'signing' || tx.phase === 'sending'
-  const { phase, reset } = tx
-  useEffect(() => {
-    if (phase !== 'done') return
-    const t = setTimeout(reset, 8_000)
-    return () => clearTimeout(t)
-  }, [phase, reset])
 
   const onBuy = (t: MarketToken) => {
     if (!activeAddress) return openWallet()
     if (busy || micro === null) return
-    setTarget({ asset: t.assetId, href: tokenHref(t), ticker: tokenLabel(t), amount })
     // expectOut: the price this row shows, which the browser's guard holds a Pact-only trade to (lib/txGuard.ts)
-    void tx.run('marketBuy', { assetId: t.assetId, algoIn: micro.toString(), slippageBps: QUICK_SLIPPAGE_BPS, expectOut: estimateBuy(micro, t).out.toString(), falcon }, t.assetId)
+    void tx.run('marketBuy', { assetId: t.assetId, algoIn: micro.toString(), slippageBps: QUICK_SLIPPAGE_BPS, expectOut: estimateBuy(micro, t).out.toString(), falcon }, t.assetId, {
+      title: `Quick buy: ${amount} ALGO of ${tokenLabel(t)}`,
+      href: tokenHref(t),
+      hrefLabel: `Open ${tokenLabel(t)}`,
+    })
   }
-
-  const fee = tx.quote?.terminalFeeMicro
-  const feeNote = tx.quote?.feeDiscount === true ? 'discounted fees' : '1%'
-  const toast =
-    target && phase !== 'idle' ? (
-      <div className={`qb-toast ${phase === 'error' ? 'is-err' : phase === 'done' ? 'is-ok' : ''}`} role="status" aria-live="polite">
-        <p>
-          {phase === 'error' ? (
-            <>
-              <b>Quick buy of {target.ticker} failed.</b> {tx.error}
-            </>
-          ) : phase === 'done' ? (
-            <>
-              <b>
-                Bought {target.ticker} with {target.amount} ALGO.
-              </b>{' '}
-              <Link href={target.href} className="linkish">
-                Open {target.ticker}
-              </Link>
-            </>
-          ) : (
-            <>
-              <b>
-                Quick buy: {target.amount} ALGO of {target.ticker}.
-              </b>{' '}
-              {PHASE_LABEL[phase]}
-              {phase === 'signing' && fee != null && ` Qwoop fee ${fmtPrice(Number(fee) / 1e6)} ALGO (${feeNote}), Tinyman's 0.3% inside the price.`}
-            </>
-          )}
-        </p>
-        {!busy && (
-          <button type="button" className="qb-x" onClick={reset} aria-label="Dismiss">
-            ×
-          </button>
-        )}
-      </div>
-    ) : null
 
   const openRow = (e: React.MouseEvent<HTMLTableRowElement>, t: MarketToken) => {
     if ((e.target as HTMLElement).closest('a, button, input')) return
@@ -519,7 +478,6 @@ export function MarketView() {
       <p className="fine mk-foot">
         Facts from the chain, not advice: anyone can create a token and a pool. Flags show who can still take, freeze or change a token. Trades here pay Tinyman&apos;s 0.3% and a 1% Qwoop fee; the network fee is on us for most trades. <Link href="/risks">Risks</Link>
       </p>
-      {toast}
     </main>
   )
 }

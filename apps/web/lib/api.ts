@@ -89,6 +89,8 @@ export interface LaunchDetail {
 /** GET /v1/platform, the part the site reads: the factories served and the version each runs. */
 export interface PlatformInfo {
   apps: { factory: string; factories: string[]; factoryVersions?: Record<string, string | null> }
+  /** The buyback's totals: treasuryCut is the µALGO it paid the treasury (its fixed 20%). */
+  buyback?: { treasuryCut?: Micro }
 }
 
 /** One row of a wallet's history on its profile: a curve or pool trade, or a Window deposit. */
@@ -269,7 +271,9 @@ export interface Status {
   indexedRound: string | null
   chainRound: string | null
   lagRounds: number | null
-  sponsor: { enabled: boolean; spentTodayMicro?: Micro; budgetMicro?: Micro }
+  /** Seconds since the indexer last reported in (absent on an older API). */
+  heartbeatAgeSeconds?: number | null
+  sponsor: { enabled: boolean; spentTodayMicro?: Micro; budgetMicro?: Micro; balanceMicro?: Micro; reason?: string }
   /** The incident switch: what the API refuses to build right now (absent on an older API). */
   paused?: { methods: string[]; sponsor: boolean }
   /** The reserve watch: several Tinyman pools lost value in the last hour; buys into Tinyman are held. */
@@ -491,7 +495,7 @@ export const api = {
   follows: (address: string, kind: FollowKind, before?: string) =>
     call<{ kind: FollowKind; accounts: { address: string; at: number }[]; next: string | null }>(`/v1/accounts/${address}/follows?kind=${kind}&limit=50${before ? `&before=${encodeURIComponent(before)}` : ''}`, fresh),
   buyOfTx: (txid: string, revalidate?: number) => call<BuyOfTx>(`/v1/trades/${encodeURIComponent(txid)}`, cached(revalidate)),
-  accountTrades: (address: string, before?: string) => call<{ trades: AccountTrade[]; next: string | null }>(`/v1/accounts/${address}/trades?limit=30${before ? `&before=${encodeURIComponent(before)}` : ''}`, fresh),
+  accountTrades: (address: string, before?: string, limit = 30) => call<{ trades: AccountTrade[]; next: string | null }>(`/v1/accounts/${address}/trades?limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ''}`, fresh),
   creator: (address: string) => call<CreatorView>(`/v1/creators/${address}`),
   rewards: (address: string) => call<RewardsView>(`/v1/rewards/${address}`),
   referrals: (address: string) => call<ReferralView>(`/v1/referrals/${address}`),

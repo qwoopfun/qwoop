@@ -1,0 +1,62 @@
+/* /transparency and /status (D4): the trust pages. Same flat look as /stats, tr- prefixed. */
+.tr .lead { max-width: 72ch; color: var(--mut); margin: 6px 0 22px; }
+.tr section { margin-bottom: 32px; }
+.tr-sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; margin-bottom: 12px; }
+.tr-sec-head h2, .tr section > h2 { font-size: 16px; font-weight: 600; }
+.tr section > h2 { margin-bottom: 12px; }
+.tr .st-table-wrap { max-height: none; margin-bottom: 8px; }
+.tr-sub { font-size: 13px; font-weight: 600; color: var(--mut); margin: 4px 0 10px; }
+.tr-table td, .tr-table th { vertical-align: top; }
+.tr-table th[scope='row'] { font-weight: 600; white-space: nowrap; position: static; background: none; color: var(--tx); font-size: 14px; padding: 7px 10px; border-top: 1px solid var(--line); }
+.tr-table .nowrap { white-space: nowrap; }
+.tr-table .fine { font-size: 12px; }
+.tr-table tr[data-kind='buy'] td:first-child { box-shadow: inset 2px 0 0 var(--up); }
+.tr-table tr[data-kind='prize'] td:first-child, .tr-table tr[data-kind='feeBack'] td:first-child { box-shadow: inset 2px 0 0 var(--warn); }
+.tr-table tr[data-kind='liquidity'] td:first-child, .tr-table tr[data-kind='lock'] td:first-child { box-shadow: inset 2px 0 0 var(--sky); }
+.tr-table tr[data-kind='other'] td:first-child { box-shadow: inset 2px 0 0 var(--dn); }
+.tr-posture { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.tr-posture > div { background: var(--s1); border: 1px solid var(--line2); border-radius: var(--r-lg); padding: 14px 16px; }
+.tr-posture dt { font-size: 13px; font-weight: 600; color: var(--mut); margin-bottom: 4px; }
+.tr-posture dd { font-size: 14px; line-height: 1.5; }
+@media (max-width: 760px) {
+  /* the tables become one card per row: no sideways scrolling on a phone */
+  .tr .st-table-wrap { overflow: visible; border: 0; }
+  .tr-table, .tr-table tbody { display: block; }
+  .tr-table thead { display: none; }
+  .tr-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); margin-bottom: 6px; background: var(--s1); }
+  .tr-table td, .tr-table th[scope='row'] { display: block; padding: 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+  .tr-table, .tr-table tr { max-width: 100%; }
+  .tr-table td.r { text-align: left; }
+  .tr-ledger td:nth-child(1) { color: var(--mut); font-size: 12px; }
+  .tr-ledger td:nth-child(5) { grid-column: 2; grid-row: 1; text-align: right; font-size: 12px; }
+  .tr-ledger td:nth-child(2) { grid-column: 1 / -1; }
+  .tr-ledger td:nth-child(3)::before { content: 'Out '; color: var(--mut); font-size: 12px; }
+  .tr-ledger td:nth-child(4)::before { content: 'Back '; color: var(--mut); font-size: 12px; }
+  .tr-ledger td:nth-child(3), .tr-ledger td:nth-child(4) { grid-column: 1 / -1; font-size: 13px; }
+  .tr-apps th[scope='row'] { grid-column: 1; }
+  .tr-apps td:nth-child(2) { grid-column: 2; grid-row: 1; text-align: right; }
+  .tr-apps td:nth-child(3) { grid-column: 1 / -1; color: var(--tx2); font-size: 13px; }
+  .tr-apps td:nth-child(4) { grid-column: 1 / -1; font-size: 13px; }
+  .tr-table tr[data-kind] td:first-child { box-shadow: none; }
+  .tr-ledger tr[data-kind='buy'] { border-left: 2px solid var(--up); }
+  .tr-ledger tr[data-kind='prize'], .tr-ledger tr[data-kind='feeBack'] { border-left: 2px solid var(--warn); }
+  .tr-ledger tr[data-kind='liquidity'], .tr-ledger tr[data-kind='lock'] { border-left: 2px solid var(--sky); }
+  .tr-ledger tr[data-kind='other'] { border-left: 2px solid var(--dn); }
+  .tr-posture { grid-template-columns: 1fr; }
+  .tr-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* /status */
+.sx-list { display: grid; gap: 8px; margin: 0 0 18px; padding: 0; list-style: none; }
+.sx-row { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; background: var(--s1); border: 1px solid var(--line2); border-radius: var(--r-lg); padding: 12px 16px; }
+.sx-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--mut); }
+.sx-row[data-s='ok'] .sx-dot, .sx-sum[data-s='ok'] .sx-dot { background: var(--up); box-shadow: 0 0 0 3px var(--up-bg); }
+.sx-row[data-s='slow'] .sx-dot, .sx-sum[data-s='slow'] .sx-dot { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-bg); }
+.sx-row[data-s='down'] .sx-dot, .sx-sum[data-s='down'] .sx-dot { background: var(--dn); box-shadow: 0 0 0 3px var(--dn-bg); }
+.sx-name { font-weight: 600; }
+.sx-why { grid-column: 2 / -1; font-size: 13px; color: var(--mut); }
+.sx-val { font-size: 13px; color: var(--tx); text-align: right; }
+.sx-sum { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-radius: var(--r-lg); margin-bottom: 14px; font-weight: 600; border: 1px solid var(--line2); background: var(--s1); }
+.sx-sum[data-s='ok'] { border-color: color-mix(in srgb, var(--up) 40%, transparent); }
+.sx-sum[data-s='slow'] { border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
+.sx-sum[data-s='down'] { border-color: color-mix(in srgb, var(--dn) 40%, transparent); }

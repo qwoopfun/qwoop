@@ -6,6 +6,7 @@ import { useAlgoUsd } from '@/lib/usd'
 import { useValueUnit } from '@/lib/valueUnit'
 import { Label } from './NotOfficial'
 import { UnitSwitch, Worth } from './Usd'
+import { PositionShare } from './PositionShare'
 
 type Held = Positions['positions'][number]
 
@@ -34,7 +35,10 @@ export function YourPosition({ p, ticker }: { p: Held; ticker: string }) {
     <section className="mypos" aria-label="Your position">
       <div className="mypos-head">
         <span className="fine">Your position</span>
-        <UnitSwitch />
+        <span className="mypos-tools">
+          <PositionShare f={{ ticker, asset: p.assetId, tokens, avg, price, bps: pnl?.profitBps ?? null }} />
+          <UnitSwitch />
+        </span>
       </div>
       <dl className="mypos-grid">
         <div>
@@ -67,5 +71,41 @@ export function YourPosition({ p, ticker }: { p: Held; ticker: string }) {
       </dl>
       {pnl?.note && <p className="fine">{pnl.note}</p>}
     </section>
+  )
+}
+
+/**
+ * The same position in one 36 px line at the top of the trade panel (D2): balance, average buy price,
+ * profit. The full block with its worth and notes stays under the panel.
+ */
+export function PosStrip({ p, ticker }: { p: Held; ticker: string }) {
+  const tokens = micro(p.inApp) + micro(p.wallet) + micro(p.locked)
+  if (tokens <= 0) return null
+  const pnl = p.pnl ?? null
+  const bought = pnl ? micro(pnl.bought) : 0
+  const avg = pnl && bought > 0 ? micro(pnl.spent) / bought : null
+  const bps = pnl?.profitBps ?? null
+  const tone = bps === null ? '' : bps > 0 ? 'up' : bps < 0 ? 'dn' : ''
+  return (
+    <dl className="posstrip" aria-label="Your position" title={EST}>
+      <div>
+        <dt>Bal</dt>
+        <dd className="tnum" title={`${fmtTokens(tokens)} ${ticker}`}>
+          {fmtTokens(tokens)}
+        </dd>
+      </div>
+      {avg !== null && (
+        <div>
+          <dt>Avg</dt>
+          <dd className="tnum">{fmtPrice(avg)}</dd>
+        </div>
+      )}
+      {bps !== null && (
+        <div>
+          <dt>PnL</dt>
+          <dd className={`tnum ${tone}`}>{fmtPct(bps / 100)}</dd>
+        </div>
+      )}
+    </dl>
   )
 }

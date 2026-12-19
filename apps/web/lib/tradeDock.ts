@@ -5,15 +5,16 @@
 export type DockSide = 'buy' | 'sell'
 export const DOCK_EVENT = 'qwoop:trade-side'
 
-export function askSide(side: DockSide): void {
-  window.dispatchEvent(new CustomEvent<DockSide>(DOCK_EVENT, { detail: side }))
+/** `focus`: the keyboard asked (B / S), so the amount gets the cursor with its value selected: typing replaces it. */
+export function askSide(side: DockSide, focus = false): void {
+  window.dispatchEvent(new CustomEvent<{ side: DockSide; focus: boolean }>(DOCK_EVENT, { detail: { side, focus } }))
 }
 
 /** Subscribe to the dock; returns the unsubscribe. Ignores anything that is not a side. */
-export function onDockSide(fn: (side: DockSide) => void): () => void {
+export function onDockSide(fn: (side: DockSide, focus: boolean) => void): () => void {
   const h = (e: Event) => {
-    const d = (e as CustomEvent<unknown>).detail
-    if (d === 'buy' || d === 'sell') fn(d)
+    const d = (e as CustomEvent<{ side?: unknown; focus?: unknown } | null>).detail
+    if (d && (d.side === 'buy' || d.side === 'sell')) fn(d.side, d.focus === true)
   }
   window.addEventListener(DOCK_EVENT, h)
   return () => window.removeEventListener(DOCK_EVENT, h)

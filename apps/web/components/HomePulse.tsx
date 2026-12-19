@@ -5,7 +5,8 @@ import { cidOfUrl, cleanLabel, reservedMatch } from '@qwoop/market'
 import * as C from '@qwoop/curve'
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { API, LIVE, type RecentTrade, WS_URL, api, micro, roundOf } from '@/lib/api'
+import { API, LIVE, type RecentTrade, api, micro, roundOf } from '@/lib/api'
+import { useFeed } from '@/lib/liveFeed'
 import { type CoinRow, NEXT_TO_BOND_MIN_PCT, TAB_SOURCE, algoToBond, liveCoinRow, nextToBond, parseAlgo, quickBuyBlocked } from '@/lib/coins'
 import { fmtAge, fmtAlgo } from '@/lib/format'
 import { hueOf } from '@/lib/live'
@@ -104,45 +105,23 @@ export function HomePulse({ demo }: { demo?: readonly CoinRow[] | undefined }) {
     }
   }, [demo, load])
 
-  // the feed channel: a launch opens a Window, a Window settles, a curve completes or graduates
-  useEffect(() => {
-    if (demo || !LIVE) return
-    let ws: WebSocket | null = null
-    let stop = false
-    let wait = 2_000
-    let retry: ReturnType<typeof setTimeout> | null = null
-    let soonRead: ReturnType<typeof setTimeout> | null = null
-    const open = () => {
-      if (stop) return
-      ws = new WebSocket(WS_URL)
-      ws.onopen = () => {
-        wait = 2_000
-        ws?.send(JSON.stringify({ op: 'sub', ch: 'feed' }))
-      }
-      ws.onmessage = (m) => {
-        try {
-          const msg = JSON.parse(String(m.data)) as { type?: string; ch?: string }
-          if (msg.ch !== 'feed' || msg.type !== 'event') return
-          // a burst of events is one read
-          if (soonRead === null) soonRead = setTimeout(() => ((soonRead = null), void load(true)), 600)
-        } catch {
-          // ignore a malformed frame
-        }
-      }
-      ws.onclose = () => {
-        if (stop) return
-        retry = setTimeout(open, wait)
-        wait = Math.min(wait * 2, 60_000)
-      }
-    }
-    open()
-    return () => {
-      stop = true
-      if (retry) clearTimeout(retry)
-      if (soonRead) clearTimeout(soonRead)
-      ws?.close()
-    }
-  }, [demo, load])
+  // the feed channel on the page's one socket (lib/liveFeed.ts): a launch opens a Window, a Window settles, a
+  // curve completes or graduates. A burst of events is one read; a reconnect reads again too
+  const soonRead = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(
+    () => () => {
+      if (soonRead.current) clearTimeout(soonRead.current)
+    },
+    [],
+  )
+  useFeed(
+    demo || !LIVE ? null : 'feed',
+    (msg) => {
+      if (msg.type !== 'event' || soonRead.current !== null) return
+      soonRead.current = setTimeout(() => ((soonRead.current = null), void load(true)), 600)
+    },
+    () => void load(true),
+  )
 
   const elapsed = Math.max(0, Math.floor((clock - loadedAt) / 1000))
   const open = windows
@@ -233,7 +212,7 @@ function WindowCard({ row, more, next, at, quick }: { row: CoinRow | null; more:
               <Label s={t.name} />
             </span>
           </span>
-          <b className="pc-big tnum" aria-label={`${left} seconds left`}>
+          <b className="pc-big tnum">
             {left}s
           </b>
         </Link>
@@ -380,7 +359,7 @@ function BondCard({ row, quick }: { row: CoinRow | null; quick: Quick }) {
   return (
     <article className="pulse-card pc-bond">
       <header className="pc-tag">Closest to graduation</header>
-      <Link href={`/t/${t.asset}`} className="pc-main" aria-label={`${t.ticker}: ${t.progress}% of its curve filled, ${fmtAlgo(left)} ALGO to go`}>
+      <Link href={`/t/${t.asset}`} className="pc-main">
         <TokenImage t={t} size={40} />
         <span className="pc-id">
           <b>
@@ -391,6 +370,7 @@ function BondCard({ row, quick }: { row: CoinRow | null; quick: Quick }) {
           </span>
         </span>
         <b className="pc-big tnum">{t.progress}%</b>
+        <span className="sr-only"> of its curve filled, {fmtAlgo(left)} ALGO to go</span>
       </Link>
       <span className="pc-bar" role="progressbar" aria-label="Curve progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={t.progress}>
         <b style={{ width: `${t.progress}%` }} />

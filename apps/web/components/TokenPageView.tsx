@@ -5,7 +5,8 @@ import { useCallback, useMemo } from 'react'
 import { Chart, type ChartMarker } from '@/components/Chart'
 import { type HolderNote, TokenTabs } from '@/components/TokenTabs'
 import { Label, NotOfficial, OfficialQwoop } from '@/components/NotOfficial'
-import { Creator, DemoNote, Progress, SafetyCard, TokenImage } from '@/components/bits'
+import { Creator, DemoNote, Progress, SafetyCard, StageBadge, TokenImage } from '@/components/bits'
+import { SafeProof } from '@/components/SafeProof'
 import type { Thesis } from '@/lib/api'
 import { fmtAge, fmtAlgo, fmtCompact, fmtInt, fmtPct, fmtPrice } from '@/lib/format'
 import type { CallItem } from '@/lib/social'
@@ -22,6 +23,8 @@ import { useLandOnHeader } from '@/lib/landOnHeader'
 import { cleanLabel } from '@qwoop/market'
 import { type TapeTrade, TradeTape } from './TradeTape'
 import { UsdCompact } from './Usd'
+import { useMine } from '@/lib/useMine'
+import { useLiveTitle } from '@/lib/useLiveTitle'
 
 const launched = (s: number) =>
   new Date(s * 1000).toLocaleString('en-US', {
@@ -67,6 +70,9 @@ function showCard(id: string) {
  * the chart the holders (with each one's latest call), the trades and the facts, next to the calls feed.
  */
 export function TokenPageView({ t, now, demo, panel, theses, graduating, calls, callList }: Props) {
+  // the connected wallet's AVG line and B / S marks (D2); none on the demo page
+  const mine = useMine(t.asset, !demo)
+  useLiveTitle(demo ? null : t.price, cleanLabel(t.ticker))
   const markers = useMemo<ChartMarker[]>(() => {
     const list: ChartMarker[] = (callList ?? []).map((c) => {
       const b = callBadge(c)
@@ -158,59 +164,69 @@ export function TokenPageView({ t, now, demo, panel, theses, graduating, calls, 
   return (
     <main className="tpage token">
       <TradeTape trades={tape} now={now} label={t.ticker} />
+      {/* two rows (Neon, phase 2): who and the price once, with the safety and stage badges; then the numbers and the facts */}
       <header className="tbar">
-        <Link href="/" className="tbar-back" aria-label="Back to the launches">
-          ‹
-        </Link>
-        <TokenImage t={t} size={48} />
-        <div className="tbar-id">
-          <h1>
-            <Label s={t.name} /> <span className="ticker"><Label s={t.ticker} /></span>
-          </h1>
+        <div className="tbar-top">
+          <Link href="/" className="tbar-back" aria-label="Back to the launches">
+            ‹
+          </Link>
+          <TokenImage t={t} size={36} />
+          <div className="tbar-id">
+            <h1>
+              <Label s={t.name} /> <span className="ticker"><Label s={t.ticker} /></span>
+            </h1>
+          </div>
+          <OfficialQwoop ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} />
+          <div className="tbar-px">
+            <b className="tnum">
+              {fmtPrice(t.price)}
+              <small> ALGO</small>
+            </b>
+            {t.stage !== 'window' && (
+              <span className="tbar-chg">
+                <span className={`tnum ${t.change24h >= 0 ? 'up' : 'dn'}`}>{fmtPct(t.change24h)}</span> 24h
+              </span>
+            )}
+          </div>
+          <div className="tbar-tags">
+            <SafeProof t={t} demo={demo} />
+            <StageBadge stage={t.stage} progress={t.progress} secondsLeft={t.windowSecondsLeft} />
+            {!demo && <PeraBadge asset={t.asset} />}
+            {!demo && <QwoopBadge asset={t.asset} />}
+          </div>
+        </div>
+        <NotOfficial ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} long />
+        <div className="tbar-sub">
+          <dl className="tbar-stats">
+            <div>
+              <dt>Market cap</dt>
+              <dd className="tnum">
+                <UsdCompact algo={t.marketCap} />
+              </dd>
+            </div>
+            <div>
+              <dt>24h volume</dt>
+              <dd className="tnum">{fmtCompact(t.volume24h)} ALGO</dd>
+            </div>
+            <div>
+              <dt>Holders</dt>
+              <dd className="tnum">{fmtInt(t.holders)}</dd>
+            </div>
+            <div>
+              <dt>Trades</dt>
+              <dd className="tnum">{fmtInt(t.trades)}</dd>
+            </div>
+          </dl>
           <div className="lmeta">
             <span>by</span>
             <Creator address={t.creator} history />
             <span>{fmtAge(now - t.launchTime)} ago</span>
             <span>ALGO pair</span>
             {demo ? <span className="tnum">ASA {t.asset}</span> : <CopyAsa asset={t.asset} />}
-            {!demo && <PeraBadge asset={t.asset} />}
-            {!demo && <QwoopBadge asset={t.asset} />}
             {/* the creator's website, X, Telegram and Discord; the creator's wallet edits them here */}
             <TokenLinks key={t.asset} asset={t.asset} links={t.links} editor={t.creator} />
           </div>
-          <NotOfficial ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} long />
-          <OfficialQwoop ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} />
         </div>
-        <dl className="tbar-stats">
-          <div className="big">
-            <dt>Market cap</dt>
-            <dd className="tnum">
-              <UsdCompact algo={t.marketCap} />
-            </dd>
-          </div>
-          <div className="st-price">
-            <dt>Price (ALGO)</dt>
-            <dd className="tnum">{fmtPrice(t.price)}</dd>
-          </div>
-          {t.stage !== 'window' && (
-            <div>
-              <dt>24h</dt>
-              <dd className={`tnum ${t.change24h >= 0 ? 'up' : 'dn'}`}>{fmtPct(t.change24h)}</dd>
-            </div>
-          )}
-          <div>
-            <dt>24h volume</dt>
-            <dd className="tnum">{fmtCompact(t.volume24h)} ALGO</dd>
-          </div>
-          <div>
-            <dt>Holders</dt>
-            <dd className="tnum">{fmtInt(t.holders)}</dd>
-          </div>
-          <div>
-            <dt>Trades</dt>
-            <dd className="tnum">{fmtInt(t.trades)}</dd>
-          </div>
-        </dl>
       </header>
       {demo && <DemoNote />}
 
@@ -234,7 +250,7 @@ export function TokenPageView({ t, now, demo, panel, theses, graduating, calls, 
               {t.windowVesting && <p>On this launch the Window tokens unlock over time: {vestingWords(t.windowVesting)}.</p>}
             </div>
           ) : (
-            <Chart prints={t.prints} firstOpen={t.firstOpen} price={t.price} change24h={t.change24h} markers={markers} onMarker={onCard} tall fill {...(demo ? { clock: now } : {})} />
+            <Chart prints={t.prints} firstOpen={t.firstOpen} price={t.price} change24h={t.change24h} markers={markers} onMarker={onCard} tall fill noPrice mine={mine} {...(demo ? { clock: now } : {})} />
           )
         }
         sideLabel="Trade"

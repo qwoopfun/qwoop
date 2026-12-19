@@ -21,7 +21,7 @@ export function CopyAsa({ asset, prefix = 'ASA' }: { asset: string; prefix?: str
     )
   }
   return (
-    <button type="button" className={`asa-copy tnum ${done ? 'on' : ''}`} onClick={copy} title={`Copy the asset ID ${asset}`} aria-label={`Copy asset ID ${asset}`}>
+    <button type="button" className={`asa-copy tnum ${done ? 'on' : ''}`} onClick={copy} title={`Copy the asset ID ${asset}`} aria-label={`${prefix} ${asset}: copy the asset ID`}>
       {prefix} {asset}
       <CopyIcon done={done} />
       <span className="asa-copy-tip" aria-live="polite">

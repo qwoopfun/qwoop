@@ -11,7 +11,6 @@ import { HomePulse } from './HomePulse'
 import { LeaderboardBody, PERIODS, signedAlgo, useLeaders } from './LeaderboardPanel'
 import { LiveCalls } from './LiveCalls'
 import { Name } from './Name'
-import { TopConnect } from './Wallet'
 
 export interface HomeDemo {
   coins: CoinRow[]
@@ -80,12 +79,15 @@ function TickerBand({ period, demo }: { period: Period; demo?: HomeDemo['leaders
   )
 }
 
+type SideId = Exclude<PanelId, 'coins'>
+
 /**
- * The home: three panels side by side (Coins, Callouts, Leaderboard), each scrolling on its own;
- * on phones one panel at a time behind a switcher. Plain CSS grid, no library.
+ * The home: Coins on 65% of the width, Callouts and the Leaderboard on the other 35% behind two tabs
+ * (Neon, phase 2), each scrolling on its own; on phones one panel at a time behind a switcher. Plain CSS grid.
  */
 export function HomeTerminal({ demo }: { demo?: HomeDemo | undefined }) {
   const [show, setShow] = useState<PanelId>('coins')
+  const [side, setSide] = useState<SideId>('calls')
   const [period, setPeriod] = useState<Period>('24h')
 
   // /#leaderboard (the nav's link) opens that panel on phones too
@@ -93,6 +95,7 @@ export function HomeTerminal({ demo }: { demo?: HomeDemo | undefined }) {
     const fromHash = () => {
       const h = window.location.hash.slice(1)
       if (h === 'leaderboard' || h === 'calls' || h === 'coins') setShow(h)
+      if (h === 'leaderboard' || h === 'calls') setSide(h)
     }
     fromHash()
     window.addEventListener('hashchange', fromHash)
@@ -104,11 +107,10 @@ export function HomeTerminal({ demo }: { demo?: HomeDemo | undefined }) {
       <h1 className="sr-only">Qwoop terminal</h1>
       <div className="term-top">
         <TickerBand period={period} demo={demo?.leaders} />
+        {/* phones only: on desktop the bar's "?" leads there */}
         <Link href="/about" className="newhere">
-          <span className="newhere-q">New here?</span> <span className="nh-long">How Qwoop works</span>
-          <span className="nh-short">What&apos;s Qwoop?</span>
+          What&apos;s Qwoop?
         </Link>
-        <TopConnect />
       </div>
       <HomePulse demo={demo?.coins} />
       <div className="term-switch" role="tablist" aria-label="Panels">
@@ -119,16 +121,33 @@ export function HomeTerminal({ demo }: { demo?: HomeDemo | undefined }) {
           </button>
         ))}
       </div>
-      <div className="term" data-show={show}>
+      <div className="term" data-show={show} data-side={side}>
         {PANELS.map((p) => (
           <section key={p.id} id={p.id === 'leaderboard' ? 'leaderboard' : `panel-${p.id}`} className={`tp tp-${p.id}`} aria-labelledby={`tp-${p.id}-h`}>
             <header className="tp-head">
-              <PanelIcon id={p.id} />
-              <h2 id={`tp-${p.id}-h`}>{p.title}</h2>
-              {p.id === 'coins' && (
-                <a className="linkish tp-more" href="/coins">
-                  All coins
-                </a>
+              {p.id === 'coins' ? (
+                <>
+                  <PanelIcon id={p.id} />
+                  <h2 id={`tp-${p.id}-h`}>{p.title}</h2>
+                  <a className="linkish tp-more" href="/coins">
+                    All coins
+                  </a>
+                </>
+              ) : (
+                <>
+                  <h2 id={`tp-${p.id}-h`} className="sr-only">
+                    {p.title}
+                  </h2>
+                  {/* the right column's two panels share this switch; the hidden one keeps its place in the page */}
+                  <div className="side-tabs" role="group" aria-label="Right column">
+                    {PANELS.filter((x): x is { id: SideId; title: string } => x.id !== 'coins').map((x) => (
+                      <button key={x.id} type="button" aria-pressed={side === x.id} className={side === x.id ? 'on' : undefined} onClick={() => setSide(x.id)}>
+                        <PanelIcon id={x.id} />
+                        {x.title}
+                      </button>
+                    ))}
+                  </div>
+                </>
               )}
             </header>
             <div className="tp-body">

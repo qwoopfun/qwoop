@@ -1,5 +1,6 @@
 'use client'
 
+import { Icon } from './Icon'
 import { useCallback, useEffect, useState } from 'react'
 import { API, NETWORK } from '@/lib/api'
 import { fmtAge, fmtAlgo, fmtCompact, fmtUsdCompact } from '@/lib/format'
@@ -49,7 +50,7 @@ function txLink(id: string): string | null {
   return null
 }
 
-/** The burned total over time (per hour, added up), as a filled line. */
+/** The burned total over time (per hour, added up), as a line over a flat, faint area. */
 function BurnChart({ hourly }: { hourly: BurnsResponse['hourly'] }) {
   if (hourly.length < 2) return null
   const W = 800
@@ -61,14 +62,8 @@ function BurnChart({ hourly }: { hourly: BurnsResponse['hourly'] }) {
   const line = xy.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join('')
   return (
     <svg className="bn-chart" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`Total burned over time, now ${fmtCompact(max)} QWOOP`}>
-      <defs>
-        <linearGradient id="bn-fill" x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stopColor="#ff7a45" stopOpacity=".45" />
-          <stop offset="1" stopColor="#ff7a45" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d={`${line}L${W},${H}L0,${H}Z`} fill="url(#bn-fill)" />
-      <path d={line} fill="none" stroke="#ff7a45" strokeWidth="3" vectorEffect="non-scaling-stroke" />
+      <path className="bn-area" d={`${line}L${W},${H}L0,${H}Z`} />
+      <path className="bn-line" d={line} vectorEffect="non-scaling-stroke" />
     </svg>
   )
 }
@@ -82,10 +77,10 @@ function LockedLiquidity({ lq, usd, price }: { lq: Liquidity; usd: number | null
   const appUrl = appLink(lq.buybackAppId)
   const poolUrl = lq.pool ? accountLink(lq.pool) : null
   return (
-    <section className="bn-card bn-lq" aria-label="Liquidity locked for good">
-      <div className="bn-card-head">
-        <h2>Liquidity locked for good</h2>
-        <span className="bn-links">
+    <section className="bn-lq" aria-labelledby="bn-lq-title">
+      <div className="pv-sec-head">
+        <h2 id="bn-lq-title">Liquidity locked for good</h2>
+        <span className="pv-links">
           {poolUrl && (
             <a href={poolUrl} target="_blank" rel="noopener noreferrer">
               Pool ↗
@@ -98,26 +93,26 @@ function LockedLiquidity({ lq, usd, price }: { lq: Liquidity; usd: number | null
           )}
         </span>
       </div>
-      <div className="bn-lq-grid">
-        <div>
-          <h3>In the pool now</h3>
-          <p className="bn-v tnum">{inPoolAlgo !== null ? `${fmtAlgo(inPoolAlgo)} ALGO` : '…'}</p>
-          <p className="bn-c tnum">
+      <dl className="pv-tiles pv-3">
+        <div className="pv-tile">
+          <dt>In the pool now</dt>
+          <dd>{inPoolAlgo !== null ? `${fmtAlgo(inPoolAlgo)} ALGO` : '…'}</dd>
+          <dd className="pv-note">
             {inPoolTokens !== null ? `+ ${fmtCompact(inPoolTokens)} QWOOP` : ''}
             {worth !== null ? ` · ${usd !== null ? `≈ ${fmtUsdCompact(worth * usd)}` : `≈ ${fmtCompact(worth)} ALGO`}` : ''}
-          </p>
+          </dd>
         </div>
-        <div>
-          <h3>Added by buybacks</h3>
-          <p className="bn-v tnum">{fmtAlgo(algo(lq.added.algo))} ALGO</p>
-          <p className="bn-c">half of each buy, never withdrawn</p>
+        <div className="pv-tile">
+          <dt>Added by buybacks</dt>
+          <dd>{fmtAlgo(algo(lq.added.algo))} ALGO</dd>
+          <dd className="pv-note">half of each buy, never withdrawn</dd>
         </div>
-        <div>
-          <h3>Trading fees harvested</h3>
-          <p className="bn-v tnum">{fmtAlgo(algo(lq.harvested.algo))} ALGO</p>
-          <p className="bn-c tnum">{Number(lq.harvested.burned) > 0 ? `to the treasury, + 🔥 ${fmtCompact(tok(lq.harvested.burned))} QWOOP burned` : 'to the treasury, about once a day'}</p>
+        <div className="pv-tile">
+          <dt>Trading fees harvested</dt>
+          <dd>{fmtAlgo(algo(lq.harvested.algo))} ALGO</dd>
+          <dd className="pv-note">{Number(lq.harvested.burned) > 0 ? `to the treasury, + ${fmtCompact(tok(lq.harvested.burned))} QWOOP burned` : 'to the treasury, about once a day'}</dd>
         </div>
-      </div>
+      </dl>
     </section>
   )
 }
@@ -184,11 +179,9 @@ export function BurnView() {
 
   return (
     <main className="wrap bn">
-      <header className="bn-head">
-        <h1>
-          <span aria-hidden>🔥</span> $QWOOP burn
-        </h1>
-        <p className="fine">
+      <header className="pv-head">
+        <h1 className="h-ico"><Icon name="burn" size={22} />$QWOOP burn</h1>
+        <p className="pv-sub">
           Every ~14 minutes the buyback spends platform fees on $QWOOP from the Tinyman pool and sends what it buys to the BurnVault, an app nobody can take tokens out of, the team included.
           {lq && ' The newer buyback adds half of what it spends to the pool as liquidity it keeps for good: only the trading fees that liquidity earns come out, the ALGO to the treasury and the $QWOOP burned.'} Every
           number here is read from the chain.
@@ -197,45 +190,45 @@ export function BurnView() {
 
       {error && !data && <p className="bn-error">The burns could not be loaded. Try again in a moment.</p>}
 
-      <section className="bn-widgets" aria-label="Totals">
-        <div className="bn-w bn-w-main">
-          <h2>Burned for good</h2>
-          <p className="bn-v tnum">{data ? fmtCompact(shown) : '…'} QWOOP</p>
-          <p className="bn-c tnum">{data ? `${pct.toFixed(2)}% of the supply` : ''}</p>
-          {/* a blank line while loading, so the cards do not grow when this one arrives */}
-          {!data ? <p className="bn-c" aria-hidden /> : inVault !== null && inVault > burned && <p className="bn-c tnum">{fmtCompact(burned)} by buybacks, {fmtCompact(inVault - burned)} at graduation</p>}
+      <dl className="pv-tiles" aria-label="Totals">
+        <div className="pv-tile">
+          <dt>Burned for good</dt>
+          <dd>{data ? fmtCompact(shown) : '…'} QWOOP</dd>
+          <dd className="pv-note">{data ? `${pct.toFixed(2)}% of the supply` : '\u00a0'}</dd>
+          {/* a blank line while loading, so the tiles do not grow when this one arrives */}
+          {!data ? <dd className="pv-note" aria-hidden>{'\u00a0'}</dd> : inVault !== null && inVault > burned && <dd className="pv-note">{fmtCompact(burned)} by buybacks, {fmtCompact(inVault - burned)} at graduation</dd>}
         </div>
-        <div className="bn-w">
-          <h2>Worth now</h2>
-          <p className="bn-v tnum">{value === null ? '…' : usd !== null ? fmtUsdCompact(value * usd) : `${fmtCompact(value)} ALGO`}</p>
-          <p className="bn-c tnum">{value !== null && usd !== null ? `${fmtCompact(value)} ALGO at today's price` : "at today's price"}</p>
+        <div className="pv-tile">
+          <dt>Worth now</dt>
+          <dd>{value === null ? '…' : usd !== null ? fmtUsdCompact(value * usd) : `${fmtCompact(value)} ALGO`}</dd>
+          <dd className="pv-note">{value !== null && usd !== null ? `${fmtCompact(value)} ALGO at today's price` : "at today's price"}</dd>
         </div>
-        <div className="bn-w">
-          <h2>ALGO spent on buybacks</h2>
-          <p className="bn-v tnum">{data ? fmtAlgo(spent) : '…'} ALGO</p>
-          <p className="bn-c tnum">{lpSpent > 0 ? `${fmtAlgo(lpSpent)} of it added to the pool` : usd !== null && data ? `≈ ${fmtUsdCompact(spent * usd)}` : ''}</p>
+        <div className="pv-tile">
+          <dt>ALGO spent on buybacks</dt>
+          <dd>{data ? fmtAlgo(spent) : '…'} ALGO</dd>
+          <dd className="pv-note">{lpSpent > 0 ? `${fmtAlgo(lpSpent)} of it added to the pool` : usd !== null && data ? `≈ ${fmtUsdCompact(spent * usd)}` : '\u00a0'}</dd>
         </div>
-        <div className="bn-w">
-          <h2>Buybacks</h2>
-          <p className="bn-v tnum">{data ? data.totals.burns : '…'}</p>
-          <p className="bn-c tnum">{last ? `last one ${fmtAge(Math.max(0, now - Date.parse(last.at) / 1000))} ago` : ''}</p>
+        <div className="pv-tile">
+          <dt>Buybacks</dt>
+          <dd>{data ? data.totals.burns : '…'}</dd>
+          <dd className="pv-note">{last ? `last one ${fmtAge(Math.max(0, now - Date.parse(last.at) / 1000))} ago` : '\u00a0'}</dd>
         </div>
-      </section>
+      </dl>
 
       {lq && <LockedLiquidity lq={lq} usd={usd} price={price} />}
 
       {/* the card is there while loading, at the chart's height, so the table under it does not jump (9 Dec: CLS 0.46) */}
       {(!data || data.hourly.length >= 2) && (
-        <section className="bn-card" aria-label="Burned over time">
+        <section className="panel bn-chart-panel" aria-label="Burned over time">
           <h2>Burned in the last 30 days, added up</h2>
           {data ? <BurnChart hourly={data.hourly} /> : <div className="bn-chart" aria-hidden />}
         </section>
       )}
 
-      <section className="bn-card" aria-label="Every burn">
-        <div className="bn-card-head">
+      <section className="panel bn-list" aria-label="Every burn">
+        <div className="panel-head">
           <h2>Every burn</h2>
-          <span className="bn-links">
+          <span className="pv-links">
             {vault && (
               <a href={vault} target="_blank" rel="noopener noreferrer">
                 BurnVault ↗
@@ -275,7 +268,7 @@ export function BurnView() {
                     {b.lpSpend != null && Number(b.lpSpend) > 0 && <small className="bn-lp">{fmtAlgo(algo(b.lpSpend))} to liquidity</small>}
                   </span>
                   <span role="cell" className="r tnum bn-burned">
-                    🔥 {fmtCompact(tok(b.burned))}
+                    {fmtCompact(tok(b.burned))}
                   </span>
                   <span role="cell" className="r">
                     {link ? (

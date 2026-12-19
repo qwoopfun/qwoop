@@ -9,34 +9,55 @@ export const metadata: Metadata = {
 
 export default function CompetePage() {
   return (
-    <main className="wrap narrow">
-      <header className="page-head">
+    <main className="wrap narrow comp">
+      <header className="pv-head">
         <h1>The Qwoop competition</h1>
+        <p className="pv-sub">Two prizes from the Qwoop treasury, one winner each.</p>
       </header>
-      <p className="fine">
-        Two prizes from the Qwoop treasury, one winner each. Entries close <b>{utc(ROUND.closesAt)}</b>, and the team posts the results on{' '}
-        <b>{utc(ROUND.resultsAt)}</b>. Prizes are paid within 48 hours and the transaction is posted publicly. The top 3 in each category get a post on our X.
-      </p>
-      <div className="comp-prizes">
+      <dl className="pv-tiles pv-2" aria-label="Prizes and dates">
         {(['utility', 'meme'] as const).map((c) => (
-          <section key={c} className={`panel comp-prize comp-${c}`} aria-label={PRIZES[c].title}>
-            <p className="comp-kick">{PRIZES[c].title}</p>
-            <p className="comp-algo">{PRIZES[c].algo}</p>
-            <p className="fine">{PRIZES[c].what}</p>
-          </section>
+          <div key={c} className="pv-tile">
+            <dt>{PRIZES[c].title}</dt>
+            <dd>{PRIZES[c].algo}</dd>
+            <dd className="pv-note">{PRIZES[c].what}</dd>
+          </div>
         ))}
-      </div>
-      <section className="panel" aria-labelledby="rules-title">
+        <div className="pv-tile">
+          <dt>Entries close</dt>
+          <dd>{utc(ROUND.closesAt)}</dd>
+        </div>
+        <div className="pv-tile">
+          <dt>The team posts the results</dt>
+          <dd>{utc(ROUND.resultsAt)}</dd>
+        </div>
+      </dl>
+      <p className="fine">Prizes are paid within 48 hours and the transaction is posted publicly. The top 3 in each category get a post on our X.</p>
+      <section className="panel pv-foot" aria-labelledby="rules-title">
         <div className="panel-head">
           <h2 id="rules-title">The rules</h2>
         </div>
-        <ul className="meme-rules">
-          <li>The token is launched on qwoop.fun, new or already live. One entry per creator wallet.</li>
-          <li>You enter with the wallet that launched the token: signing in proves it, no transaction needed.</li>
-          <li>The creator never sells their own token. A creator sell takes the entry out.</li>
-          <li>Every finalist does a 15-minute video call with the team. Never recorded, no copy of any document. No call, no prize.</li>
-          <li>The team picks the winners. Volume alone wins nothing: we look at what you built, real holders and the community.</li>
-        </ul>
+        <dl className="pv-rules">
+          <div>
+            <dt>The token</dt>
+            <dd>The token is launched on qwoop.fun, new or already live. One entry per creator wallet.</dd>
+          </div>
+          <div>
+            <dt>Entering</dt>
+            <dd>You enter with the wallet that launched the token: signing in proves it, no transaction needed.</dd>
+          </div>
+          <div>
+            <dt>No creator sells</dt>
+            <dd>The creator never sells their own token. A creator sell takes the entry out.</dd>
+          </div>
+          <div>
+            <dt>The call</dt>
+            <dd>Every finalist does a 15-minute video call with the team. Never recorded, no copy of any document. No call, no prize.</dd>
+          </div>
+          <div>
+            <dt>Judging</dt>
+            <dd>The team picks the winners. Volume alone wins nothing: we look at what you built, real holders and the community.</dd>
+          </div>
+        </dl>
         <p className="fine">The prizes reward building. They say nothing about the price or future of any token, and they aren&apos;t a reason to buy one. Not investment advice.</p>
       </section>
       <CompeteBody />

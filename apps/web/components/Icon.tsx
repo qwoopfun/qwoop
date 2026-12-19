@@ -22,7 +22,27 @@ const ICONS = {
   expand: 'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7',
   // the holders table's known wallets: the pool, the reserve
   pool: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11Z',
-  lock: 'M6 11h12v10H6ZM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11',
+  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4',
+  chevron: 'm6 9 6 6 6-6',
+  help: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4.5M12 17.5h.01',
+  lock:'M6 11h12v10H6ZM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11',
+  // Qwoop's own domain icons (D6, Neon): drawn for what only Qwoop has, on the same grid and stroke
+  /** A Falcon (post-quantum) account: a falcon's head in profile, hooked beak and eye. */
+  falcon: 'M5 20c0-6.5 3.5-12 9.5-13.5L20 5l-1.8 3.4c1.2 1 1.8 2.3 1.8 3.6h-4.2c-.9 3.6-4.3 6.8-8.3 8ZM15.5 9.5h.01',
+  /** The safety score's four pips. */
+  pips: 'M5.5 7v10M10 7v10M14.5 7v10M19 7v10',
+  /** The bonding curve, with the point where it graduates. */
+  curve: 'M3 3v18h18M6 18c5 0 8-3 9.6-8.6M19 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z',
+  /** The Window: one dial, one price for everyone inside it. */
+  window: 'M12 21a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17ZM12 8.5v4l2.5 1.5M9.5 2.5h5',
+  /** No network fee to pay: a coin with a zero in it. */
+  nogas: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 8c1.6 0 2.5 1.8 2.5 4s-.9 4-2.5 4-2.5-1.8-2.5-4 .9-4 2.5-4Z',
+  /** Graduated: the curve runs out into the open pool. */
+  graduated: 'M3 19c5.5 0 8.5-2 10.5-7H21M17.5 8.5 21 12l-3.5 3.5',
+  /** Burned for good: a flame cut from straight lines. */
+  burn: 'M12 21.5a6.5 6.5 0 0 0 6.5-6.5c0-4.5-6.5-12.5-6.5-12.5S5.5 10.5 5.5 15a6.5 6.5 0 0 0 6.5 6.5ZM12 21.5a2.6 2.6 0 0 0 2.6-2.6c0-2-2.6-5.4-2.6-5.4s-2.6 3.4-2.6 5.4a2.6 2.6 0 0 0 2.6 2.6Z',
+  /** A contract that cannot be changed: a sealed block. */
+  immutable: 'M12 2.5 20.5 7.25v9.5L12 21.5l-8.5-4.75v-9.5ZM8.5 12l2.5 2.5 4.5-5',
 } as const
 
 export type IconName = keyof typeof ICONS

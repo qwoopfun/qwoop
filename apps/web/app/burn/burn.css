@@ -10,7 +10,7 @@
 .bn-v { font-size: 26px; font-weight: 600; letter-spacing: -.02em; line-height: 1.1; overflow-wrap: anywhere; }
 .bn-c { font-size: 13px; font-weight: 600; color: var(--mut); min-height: 1.4em; }
 .bn-w-main { background: linear-gradient(160deg, rgba(255, 122, 69, .18), var(--s1) 70%); border-color: rgba(255, 122, 69, .45); }
-.bn-w-main .bn-v { color: #ff9a6b; }
+.bn-w-main .bn-v { color: var(--burn); }
 .bn-card { background: var(--s1); border: 1px solid var(--line2); border-radius: 20px; padding: 16px; margin-bottom: 16px; min-width: 0; }
 .bn-card h2 { font-size: 16px; font-weight: 600; margin-bottom: 10px; }
 .bn-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
@@ -24,7 +24,7 @@
 .bn-row .r { text-align: right; }
 .bn-row a { color: var(--sky); }
 .bn-row a:hover { text-decoration: underline; }
-.bn-burned { color: #ff9a6b; }
+.bn-burned { color: var(--burn); }
 .bn-lp { display: block; font-size: 11px; font-weight: 600; color: var(--mut); }
 .bn-lq-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .bn-lq-grid > div { display: flex; flex-direction: column; gap: 6px; background: var(--s2); border: 1px solid var(--line2); border-radius: 14px; padding: 14px; min-width: 0; }

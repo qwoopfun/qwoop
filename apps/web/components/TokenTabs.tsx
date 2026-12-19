@@ -6,7 +6,12 @@ import { fmtAge, fmtBps, fmtInt, fmtTokens } from '@/lib/format'
 import type { TokenView } from '@/lib/view'
 import { WalletDot } from './bits'
 import { Name } from './Name'
+import { useAlgoUsd } from '@/lib/usd'
+import { useWallet } from '@/lib/wallet'
 import { PriceIn, UnitName, UnitSwitch, Worth } from './Usd'
+import { useSwipe } from '@/lib/useSwipe'
+import { stepTab } from '@/lib/gesture'
+import { tick } from '@/lib/haptics'
 
 /** A holder's latest call or on-chain thesis, shown in the holders table. */
 export interface HolderNote {
@@ -38,19 +43,45 @@ interface Props {
 type Tab = 'holders' | 'trades' | 'about'
 const SIDE = { buy: 'Buy', sell: 'Sell', window: 'Window' } as const
 const LABEL: Record<Tab, string> = { holders: 'Holders', trades: 'Trades', about: 'About' }
+const TABS = Object.keys(LABEL) as Tab[]
+
+/** The trades' size filter, in dollars (Lucian, 19 Dec: like fomo's): the whole list, or one band of sizes. */
+type Size = 'all' | 'lt100' | '100to1k' | 'gt1k'
+const SIZES: readonly { id: Size; label: string; title: string; fits: (usd: number) => boolean }[] = [
+  { id: 'all', label: 'All', title: 'Every trade', fits: () => true },
+  { id: 'lt100', label: '<$100', title: 'Trades under $100', fits: (u) => u < 100 },
+  { id: '100to1k', label: '$100–1K', title: 'Trades from $100 to $1,000', fits: (u) => u >= 100 && u < 1_000 },
+  { id: 'gt1k', label: '$1K+', title: 'Trades of $1,000 and more', fits: (u) => u >= 1_000 },
+]
 
 /** A holder's share: small ones keep two decimals, and a holder under one basis point is not shown as 0%. */
 const shareText = (bps: number, tokens: number) => (tokens > 0 && bps === 0 ? '<0.01%' : bps < 10 ? `${(bps / 100).toFixed(2)}%` : fmtBps(bps))
 
 export function TokenTabs({ ticker, now, trades, holders, holderCount, price, tradeCount, notes, onNote, about }: Props) {
   const [tab, setTab] = useState<Tab>('holders')
+  // on a phone, a sideways swipe on the panel moves to the next or the previous tab (D5)
+  const swipe = useSwipe((d) => {
+    const next = stepTab(TABS, tab, d)
+    if (next === tab) return
+    tick()
+    setTab(next)
+  })
   const [withNote, setWithNote] = useState(false)
   const shown = withNote && notes ? holders.filter((h) => notes.has(h.address)) : holders
+  const usd = useAlgoUsd()
+  const [size, setSize] = useState<Size>('all')
+  // the filter needs the dollar price: until it is known, every trade shows
+  const band = usd === null ? SIZES[0]! : SIZES.find((x) => x.id === size)!
+  // "Mine" (D2): the connected wallet's own trades among the latest, with the size band on top
+  const me = useWallet().activeAddress
+  const [mineOnly, setMineOnly] = useState(false)
+  const own = mineOnly && me ? trades.filter((r) => r.trader === me) : trades
+  const tradesShown = band.id === 'all' || usd === null ? own : own.filter((r) => band.fits(r.algo * usd))
   return (
     <section className="ttabs">
       <div className="ttabs-bar">
         <div className="utabs" role="tablist">
-          {(Object.keys(LABEL) as Tab[]).map((k) => (
+          {TABS.map((k) => (
             <button key={k} role="tab" id={`tab-${k}`} aria-controls="panel-tok" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
               {LABEL[k]}
               {k === 'holders' && <span className="tab-n tnum">{fmtInt(holderCount)}</span>}
@@ -63,9 +94,23 @@ export function TokenTabs({ ticker, now, trades, holders, holderCount, price, tr
             <input type="checkbox" checked={withNote} onChange={(e) => setWithNote(e.target.checked)} /> Thesis only
           </label>
         )}
+        {tab === 'trades' && trades.length > 0 && (usd !== null || me) && (
+          <div className="size-filter" role="group" aria-label="Trade filter">
+            {me && (
+              <button type="button" title="Only your trades" aria-pressed={mineOnly} className={`sf-mine${mineOnly ? ' on' : ''}`} onClick={() => setMineOnly((v) => !v)}>
+                Mine
+              </button>
+            )}
+            {usd !== null && SIZES.map((x) => (
+              <button key={x.id} type="button" title={x.title} aria-pressed={band.id === x.id} className={band.id === x.id ? 'on' : undefined} onClick={() => setSize(x.id)}>
+                {x.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
-      <div role="tabpanel" id="panel-tok" aria-labelledby={`tab-${tab}`}>
+      <div role="tabpanel" id="panel-tok" aria-labelledby={`tab-${tab}`} {...swipe}>
         {tab === 'trades' && (
           <div className="dtable trades">
             {trades.length > 0 && (
@@ -82,7 +127,7 @@ export function TokenTabs({ ticker, now, trades, holders, holderCount, price, tr
                 <span className="r">Age</span>
               </div>
             )}
-            {trades.map((r, i) => (
+            {tradesShown.map((r, i) => (
               <div key={i} className="drow">
                 <span className={r.side === 'sell' ? 'dn' : r.side === 'buy' ? 'up' : 'mut'}>{SIDE[r.side]}</span>
                 <span className="who" title={r.trader}>
@@ -104,6 +149,7 @@ export function TokenTabs({ ticker, now, trades, holders, holderCount, price, tr
               </div>
             ))}
             {trades.length === 0 && <p className="empty">No trades yet.</p>}
+            {trades.length > 0 && tradesShown.length === 0 && <p className="empty">{mineOnly && me ? `None of the latest ${fmtInt(trades.length)} trades is yours${band.id === 'all' ? '' : ' in this size band'}.` : `None of the latest ${fmtInt(trades.length)} trades is in this size band.`}</p>}
           </div>
         )}
         {tab === 'holders' && (

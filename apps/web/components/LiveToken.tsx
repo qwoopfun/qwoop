@@ -1,7 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, WS_URL, api, roundOf } from '@/lib/api'
+import { ApiError, api, roundOf } from '@/lib/api'
+import { feedIsOpen, useFeed } from '@/lib/liveFeed'
 import { type LaunchRef, launchChannel, refOf } from '@/lib/launch'
 import { type LiveExtras, detailView } from '@/lib/live'
 import { LOCKER_ON } from '@/lib/locker'
@@ -41,7 +42,6 @@ export function LiveToken({ asset, initialRef = null }: { asset: string; initial
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null)
   // reloads can overlap (socket event, fallback, after a trade): only the newest one may land
   const seq = useRef(0)
-  const socketOpen = useRef(false)
   const openedAt = useRef(Date.now())
   const retry = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -85,7 +85,7 @@ export function LiveToken({ asset, initialRef = null }: { asset: string; initial
   useEffect(() => {
     void load()
     // only while the socket is down; when it is up, its events trigger the reloads
-    const fallback = setInterval(() => !socketOpen.current && document.visibilityState === 'visible' && void load(), FALLBACK_MS)
+    const fallback = setInterval(() => !feedIsOpen() && document.visibilityState === 'visible' && void load(), FALLBACK_MS)
     return () => {
       clearInterval(fallback)
       if (pending.current) clearTimeout(pending.current)
@@ -102,47 +102,15 @@ export function LiveToken({ asset, initialRef = null }: { asset: string; initial
     return () => clearInterval(clock)
   }, [inWindow])
 
-  // live events: reconnect with backoff; any event for this launch reloads the page data
-  useEffect(() => {
-    if (!data) return
-    const ch = launchChannel(data.extras)
-    let ws: WebSocket | null = null
-    let stop = false
-    let wait = 1_000
-    let retry: ReturnType<typeof setTimeout> | null = null
-    const open = () => {
-      if (stop) return
-      ws = new WebSocket(WS_URL)
-      ws.onopen = () => {
-        wait = 1_000
-        socketOpen.current = true
-        ws?.send(JSON.stringify({ op: 'sub', ch }))
-      }
-      ws.onmessage = (m) => {
-        try {
-          const msg = JSON.parse(String(m.data)) as { type?: string; ch?: string }
-          if (msg.ch === ch && (msg.type === 'event' || msg.type === 'confirmed')) soon()
-        } catch {
-          // ignore a malformed frame
-        }
-      }
-      ws.onclose = () => {
-        socketOpen.current = false
-        if (stop) return
-        retry = setTimeout(open, wait)
-        wait = Math.min(wait * 2, 30_000)
-      }
-    }
-    open()
-    return () => {
-      stop = true
-      socketOpen.current = false
-      if (retry) clearTimeout(retry)
-      ws?.close()
-    }
-    // reconnect only when the launch changes, not on every data reload
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data?.extras.factoryAppId, data?.extras.launchId, soon])
+  // live events on the page's one socket (lib/liveFeed.ts): any event for this launch reloads the page data,
+  // and so does every reconnect or return to the tab (events sent while the socket was down are not replayed)
+  useFeed(
+    data ? launchChannel(data.extras) : null,
+    (msg) => {
+      if (msg.type === 'event' || msg.type === 'confirmed') soon()
+    },
+    soon,
+  )
 
   if (error === 'not_found') {
     return (

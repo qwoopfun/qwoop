@@ -56,30 +56,104 @@ function rulesOf(cfg: GovConfig) {
 function Rules({ cfg }: { cfg: GovConfig }) {
   const r = rulesOf(cfg)
   return (
-    <>
-      <ul className="meme-rules">
-        <li>
-          <b>Power = locked amount × lock time left.</b> Under {r.minDays} days left: no power. From {r.minDays} days it grows in a straight line, to the full
-          amount at {r.fullDays} days (12 months) or more left. No steps, no bonus for splitting: two locks count exactly what one lock of the same total counts.
-        </li>
-        <li>
-          <b>{r.warmFull}-day warm-up.</b> A new lock has no power in its first {r.warmMin === 1 ? 'day' : `${r.warmMin} days`}, then grows evenly to full power at{' '}
-          {r.warmFull} days old. Locking right before a vote does not buy it.
-        </li>
-        <li>Only locks that stay locked past the end of the vote count (critical proposals: {r.critLock} days past the end).</li>
-        <li>
-          <b>Poll:</b> 2 to 5 options, the most power wins (a tie means no winner), quorum {bpsPct(r.poll)}. <b>Standard:</b> For / Against / Abstain, passes with
-          more than {bpsPct(r.stdPass)} of For + Against, quorum {bpsPct(r.std)}. <b>Critical:</b> passes with at least {bpsPct(r.critPass)} of For + Against, quorum{' '}
-          {bpsPct(r.crit)}, and waits {r.critCool} days after the vote before it is carried out.
-        </li>
-        <li>Quorum is the power that voted, Abstain included, as a share of all the power in the proposal&apos;s snapshot. At most {r.maxOpen} proposals are open at a time.</li>
-      </ul>
+    <section className="panel" aria-labelledby="rules-title">
+      <div className="panel-head">
+        <h2 id="rules-title">The rules</h2>
+      </div>
+      <dl className="pv-rules">
+        <div>
+          <dt>Power</dt>
+          <dd>
+            Locked amount × lock time left. Under {r.minDays} days left: no power. From {r.minDays} days it grows in a straight line, to the full amount at {r.fullDays}{' '}
+            days (12 months) or more left.
+          </dd>
+        </div>
+        <div>
+          <dt>No splitting bonus</dt>
+          <dd>No steps, no bonus for splitting: two locks count exactly what one lock of the same total counts.</dd>
+        </div>
+        <div>
+          <dt>{r.warmFull}-day warm-up</dt>
+          <dd>
+            A new lock has no power in its first {r.warmMin === 1 ? 'day' : `${r.warmMin} days`}, then grows evenly to full power at {r.warmFull} days old. Locking
+            right before a vote does not buy it.
+          </dd>
+        </div>
+        <div>
+          <dt>Locked past the end</dt>
+          <dd>Only locks that stay locked past the end of the vote count (critical proposals: {r.critLock} days past the end).</dd>
+        </div>
+        <div>
+          <dt>Poll</dt>
+          <dd>
+            2 to 5 options, the most power wins (a tie means no winner), quorum {bpsPct(r.poll)}.
+          </dd>
+        </div>
+        <div>
+          <dt>Standard</dt>
+          <dd>
+            For / Against / Abstain, passes with more than {bpsPct(r.stdPass)} of For + Against, quorum {bpsPct(r.std)}.
+          </dd>
+        </div>
+        <div>
+          <dt>Critical</dt>
+          <dd>
+            Passes with at least {bpsPct(r.critPass)} of For + Against, quorum {bpsPct(r.crit)}, and waits {r.critCool} days after the vote before it is carried out.
+          </dd>
+        </div>
+        <div>
+          <dt>Quorum</dt>
+          <dd>
+            The power that voted, Abstain included, as a share of all the power in the proposal&apos;s snapshot. At most {r.maxOpen} proposals are open at a time.
+          </dd>
+        </div>
+        <div>
+          <dt>Voting</dt>
+          <dd>
+            Every wallet with power when a proposal opens can vote on it. A vote is a signature from your wallet: free, nothing is sent, standard and Falcon accounts
+            alike.
+          </dd>
+        </div>
+        <div>
+          <dt>Public</dt>
+          <dd>The snapshot and every signed vote are public, so anyone can recount a result from the chain. What wins gets done, and we post the proof.</dd>
+        </div>
+      </dl>
       <p className="fine">
         Voting needs no KYC, so nothing can technically stop one holder from spreading tokens across several wallets. What the rules do instead: power follows the
         amount locked and how long it stays locked, new locks warm up, bigger decisions need more turnout and a bigger majority, and every proposal shows in full how
         concentrated its vote is.
       </p>
-    </>
+    </section>
+  )
+}
+
+/** The rules in numbers, one block of tiles: when a lock starts and stops counting, the warm-up, how many proposals are open. */
+function RuleTiles({ cfg, open }: { cfg: GovConfig; open: number | null }) {
+  const r = rulesOf(cfg)
+  return (
+    <dl className="pv-tiles" aria-label="Governance at a glance">
+      <div className="pv-tile">
+        <dt>Power from</dt>
+        <dd>{r.minDays} days</dd>
+        <dd className="pv-note">of lock time left</dd>
+      </div>
+      <div className="pv-tile">
+        <dt>Full power at</dt>
+        <dd>{r.fullDays}+ days</dd>
+        <dd className="pv-note">of lock time left</dd>
+      </div>
+      <div className="pv-tile">
+        <dt>Warm-up</dt>
+        <dd>{r.warmFull} days</dd>
+        <dd className="pv-note">for a new lock</dd>
+      </div>
+      <div className="pv-tile">
+        <dt>Open proposals</dt>
+        <dd>{open === null ? '…' : `${open} of ${r.maxOpen}`}</dd>
+        <dd className="pv-note">at most {r.maxOpen} at a time</dd>
+      </div>
+    </dl>
   )
 }
 
@@ -92,24 +166,31 @@ function WhoPosts({ cfg, mine }: { cfg: GovConfig; mine: MyPower | null }) {
       <div className="panel-head">
         <h2 id="who-title">Who posts proposals</h2>
       </div>
-      <ul className="meme-rules">
-        <li>
-          <b>The Qwoop team</b> posts proposals, and they open at once.
-        </li>
-        <li>
-          <b>Any other wallet</b> can submit one if it has at least{' '}
-          {min ? (
-            <>
-              <b>{fmtPower(min)} $QWOOP</b> ({share} of the supply)
-            </>
-          ) : (
-            `${share} of the $QWOOP supply`
-          )}{' '}
-          locked in QwoopLocker until after the vote would end (30 days more for a critical one). The team reviews it first. If it is approved, the vote opens then,
-          with the snapshot taken at that moment; if not, you see the reason on this page. Until then nobody else sees it.
-        </li>
-        <li>One proposal per wallet per day. Voting is open to every wallet with power, whoever posted the proposal.</li>
-      </ul>
+      <dl className="pv-rules">
+        <div>
+          <dt>The Qwoop team</dt>
+          <dd>Posts proposals, and they open at once.</dd>
+        </div>
+        <div>
+          <dt>Any other wallet</dt>
+          <dd>
+            Can submit one if it has at least{' '}
+            {min ? (
+              <>
+                <b>{fmtPower(min)} $QWOOP</b> ({share} of the supply)
+              </>
+            ) : (
+              `${share} of the $QWOOP supply`
+            )}{' '}
+            locked in QwoopLocker until after the vote would end (30 days more for a critical one). The team reviews it first. If it is approved, the vote opens then,
+            with the snapshot taken at that moment; if not, you see the reason on this page. Until then nobody else sees it.
+          </dd>
+        </div>
+        <div>
+          <dt>Limits</dt>
+          <dd>One proposal per wallet per day. Voting is open to every wallet with power, whoever posted the proposal.</dd>
+        </div>
+      </dl>
       {mine && !mine.team && (
         <p className="fine">
           This wallet has {fmtPower(mine.locked)} $QWOOP locked past the end of a {mine.days}-day vote{min ? ` (needs ${fmtPower(min)})` : ''}.
@@ -195,20 +276,24 @@ export function VoteHome() {
   if (cfg === null) return <p className="empty">Loading…</p>
   if (!cfg.enabled)
     return (
-      <section className="panel">
-        <div className="panel-head">
-          <h2>Not live yet</h2>
-        </div>
-        <p className="fine">
-          Voting opens after QwoopLocker goes live on mainnet. There&apos;s nothing to sign, lock or verify yet: when it opens, we post it first on our Telegram and X.
-        </p>
-      </section>
+      <>
+        <section className="panel">
+          <div className="panel-head">
+            <h2>Not live yet</h2>
+          </div>
+          <p className="fine">
+            Voting opens after QwoopLocker goes live on mainnet. There&apos;s nothing to sign, lock or verify yet: when it opens, we post it first on our Telegram and X.
+          </p>
+        </section>
+        <Rules cfg={cfg} />
+      </>
     )
 
   const open = (list ?? []).filter((p) => p.open)
   const closed = (list ?? []).filter((p) => !p.open)
   return (
     <>
+      <RuleTiles cfg={cfg} open={list === null ? null : open.length} />
       <section className="panel" aria-labelledby="power-title">
         <div className="panel-head">
           <h2 id="power-title">Your vote power</h2>
@@ -231,19 +316,19 @@ export function VoteHome() {
             </p>
           </>
         )}
-        <Rules cfg={cfg} />
       </section>
 
-      <h2 className="comp-h2">Open proposals</h2>
+      <h2 className="pv-h2">Open proposals</h2>
       {list === null ? <p className="empty">Loading…</p> : open.length === 0 ? <p className="empty">No open proposal right now.</p> : <ProposalList items={open} />}
 
+      <Rules cfg={cfg} />
       <WhoPosts cfg={cfg} mine={mine} />
       {session.address && <MyRequests items={requests} />}
       {mine?.canPropose && <ProposeForm cfg={cfg} team={mine.team} onSent={() => setRev((r) => r + 1)} />}
 
       {closed.length > 0 && (
         <>
-          <h2 className="comp-h2">Ended</h2>
+          <h2 className="pv-h2">Ended</h2>
           <ProposalList items={closed} />
         </>
       )}
@@ -302,13 +387,13 @@ function ProposeForm({ cfg, team, onSent }: { cfg: GovConfig; team: boolean; onS
   if (sent?.status === 'open')
     return (
       <p className="panel">
-        Posted ✅ <Link href={`/vote/${sent.id}`}>See your proposal</Link>. The snapshot of everyone&apos;s power was taken now.
+        Posted. <Link href={`/vote/${sent.id}`}>See your proposal</Link>. The snapshot of everyone&apos;s power was taken now.
       </p>
     )
   if (sent?.status === 'pending')
     return (
       <p className="panel">
-        Sent for review ✅ Only you can see it for now, under &ldquo;Your submitted proposals&rdquo;. If the team approves it, the vote opens then, with the snapshot of
+        Sent for review. Only you can see it for now, under &ldquo;Your submitted proposals&rdquo;. If the team approves it, the vote opens then, with the snapshot of
         everyone&apos;s power taken at that moment; if not, you see the reason there.
       </p>
     )

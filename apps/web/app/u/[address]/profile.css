@@ -13,7 +13,7 @@
 .pf-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; border: 1px solid var(--line2); background: var(--s1); }
 .pf-btn:hover { background: var(--s2); }
 .pf-follow { min-height: 40px; padding: 8px 18px; font-size: 14px; }
-.pf-follow:not(.on) { background: var(--brand); border-color: var(--brand); color: #fff; }
+.pf-follow:not(.on) { background: var(--brand); border-color: var(--brand); color: var(--on-fill); }
 .pf-follow:not(.on):hover:not(:disabled) { background: var(--brand-h); }
 
 .pf .demo-note { margin: 14px 0 0; }
@@ -65,7 +65,7 @@
 .pf-edit-field { display: grid; gap: 6px; }
 .pf-edit-field > span { font-weight: 600; font-size: 14px; }
 .pf-edit-field input, .pf-edit-field textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line2); border-radius: 10px; background: var(--bg); color: inherit; font: inherit; resize: vertical; }
-.pf-edit-field input[aria-invalid='true'] { border-color: var(--dn, #e5484d); }
+.pf-edit-field input[aria-invalid='true'] { border-color: var(--dn); }
 .pf-edit-actions { display: flex; gap: 8px; }
 
 /* the banner over the header (3:1), the links under the bio, and the editor's banner and link fields */

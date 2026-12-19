@@ -1,4 +1,6 @@
 import Link from 'next/link'
+import { CommandPalette, PaletteButton } from './CommandPalette'
+import { WindowBadge } from './WindowBadge'
 import type { SignalView, TokenView } from '@/lib/view'
 import { NETWORK } from '@/lib/api'
 import { fmtBps } from '@/lib/format'
@@ -6,7 +8,9 @@ import { CompetitionBanner } from './CompetitionBanner'
 import { GovPopup } from './GovPopup'
 import { Icon } from './Icon'
 import { PauseBanner } from './PauseBanner'
-import { RailNav } from './RailNav'
+import { RailNav, TopSearch } from './RailNav'
+import { TxToast } from './TxToast'
+import { FeedIndicator } from './FeedIndicator'
 import { Name } from './Name'
 import { WalletDot } from './WalletDot'
 
@@ -62,21 +66,6 @@ export function Wordmark({ width = 96 }: { width?: number }) {
   )
 }
 
-/** The two "oo" eyes of the wordmark, used as the small mark in the rail. */
-function Eyes() {
-  return (
-    <svg viewBox="0 0 250 140" width="30" aria-hidden className="eyes">
-      <g fill="currentColor" fillRule="evenodd">
-        <path d="M3 70a56 56 0 1 0 112 0a56 56 0 1 0 -112 0ZM29 70a30 30 0 1 1 60 0a30 30 0 1 1 -60 0ZM124 70a56 56 0 1 0 112 0a56 56 0 1 0 -112 0ZM150 70a30 30 0 1 1 60 0a30 30 0 1 1 -60 0Z" />
-      </g>
-      <g className="pupils">
-        <circle cx="68" cy="61" r="15" />
-        <circle cx="189" cy="61" r="15" />
-      </g>
-    </svg>
-  )
-}
-
 export { Icon, type IconName } from './Icon'
 
 /** Brand marks, filled (Simple Icons, CC0): the networks a token links to. */
@@ -96,29 +85,39 @@ export function BrandIcon({ name }: { name: keyof typeof BRANDS }) {
   )
 }
 
-/** Left rail on desktop; on phones a top bar (brand, wallet) and a tab bar at the bottom (the Pons layout, in Qwoop colours). */
+/** One bar across the top on desktop; on phones a top bar (brand, wallet) and a tab bar at the bottom. */
 export function Shell({ children, wallet, canLaunch }: { children: React.ReactNode; wallet: React.ReactNode; canLaunch: boolean }) {
   return (
     <div className="shell">
-      {/* the first stop for Tab on every page: past the rail, straight to the page's content */}
+      {/* the first stop for Tab on every page: past the bar, straight to the page's content */}
       <a href="#content" className="skip-link">
         Skip to content
       </a>
-      <aside className="rail">
-        <Link href="/" className="rail-mark" aria-label="Qwoop home">
-          <Eyes />
-        </Link>
-        <Link href="/" className="rail-mobile-brand" aria-label="Qwoop home">
-          <Wordmark width={86} />
+      {/* one 48 px bar across the top on desktop (Neon, phase 2: no side rail); on phones the brand and the wallet,
+          with the main entries in a tab bar at the bottom */}
+      <header className="topbar">
+        <Link href="/" className="tb-brand" aria-label="Qwoop home">
+          <Wordmark width={84} />
         </Link>
         <RailNav canLaunch={canLaunch} />
-        <div className="rail-foot">
-          <a href="https://github.com/qwoopfun/qwoop" rel="noreferrer" title="Code on GitHub" aria-label="Code on GitHub" className="rail-code">
-            <Icon name="code" />
+        <TopSearch />
+        <div className="tb-act">
+          <FeedIndicator />
+          <PaletteButton />
+          <Link href="/about" className="tb-icon" title="How Qwoop works" aria-label="How Qwoop works">
+            <Icon name="help" size={18} />
+          </Link>
+          <a href="https://github.com/qwoopfun/qwoop" rel="noreferrer" title="Code on GitHub" aria-label="Code on GitHub" className="tb-icon">
+            <Icon name="code" size={18} />
           </a>
+          {canLaunch && (
+            <Link href="/launch" className="btn btn-sm tb-launch">
+              Launch
+            </Link>
+          )}
           {wallet}
         </div>
-      </aside>
+      </header>
       <div className="page" id="content" tabIndex={-1}>
         <PauseBanner />
         <CompetitionBanner />
@@ -128,6 +127,8 @@ export function Shell({ children, wallet, canLaunch }: { children: React.ReactNo
         <div className="page-body">{children}</div>
         <SiteFoot />
       </div>
+      <TxToast />
+      <CommandPalette />
     </div>
   )
 }
@@ -145,6 +146,8 @@ function SiteFoot() {
         <Link href="/vote">Vote</Link>
         <Link href="/verify">Get verified</Link>
         <Link href="/stats">Stats</Link>
+        <Link href="/transparency">Transparency</Link>
+        <Link href="/status">Status</Link>
         <Link href="/burn">Burn</Link>
         <Link href="/risks">Risks</Link>
         <Link href="/terms">Terms</Link>
@@ -185,6 +188,59 @@ export function ScoreBadge({ score, level }: { score: number; level: TokenView['
   )
 }
 
+export const LEVEL_WORD = { ok: 'fine', caution: 'caution', warning: 'warning' } as const
+
+/**
+ * The token header's safety badge: the score and one pip per signal, coloured by that signal's level
+ * (Neon, phase 2). The Safety panel lists the readings; this is the at-a-glance version.
+ */
+export function SafeBadge({ safety, stage }: { safety: TokenView['safety']; stage: TokenView['stage'] }) {
+  if (stage === 'window') {
+    return (
+      <span className="hbadge hb-wait" title="The safety score appears when the Window closes: until then nobody holds a token.">
+        SAFE <b>…</b>
+      </span>
+    )
+  }
+  const tone = scoreTone(safety.score)
+  const readout = safety.signals.map((s) => `${LABEL[s.code]}: ${LEVEL_WORD[s.level]}`).join(' · ')
+  return (
+    <span className={`hbadge hb-safe hb-${tone}`} title={`Safety score ${safety.score}/100: 100 minus 10 per caution and 25 per warning. ${readout}`} aria-label={`Safety score ${safety.score} of 100. ${readout}`}>
+      <span className="pips" aria-hidden>
+        {safety.signals.map((s) => (
+          <i key={s.code} data-level={s.level} />
+        ))}
+      </span>
+      SAFE{' '}
+      <b className="tnum">
+        {safety.score}
+        <small>/100</small>
+      </b>
+    </span>
+  )
+}
+
+/** Where the launch stands: the Window with its seconds, the curve with its fill, or graduated. */
+export function StageBadge({ stage, progress, secondsLeft }: { stage: TokenView['stage']; progress: number; secondsLeft: number }) {
+  if (stage === 'window') {
+    return <WindowBadge secondsLeft={secondsLeft} />
+  }
+  if (stage === 'graduated') {
+    return (
+      <span className="hbadge" title="The curve filled: the token trades on its Tinyman v2 pool, liquidity locked for good.">
+        <Icon name="graduated" size={14} />
+        GRADUATED
+      </span>
+    )
+  }
+  return (
+    <span className="hbadge hb-curve" title="How much of the bonding curve is filled; at 100% the token graduates to Tinyman." style={{ '--fill': `${Math.min(100, Math.max(0, progress))}%` } as React.CSSProperties}>
+      <Icon name="curve" size={14} />
+      CURVE <b className="tnum">{Math.round(progress)}%</b>
+    </span>
+  )
+}
+
 export function Progress({ value }: { value: number }) {
   return (
     <span className="progress" role="progressbar" aria-label="Curve progress" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} aria-valuetext={`${Math.round(value)}% of the curve filled`}>
@@ -193,13 +249,13 @@ export function Progress({ value }: { value: number }) {
   )
 }
 
-const LABEL: Record<SignalView['code'], string> = {
+export const LABEL: Record<SignalView['code'], string> = {
   bundle: 'Bundled wallets',
   top10: 'Top 10 holders',
   creator: 'Creator holds',
   serialLauncher: "Creator's launches, 24h",
 }
-const WHY: Record<SignalView['code'], string> = {
+export const WHY: Record<SignalView['code'], string> = {
   bundle: 'Share held by wallets first funded from the same address.',
   top10: 'Share of the supply in the 10 largest free balances.',
   creator: 'Free and locked tokens of the creator.',

@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { Icon } from './Icon'
 import { Carousel } from '@/components/Carousel'
 import { Sparkline } from '@/components/Chart'
 import { Label, NotOfficial, OfficialQwoop } from '@/components/NotOfficial'
@@ -35,7 +36,7 @@ function Badges({ t }: { t: TokenView }) {
       <NotOfficial ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} />
       <OfficialQwoop ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} />
       {t.stage === 'window' && <span className="badge badge-window">Window · {t.windowSecondsLeft}s</span>}
-      {t.stage === 'graduated' && <span className="badge">Graduated</span>}
+      {t.stage === 'graduated' && <span className="badge"><Icon name="graduated" size={12} />Graduated</span>}
       {t.stage === 'curve' && t.progress >= 60 && <span className="badge">{t.progress}% to graduation</span>}
     </>
   )

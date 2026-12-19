@@ -5,6 +5,7 @@ import * as C from '@qwoop/curve'
 import { ApiError, type TxQuote, type TxResult, api, humanError } from './api'
 import { storedRef } from './referral'
 import { GroupRefused } from './refused'
+import { type TxMeta, emitTx, nextTxId } from './txEvents'
 import { ensureWallet, useWallet } from './wallet'
 
 /** The methods that can carry the Terminal fee, and so referral shares (a graduated token's buy and sell too). */
@@ -37,15 +38,23 @@ export function useTx() {
   }, [ready, activeAddress])
 
   const run = useCallback(
-    /** `asset`: the token being traded; the browser refuses a Tinyman trade of any other (lib/guard.ts). */
-    async (method: string, body: Record<string, unknown> | (() => Promise<Record<string, unknown>>), asset?: string | bigint): Promise<TxResult | null> => {
+    /** `asset`: the token being traded; the browser refuses a Tinyman trade of any other (lib/guard.ts). `meta`: the toast's words for this run. */
+    async (method: string, body: Record<string, unknown> | (() => Promise<Record<string, unknown>>), asset?: string | bigint, meta?: TxMeta): Promise<TxResult | null> => {
       if (inFlight.current) return null
       if (!activeAddress) {
         setState({ phase: 'error', quote: null, result: null, error: 'Connect a wallet first.' })
         return null
       }
       inFlight.current = true
-      setState({ phase: 'building', quote: null, result: null, error: null })
+      // every step also goes to the page-wide toast (components/TxToast.tsx)
+      const id = nextTxId()
+      let cur: TxState = { phase: 'building', quote: null, result: null, error: null }
+      const step = (next: TxState) => {
+        cur = next
+        setState(next)
+        emitTx({ id, method, meta, phase: next.phase, txid: next.result?.txid, round: next.result?.round, confirmed: next.result?.state === 'confirmed', sponsored: next.result?.sponsored ?? next.quote?.sponsored, feeMicro: next.quote?.terminalFeeMicro ?? null, feeDiscount: next.quote?.feeDiscount, error: next.error })
+      }
+      step(cur)
       let sent = false
       try {
         // the guard and algosdk load with the first trade, not with the page; the wallet stack too if it
@@ -62,7 +71,7 @@ export function useTx() {
             // the referral link's code goes with every swap that carries the Terminal fee (lib/referral.ts)
             const ref = REF_METHODS.has(method) ? storedRef() : null
             const quote = await api.build(method, { sender: me, ...req, ...(ref !== null ? { ref } : {}) })
-            setState({ phase: 'signing', quote, result: null, error: null })
+            step({ phase: 'signing', quote, result: null, error: null })
             const group = quote.txns.map(b64)
             const assetId = asset === undefined ? undefined : BigInt(asset)
             // the browser checks what the API built before the wallet sees it (lib/txGuard.ts): it throws
@@ -71,10 +80,10 @@ export function useTx() {
             const signed = await wallet.signTransactions(group, quote.signIndexes)
             const mine = quote.signIndexes.map((i) => signed[i])
             if (mine.some((s) => s == null)) throw new Error('The wallet did not sign every transaction.')
-            setState({ phase: 'sending', quote, result: null, error: null })
+            step({ phase: 'sending', quote, result: null, error: null })
             sent = true
             const result = await api.submit(quote.quoteId, mine.map((s) => toB64(s!)))
-            setState({ phase: 'done', quote, result, error: null })
+            step({ phase: 'done', quote, result, error: null })
             return result
           } catch (e) {
             const again = retried ? null : rebuildFor(method, e, req)
@@ -83,11 +92,11 @@ export function useTx() {
             retried = true
             sent = false
             req = again
-            setState({ phase: 'building', quote: null, result: null, error: null })
+            step({ phase: 'building', quote: null, result: null, error: null })
           }
         }
       } catch (e) {
-        setState((s) => ({ ...s, phase: 'error', error: explainError(e, sent) }))
+        step({ ...cur, phase: 'error', error: explainError(e, sent) })
         return null
       } finally {
         inFlight.current = false
