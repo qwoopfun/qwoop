@@ -2,7 +2,7 @@
 
 An immutable application (no update and no delete; its only privileged method is a creator-only test hook, `clearAllRoles`, kept to reproduce finding 2) that creates an ASA, writes its [ARC-89](https://github.com/algorandfoundation/ARCs/blob/main/ARCs/arc-0089.md) metadata in the ASA Metadata Registry with the [ARC-62](https://github.com/algorandfoundation/ARCs/blob/main/ARCs/arc-0062.md) circulating supply flag, makes that metadata immutable and then clears the ASA manager. It is the test bed Qwoop used to check whether its next launch factory can adopt ARC-89 and ARC-62 without any privileged account.
 
-**Status:** TestNet and LocalNet prototype only, unaudited, and **not safe to reuse as is**. Nothing here is deployed on MainNet: the ARC-89 registry has no MainNet deployment yet (`TBD` in the spec), and adoption in Qwoop's production factory is planned for its next version. In particular: flow A guesses the ASA id and breaks under MainNet traffic; flow B here takes the registry as a call argument instead of pinning it, does not reject a zero `am` and has no timeout if nobody publishes; the ARC-62 getter does not subtract burned or locked supply. See [Limits](#limits-and-open-questions).
+**Status:** TestNet and LocalNet prototype only, unaudited, and **not safe to reuse as is**. Nothing here is deployed on MainNet: the ARC-89 registry has no MainNet deployment yet (`TBD` in the spec), and adoption in Qwoop's production factory is planned for its next version. In particular: flow A guesses the ASA id and breaks under MainNet traffic; flow B here takes the registry as a call argument instead of pinning it, does not reject a zero `am` and has no timeout if nobody publishes; the ARC-62 getter does not subtract burned or locked supply. See [Limits](#limits-and-open-questions). `Arc89LaunchSafe` (below) closes the flow B gaps on LocalNet; it is still a reference pattern, not a production factory.
 
 Discussion: [ARCs#356](https://github.com/algorandfoundation/ARCs/pull/356) (ARC-89 thread). Adoption entry: [ARCs#522](https://github.com/algorandfoundation/ARCs/pull/522) (open, `in_progress`).
 
@@ -16,6 +16,9 @@ Discussion: [ARCs#356](https://github.com/algorandfoundation/ARCs/pull/356) (ARC
 | `artifacts/` | Compiled TEAL, source maps and the ARC-56 app spec (`Arc89LaunchProto.arc56.json`). |
 | `client/Arc89LaunchProtoClient.ts` | Typed client generated from the ARC-56 spec. |
 | `results/testnet.json`, `results/localnet.json` | Raw output of the runs of 18 Dec 2026. |
+| `safe.algo.ts` | `Arc89LaunchSafe`: flow B with the registry pinned, exact payments and a publish window (LocalNet only). |
+| `safe.ts` | LocalNet checks for `Arc89LaunchSafe` (22 checks); output in `results/safe-localnet.json`. |
+| `artifacts/Arc89LaunchSafe.*`, `client/Arc89LaunchSafeClient.ts` | Its TEAL, ARC-56 spec and typed client. |
 
 ## Running it
 
@@ -159,11 +162,25 @@ Posted in [#356 on 18 Dec 2026](https://github.com/algorandfoundation/ARCs/pull/
 
 Result on 19 Dec 2026: all three refused. It does not cover `publish`: the factory forwards that payment in full to the registry, which refuses an MBR payment below the box MBR (the ARC-89 `mbr_delta_payment` rule).
 
+## The safe variant: Arc89LaunchSafe
+
+`safe.algo.ts` keeps flow B (launch with a hash lock, publish later) and closes its gaps. It is immutable (no update, no delete, no admin) and has five methods:
+
+- `createApplication()`: the registry app id (`REGISTRY`) and the publish window in rounds (`PUBLISH_WINDOW`) are template variables, so they are part of the program bytes. Creation refuses a window outside 1 to 1,000,000 rounds and a registry app that does not exist.
+- `launch(pay, name, unitName, am)`: takes exactly 122,100 µALGO (the ASA minimum balance plus the pending box), refuses a zero `am`, and sets the ASA URL itself from the registry's `arc89_get_metadata_partial_uri` plus `#arc89`. Manager and reserve are the factory; no freeze, no clawback.
+- `publish(pay, asset, metadata)`: open to anyone, until the window closes. It asks the registry for its quote (`arc89_get_metadata_mbr_delta`), requires the payment to equal it, forwards exactly that, writes the metadata as immutable, clears the manager, and returns the pending box's 22,100 µALGO to the caller. The registry refuses any body whose hash differs from `am`, so the publisher cannot change what the launcher committed to.
+- `abandon(asset)`: after the window, anyone may call it. The factory destroys the ASA (it is creator and manager and still holds the whole supply, which no method moves) and refunds the launcher the full 122,100 µALGO. That is above the 0.1 ALGO a closed account must receive, so the launcher closing their account cannot block it. A token either gets its committed metadata or stops existing.
+- `arc62_get_circulating_supply(asset_id)`: `total` minus the factory's balance, only for ASAs this factory created.
+
+Checks in `safe.ts` (LocalNet, 20 Dec 2026, all 22 pass): creation with a zero window, an oversized window or a missing registry is refused; launch with a zero `am`, 1 µALGO under or over, or paid by another account is refused; the URL comes from the registry; a body that does not match `am` is refused by the registry (`ERR:asaMetadataHashMismatch`); publish 1 µALGO under or over the quote, or paid by another account, is refused; a stranger publishes the committed body (manager cleared, reserve still the factory, body and hash match, metadata immutable, the factory ends 22,100 µALGO lighter and the publisher gets it back); a second publish is refused; abandon inside the window and publish after it are refused; abandon after the window destroys the ASA and refunds the launcher exactly 122,100 µALGO; publish or abandon after that is refused; the getter answers for its own token and refuses a foreign ASA; at the end the factory holds no boxes and sits exactly at its minimum balance.
+
+What it still does not do: tokens cannot be distributed before `publish` (a launch factory with a bonding curve must also block trading until then); bodies are single-page (up to 4,094 bytes in one call); the flags are fixed (ARC-62 declared, immutable), so `am` must be computed with them; the ARC-62 getter does not subtract burned or locked supply; it was reviewed by a second model (findings in Qwoop's private audit notes) but not audited, and has not run on TestNet.
+
 ## Limits and open questions
 
 - **Flow A is not safe on MainNet as is.** It depends on guessing the ASA id. A launch factory should use flow B, or another way to know the box name before the call.
-- **Flow B: the registry is not pinned.** `publish` takes the registry as a call argument and forwards the payment to it. Anyone can call it first with an app of their own as "registry" and a 0 ALGO payment: the factory then clears the manager, and the ASA is left without metadata in the real registry, for good. `create` also accepts a zero `am`, which turns the hash lock off. A production factory must pin the registry app id at creation and reject a zero `am`.
-- **Flow B liveness.** If nobody publishes the exact committed body, the ASA keeps the factory as manager and has no metadata. A production factory would need a fallback, for example clearing the manager without metadata after a number of rounds. Not built here.
+- **Flow B: the registry is not pinned.** `publish` takes the registry as a call argument and forwards the payment to it. Anyone can call it first with an app of their own as "registry" and a 0 ALGO payment: the factory then clears the manager, and the ASA is left without metadata in the real registry, for good. `create` also accepts a zero `am`, which turns the hash lock off. A production factory must pin the registry app id at creation and reject a zero `am`; `Arc89LaunchSafe` does both.
+- **Flow B liveness.** If nobody publishes the exact committed body, the ASA keeps the factory as manager and has no metadata. A production factory needs a fallback. `Arc89LaunchSafe` destroys the ASA after a publish window and refunds the launcher.
 - **The getter is minimal.** `arc62_get_circulating_supply` returns `total` minus the factory's balance. It does not subtract burned (ARC-54) or locked supply, which a production factory would have to. For an ASA that does not exist or that the factory does not hold, it fails, as the Foundation's singleton does for an unknown ASA (checked by simulation on `781672686`).
 - **Not run on TestNet:** A-2 (separate `arc89_set_immutable`) and A-3 (hash lock in one call) ran only on LocalNet; the TestNet deployer account ran out of spendable ALGO. The failed attempts are kept in `results/testnet.json`, which is the raw log and also holds an earlier failed `publish` of B-4, before it was completed with `--publish`.
 - **The TestNet factory runs the original version** of the contract (see "Versions"): without the payment checks, anyone can make it spend its own balance, and anyone can call its test hook. Neither touches the two tokens above, which have no manager. Do not send ALGO to it.

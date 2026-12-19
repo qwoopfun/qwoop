@@ -1,0 +1,128 @@
+{
+  "ranAt": "2026-12-19T22:07:14.041Z",
+  "registry": "268056",
+  "factory": "268058",
+  "window": "4",
+  "results": [
+    {
+      "check": "create with a zero window",
+      "refused": true,
+      "by": "Program bytes are required to calculate the ARC56"
+    },
+    {
+      "check": "create with a window over the cap",
+      "refused": true,
+      "by": "Program bytes are required to calculate the ARC56"
+    },
+    {
+      "check": "create with a registry that does not exist",
+      "refused": true,
+      "by": "Program bytes are required to calculate the ARC56"
+    },
+    {
+      "check": "launch with a zero am",
+      "refused": true,
+      "by": "hash lock required"
+    },
+    {
+      "check": "launch paying 1 microALGO under",
+      "refused": true,
+      "by": "pay exactly the ASA and pending box MBR"
+    },
+    {
+      "check": "launch paying 1 microALGO over",
+      "refused": true,
+      "by": "pay exactly the ASA and pending box MBR"
+    },
+    {
+      "check": "launch paid by someone else",
+      "refused": true,
+      "by": "payer is caller"
+    },
+    {
+      "check": "launch sets the URL from the registry",
+      "url": "algorand://net:localnet/app/268056?box=#arc89"
+    },
+    {
+      "check": "publish a body that does not match am",
+      "refused": true,
+      "by": "ERR:asaMetadataHashMismatch"
+    },
+    {
+      "check": "publish paying under the registry quote",
+      "refused": true,
+      "by": "pay exactly the registry quote"
+    },
+    {
+      "check": "publish paying over the registry quote",
+      "refused": true,
+      "by": "pay exactly the registry quote"
+    },
+    {
+      "check": "publish paid by someone else",
+      "refused": true,
+      "by": "payer is caller"
+    },
+    {
+      "check": "publish the committed body (by a stranger)",
+      "asset": "268063",
+      "manager": "zero",
+      "reserveIsFactory": true,
+      "bodyMatches": true,
+      "isImmutable": true,
+      "hashMatches": true,
+      "arc62AppId": "268058",
+      "fees": "7000",
+      "factoryDelta": "-22100",
+      "strangerDelta": "-57800"
+    },
+    {
+      "check": "publish the same token twice",
+      "refused": true,
+      "by": "not pending"
+    },
+    {
+      "check": "abandon inside the window",
+      "refused": true,
+      "by": "publish window still open"
+    },
+    {
+      "check": "publish after the window",
+      "refused": true,
+      "by": "publish window closed"
+    },
+    {
+      "check": "abandon after the window (by a stranger): ASA destroyed, launcher refunded",
+      "asset": "268074",
+      "destroyed": true,
+      "launcherDelta": "122100",
+      "factoryDelta": "-122100"
+    },
+    {
+      "check": "publish after abandon",
+      "refused": true,
+      "by": "not pending"
+    },
+    {
+      "check": "abandon twice",
+      "refused": true,
+      "by": "not pending"
+    },
+    {
+      "check": "arc62_get_circulating_supply",
+      "asset": "268063",
+      "value": "0"
+    },
+    {
+      "check": "arc62 getter on a foreign ASA",
+      "refused": true,
+      "by": "not a token of this factory"
+    },
+    {
+      "check": "no stray boxes or ALGO in the factory",
+      "boxes": 0,
+      "balance": "200000",
+      "minBalance": "200000"
+    }
+  ]
+}
