@@ -36,19 +36,20 @@ export const SIGN_WINDOW_ROUNDS = 1_000n
 export function signFeeOk(stxn: algosdk.SignedTransaction): boolean {
   const t = stxn.txn
   if (t.fee === 0n) return true
-  return stxn.pqsig !== undefined && t.fee <= PQ_SIGN_FEE_MAX && t.lastValid >= t.firstValid && t.lastValid - t.firstValid <= SIGN_WINDOW_ROUNDS
+  // a Falcon signature and nothing else: an ed25519 signature with a stray pqsig next to it gets no fee
+  const pqOnly = stxn.pqsig !== undefined && stxn.sig === undefined && stxn.msig === undefined && stxn.lsig === undefined
+  return pqOnly && t.fee <= PQ_SIGN_FEE_MAX && t.lastValid >= t.firstValid && t.lastValid - t.firstValid <= SIGN_WINDOW_ROUNDS
 }
 
 /**
- * How long a signed vote with a fee stays out of the public list after it was counted. Its window is at
- * most 1,000 rounds (~47 min at 2.8 s) from the rounds the API built it with, before it was signed: two
- * hours leave room for slower rounds.
+ * A signed vote as the public list shows it. One with a fee could still enter a block until its last
+ * round, at its signer's cost, so it is shown only once the chain (the indexer's round) is past that
+ * round. A vote with fee 0 never can, and is always shown.
  */
-export const FEE_VOTE_HIDE_MS = 2 * 60 * 60 * 1000
-export function publicSignedTxn(b64: string, updatedAt: Date, now = Date.now()): string | null {
-  if (now - updatedAt.getTime() >= FEE_VOTE_HIDE_MS) return b64
+export function publicSignedTxn(b64: string, round: bigint): string | null {
   try {
-    return algosdk.decodeSignedTransaction(Buffer.from(b64, 'base64')).txn.fee === 0n ? b64 : null
+    const t = algosdk.decodeSignedTransaction(Buffer.from(b64, 'base64')).txn
+    return t.fee === 0n || round > t.lastValid ? b64 : null
   } catch {
     return null
   }
@@ -66,6 +67,9 @@ export function isFalconSigned(bytes: Buffer): boolean {
  * another scheme, a multisig or a logicsig is 'unsupported'.
  */
 export function signatureCheck(stxn: algosdk.SignedTransaction, signer: algosdk.Address): 'ok' | 'invalid' | 'unsupported' {
+  // one signature, of one kind: a second one next to it is never checked, so it is refused
+  const kinds = [stxn.sig, stxn.pqsig, stxn.msig, stxn.lsig].filter((k) => k !== undefined).length
+  if (kinds > 1) return 'invalid'
   const msg = stxn.txn.bytesToSign()
   if (stxn.sig !== undefined) return ed25519Verify(signer.publicKey, msg, stxn.sig) ? 'ok' : 'invalid'
   const pq = stxn.pqsig

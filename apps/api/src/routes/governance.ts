@@ -376,11 +376,13 @@ export const governanceRoutes: FastifyPluginAsync = async (app) => {
     const { id } = idParam.parse(req.params)
     const p = await db.selectFrom('proposals').select('id').where('id', '=', id).where('hidden_at', 'is', null).executeTakeFirst()
     if (p === undefined) return reply.code(404).send({ error: 'not_found' })
+    // the indexer's round: behind the chain, never ahead, so a vote with a fee is shown late, never early
+    const round = await indexedRound()
     const rows = await db.selectFrom('proposal_votes').select(['voter', 'option', 'power', 'signed_at', 'signer', 'signed_txn', 'updated_at']).where('proposal_id', '=', id).orderBy('updated_at', 'desc').execute()
     cache(reply, 10)
     return {
       enabled: true,
-      votes: rows.map((r) => ({ voter: r.voter, option: r.option, power: r.power, at: Number(r.signed_at), signer: r.signer, signedTxn: publicSignedTxn(r.signed_txn, r.updated_at) })),
+      votes: rows.map((r) => ({ voter: r.voter, option: r.option, power: r.power, at: Number(r.signed_at), signer: r.signer, signedTxn: publicSignedTxn(r.signed_txn, round) })),
     }
   })
 
@@ -511,6 +513,9 @@ export const governanceRoutes: FastifyPluginAsync = async (app) => {
       fee: signFeeOk(stxn),
       genesis: Buffer.from(t.genesisHash ?? new Uint8Array()).toString('base64') === config.genesisHash,
       note: new TextDecoder().decode(t.note) === voteNote(config.domain, id, b.option, ok.label, b.address, b.at, ok.hash),
+      // a vote is one transaction on its own, like a sign-in: no group, no lease (neither is in what the API built)
+      group: t.group === undefined || t.group.every((x) => x === 0),
+      lease: t.lease === undefined || t.lease.every((x) => x === 0),
     }
     const failed = Object.keys(checks).filter((k) => !checks[k])
     if (failed.length > 0) return reply.code(401).send({ error: 'vote_txn_mismatch', failed, message: 'The wallet signed something other than this vote. Nothing was counted; vote again.' })

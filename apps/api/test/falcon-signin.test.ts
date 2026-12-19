@@ -1,7 +1,7 @@
 import { falcon1024 } from '@algorandfoundation/falcon-wasm'
 import algosdk from 'algosdk'
 import { describe, expect, it } from 'vitest'
-import { FEE_VOTE_HIDE_MS, isFalconSigned, publicSignedTxn, signFeeOk, signatureCheck } from '../src/signature.js'
+import { isFalconSigned, publicSignedTxn, signFeeOk, signatureCheck } from '../src/signature.js'
 
 /** Sign-in with a Falcon-1024 account (Pera Quantum), 14 Dec: the pqsig is checked, not refused. */
 const params = { fee: 0, flatFee: true, firstValid: 1, lastValid: 1000, genesisHash: new Uint8Array(32), genesisID: 'test', minFee: 0 }
@@ -93,14 +93,24 @@ describe('signFeeOk and publicSignedTxn: the fee a wallet adds', () => {
     expect(signFeeOk((await signed(acct, withFee(acct.address, 3_000, 1001))).stxn)).toBe(true)
     expect(signFeeOk((await signed(acct, withFee(acct.address, 3_000, 1002))).stxn)).toBe(false)
   })
-  it('keeps a vote with a fee out of the public list until its rounds are over', async () => {
+  it('keeps a vote with a fee out of the public list until the chain is past its last round', async () => {
     const acct = falconAccount()
     const paid = (await signed(acct, withFee(acct.address, 3_000))).blob.toString('base64')
     const free = (await signed(acct, payTo(acct.address))).blob.toString('base64')
-    const now = Date.now()
-    expect(publicSignedTxn(free, new Date(now), now)).toBe(free)
-    expect(publicSignedTxn(paid, new Date(now), now)).toBeNull()
-    expect(publicSignedTxn(paid, new Date(now - FEE_VOTE_HIDE_MS + 1), now)).toBeNull()
-    expect(publicSignedTxn(paid, new Date(now - FEE_VOTE_HIDE_MS), now)).toBe(paid)
+    expect(publicSignedTxn(free, 0n)).toBe(free)
+    expect(publicSignedTxn(paid, 500n)).toBeNull()
+    expect(publicSignedTxn(paid, 1000n)).toBeNull() // lastValid itself: it could still land
+    expect(publicSignedTxn(paid, 1001n)).toBe(paid)
+    expect(publicSignedTxn('not base64 of a txn', 5_000n)).toBeNull()
+  })
+  it('never sees a second signature next to the first: algosdk refuses to decode it', async () => {
+    const acct = falconAccount()
+    const { blob } = await signed(acct, withFee(acct.address, 3_000))
+    const ed = algosdk.generateAccount()
+    const edStxn = algosdk.decodeSignedTransaction(withFee(acct.address, 3_000).signTxn(ed.sk))
+    // the Falcon envelope with an ed25519 sig added next to its pqsig
+    const raw = algosdk.msgpackRawDecode(blob) as Record<string, unknown>
+    raw.sig = edStxn.sig
+    expect(() => algosdk.decodeSignedTransaction(algosdk.msgpackRawEncode(raw))).toThrow()
   })
 })
