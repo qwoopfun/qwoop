@@ -1,7 +1,7 @@
 import { falcon1024 } from '@algorandfoundation/falcon-wasm'
 import algosdk from 'algosdk'
 import { describe, expect, it } from 'vitest'
-import { isFalconSigned, signatureCheck } from '../src/signature.js'
+import { FEE_VOTE_HIDE_MS, isFalconSigned, publicSignedTxn, signFeeOk, signatureCheck } from '../src/signature.js'
 
 /** Sign-in with a Falcon-1024 account (Pera Quantum), 14 Dec: the pqsig is checked, not refused. */
 const params = { fee: 0, flatFee: true, firstValid: 1, lastValid: 1000, genesisHash: new Uint8Array(32), genesisID: 'test', minFee: 0 }
@@ -67,5 +67,40 @@ describe('signatureCheck: ed25519 and the rest', () => {
   it('knows the head Pera Quantum sent back on 14 Dec', () => {
     expect(isFalconSigned(Buffer.from('82a5707173696784a2706bc5' + '00'.repeat(3_380), 'hex'))).toBe(true)
     expect(isFalconSigned(Buffer.alloc(0))).toBe(false)
+  })
+})
+
+/** 19 Dec: Pera puts a fee (3,000 microALGO seen) on what a Falcon account signs. */
+describe('signFeeOk and publicSignedTxn: the fee a wallet adds', () => {
+  const withFee = (a: algosdk.Address, fee: number, lastValid = 1000) =>
+    algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender: a, receiver: a, amount: 0, note: new TextEncoder().encode('qwoop sign-in'), suggestedParams: { ...params, fee, lastValid } })
+  it('takes fee 0 from any account', async () => {
+    const acct = falconAccount()
+    expect(signFeeOk((await signed(acct, payTo(acct.address))).stxn)).toBe(true)
+    const ed = algosdk.generateAccount()
+    expect(signFeeOk(algosdk.decodeSignedTransaction(payTo(ed.addr).signTxn(ed.sk)))).toBe(true)
+  })
+  it('takes a small fee from a Falcon signature only', async () => {
+    const acct = falconAccount()
+    expect(signFeeOk((await signed(acct, withFee(acct.address, 3_000))).stxn)).toBe(true)
+    expect(signFeeOk((await signed(acct, withFee(acct.address, 10_000))).stxn)).toBe(true)
+    expect(signFeeOk((await signed(acct, withFee(acct.address, 10_001))).stxn)).toBe(false)
+    const ed = algosdk.generateAccount()
+    expect(signFeeOk(algosdk.decodeSignedTransaction(withFee(ed.addr, 3_000).signTxn(ed.sk)))).toBe(false)
+  })
+  it('refuses a Falcon fee on a window longer than the one the API builds', async () => {
+    const acct = falconAccount()
+    expect(signFeeOk((await signed(acct, withFee(acct.address, 3_000, 1001))).stxn)).toBe(true)
+    expect(signFeeOk((await signed(acct, withFee(acct.address, 3_000, 1002))).stxn)).toBe(false)
+  })
+  it('keeps a vote with a fee out of the public list until its rounds are over', async () => {
+    const acct = falconAccount()
+    const paid = (await signed(acct, withFee(acct.address, 3_000))).blob.toString('base64')
+    const free = (await signed(acct, payTo(acct.address))).blob.toString('base64')
+    const now = Date.now()
+    expect(publicSignedTxn(free, new Date(now), now)).toBe(free)
+    expect(publicSignedTxn(paid, new Date(now), now)).toBeNull()
+    expect(publicSignedTxn(paid, new Date(now - FEE_VOTE_HIDE_MS + 1), now)).toBeNull()
+    expect(publicSignedTxn(paid, new Date(now - FEE_VOTE_HIDE_MS), now)).toBe(paid)
   })
 })

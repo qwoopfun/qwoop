@@ -23,6 +23,37 @@ import { ed25519Verify } from './session.js'
  */
 export const VOTE_SIGNED_TXN_MAX_CHARS = 6_000
 
+/**
+ * The fee a signed sign-in or vote may carry. Both are built with fee 0, so on their own they can never
+ * enter a block. Since 19 Dec Pera sets a fee on what a Falcon account signs (3,000 microALGO seen), and
+ * a wallet that changes the fee cannot be asked not to: we take a fee from a Falcon signature only, up to
+ * 0.01 ALGO, with the validity window we build (1,000 rounds at most). Such a transaction could enter a
+ * block until its last round, at its signer's cost, so a vote that carries one is published only after
+ * that round has passed (publicSignedTxn). Sign-ins are never stored or published.
+ */
+export const PQ_SIGN_FEE_MAX = 10_000n
+export const SIGN_WINDOW_ROUNDS = 1_000n
+export function signFeeOk(stxn: algosdk.SignedTransaction): boolean {
+  const t = stxn.txn
+  if (t.fee === 0n) return true
+  return stxn.pqsig !== undefined && t.fee <= PQ_SIGN_FEE_MAX && t.lastValid >= t.firstValid && t.lastValid - t.firstValid <= SIGN_WINDOW_ROUNDS
+}
+
+/**
+ * How long a signed vote with a fee stays out of the public list after it was counted. Its window is at
+ * most 1,000 rounds (~47 min at 2.8 s) from the rounds the API built it with, before it was signed: two
+ * hours leave room for slower rounds.
+ */
+export const FEE_VOTE_HIDE_MS = 2 * 60 * 60 * 1000
+export function publicSignedTxn(b64: string, updatedAt: Date, now = Date.now()): string | null {
+  if (now - updatedAt.getTime() >= FEE_VOTE_HIDE_MS) return b64
+  try {
+    return algosdk.decodeSignedTransaction(Buffer.from(b64, 'base64')).txn.fee === 0n ? b64 : null
+  } catch {
+    return null
+  }
+}
+
 /** msgpack: a map (0x80–0x8f) whose first key is the 5-letter string "pqsig" (0xa5 'pqsig'). */
 const PQSIG = Buffer.from([0xa5, 0x70, 0x71, 0x73, 0x69, 0x67])
 export function isFalconSigned(bytes: Buffer): boolean {

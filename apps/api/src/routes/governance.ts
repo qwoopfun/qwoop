@@ -41,7 +41,7 @@ import {
   tokens,
 } from '../governance.js'
 import { sessionAddress } from '../session.js'
-import { VOTE_SIGNED_TXN_MAX_CHARS, accountSigner, signatureCheck } from '../signature.js'
+import { VOTE_SIGNED_TXN_MAX_CHARS, accountSigner, publicSignedTxn, signFeeOk, signatureCheck } from '../signature.js'
 import { address } from './public.js'
 
 /**
@@ -380,7 +380,7 @@ export const governanceRoutes: FastifyPluginAsync = async (app) => {
     cache(reply, 10)
     return {
       enabled: true,
-      votes: rows.map((r) => ({ voter: r.voter, option: r.option, power: r.power, at: Number(r.signed_at), signer: r.signer, signedTxn: r.signed_txn })),
+      votes: rows.map((r) => ({ voter: r.voter, option: r.option, power: r.power, at: Number(r.signed_at), signer: r.signer, signedTxn: publicSignedTxn(r.signed_txn, r.updated_at) })),
     }
   })
 
@@ -508,7 +508,7 @@ export const governanceRoutes: FastifyPluginAsync = async (app) => {
       amount: pay?.amount === 0n,
       close: pay?.closeRemainderTo === undefined,
       rekey: t.rekeyTo === undefined,
-      fee: t.fee === 0n,
+      fee: signFeeOk(stxn),
       genesis: Buffer.from(t.genesisHash ?? new Uint8Array()).toString('base64') === config.genesisHash,
       note: new TextDecoder().decode(t.note) === voteNote(config.domain, id, b.option, ok.label, b.address, b.at, ok.hash),
     }

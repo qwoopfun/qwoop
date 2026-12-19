@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { PaletteButton } from '@/components/CommandPalette'
 
-export const metadata = { title: 'Not found · Qwoop', robots: { index: false } }
+export const metadata = { title: 'Not found', robots: { index: false } }
 
 /**
  * Qwoop's own 404 (D8): without it Next shows its default page, whose inline style turns the body white under

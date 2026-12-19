@@ -2,12 +2,13 @@ import algosdk from 'algosdk'
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
 import { NONCE_MINUTES, clearSessionCookie, createSession, hashIp, newNonce, revokeSession, sessionAddress, setSessionCookie, signInNote } from '../session.js'
-import { accountSigner, signatureCheck } from '../signature.js'
+import { accountSigner, signFeeOk, signatureCheck } from '../signature.js'
 import { address } from './public.js'
 
 /**
  * Sign-in with the wallet, for writes only (watchlist, reports, posts): trades need no login, the
- * transaction signature is the proof. The wallet signs a 0 ALGO payment to itself with fee 0 and
+ * transaction signature is the proof. The wallet signs a 0 ALGO payment to itself with fee 0 (a Falcon
+ * account may come back with a small fee, see signFeeOk) and
  * the nonce in the note. With fee 0 it can never enter a block on its own, so a leaked one is
  * harmless; every wallet can sign it (Pera, Defly, Lute), unlike ARC-60 signData.
  * Rekeyed accounts sign with their auth address, which is read from algod.
@@ -90,7 +91,7 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
       amount: pay?.amount === 0n,
       close: pay?.closeRemainderTo === undefined,
       rekey: t.rekeyTo === undefined,
-      fee: t.fee === 0n,
+      fee: signFeeOk(stxn),
       genesis: Buffer.from(t.genesisHash ?? new Uint8Array()).toString('base64') === config.genesisHash,
       // byte for byte: a text decode would let other bytes through (a BOM, invalid UTF-8 read as U+FFFD)
       note: Buffer.from(t.note).equals(Buffer.from(signInNote(config.domain, row.address, row.nonce), 'utf8')),

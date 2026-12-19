@@ -140,7 +140,8 @@ export interface Vote {
   power: string
   at: number
   signer: string
-  signedTxn: string
+  /** null for a few hours when the wallet put a fee on it (Falcon accounts in Pera): it could still be sent until its rounds end */
+  signedTxn: string | null
 }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
