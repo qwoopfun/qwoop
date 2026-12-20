@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "note": "Factories whose assets' creator on chain is a contract, and the pool validators the scanner derives pools from.",
+  "tokenFactories": [
+    {
+      "id": "qwoop-factory",
+      "name": "Qwoop factory",
+      "appId": "3802288143",
+      "approvalSha256": "5795ebc08e816dbb69230769180e96201986de9719fd2b76c6702527d86f7224",
+      "clearSha256": "ed90f0d2da1f1d1abd773c45230651a292a90edbc12a7bf859a493a12a640ce7",
+      "realCreator": "the wallet that called the launch, from the factory's Launched event",
+      "source": "https://github.com/qwoopfun/qwoop/tree/main/contracts/smart_contracts/qwoop_factory"
+    }
+  ],
+  "poolValidators": [
+    {
+      "id": "tinyman-v2",
+      "name": "Tinyman v2 validator",
+      "appId": "1002541853",
+      "approvalSha256": "dd63834ddcd51013ec0a22142497ad4c6d74e421e6c79149422c243346691f56",
+      "clearSha256": "18ae2b5f0cd69ba19d8565c5560b1358f51289a0710ec225f253413ca603d8e3",
+      "poolDerivation": "pool LogicSig from the validator id and the pair ordered (max, min); reserves from the pool's local state (asset_1_reserves, asset_2_reserves); issued_pool_tokens likewise",
+      "lockedPoolTokens": "1000"
+    }
+  ],
+  "pact": "see pact-pools.json: Pact pools are recognised by their creator (factory application 1072843805 or the Pact deployers) or by that list, not by a program hash (it differs between pools)"
+}

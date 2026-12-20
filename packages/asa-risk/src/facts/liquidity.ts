@@ -1,0 +1,227 @@
+/**
+ * liquidity and lpLock. Pools come from the caller (its database) or are derived: a Tinyman v2 pool
+ * is the LogicSig of (validator, max(asset ids), min(asset ids)), so its address needs no lookup.
+ */
+import type { AssetParams } from '../chain-reader.js'
+import { logicSigAddress } from '../lockers.js'
+import type { Bps, Evidence, Fact, LpLockValue } from '../report.js'
+import { THRESHOLDS } from '../thresholds.js'
+import { bps } from './supply.js'
+
+/** Tinyman v2 pool LogicSig (checked against the USDC/ALGO pool on mainnet in packages/market). */
+const TINYMAN_V2_POOL_TEMPLATE = '06801800000000000000000000000000000000000000000000000081005b3500340031181244311981011244810143'
+
+export function tinymanV2PoolProgram(validator: bigint, assetA: bigint, assetB: bigint): Uint8Array {
+  const p = new Uint8Array(Buffer.from(TINYMAN_V2_POOL_TEMPLATE, 'hex'))
+  const v = new DataView(p.buffer)
+  const [hi, lo] = assetA > assetB ? [assetA, assetB] : [assetB, assetA]
+  v.setBigUint64(3, validator)
+  v.setBigUint64(11, hi)
+  v.setBigUint64(19, lo)
+  return p
+}
+
+export const tinymanV2PoolAddress = (validator: bigint, assetA: bigint, assetB: bigint) => logicSigAddress(tinymanV2PoolProgram(validator, assetA, assetB))
+
+export const USDC = 31566704n
+
+export interface PoolReading {
+  protocol: 'tinyman_v2' | 'pact' | 'pact_stableswap' | 'other'
+  address: string
+  appId?: bigint
+  lpAssetId: bigint
+  /** The other asset of the pair (0 = ALGO). */
+  quoteAssetId: bigint
+  reserveToken: bigint
+  reserveQuote: bigint
+  /** LP issued (Tinyman issued_pool_tokens, Pact L). */
+  issued: bigint
+}
+
+export interface LiquidityValue {
+  mainPool: { protocol: string; address: string; appId?: string; quoteAssetId: string } | null
+  /** Twice the quote side, in microALGO; null when the quote cannot be priced in ALGO. */
+  tvlMicroAlgo: string | null
+  pools: number
+  /** Every pool read, its reserves and its value (null when its quote has no ALGO price). */
+  byPool: { protocol: string; address: string; appId?: string; quoteAssetId: string; reserveToken: string; reserveQuote: string; tvlMicroAlgo: string | null }[]
+  /** The asset has a clawback: it can take tokens out of any pool. */
+  clawbackCanDrain: boolean
+}
+
+/** quote amount -> microALGO. ALGO is 1:1; another quote needs its price (microALGO per base unit, scaled by 1e12). */
+export type QuotePricer = (quoteAssetId: bigint, amount: bigint) => bigint | null
+
+export const PRICE_SCALE = 1_000_000_000_000n
+
+/** A pricer from (quote, ALGO) pools: price = reserveAlgo / reserveQuote. */
+export function pricerFrom(quotePools: { quoteAssetId: bigint; reserveQuote: bigint; reserveAlgo: bigint }[]): QuotePricer {
+  const prices = new Map<bigint, bigint>()
+  for (const q of quotePools) if (q.reserveQuote > 0n) prices.set(q.quoteAssetId, (q.reserveAlgo * PRICE_SCALE) / q.reserveQuote)
+  return (id, amount) => {
+    if (id === 0n) return amount
+    const p = prices.get(id)
+    return p === undefined ? null : (amount * p) / PRICE_SCALE
+  }
+}
+
+export function liquidityFact(assetId: string, p: AssetParams, pools: PoolReading[], price: QuotePricer, round: bigint): { fact: Fact<'liquidity', LiquidityValue>; main: PoolReading | null } {
+  let main: PoolReading | null = null
+  let mainTvl: bigint | null = null
+  let unpriced = false
+  for (const pool of pools) {
+    const algo = price(pool.quoteAssetId, pool.reserveQuote)
+    if (algo === null) {
+      unpriced = true
+      continue
+    }
+    const tvl = 2n * algo
+    if (mainTvl === null || tvl > mainTvl) {
+      mainTvl = tvl
+      main = pool
+    }
+  }
+  if (main === null && unpriced) {
+    return { fact: { code: 'liquidity', status: 'unavailable', evidence: [{ kind: 'asset', ref: assetId }], degraded: true }, main: null }
+  }
+  const tvl = mainTvl ?? 0n
+  return {
+    fact: {
+      code: 'liquidity',
+      status: 'ok',
+      level: tvl < THRESHOLDS.liquidityAttentionMicroAlgo ? 'attention' : tvl < THRESHOLDS.liquidityNoticeMicroAlgo ? 'notice' : 'info',
+      value: {
+        mainPool: main ? { protocol: main.protocol, address: main.address, ...(main.appId !== undefined ? { appId: main.appId.toString() } : {}), quoteAssetId: main.quoteAssetId.toString() } : null,
+        tvlMicroAlgo: main ? tvl.toString() : '0',
+        pools: pools.length,
+        byPool: pools.map((x) => {
+          const algo = price(x.quoteAssetId, x.reserveQuote)
+          return {
+            protocol: x.protocol,
+            address: x.address,
+            ...(x.appId !== undefined ? { appId: x.appId.toString() } : {}),
+            quoteAssetId: x.quoteAssetId.toString(),
+            reserveToken: x.reserveToken.toString(),
+            reserveQuote: x.reserveQuote.toString(),
+            tvlMicroAlgo: algo === null ? null : (2n * algo).toString(),
+          }
+        }),
+        clawbackCanDrain: p.clawback !== null,
+      },
+      evidence: main ? [{ kind: 'account', ref: main.address, round: round.toString() }] : [{ kind: 'asset', ref: assetId, round: round.toString() }],
+      // a pool we could not price might be the biggest
+      degraded: unpriced,
+    },
+    main,
+  }
+}
+
+export type LpHolderKind = 'burned_permanent' | 'burned_revocable' | 'time_locked' | 'lock_expired' | 'farm' | 'contract_unclassified' | 'wallet'
+
+export interface LpHolder {
+  address: string
+  amount: bigint
+  kind: LpHolderKind
+  /** For time_locked: unix seconds. */
+  unlockAt?: bigint
+  /** Who can withdraw it, when the locker says so (an expired lock goes back to its owner). */
+  owner?: string
+  evidence?: Evidence
+}
+
+export interface LpLockInput {
+  pool: PoolReading
+  lpParams: AssetParams
+  lpTotal: bigint
+  /** The LP the pool account itself holds (never issued). */
+  poolLpBalance: bigint
+  /** The LP the protocol keeps in the pool forever (1000 on Tinyman v2). */
+  minimumLocked: bigint
+  /** LP holders above the threshold, classified by the caller; the pool itself left out. */
+  holders: LpHolder[]
+  now: bigint
+  round: bigint
+  truncated: boolean
+}
+
+/** Unix seconds as ISO; past year 9999 (a lock meant as forever) the last representable second. */
+export function isoSeconds(t: bigint): string {
+  return t > 253_402_300_799n ? '9999-12-31T23:59:59.000Z' : new Date(Number(t) * 1000).toISOString()
+}
+
+export function lpLockFact(i: LpLockInput): Fact<'lpLock', LpLockValue> {
+  const external = i.lpTotal - i.poolLpBalance
+  const evidence: Evidence[] = [{ kind: 'account', ref: i.pool.address, round: i.round.toString() }, { kind: 'asset', ref: i.pool.lpAssetId.toString() }]
+  if (external < 0n || external > i.pool.issued) return { code: 'lpLock', status: 'unavailable', evidence, degraded: true }
+  const lockedInPool = i.pool.issued - external
+  // LP sent into the pool above what it keeps: on Tinyman v2 nothing can take it out again (issued
+  // never goes down without a removal). On Pact this is not verified, so it counts as unclassified.
+  const donated = lockedInPool > i.minimumLocked ? lockedInPool - i.minimumLocked : 0n
+  const base = external + donated
+  const roles = i.lpParams
+  const rolesExpected = roles.manager === null && roles.freeze === null && roles.clawback === null && (roles.reserve === null || roles.reserve === i.pool.address)
+  const poolRef = { protocol: i.pool.protocol, address: i.pool.address, ...(i.pool.appId !== undefined ? { appId: i.pool.appId.toString() } : {}) }
+  const zero = { burnedPermanent: 0, burnedRevocable: 0, timeLocked: 0, lockExpired: 0, stakedInFarm: 0, smartContractUnclassified: 0, unlocked: 0 }
+  if (base === 0n) return { code: 'lpLock', status: 'not_applicable', evidence, degraded: false }
+  const sums: Record<LpHolderKind, bigint> = { burned_permanent: 0n, burned_revocable: 0n, time_locked: 0n, lock_expired: 0n, farm: 0n, contract_unclassified: 0n, wallet: 0n }
+  if (i.pool.protocol === 'tinyman_v2') sums[roles.clawback !== null ? 'burned_revocable' : 'burned_permanent'] += donated
+  else sums.contract_unclassified += donated
+  let next: bigint | null = null
+  // what each one can withdraw at once: its own LP plus its expired locks, added up per owner
+  const withdrawable = new Map<string, bigint>()
+  // time-locked LP still locked once the soon window has passed
+  let lockedPastSoon = 0n
+  for (const h of i.holders) {
+    if (h.address === i.pool.address) continue
+    // a clawback on the LP can take back what was "burned"
+    const kind = h.kind === 'burned_permanent' && roles.clawback !== null ? 'burned_revocable' : h.kind
+    sums[kind] += h.amount
+    if (kind === 'time_locked' && h.unlockAt !== undefined && (next === null || h.unlockAt < next)) next = h.unlockAt
+    // a lock whose end is not known is not counted as lasting
+    if (kind === 'time_locked' && h.unlockAt !== undefined && h.unlockAt - i.now >= THRESHOLDS.lpLockSoonSeconds) lockedPastSoon += h.amount
+    // an expired lock counts for its owner only when the locker names one: a locker shared by many is no one's wallet
+    const who = kind === 'wallet' ? h.address : kind === 'lock_expired' ? h.owner : undefined
+    if (who !== undefined) withdrawable.set(who, (withdrawable.get(who) ?? 0n) + h.amount)
+    if (h.evidence) evidence.push(h.evidence)
+  }
+  let largest: [string, bigint] | null = null
+  for (const e of withdrawable) if (largest === null || e[1] > largest[1] || (e[1] === largest[1] && e[0] < largest[0])) largest = e
+  const classified = sums.burned_permanent + sums.burned_revocable + sums.time_locked + sums.lock_expired + sums.farm + sums.contract_unclassified
+  // more classified than exists outside the pool: the reads disagree, so no shares are given
+  if (classified > base) return { code: 'lpLock', status: 'unavailable', evidence, degraded: true }
+  const b = {
+    burnedPermanent: bps(sums.burned_permanent, base),
+    burnedRevocable: bps(sums.burned_revocable, base),
+    timeLocked: bps(sums.time_locked, base),
+    lockExpired: bps(sums.lock_expired, base),
+    stakedInFarm: bps(sums.farm, base),
+    smartContractUnclassified: bps(sums.contract_unclassified, base),
+    unlocked: 0,
+  }
+  // the rest, so small holders below the threshold do not vanish and the shares add up to 10000
+  const counted = b.burnedPermanent + b.burnedRevocable + b.timeLocked + b.lockExpired + b.stakedInFarm + b.smartContractUnclassified
+  b.unlocked = Math.max(0, 10_000 - counted)
+  const secured: Bps = b.burnedPermanent + b.timeLocked
+  // an unlock soon matters only when what stays locked past it falls under the threshold: a speck
+  // of LP locked for a day must not move the level of a pool that is almost all burned
+  const soon = next !== null && next - i.now < THRESHOLDS.lpLockSoonSeconds && bps(sums.burned_permanent + lockedPastSoon, base) < THRESHOLDS.lpSecuredNoticeBps
+  const level = !rolesExpected ? 'attention' : secured < THRESHOLDS.lpSecuredNoticeBps || soon ? 'notice' : 'info'
+  return {
+    code: 'lpLock',
+    status: 'ok',
+    level,
+    value: {
+      pool: poolRef,
+      lpAssetId: i.pool.lpAssetId.toString(),
+      externalLP: external.toString(),
+      lockedInPool: lockedInPool.toString(),
+      bps: b,
+      nextUnlockAt: next === null ? null : isoSeconds(next),
+      // the indexer does not sort by balance: from a cut list the largest is not known
+      largestWallet: largest === null || i.truncated ? null : { address: largest[0], bps: bps(largest[1], base) },
+      lpAssetRolesExpected: rolesExpected,
+    },
+    evidence,
+    degraded: i.truncated,
+  }
+}

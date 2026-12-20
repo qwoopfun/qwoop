@@ -15,7 +15,7 @@
   ],
   "scripts": {
     "build": "npm run build --workspaces --if-present",
-    "test": "npm run build -w @qwoop/curve -w @qwoop/market -w @qwoop/db && npm test -w @qwoop/curve -w @qwoop/market -w @qwoop/contracts -w @qwoop/web && npm test -w @qwoop/api -- --exclude \"**/*.localnet.test.ts\" --exclude \"**/*.db.test.ts\"",
+    "test": "npm run build -w @qwoop/curve -w @qwoop/market -w @qwoop/db && npm test -w @qwoop/curve -w @qwoop/market -w @qwoop/asa-risk -w @qwoop/contracts -w @qwoop/web && npm test -w @qwoop/api -- --exclude \"**/*.localnet.test.ts\" --exclude \"**/*.db.test.ts\"",
     "test:integration": "npm run build -w @qwoop/curve -w @qwoop/market -w @qwoop/db && npm test -w @qwoop/db && npm run test:localnet -w @qwoop/contracts && npm test -w @qwoop/indexer && npm test -w @qwoop/api",
     "typecheck": "npm run build -w @qwoop/curve -w @qwoop/market -w @qwoop/db && npm run typecheck --workspaces --if-present",
     "audit:prod": "npm audit --omit=dev",

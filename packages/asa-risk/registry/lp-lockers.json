@@ -1,0 +1,114 @@
+{
+  "version": 1,
+  "note": "Lockers whose locked tokens the scanner can date. Hashes are sha256 of the on-chain programs, read on mainnet on 2026-12-20. A locker joins only by PR, with on-chain evidence.",
+  "lockers": [
+    {
+      "id": "qwoop-locker",
+      "name": "Qwoop Locker",
+      "appId": "3816383772",
+      "approvalSha256": "06010d4800bac59aae653797c382056bfa933a811327dba88c7d331d230f9bca",
+      "clearSha256": "ed90f0d2da1f1d1abd773c45230651a292a90edbc12a7bf859a493a12a640ce7",
+      "custody": "application_account",
+      "ownerPublished": true,
+      "unlock": {
+        "storage": "box",
+        "boxKey": "'l' + uint64 lock id",
+        "layout": "owner address(32) | asset uint64 | amount uint64 | unlockAt uint64 (unix seconds) | createdAt uint64",
+        "rule": "the owner withdraws the whole lock once the block timestamp is at or past unlockAt"
+      },
+      "source": "https://github.com/qwoopfun/qwoop/tree/main/contracts/smart_contracts/qwoop_locker",
+      "immutable": true
+    },
+    {
+      "id": "tinylock-v1",
+      "name": "TinyLock v1",
+      "appId": "445602322",
+      "approvalSha256": "8a17e6a9326a6240be3689c1dffba26fbe48fbee06a5f3e810f5c1812b407aad",
+      "clearSha256": "d755d25c205d97ec6e2549545cc7b282bf7002bde98a777ce7e3911371b1833a",
+      "custody": "logicsig_escrow_per_lock",
+      "ownerPublished": false,
+      "unlock": {
+        "storage": "local_state",
+        "key": "time",
+        "layout": "uint64 unix seconds; 0 after the unlock. The escrow is a LogicSig opted into the app; its asset balance is the locked amount",
+        "owner": "baked into the LogicSig template (TMPL_LOCKER_ADDRESS): read from the lock group's first transaction sender, or from the LogicSig program",
+        "rule": "unlock passes when time <= latest timestamp; relock may only move time later",
+        "rekeyed": "Some escrows are rekeyed to TinyLock's migration address Z7DECPOTVR7WEAB47CFYEHTKAROVHX7QBYJCBDRVA5CC4JBKSFXBKQTERE (moved after a bug in v1): an escrow with an auth address is not a lock"
+      },
+      "feeAssetId": "410703201",
+      "source": "https://github.com/tinylock-org/tinylock_py/tree/f1bdd21",
+      "sourceNote": "The source rejects UpdateApplication and DeleteApplication; that the on-chain bytes match it is checked by static analysis in M1. The website tinylock.org no longer resolves (2026-12-20)."
+    },
+    {
+      "id": "tinylock-v1.1",
+      "name": "TinyLock v1.1",
+      "appId": "551903720",
+      "approvalSha256": "8a17e6a9326a6240be3689c1dffba26fbe48fbee06a5f3e810f5c1812b407aad",
+      "clearSha256": "d755d25c205d97ec6e2549545cc7b282bf7002bde98a777ce7e3911371b1833a",
+      "custody": "logicsig_escrow_per_lock",
+      "ownerPublished": false,
+      "unlock": {
+        "storage": "local_state",
+        "key": "time",
+        "layout": "same as TinyLock v1",
+        "owner": "same as TinyLock v1",
+        "rule": "same as TinyLock v1",
+        "rekeyed": "Some escrows are rekeyed to TinyLock's migration address Z7DECPOTVR7WEAB47CFYEHTKAROVHX7QBYJCBDRVA5CC4JBKSFXBKQTERE (moved after a bug in v1): an escrow with an auth address is not a lock"
+      },
+      "feeAssetId": "551903529",
+      "source": "https://github.com/tinylock-org/tinylock_py/tree/f1bdd21",
+      "sourceNote": "Same approval program as v1, other fee asset."
+    },
+    {
+      "id": "vestige-vault",
+      "name": "Vestige Vault",
+      "appId": null,
+      "appIds": "one application per vault (1,345 on 2026-12-20, from 954311396 to 3814034117), on two approval programs",
+      "approvalSha256": null,
+      "clearSha256": "ca358758f6d27e6cf45272937977a748fd88391db679ceda7dc7bf1f005ee879",
+      "custody": "application_account",
+      "ownerPublished": true,
+      "unlock": {
+        "storage": "global_state",
+        "keys": "'' (16 bytes: stage uint64, then a round), 0x00 (127 bytes) and 0x01 (101 or 84 bytes), read as one blob 0x00 || 0x01",
+        "layout": "uint64 big-endian at the offsets of programs[], claimer address (32 bytes) at offset 8, kind one byte (0 single release, 1 interval, 2 halving). Burn: claimer the zero address and a time per step near 2^63 (stored as 9223372036854776000, a JavaScript float). Offsets fitted on all 1,345 vaults against the fields Vestige decoded, each offset matching every vault of its program",
+        "types": "Time Capsule (kind 0), Interval (1), Halving (2), Burn (kind 0 with the zero claimer: never released)",
+        "rule": "the claimer claims each step once nextRelease has passed; what the vault account holds is the authority for the amount"
+      },
+      "source": null,
+      "sourceNote": "No public source. Vestige closes on 2026-12-31: its decoded list of all vaults and the docs page were archived by Qwoop on 2026-12-20 (private archive, available on request); the programs stay on chain.",
+      "programs": [
+        {
+          "approvalSha256": "2dd88f58567442f67a95494421c4a08b5aa8c6037d7cffa1897b9c0fb6cecab0",
+          "vaults": 963,
+          "stateLength": 228,
+          "offsets": {
+            "assetId": 0,
+            "claimer": 8,
+            "released": 96,
+            "initial": 112,
+            "nextRelease": 121,
+            "timePerStep": 137,
+            "kind": 152
+          }
+        },
+        {
+          "approvalSha256": "ad7dfe847c7bdef6b3ecc37f2c63b1a8f4e5e64ef7fca00cd806346a358d5e30",
+          "vaults": 382,
+          "stateLength": 211,
+          "offsets": {
+            "assetId": 0,
+            "claimer": 8,
+            "released": 88,
+            "initial": 104,
+            "nextRelease": 113,
+            "timePerStep": 129,
+            "kind": 144
+          }
+        }
+      ],
+      "immutable": true,
+      "immutableNote": "both programs: every live path asserts OnCompletion == NoOp; the one DeleteApplication block in each follows an unconditional branch and is never reached (static analysis M1, read by hand in algod's disassembly)"
+    }
+  ]
+}

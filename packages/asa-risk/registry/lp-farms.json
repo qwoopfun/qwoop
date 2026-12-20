@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "note": "Farms: staked LP can be withdrawn at any time, so it never counts as locked. Filled in M1 from on-chain evidence.",
+  "farms": []
+}

@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "note": "Issuers whose role accounts are publicly known (context for clawback and freeze; the fact stays true). Filled by PR with evidence.",
+  "issuers": []
+}
