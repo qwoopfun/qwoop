@@ -21,7 +21,8 @@
   /* meaning: green only for up / live / buy, red only for down / sell; sky and amber for the safety score */
   --up: #3dffb0; --up-bg: #07271d; --dn: #ff4d6d; --dn-fill: #d12048; --dn-bg: #2b0d18;
   --sky: #a5dbfb; --sky-bg: #0b2236; --warn: #f5b731; --warn-bg: #291f0b;
-  --award: #ffc53d; /* the trophy on a competition badge only, never a warning */
+  /* a competition badge only (components/AwardBadge.tsx), never a warning: gold coin, gold rim, ink on the coin */
+  --award: #ffc53d; --award-hi: #fff1c2; --award-lo: #b57f0e; --award-ink: #231700;
   /* radius scale: 0 on flush terminal panels, 12 only on the phone's bottom sheet */
   --r-xs: 4px; --r-sm: 6px; --r-md: 8px; --r-lg: 12px;
   /* type: Geist for everything, Geist Mono for addresses, asset ids and transaction ids */
@@ -912,17 +913,31 @@ a.cp-row:hover { background: var(--s2); }
 /* ---- Market: every token with a Tinyman v2 pool (/market, /m/<asset>) */
 .market .page-head { align-items: flex-end; }
 .lead { color: var(--mut); font-size: 16px; margin-top: 6px; max-width: 62ch; }
+/* a link-button right after a lead paragraph is inline: give it a box so its padding does not ride over the text */
+.lead + .btn { display: inline-block; margin-top: 20px; }
 .mk-ava { display: inline-grid; place-items: center; flex: none; border-radius: 50%; color: var(--on-fill); font-weight: 600; line-height: 1; }
 .mk-flag { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 500; line-height: 16px; border-radius: var(--r-xs); padding: 0 6px; white-space: nowrap; cursor: help; color: var(--tx2); background: var(--s2); }
 .mk-flag.ok { color: var(--tx2); }
 .mk-flag.caution { color: var(--warn); background: var(--warn-bg); }
 .mk-flag.warn { color: var(--dn); background: var(--dn-bg); }
-/* a competition prize (lib/awards.ts): neutral like the other flags, a hairline and the trophy in gold
-   (not --warn, which the caution flags use), so it never reads as a warning or outshouts them */
-.mk-flag.award-flag { box-shadow: inset 0 0 0 1px var(--line2); cursor: pointer; text-decoration: none; }
-.mk-flag.award-flag .ico { color: var(--award); }
-.mk-flag.award-flag:hover { color: var(--tx); }
-.mk-flag.award-flag:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* a competition prize (lib/awards.ts): a pill with a gold rim and a gold coin, a shape no warning flag has
+   (warnings are flat, square-cornered fills); the one exception to the radius scale. Nothing moves on its own:
+   a sheen crosses it on hover only, and the hover state itself is static so it also shows with reduced motion */
+.award { position: relative; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px 0 1px; border: 1px solid transparent; border-radius: 999px; font-size: 11px; font-weight: 500; line-height: 1; white-space: nowrap; text-decoration: none; color: var(--tx); background: linear-gradient(var(--s2), var(--s2)) padding-box, linear-gradient(100deg, var(--award-hi), var(--award) 28%, var(--award-lo) 55%, var(--line2) 85%) border-box; }
+/* a 28 px tall hit area (WCAG 2.5.8) without a taller pill */
+.award::before { content: ''; position: absolute; inset: -5px 0; }
+.award:hover { background: linear-gradient(var(--s3), var(--s3)) padding-box, linear-gradient(100deg, var(--award-hi), var(--award) 40%, var(--award-lo) 70%, var(--line2) 95%) border-box; }
+.award:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.award-coin { flex: none; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; color: var(--award-ink); background: radial-gradient(circle at 35% 30%, var(--award-hi), var(--award) 52%, var(--award-lo)); }
+.award-coin .ico { stroke-width: 2.2; }
+.award-k { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--award); }
+@media (prefers-reduced-motion: no-preference) {
+  .award::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(105deg, transparent 40%, color-mix(in srgb, var(--award-hi) 22%, transparent) 50%, transparent 60%) no-repeat; background-size: 260% 100%; background-position: 100% 0; }
+  .award:hover::after { background-position: 0 0; transition: background-position .65s ease-in-out; }
+}
+/* a phone keeps WINNER and the date; only the category leaves the screen (it stays in the accessible name) */
+@media (max-width: 600px) { .award-cat { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+@media (forced-colors: active) { .award { border-color: LinkText; } .award-coin { border: 1px solid currentColor; } .award::after { display: none; } }
 .comp-winners { list-style: none; margin: 4px 0 12px; padding: 0; display: grid; gap: 12px; }
 .comp-winner { display: grid; gap: 4px; }
 .comp-winner .comp-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
@@ -1129,6 +1144,7 @@ span.pera-flag { cursor: help; }
   .tbar-chg { font-size: 12px; }
   .tbar-tags { order: 5; flex: 1 0 100%; margin: 0; overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 20px), transparent); }
   .tbar-tags::-webkit-scrollbar { display: none; }
+  .tbar-tags { padding-block: 5px; margin-block: -5px; }
   .tbar-tags > * { flex: none; }
   .tbar-sub .lmeta { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; white-space: nowrap; max-width: 100%; }
   .tbar-sub .lmeta::-webkit-scrollbar { display: none; }

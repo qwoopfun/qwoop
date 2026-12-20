@@ -69,6 +69,8 @@ export const TEXT_ON: Readonly<Record<string, readonly string[]>> = {
   '--on-fill': ['--brand', '--brand-h', '--dn-fill'],
   '--on-light': ['--up', '--warn'],
   '--burn': ['--bg', '--s1', '--s2', '--s3'],
+  '--award': ['--bg', '--s1', '--s2', '--s3'],
+  '--award-ink': ['--award', '--award-hi', '--award-lo'],
   '--brand-bg': ['--on-fill'],
 }
 
