@@ -15,6 +15,6 @@ export function activeEntry(pathname: string, hash: string): NavKey | null {
   if (under('/referral')) return 'referral'
   if (under('/vote')) return 'vote'
   if (under('/compete')) return 'compete'
-  if (under('/docs')) return 'docs'
+  if (under('/docs') || under('/whitepaper')) return 'docs'
   return null
 }

@@ -11,7 +11,7 @@ import './docs.css'
 export const metadata: Metadata = {
   title: 'Docs',
   description:
-    'How Qwoop works, step by step: wallets, the Terminal, launching a token, the Window, the curve, graduation to Tinyman v2, fees, the $QWOOP buyback and burn, referrals, the Telegram bot and every contract id.',
+    'How Qwoop works, step by step: wallets, the Terminal, launching a token, the Window, the curve, graduation to Tinyman v2, fees, the $QWOOP buyback and burn, referrals, locks, limit orders, governance, the Telegram bot and every contract id.',
 }
 
 // every number comes from the math the contracts run (packages/curve) or from docs/RULES.md
@@ -36,7 +36,11 @@ const MAINNET = [
   { name: 'QwoopBuyback', what: 'Takes the platform fees, pays the treasury 20%, buys and burns $QWOOP with 80%', kind: 'application', id: '3802287944' },
   { name: 'BurnVault', what: 'Holds burned tokens. No way out', kind: 'application', id: '3802287821' },
   { name: 'QwoopRewards', what: 'The weekly fee rebate', kind: 'application', id: '3802288052' },
+  { name: 'QwoopLocker', what: 'Time locks for any token, up to 10 years', kind: 'application', id: '3816383772' },
+  { name: 'QwoopOrders', what: 'Limit orders on Tinyman v2 pools', kind: 'application', id: '3816385589' },
   { name: '$QWOOP', what: 'The platform token, launched on Qwoop like any other', kind: 'asset', id: QWOOP_ASA },
+  { name: '$QWOOP LP', what: 'The $QWOOP/ALGO Tinyman v2 LP token, held by the factory forever', kind: 'asset', id: '3802723409' },
+  { name: 'Valar delegation', what: 'Keeps the factory online in consensus (Valar’s contract)', kind: 'application', id: '3816773459' },
   { name: 'Treasury', what: 'A post-quantum Falcon account', kind: 'account', id: 'RIVA7IW4GABEUIL67JV6HUOZGE72GGUJVNBVFQ2DXRKDLFVLXFZ5ZA5TYQ' },
 ] as const
 
@@ -57,6 +61,8 @@ const TOC = [
   ['referrals', 'Referrals'],
   ['call-rewards', 'Call rewards'],
   ['locks', 'Token locks'],
+  ['orders', 'Limit orders'],
+  ['vote', 'Governance'],
   ['profiles', 'Profiles'],
   ['telegram', 'Telegram bot'],
   ['api', 'Public API'],
@@ -143,6 +149,9 @@ export default function DocsPage() {
             <p>
               The rules live in immutable contracts: no update, no delete, no admin key. Nobody can do more than the contracts allow, and that includes us. All the code is on <a href={GITHUB}>GitHub</a>.
             </p>
+            <p>
+              This page is the how-to. The math, the trust model and the known issues are in the <Link href="/whitepaper">whitepaper</Link>.
+            </p>
           </section>
 
           <section id="wallet" className="dc-sec">
@@ -164,13 +173,13 @@ export default function DocsPage() {
           <section id="terminal" className="dc-sec">
             <h2>Trading in the Terminal</h2>
             <p>
-              The <Link href="/market">Terminal</Link> lists every Algorand token with a Tinyman v2 pool: real logos, charts in USD or ALGO, top holders with the reserve kept apart, and a flag when a token&apos;s settings allow a
+              The <Link href="/market">Terminal</Link> lists every Algorand token with a Tinyman v2 or a Pact pool, and can split a trade between both when both are deep enough: real logos, charts in USD or ALGO, top holders with the reserve kept apart, and a flag when a token&apos;s settings allow a
               clawback or a freeze.
             </p>
             <div className="dc-facts">
               <div>
                 <b>0.3%</b>
-                <span>Tinyman&apos;s pool fee</span>
+                <span>Tinyman&apos;s pool fee (Pact sets its own per pool)</span>
               </div>
               <div>
                 <b>1%</b>
@@ -181,7 +190,10 @@ export default function DocsPage() {
                 <span>on the curve of a Qwoop launch</span>
               </div>
             </div>
-            <p>Every fee is shown before you sign. Set your slippage in the swap panel; a trade that would move more than that is refused, not filled at a worse price.</p>
+            <p>
+              Every fee is shown before you sign. The 1% Qwoop fee is paid inside your own transaction: shares go to referrers and to the author of a call you liked (below), and the rest to the treasury, with the note{' '}
+              <code>qwoop/terminal-fee</code>. Set your slippage in the swap panel; a trade that would move more than that is refused, not filled at a worse price.
+            </p>
           </section>
 
           <section id="launch" className="dc-sec">
@@ -268,7 +280,11 @@ export default function DocsPage() {
               $QWOOP, which it sends to the <b>BurnVault</b>: a contract with no way out.
             </p>
             <p>
-              It buys at most once every ~14 minutes and in small slices, so a sandwich costs an attacker more than it earns. Every burn is on the <Link href="/burn">Burn page</Link>, with its transaction.
+              It buys at most once every ~14 minutes and in small slices. Every burn is on the <Link href="/burn">Burn page</Link>, with its transaction.
+            </p>
+            <p className="dc-honest">
+              Known issue: on the live buyback the slice size is read from the pool at the moment of the buy, so someone who buys right before it can make it bigger and sell into it. Only the buyback&apos;s own budget is
+              exposed, never a user&apos;s funds. The fix is written and tested, not deployed: see the <Link href="/whitepaper#issues">whitepaper</Link>.
             </p>
           </section>
 
@@ -325,7 +341,8 @@ export default function DocsPage() {
             <h2>Token locks</h2>
             {LOCKER_ON ? (
               <p>
-                Anyone can lock tokens they hold in QwoopLocker until a date they pick, up to 10 years ahead. Nobody can unlock them before that date: not the owner, not Qwoop. Every lock shows on the token page.{' '}
+                Anyone can lock tokens they hold in QwoopLocker, LP tokens included, until a date they pick, up to 10 years ahead. Nobody can unlock them before that date: not the owner, not Qwoop. The owner can push
+                the date later, never earlier. Tokens with a clawback, or frozen by default, are refused, because their issuer could take or freeze what is locked. A token with a freeze address is accepted, with a warning: its issuer could freeze the locker&apos;s holding, and withdrawals would wait until it is unfrozen. Every lock shows on the token page.{' '}
                 <Link href="/risks#locker">What a lock can and cannot guarantee</Link>
               </p>
             ) : (
@@ -334,6 +351,38 @@ export default function DocsPage() {
                 <Link href="/roadmap">roadmap</Link>.
               </p>
             )}
+          </section>
+
+          <section id="orders" className="dc-sec">
+            <h2>Limit orders</h2>
+            <p>
+              On any token with a Tinyman v2 pool, place a buy or a sell at your price from the swap panel. The order waits in QwoopOrders, an immutable app, until the pool reaches your price, then anyone can fill it: the
+              app finds the pool itself, refuses less than your minimum and sends you everything the swap gives.
+            </p>
+            <div className="dc-facts">
+              <div>
+                <b>1%</b>
+                <span>when the order fills, to the treasury</span>
+              </div>
+              <div>
+                <b>30 days</b>
+                <span>at most; then anyone (normally our keeper) can expire it, which returns it to you</span>
+              </div>
+              <div>
+                <b>free</b>
+                <span>to cancel, at any time</span>
+              </div>
+            </div>
+            <p>A sell order is refused for a token with a clawback or freeze, or frozen by default. A buy order spends at least 1 ALGO, and a sell order asks at least 1 ALGO back.</p>
+          </section>
+
+          <section id="vote" className="dc-sec">
+            <h2>Governance</h2>
+            <p>
+              Lock $QWOOP in QwoopLocker to get vote power, then vote on the <Link href="/vote">Vote</Link> page with a free wallet signature. Power grows with the amount locked and the time left on the lock (it counts
+              from 30 days left and is full at 360), and a new lock warms up over 14 days. Every vote and the snapshot behind it are public, so anyone can recount a result.
+            </p>
+            <p className="dc-tip">Votes are advisory: the team acts on the result and posts the proof, and no vote can change a contract. Locking gives vote power, not rewards.</p>
           </section>
 
           <section id="profiles" className="dc-sec">
@@ -404,6 +453,7 @@ export default function DocsPage() {
             </ul>
             <p className="dc-honest">Any token can go to zero. Qwoop guarantees the rules in its contracts, not the value of any token. Nothing here is investment advice.</p>
             <div className="dc-links">
+              <Link href="/whitepaper">Whitepaper</Link>
               <Link href="/risks">Risks</Link>
               <Link href="/terms">Terms</Link>
               <a href={RULES}>Full rules</a>

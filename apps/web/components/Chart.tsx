@@ -109,8 +109,40 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
   const [unit, setUnit] = useState<'usd' | 'algo'>('usd')
   const [full, setFull] = useState(false)
   const layout = useLayoutMode()
-  // the wheel zooms the chart only where the chart has its own frame: full screen, the split view, or outside a trading screen
-  const wheel = full || layout === null || layout.mode === 'split'
+  // the wheel zooms the chart where the chart has its own frame (full screen, the split view, outside a trading
+  // screen) and, on a scrolling page, once the chart is clicked: until a click elsewhere or Escape, like the big charts
+  const framed = full || layout === null || layout.mode === 'split'
+  const [grabbed, setGrabbed] = useState(false)
+  // a grab never survives a framed view: leaving full screen or the split view starts released again
+  const [wasFramed, setWasFramed] = useState(framed)
+  if (wasFramed !== framed) {
+    setWasFramed(framed)
+    if (framed) setGrabbed(false)
+  }
+  const wheel = framed || grabbed
+  const plotWrap = useRef<HTMLDivElement>(null)
+  // a mouse or pen press on the plot grabs it; a touch never does (touch has no wheel), nor do the zoom buttons
+  const onPlotDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (framed || e.pointerType === 'touch') return
+    if (e.target instanceof Element && e.target.closest('.chart-nav')) return
+    setGrabbed(true)
+  }
+  // the document is listened to only while grabbed: a press outside the plot or Escape lets go
+  useEffect(() => {
+    if (!grabbed || framed) return
+    const down = (e: PointerEvent) => {
+      if (!(plotWrap.current !== null && e.target instanceof Node && plotWrap.current.contains(e.target))) setGrabbed(false)
+    }
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setGrabbed(false)
+    }
+    document.addEventListener('pointerdown', down, true)
+    document.addEventListener('keydown', key)
+    return () => {
+      document.removeEventListener('pointerdown', down, true)
+      document.removeEventListener('keydown', key)
+    }
+  }, [grabbed, framed])
   const wheelRef = useRef(wheel)
   const [hover, setHover] = useState<Slot | null>(null)
   // bumped when the visible range moves, so the call markers follow their candles
@@ -720,7 +752,12 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
         {controls}
       </div>
       {!noPrice && readout}
-      <div className="chart-plot">
+      <div className={`chart-plot${!framed ? (grabbed ? ' grabbed' : ' loose') : ''}`} ref={plotWrap} onPointerDown={onPlotDown}>
+        {ready && !framed && (
+          <span className="chart-grab-hint" aria-hidden="true">
+            {grabbed ? 'Scroll to zoom · Esc or click outside to let go' : 'Click the chart to zoom with the wheel'}
+          </span>
+        )}
         <div ref={plot} className="chart-canvas" style={filled ? undefined : { height: H }} role="group" aria-label={`Price chart, ${inUsd ? 'US dollars' : 'ALGO'} per token, ${iv} candles`} />
         {ready && limit && (
           // the price field is the accessible control; this strip is the pointer's way to the same price

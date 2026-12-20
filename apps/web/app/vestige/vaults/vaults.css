@@ -1,0 +1,64 @@
+/* /vestige/vaults: every Vestige vault, read from the chain. Flat panels like /burn, vv- prefixed. */
+.vv { max-width: none; }
+.vv-head { gap: 6px; }
+.vv-kicker { color: var(--sky); font-weight: 600; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+.vv-head .pv-sub { max-width: 80ch; }
+
+.vv-search { display: flex; gap: 8px; margin: 0 0 10px; }
+.vv-q { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 12px; background: var(--s1); border: 1px solid var(--line2); border-radius: var(--r-md); color: var(--mut); transition: border-color var(--t-fast); }
+.vv-q:focus-within { border-color: var(--focus); }
+.vv-q input { flex: 1; min-width: 0; padding: 11px 0; background: transparent; border: 0; outline: 0; color: var(--tx); font-size: 14px; }
+.vv-q input::placeholder { color: var(--dim); }
+.vv-search .btn { background: var(--brand); color: var(--on-fill); }
+.vv-search .btn:hover { background: var(--brand-h); }
+
+.vv-states { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.vv-states a { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid var(--line2); border-radius: 999px; font-size: 13px; font-weight: 500; color: var(--tx2); transition: background-color var(--t-fast), border-color var(--t-fast); }
+.vv-states a:hover { background: var(--s2); }
+.vv-states a.on { background: var(--sel-bg); border-color: var(--sel-line); color: var(--tx); }
+.vv-n { font-variant-numeric: tabular-nums; color: var(--mut); font-size: 12px; }
+
+.vv-list h2 { font-size: 16px; font-weight: 600; }
+.vv-for { color: var(--mut); font-weight: 400; }
+.vv-clear { font-size: 13px; color: var(--link); }
+.vv-clear:hover { text-decoration: underline; }
+
+.vv-table { display: grid; }
+.vv-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, .9fr); gap: 12px; padding: 11px 4px; border-top: 1px solid var(--line); font-size: 14px; align-items: center; }
+.vv-th { border-top: 0; color: var(--mut); font-size: 12px; }
+.vv-row .r { text-align: right; }
+.vv-row small { display: block; font-size: 12px; color: var(--mut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vv-tok a { font-weight: 600; color: var(--tx); }
+.vv-tok a:hover { color: var(--link); }
+.vv-own a, .vv-row .r a { font-family: var(--font-mono); font-size: 13px; color: var(--link); }
+.vv-own a:hover, .vv-row .r a:hover { text-decoration: underline; }
+.vv-none { color: var(--dim); font-size: 13px; }
+
+.vv-st { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; }
+.vv-st::before { content: ""; width: 6px; height: 6px; border-radius: 50%; flex: none; background: currentColor; }
+.vv-locked { color: var(--sky); }
+.vv-claim { color: var(--warn); }
+.vv-burned { color: var(--burn); }
+.vv-empty { color: var(--dim); }
+
+.vv-pages { display: flex; justify-content: space-between; align-items: center; padding: 14px 4px 2px; border-top: 1px solid var(--line); font-size: 14px; }
+.vv-pages a { color: var(--link); font-weight: 500; }
+.vv-pages a:hover { text-decoration: underline; }
+
+.vv-notes { margin-top: 20px; max-width: 80ch; }
+.vv-notes h2 { font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+.vv-notes ul { display: grid; gap: 6px; padding-left: 18px; }
+.vv-notes b { color: var(--tx2); font-weight: 600; }
+
+.vv-mob { display: none; }
+.vv-owner { margin-bottom: 14px; display: grid; gap: 4px; }
+.vv-addr { font-family: var(--font-mono); font-size: 13px; color: var(--tx); word-break: break-all; }
+.vv-owner a { color: var(--link); }
+.vv-owner a:hover { text-decoration: underline; }
+
+@media (max-width: 760px) {
+  .vv-mob { display: block; margin-top: 2px; font-family: var(--font-mono); font-size: 12px; color: var(--link); }
+  .vv-row { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, .9fr); gap: 8px; font-size: 13px; }
+  .vv-row > :nth-child(5) { display: none; }
+  .vv-search { flex-direction: column; }
+}

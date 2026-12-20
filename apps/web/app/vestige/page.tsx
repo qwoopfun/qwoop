@@ -60,6 +60,10 @@ export default function VestigePage() {
         Saved Vestige links work too: change <code>vestige.fi</code> to <code>qwoop.fun</code>. For example, <code>vestige.fi/asset/31566704</code> becomes <Link href="/asset/31566704">qwoop.fun/asset/31566704</Link>.
       </p>
 
+      <p className="vj-tip">
+        Have tokens in a Vestige vault? The vaults are applications on Algorand and stay after Vestige closes: <Link href="/vestige/vaults">see every vault, what is left in it and when it releases</Link>.
+      </p>
+
       <div id="import" className="vg-anchor">
         <VestigeImport />
       </div>

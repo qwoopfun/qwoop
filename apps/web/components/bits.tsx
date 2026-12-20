@@ -140,6 +140,7 @@ function SiteFoot() {
       <nav aria-label="About Qwoop">
         <Link href="/about">About</Link>
         <Link href="/docs">Docs</Link>
+        <Link href="/whitepaper">Whitepaper</Link>
         <Link href="/roadmap">Roadmap</Link>
         <Link href="/memes">Memes</Link>
         <Link href="/compete">Competition</Link>

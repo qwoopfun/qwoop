@@ -1091,6 +1091,11 @@ span.pera-flag { cursor: help; }
 
 /* calls on the chart */
 .chart-plot { position: relative; }
+.chart-grab-hint { position: absolute; left: 10px; top: 8px; z-index: 2; padding: 3px 8px; border-radius: var(--r-sm); background: var(--s2); border: 1px solid var(--line2); color: var(--mut); font-size: 12px; pointer-events: none; opacity: 0; transition: opacity var(--t-base); }
+.chart-plot.loose:hover .chart-grab-hint { opacity: 1; }
+.chart-plot.grabbed { box-shadow: inset 0 0 0 1px var(--sel-line); border-radius: var(--r-sm); }
+.chart-plot.grabbed .chart-grab-hint { opacity: 1; color: var(--tx2); }
+@media (hover: none) { .chart-grab-hint { display: none; } }
 .chart-nav { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: 4px; opacity: 0; transition: opacity var(--t-base); }
 .chart-plot:hover .chart-nav, .chart-nav:focus-within { opacity: 1; }
 .chart-nav button { width: 30px; height: 30px; display: grid; place-items: center; border-radius: var(--r-sm); color: var(--tx); background: var(--s2); border: 1px solid var(--line2); box-shadow: var(--shadow-float); cursor: pointer; }
