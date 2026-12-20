@@ -14,9 +14,9 @@
   "dependencies": {
     "@algorandfoundation/algokit-utils": "9.2.3",
     "@algorandfoundation/falcon-wasm": "1.0.1",
-    "@fastify/cookie": "11.1.5",
+    "@fastify/cookie": "11.1.6",
     "@fastify/cors": "11.4.3",
-    "@fastify/helmet": "13.2.0",
+    "@fastify/helmet": "13.2.1",
     "@fastify/rate-limit": "11.3.0",
     "@fastify/websocket": "11.3.8",
     "@qwoop/contracts": "0.1.0",
@@ -30,7 +30,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/node": "22.20.7",
+    "@types/node": "22.20.8",
     "@types/ws": "8.18.2",
     "typescript": "5.9.3",
     "vitest": "5.1.2",
