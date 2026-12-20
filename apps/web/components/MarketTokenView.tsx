@@ -407,10 +407,14 @@ function TradesSection({ t, label, trades, now }: { t: MarketToken; label: strin
   )
 }
 
-/** Buy and sell on the token's Tinyman v2 pool: one signature, the Qwoop fee shown before it. */
-const HOLDER_LABEL = { pool: 'Tinyman pool', creator: 'Creator', reserve: 'Reserve' } as const
+/** A locked amount: below 0.01 of a token it reads "<0.01", never "0". */
+const lockedText = (whole: number) => (whole >= 0.01 ? fmtCompact(whole) : '<0.01')
+
+/** $QWOOP's asset ID: its BurnVault row links to the /burn page. */
+const QWOOP_ASSET = '3802719869'
+const HOLDER_LABEL = { pool: 'Tinyman pool', creator: 'Creator', reserve: 'Reserve', burn: 'Burned (BurnVault)', contract: 'Qwoop contract', locker: 'Locker (sent, not locked)', orders: 'Open limit orders' } as const
 /** A known wallet gets a drawn mark, not an empty square (Neon, 18 Dec). */
-const HOLDER_ICON = { pool: 'pool', creator: 'user', reserve: 'lock' } as const satisfies Record<keyof typeof HOLDER_LABEL, IconName>
+const HOLDER_ICON = { pool: 'pool', creator: 'user', reserve: 'lock', burn: 'burn', contract: 'code', locker: 'immutable', orders: 'market' } as const satisfies Record<keyof typeof HOLDER_LABEL, IconName>
 
 /** The biggest wallets, read from the chain on demand (the API keeps them 10 minutes). */
 function HoldersSection({ asset, label, price }: { asset: string; label: string; price: number | null }) {
@@ -437,8 +441,9 @@ function HoldersSection({ asset, label, price }: { asset: string; label: string;
       ) : (
         <>
           <p className="fine">
-            <span title="The 10 biggest wallets other than the pool and the reserve">Top 10 wallets</span> hold <b className={h.top10Bps >= 5_000 ? 'dn' : undefined}>{pct(h.top10Bps)}</b> of the supply{h.outsideReserve ? ' outside the reserve' : ''}
+            <span title="The 10 biggest wallets, with their tokens in the Qwoop Locker, in open limit orders and not yet claimed from a Qwoop launch counted; the pool, the reserve, burned tokens and Qwoop contracts left out">Top 10 wallets</span> hold <b className={h.top10Bps >= 5_000 ? 'dn' : undefined}>{pct(h.top10Bps)}</b> of the supply{h.outsideReserve ? ' outside the reserve' : ''}
             {h.top10Bps >= 5_000 ? ': a few wallets can move the price a lot.' : '.'}
+            {h.stale ? ' Some locked or unclaimed tokens could not be matched to their owners yet, so what the Qwoop Locker and launch contract hold is added to the top 10.' : ''}
           </p>
           <div className="ctable-wrap" tabIndex={0} role="region" aria-label="Top holders">
             <table className="ctable plain">
@@ -465,7 +470,15 @@ function HoldersSection({ asset, label, price }: { asset: string; label: string;
                   <tr key={x.address}>
                     <td className="num mut">{i + 1}</td>
                     <td>
-                      {x.label ? (
+                      {x.label === 'burn' && asset === QWOOP_ASSET ? (
+                        // $QWOOP's BurnVault opens the burn page: every buyback that sent $QWOOP there, with its transaction
+                        <Link prefetch={false} className="linkish who-link" href="/burn" title={`${x.address}: see every $QWOOP burn`}>
+                          <span className="wdot wdot-known" aria-hidden>
+                            <Icon name="burn" size={13} />
+                          </span>
+                          {HOLDER_LABEL.burn}
+                        </Link>
+                      ) : x.label && Object.hasOwn(HOLDER_LABEL, x.label) ? (
                         <a className="linkish who-link" href={explorer(NETWORK, 'account', x.address)} target="_blank" rel="noopener noreferrer" title={x.address}>
                           <span className="wdot wdot-known" aria-hidden>
                             <Icon name={HOLDER_ICON[x.label]} size={13} />
@@ -479,7 +492,19 @@ function HoldersSection({ asset, label, price }: { asset: string; label: string;
                         </Link>
                       )}
                     </td>
-                    <td className="r num">{h.decimals !== null ? fmtCompact(wholeTokens(x.amount, h.decimals)) : x.amount}</td>
+                    <td className="r num">
+                      {h.decimals !== null ? fmtCompact(wholeTokens(x.amount, h.decimals)) : x.amount}
+                      {x.locked !== undefined && x.locked !== '0' && (
+                        <span className="holder-locked" title="Tokens this wallet put in the Qwoop Locker, including locks past their date not withdrawn yet: still its own, counted in its holding">
+                          <Icon name="lock" size={11} /> incl. {h.decimals !== null ? lockedText(wholeTokens(x.locked, h.decimals)) : x.locked} locked
+                        </span>
+                      )}
+                      {x.inApp !== undefined && x.inApp !== '0' && (
+                        <span className="holder-locked" title="Tokens the launch contract keeps for this wallet (bought on the curve and not claimed yet, or the creator's launch lock): still its own, counted in its holding">
+                          incl. {h.decimals !== null ? lockedText(wholeTokens(x.inApp, h.decimals)) : x.inApp} unclaimed
+                        </span>
+                      )}
+                    </td>
                     <td className="r num">{x.bps === null ? <span className="mut" title="The reserve holds the supply not issued yet">not circulating</span> : pct(x.bps)}</td>
                     {price !== null && h.decimals !== null && (
                       <td className="r num">
@@ -517,6 +542,7 @@ function TradeModes({ t, buyHeld, onDone, limit }: { t: MarketToken; buyHeld: st
   )
 }
 
+/** Buy and sell on the token's Tinyman v2 pool: one signature, the Qwoop fee shown before it. */
 function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: string | null; onDone: () => void }) {
   const { activeAddress, algodClient } = useWallet()
   const falcon = useIsFalcon()

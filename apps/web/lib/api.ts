@@ -137,6 +137,8 @@ export interface HolderRow {
   inApp: Micro
   wallet: Micro
   locked: Micro
+  /** Tokens of this holder in the Qwoop Locker, included in `total`. */
+  inLocker?: Micro
   total: Micro
   bps: number
 }
@@ -360,12 +362,15 @@ export interface MarketHolders {
   decimals: number | null
   /** The list saw every holder (a token with at most a hundred). */
   complete: boolean
-  /** The ten biggest wallets other than the pool and the reserve, in basis points of the supply. */
+  /** The ten biggest wallets (their Locker and unclaimed tokens counted; never the pool, the reserve, burns or Qwoop contracts), in basis points of the supply outside the reserve. */
   top10Bps: number
+  /** The locks could not be read as of the chain list's round: what the Locker and the launch contract hold is added to top10Bps for now. */
+  stale?: boolean
   /** the shares are of the supply outside the reserve (the reserve holds some of it) */
   outsideReserve: boolean
   /** bps: share of the supply outside the reserve (null on the reserve's own row) */
-  holders: { address: string; amount: string; bps: number | null; label: 'pool' | 'creator' | 'reserve' | null }[]
+  /** `locked`: the part of `amount` in the Qwoop Locker; `inApp`: the part its launch's factory keeps unclaimed (both still the owner's). */
+  holders: { address: string; amount: string; locked?: string; inApp?: string; bps: number | null; label: 'pool' | 'creator' | 'reserve' | 'burn' | 'contract' | 'locker' | 'orders' | null }[]
 }
 
 export interface MarketTrade {

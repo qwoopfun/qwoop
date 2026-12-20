@@ -140,7 +140,7 @@ export function detailView(d: LaunchDetail, trades: TradeRow[], holders: HolderR
     volumes: candles.length > 0 ? vol : base.volumes,
     creatorEarned: micro(l.creatorFees),
     prints: candlePrints(candles),
-    topHolders: wallets.map((h) => ({ address: h.address, bps: h.bps, tokens: micro(h.total), tag: TAG(h) })),
+    topHolders: wallets.map((h) => ({ address: h.address, bps: h.bps, tokens: micro(h.total), tag: TAG(h), lockedTokens: micro(h.inLocker ?? '0') })),
     recentTrades: trades.map((t) => ({ id: `${t.txid}:${t.eventIndex ?? 0}`, time: t.time, trader: t.trader ?? '', side: t.side, algo: micro(t.algo), tokens: micro(t.tokens), price: Number(t.price) })),
     safety: { score: d.safety.score, level: d.safety.level, signals: d.safety.signals, bundleWallets: 0 },
     links: d.links ?? null,

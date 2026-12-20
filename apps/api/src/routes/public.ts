@@ -1,3 +1,4 @@
+import algosdk from 'algosdk'
 import * as C from '@qwoop/curve'
 import { type CandleSpan, currentFactory } from '@qwoop/db'
 import { TINYMAN_DEFAULT_FEE_BPS, tinymanSwapOut } from '@qwoop/market'
@@ -190,7 +191,7 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
     cache(reply, 2)
     const [launches, round] = await Promise.all([listLaunches(db, { ...q, socials: q.socials === '1' }), indexedRound()])
     // the creator's website and socials, for the icons on each row (7 Dec, a community request)
-    const [safety, links] = await Promise.all([safetyForLaunches(db, launches), listTokenLinks(db, launches.map((l) => l.assetId))])
+    const [safety, links] = await Promise.all([safetyForLaunches(db, launches, app.deps.config.lockerAppId), listTokenLinks(db, launches.map((l) => l.assetId))])
     const score = (r: { score: number; level: string } | undefined) => (r === undefined ? null : { score: r.score, level: r.level })
     return { indexedRound: round, launches: launches.map((l) => ({ ...l, safety: score(safety.get(launchKey(l.factoryAppId, l.launchId))), links: links.get(l.assetId.toString()) ?? null })) }
   })
@@ -237,7 +238,7 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
       db.selectFrom('window_settlements').selectAll().where('factory_app_id', '=', k.factory).where('launch_id', '=', k.launchId).executeTakeFirst(),
       db.selectFrom('graduations').selectAll().where('factory_app_id', '=', k.factory).where('launch_id', '=', k.launchId).executeTakeFirst(),
       // the score reads only the ten biggest wallets and the creator (no funding graph yet): not every holder
-      safetyForLaunches(db, [launch]),
+      safetyForLaunches(db, [launch], app.deps.config.lockerAppId),
       indexedRound(),
       // the creator's website, X, Telegram and Discord (routes/links.ts): the page needs no extra request
       readTokenLinks(db, launch.assetId),
@@ -318,25 +319,44 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
     }
   })
 
+  const lockerAppId = app.deps.config.lockerAppId
+  /** The Qwoop Locker's account ('' when there is none): it holds the tokens of every open lock. */
+  const lockerAddress = lockerAppId === undefined ? '' : algosdk.getApplicationAddress(lockerAppId).toString()
+
   app.get('/launches/:launchId/holders', async (req, reply) => {
     const k = launchRef(req)
     const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(20) }).parse(req.query)
-    const launch = await db.selectFrom('launches').select(['creator']).where('factory_app_id', '=', k.factory).where('launch_id', '=', k.launchId).executeTakeFirst()
+    const launch = await db.selectFrom('launches').select(['creator', 'asset_id']).where('factory_app_id', '=', k.factory).where('launch_id', '=', k.launchId).executeTakeFirst()
     if (launch === undefined) return notFound(reply)
-    const rows = await db
-      .selectFrom('holders')
-      .select(['address', 'balance', 'balance_asa', 'locked', 'kind'])
-      .where('factory_app_id', '=', k.factory).where('launch_id', '=', k.launchId)
-      .where(sql<boolean>`balance + balance_asa + locked > 0`)
-      .orderBy(sql`balance + balance_asa + locked`, 'desc')
-      .limit(q.limit)
-      .execute()
+    // a wallet's tokens in the Qwoop Locker (locks not withdrawn yet) are still its own: they count in its
+    // total and are shown apart, so locking does not hide a holding (Jeremy on TG, 20 Dec)
+    // The Locker's own account holds those same tokens: its row keeps only what it holds beyond the open
+    // locks (tokens sent to it without a lock), so nothing is counted twice
+    const rows = await sql<{ address: string; balance: string; balance_asa: string; locked: string; kind: 'wallet' | 'pool' | 'burn' | 'app'; in_locker: string }>`
+      with lk as (
+        select owner as address, sum(amount) as in_locker from qwoop.locks
+        where ${lockerAppId === undefined ? sql`false` : sql`locker_app_id = ${lockerAppId}`} and asset_id = ${launch.asset_id} and withdrawn_at is null and amount > 0 and owner <> ${lockerAddress}
+        group by owner
+      ), h as (
+        select address, balance,
+          case when address = ${lockerAddress} then greatest(balance_asa - (select coalesce(sum(in_locker), 0) from lk), 0)::bigint else balance_asa end as balance_asa,
+          locked, kind
+        from qwoop.holders
+        where factory_app_id = ${k.factory} and launch_id = ${k.launchId}
+      )
+      select coalesce(h.address, lk.address) as address, coalesce(h.balance, 0)::text as balance, coalesce(h.balance_asa, 0)::text as balance_asa,
+        coalesce(h.locked, 0)::text as locked, case when coalesce(h.address, lk.address) = ${lockerAddress} then 'app' else coalesce(h.kind, 'wallet') end as kind, coalesce(lk.in_locker, 0)::text as in_locker
+      from h full join lk on lk.address = h.address
+      where coalesce(h.balance, 0) + coalesce(h.balance_asa, 0) + coalesce(h.locked, 0) + coalesce(lk.in_locker, 0) > 0
+      order by coalesce(h.balance, 0) + coalesce(h.balance_asa, 0) + coalesce(h.locked, 0) + coalesce(lk.in_locker, 0) desc, 1
+      limit ${q.limit}`.execute(db)
     cache(reply, 5)
     return {
       supply: P.supply,
-      holders: rows.map((h) => {
-        const total = h.balance + h.balance_asa + h.locked
-        return { address: h.address, kind: h.kind, isCreator: h.address === launch.creator, inApp: h.balance, wallet: h.balance_asa, locked: h.locked, total, bps: Number((total * 10_000n) / P.supply) }
+      holders: rows.rows.map((h) => {
+        const inLocker = BigInt(h.in_locker)
+        const total = BigInt(h.balance) + BigInt(h.balance_asa) + BigInt(h.locked) + inLocker
+        return { address: h.address, kind: h.kind, isCreator: h.address === launch.creator, inApp: BigInt(h.balance), wallet: BigInt(h.balance_asa), locked: BigInt(h.locked), inLocker, total, bps: Number((total * 10_000n) / P.supply) }
       }),
     }
   })

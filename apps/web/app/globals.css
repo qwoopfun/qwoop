@@ -1758,6 +1758,8 @@ a.fund-attr:hover .fund-ss { color: var(--on-fill); }
 /* wallet names in the trading tables read as text; the blue is for the hover */
 .ctable .who-link.linkish { color: var(--tx); font-weight: 500; }
 .ctable .who-link.linkish:hover { color: var(--link); text-decoration: none; }
+/* the part of a holding locked in the Qwoop Locker, under the amount (Jeremy on TG, 20 Dec: a lock never hides a holder) */
+.holder-locked { display: flex; justify-content: flex-end; align-items: center; gap: 4px; font-size: 12px; color: var(--tx2); white-space: nowrap; }
 
 /* the phone's Buy / Sell dock on the trading pages (Lucian + Neon, 18 Dec): fixed at the bottom over the page,
    gone while the trade panel itself is on screen; the page keeps room under its last line so nothing hides behind it */

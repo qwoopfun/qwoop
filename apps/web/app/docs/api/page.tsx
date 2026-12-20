@@ -42,7 +42,7 @@ const GROUPS: { id: string; title: string; intro: string; base?: string; routes:
         params: 'span = 1m | 5m | 15m | 1h | 4h | 1d (5m); from, to (unix seconds); limit 1 to 1,500 (500); factory',
         returns: '{ span, candles: [{ t, o, h, l, c, v, buys, sells }] }',
       },
-      { path: '/launches/:launchId/holders', what: 'The biggest holders.', params: 'limit 1 to 100 (20); factory', returns: '{ supply, holders: [...] }' },
+      { path: '/launches/:launchId/holders', what: 'The biggest holders. locked is the launch lock until graduation; inLocker is what the holder put in the Qwoop Locker (locks not withdrawn yet, past their date or not), counted in total.', params: 'limit 1 to 100 (20); factory', returns: '{ supply, holders: [{ address, kind, wallet, locked, inLocker, total, bps, … }] }' },
       { path: '/launches/:launchId/theses', what: 'The notes buyers left with their trade.', params: 'minAlgo in microAlgo (10 ALGO); limit 1 to 100 (50); factory', returns: '{ theses: [{ txid, author, kind, body, algo, tokens, round, time }] }' },
       {
         path: '/quote',
@@ -74,7 +74,11 @@ const GROUPS: { id: string; title: string; intro: string; base?: string; routes:
         returns: '{ trades: [{ txid, eventIndex, round, offset, time, trader, side, algo, tokens, price, via }] }',
       },
       { path: '/market/tokens/:assetId/candles', what: 'Price candles.', params: 'span, from, to, limit, as for a launch', returns: '{ span, candles: [{ t, o, h, l, c, v, buys, sells }] }' },
-      { path: '/market/tokens/:assetId/holders', what: 'The biggest holders, read from the chain (30 requests a minute).', returns: '{ decimals, complete, top10Bps, outsideReserve, holders: [{ address, amount, bps, label }] }' },
+      {
+        path: '/market/tokens/:assetId/holders',
+        what: 'The biggest holders, read from the chain (30 requests a minute). Tokens in the Qwoop Locker count for the wallet that locked them (locked), and a Qwoop launch\'s tokens not claimed yet count for their buyer (inApp: curve tokens and the creator\'s launch lock). Note: on /launches/:launchId/holders, locked is the launch lock and inLocker the Qwoop Locker. label is pool, reserve, burn, contract, locker (Locker tokens outside any lock), orders (open limit orders) or creator; top10Bps counts wallets, open orders and the creator. stale is true when the locks could not be read as of the chain list\'s round: what the Locker and the launch contract hold is then added to top10Bps (a share never lower than the truth); the answer is kept 5 seconds while Qwoop\'s indexer catches up, otherwise as long as the list.',
+        returns: '{ decimals, complete, stale, top10Bps, outsideReserve, holders: [{ address, amount, locked, inApp, bps, label }] }',
+      },
       {
         path: '/supply/:assetId',
         what: 'Total, burned, locked, reserve and circulating supply of a token on the Terminal or launched on Qwoop, with how each number is counted (60 requests a minute).',

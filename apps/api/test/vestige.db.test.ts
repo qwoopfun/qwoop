@@ -1,8 +1,10 @@
 import { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import { type MarketTrade, type QwoopDb, createDb, createPool, loadMigrations, migrateUp, recordMarketTrade } from '@qwoop/db'
 import type { FastifyInstance } from 'fastify'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import algosdk from 'algosdk'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { type ApiConfig, buildApp } from '../src/app.js'
+import { holdersTiming } from '../src/routes/market.js'
 import { VESTIGE_HEAVY_RATE_PER_MINUTE, VESTIGE_RATE_PER_MINUTE } from '../src/routes/vestige.js'
 import { SESSION_COOKIE, createSession } from '../src/session.js'
 import { ASSET_NULLABLE, CANDLE_NULLABLE, DETAIL_NULLABLE, NETWORK_NULLABLE, PRICE_NULLABLE, schemaProblems } from './vestige-schema.js'
@@ -511,6 +513,342 @@ describe('the same answer for everyone', () => {
       // the cheap routes still answer
       expect((await get(`${V}/assets/price?asset_ids=${OCAT}`, {}, other, '10.201.0.1')).status).toBe(200)
     } finally {
+      await other.close()
+    }
+  })
+})
+
+describe('holders with their locks (a lock never hides a holding)', () => {
+  const locker = algosdk.getApplicationAddress(LOCKER).toString()
+  // KOI on chain: H locked 100M (+7M past its date, not withdrawn), L locked all it has (20M, no
+  // holders row at all), and someone sent 13M to the Locker without a lock: the Locker holds 140M
+  beforeAll(async () => {
+    // short waits: the timing is the same logic, only quicker
+    Object.assign(holdersTiming, { catchUpMs: 300, catchUpTries: 8, staleMs: 400 })
+    // Qwoop's indexer is at round 100 (the locks were made at round 3)
+    await db.insertInto('indexer_state').values({ name: 'main', last_round: 100n }).onConflict((oc) => oc.column('name').doUpdateSet({ last_round: 100n })).execute()
+    await db.insertInto('holders').values({ factory_app_id: F, launch_id: 3n, address: locker, balance_asa: 140_000_000_000_000n, first_round: 1n, last_round: 2n, kind: 'app' }).execute()
+    // U bought 25M on the curve and has not claimed them: the factory keeps them for U
+    await db.insertInto('holders').values({ factory_app_id: F, launch_id: 3n, address: A('U'), balance: 25_000_000_000_000n, first_round: 1n, last_round: 2n, kind: 'wallet' }).execute()
+    await db
+      .insertInto('locks')
+      .values({ locker_app_id: LOCKER, lock_id: 6n, owner: A('L'), asset_id: KOI, amount: '20000000000000', unlock_at: ago(-24), created_at: ago(10), lock_txid: 'LK6', lock_round: 3n, withdrawn_at: null })
+      .execute()
+  })
+  afterAll(async () => {
+    Object.assign(holdersTiming, { catchUpMs: 1_000, catchUpTries: 4, staleMs: 5_000 })
+    await db.deleteFrom('holders').where('address', 'in', [locker, A('U')]).execute()
+    await db.deleteFrom('locks').where('lock_id', '=', 6n).where('locker_app_id', '=', LOCKER).execute()
+  })
+
+  it('counts the open locks in the launch holders, and the Locker keeps only what is outside any lock', async () => {
+    const r = await get(`/v1/launches/3/holders?factory=${F}`)
+    expect(r.status).toBe(200)
+    const rows = (r.body.holders as Json[]).map((x) => [x.address, x.kind, x.wallet, x.inLocker, x.total])
+    expect(rows).toEqual([
+      // 10M in the wallet, 100M locked and 7M past its date but still in the Locker; the withdrawn 9M is back in the 10M
+      [A('H'), 'wallet', '10000000000000', '107000000000000', '117000000000000'],
+      [A('V'), 'burn', '50000000000000', '0', '50000000000000'],
+      [A('U'), 'wallet', '0', '0', '25000000000000'],
+      // everything L holds is locked: it has no holders row and still shows
+      [A('L'), 'wallet', '0', '20000000000000', '20000000000000'],
+      // 140M in the Locker's account, 127M of them in open locks: no token is counted twice
+      [locker, 'app', '13000000000000', '0', '13000000000000'],
+    ])
+    expect((r.body.holders as Json[])[0]!.bps).toBe(1170)
+  })
+
+  it('scores the top 10 with the locked tokens counted, never the Locker or the BurnVault', async () => {
+    const r = await get(`/v1/launches/3?factory=${F}`)
+    expect(r.status).toBe(200)
+    const top10 = (r.body.safety.signals as Json[]).find((x) => x.code === 'top10')
+    // H 117M + U 25M unclaimed + L 20M of the 1B supply
+    expect(top10?.value).toBe(1620)
+    // the feed scores the same way
+    const feed = (await get('/v1/launches?limit=50')).body.launches as Json[]
+    expect(feed.find((l) => l.launchId === '3')?.safety).toEqual({ score: r.body.safety.score, level: r.body.safety.level })
+  })
+
+  it('gives the Locker\'s tokens back to their owners in the Terminal, keeps open orders in the top 10, and names the rest', async () => {
+    const factory = algosdk.getApplicationAddress(F).toString()
+    const orders = algosdk.getApplicationAddress(77n).toString()
+    const algorand = AlgorandClient.defaultLocalNet()
+    const balances = [
+      { address: locker, amount: 140_000_000_000_000n },
+      { address: A('V'), amount: 50_000_000_000_000n }, // the BurnVault
+      { address: factory, amount: 31_000_000_000_000n }, // the factory: U's 25M unclaimed and 6M of its own
+      { address: A('P'), amount: 25_000_000_000_000n }, // the pool
+      { address: A('H'), amount: 10_000_000_000_000n },
+      { address: orders, amount: 8_000_000_000_000n }, // open sell orders: can be sold
+      { address: A('Z'), amount: 5_000_000_000_000n },
+    ]
+    const page = (min: bigint) => ({
+      limit: () => ({ do: async () => ({ balances: balances.filter((b) => b.amount > min).map((b) => ({ ...b, deleted: false })), nextToken: undefined, currentRound: 100n }) }),
+    })
+    vi.spyOn(algorand.client.indexer, 'lookupAssetBalances').mockImplementation(() => ({ currencyGreaterThan: (min: number | bigint) => page(BigInt(min)) }) as never)
+    const other = await buildApp({ db, algorand, config: { ...CONFIG, ordersAppId: 77n } })
+    try {
+      const r = await get(`/v1/market/tokens/${KOI}/holders`, {}, other)
+      expect(r.status).toBe(200)
+      expect((r.body.holders as Json[]).map((x) => [x.address, x.amount, x.locked, x.inApp, x.label])).toEqual([
+        [A('H'), '117000000000000', '107000000000000', '0', null],
+        [A('V'), '50000000000000', '0', '0', 'burn'],
+        [A('P'), '25000000000000', '0', '0', 'pool'],
+        // not in the indexer's list at all: its tokens wait unclaimed in the factory
+        [A('U'), '25000000000000', '0', '25000000000000', null],
+        // not in the indexer's list either: everything it holds is locked
+        [A('L'), '20000000000000', '20000000000000', '0', null],
+        [locker, '13000000000000', '0', '0', 'locker'],
+        [orders, '8000000000000', '0', '0', 'orders'],
+        [factory, '6000000000000', '0', '0', 'contract'],
+        [A('Z'), '5000000000000', '0', '0', null],
+      ])
+      // the top 10: H, U, L, the open orders and Z = 175M of the 1B supply
+      expect(r.body.top10Bps).toBe(1750)
+      expect(r.headers['cache-control']).toContain('s-maxage=60')
+      expect(r.body.complete).toBe(true)
+      // a lock withdrawn after the read does not change the answer kept with it (one snapshot)
+      await db.updateTable('locks').set({ withdrawn_at: new Date() }).where('lock_id', '=', 6n).where('locker_app_id', '=', LOCKER).execute()
+      expect((await get(`/v1/market/tokens/${KOI}/holders`, {}, other)).body.top10Bps).toBe(1750)
+      await db.updateTable('locks').set({ withdrawn_at: null }).where('lock_id', '=', 6n).where('locker_app_id', '=', LOCKER).execute()
+    } finally {
+      await other.close()
+    }
+  })
+
+  /** A chain list of `balances` read at `round`. */
+  const chainAt = (balances: { address: string; amount: bigint }[], round: bigint) => {
+    const algorand = AlgorandClient.defaultLocalNet()
+    vi.spyOn(algorand.client.indexer, 'lookupAssetBalances').mockImplementation(
+      () => ({ currencyGreaterThan: () => ({ limit: () => ({ do: async () => ({ balances: balances.map((b) => ({ ...b, deleted: false })), currentRound: round }) }) }) }) as never,
+    )
+    return algorand
+  }
+  const factory = algosdk.getApplicationAddress(F).toString()
+  const onChain = [
+    { address: locker, amount: 140_000_000_000_000n },
+    { address: A('V'), amount: 50_000_000_000_000n },
+    { address: factory, amount: 31_000_000_000_000n },
+    { address: A('H'), amount: 10_000_000_000_000n },
+  ]
+
+  it('waits for Qwoop\'s indexer to reach the round the chain list was read at, then gives the locks back', async () => {
+    const other = await buildApp({ db, algorand: chainAt(onChain, 101n), config: CONFIG })
+    // the indexer reaches round 101 a moment after the request
+    const later = setTimeout(() => void db.updateTable('indexer_state').set({ last_round: 101n }).where('name', '=', 'main').execute(), 1_500)
+    try {
+      const r = await get(`/v1/market/tokens/${KOI}/holders`, {}, other)
+      expect(r.status).toBe(200)
+      expect(r.body.stale).toBe(false)
+      expect((r.body.holders as Json[]).find((x) => x.address === A('H'))?.locked).toBe('107000000000000')
+      expect(r.headers['cache-control']).toContain('s-maxage=60')
+    } finally {
+      clearTimeout(later)
+      await db.updateTable('indexer_state').set({ last_round: 100n }).where('name', '=', 'main').execute()
+      await other.close()
+    }
+  })
+
+  it('reads the locks as of the chain list\'s round: a lock made later is not given back yet, one withdrawn later still is', async () => {
+    await db.updateTable('indexer_state').set({ last_round: 200n }).where('name', '=', 'main').execute()
+    // L locked at round 150 and H withdrew its 100M lock at round 150; the chain list was read at round 120
+    await db.updateTable('locks').set({ lock_round: 150n }).where('lock_id', '=', 6n).where('locker_app_id', '=', LOCKER).execute()
+    await db.updateTable('locks').set({ withdrawn_at: new Date(), withdraw_round: 150n }).where('lock_id', '=', 1n).where('locker_app_id', '=', LOCKER).execute()
+    const before = [{ address: locker, amount: 120_000_000_000_000n }, { address: factory, amount: 31_000_000_000_000n }, { address: A('H'), amount: 10_000_000_000_000n }, { address: A('L'), amount: 20_000_000_000_000n }]
+    const other = await buildApp({ db, algorand: chainAt(before, 120n), config: CONFIG })
+    try {
+      const r = await get(`/v1/market/tokens/${KOI}/holders`, {}, other)
+      expect(r.body.stale).toBe(false)
+      const rows = Object.fromEntries((r.body.holders as Json[]).map((x) => [x.address, [x.amount, x.locked]]))
+      // H's 100M are still in its lock at round 120; L's 20M are still in its wallet, not locked
+      expect(rows[A('H')]).toEqual(['117000000000000', '107000000000000'])
+      expect(rows[A('L')]).toEqual(['20000000000000', '0'])
+      expect(rows[locker]).toEqual(['13000000000000', '0'])
+    } finally {
+      await db.updateTable('locks').set({ lock_round: 3n }).where('lock_id', '=', 6n).where('locker_app_id', '=', LOCKER).execute()
+      await db.updateTable('locks').set({ withdrawn_at: null, withdraw_round: null }).where('lock_id', '=', 1n).where('locker_app_id', '=', LOCKER).execute()
+      await db.updateTable('indexer_state').set({ last_round: 100n }).where('name', '=', 'main').execute()
+      await other.close()
+    }
+  })
+
+  it('when Qwoop\'s indexer stays behind, adds what the Locker and the factory hold on top (never a better score) and keeps it briefly', async () => {
+    const other = await buildApp({ db, algorand: chainAt(onChain, 12_345n), config: CONFIG })
+    try {
+      const r = await get(`/v1/market/tokens/${KOI}/holders`, {}, other)
+      expect(r.status).toBe(200)
+      expect(r.body.stale).toBe(true)
+      // nothing is given back (a lock read at another round could count twice): the chain list as it is
+      expect((r.body.holders as Json[]).map((x) => [x.address, x.amount, x.locked, x.label])).toEqual([
+        [locker, '140000000000000', '0', 'locker'],
+        [A('V'), '50000000000000', '0', 'burn'],
+        [factory, '31000000000000', '0', 'contract'],
+        [A('H'), '10000000000000', '0', null],
+      ])
+      // H's 10M, plus all the Locker's 140M and the factory's 31M on top, whoever owns them: never below the truth (162M)
+      expect(r.body.top10Bps).toBe(1810)
+      expect(r.headers['cache-control']).toContain('s-maxage=5,')
+    } finally {
+      await other.close()
+    }
+  })
+
+  it('counts nothing twice when the chain list shows fewer tokens in the Locker than its locks (it is behind)', async () => {
+    // the chain list has not seen any lock yet: H still holds 117M in its wallet, the Locker nothing
+    const balances = [{ address: A('H'), amount: 117_000_000_000_000n }, { address: A('Z'), amount: 5_000_000_000_000n }]
+    const other = await buildApp({ db, algorand: chainAt(balances, 100n), config: CONFIG })
+    try {
+      const r = await get(`/v1/market/tokens/${KOI}/holders`, {}, other)
+      expect(r.status).toBe(200)
+      expect(r.body.stale).toBe(true)
+      expect((r.body.holders as Json[]).find((x) => x.address === A('H'))?.amount).toBe('117000000000000')
+      expect(r.body.top10Bps).toBe(1220)
+      expect(r.headers['cache-control']).toContain('s-maxage=60,')
+    } finally {
+      await other.close()
+    }
+  })
+
+  it('reads no round at all for a token no Qwoop contract keeps', async () => {
+    const algorand = chainAt([{ address: A('H'), amount: 1_000n }], 99_999n)
+    const other = await buildApp({ db, algorand, config: CONFIG })
+    try {
+      const r = await get(`/v1/market/tokens/${USDC}/holders`, {}, other)
+      expect(r.status).toBe(200)
+      expect(r.body.stale).toBe(false)
+      expect(r.headers['cache-control']).toContain('s-maxage=60')
+    } finally {
+      await other.close()
+    }
+  })
+
+  it('reads again only the database (never the chain list) once a stale answer is a few seconds old, and gives the locks back when the indexer has caught up', async () => {
+    const algorand = chainAt(onChain, 150n)
+    const calls = vi.mocked(algorand.client.indexer.lookupAssetBalances)
+    const other = await buildApp({ db, algorand, config: CONFIG })
+    try {
+      const first = await get(`/v1/market/tokens/${KOI}/holders`, {}, other)
+      expect(first.body.stale).toBe(true)
+      const read = calls.mock.calls.length
+      await db.updateTable('indexer_state').set({ last_round: 150n }).where('name', '=', 'main').execute()
+      // still stale within the few seconds it is kept
+      expect((await get(`/v1/market/tokens/${KOI}/holders`, {}, other)).body.stale).toBe(true)
+      await new Promise((ok) => setTimeout(ok, holdersTiming.staleMs + 50))
+      const later = await get(`/v1/market/tokens/${KOI}/holders`, {}, other)
+      expect(later.body.stale).toBe(false)
+      expect((later.body.holders as Json[]).find((x) => x.address === A('H'))?.locked).toBe('107000000000000')
+      expect(later.headers['cache-control']).toContain('s-maxage=60')
+      // the chain list was read once
+      expect(calls.mock.calls.length).toBe(read)
+    } finally {
+      await db.updateTable('indexer_state').set({ last_round: 100n }).where('name', '=', 'main').execute()
+      await other.close()
+    }
+  })
+
+  it('gives back what the factory kept at the list\'s round: a claim made after it is added back', async () => {
+    await db.updateTable('indexer_state').set({ last_round: 200n }).where('name', '=', 'main').execute()
+    // U claimed its 25M at round 150: its in-app balance is 0 now, the chain list read at 120 still shows them in the factory
+    await db.updateTable('holders').set({ balance: 0n, balance_asa: 25_000_000_000_000n, last_round: 150n }).where('address', '=', A('U')).where('launch_id', '=', 3n).execute()
+    await db.insertInto('token_claims').values({ txid: 'CLAIMU', event_index: 0, factory_app_id: F, launch_id: 3n, holder: A('U'), amount: 25_000_000_000_000n, round: 150n }).execute()
+    const other = await buildApp({ db, algorand: chainAt(onChain, 120n), config: CONFIG })
+    try {
+      const r = await get(`/v1/market/tokens/${KOI}/holders`, {}, other)
+      expect(r.body.stale).toBe(false)
+      const rows = Object.fromEntries((r.body.holders as Json[]).map((x) => [x.address, [x.amount, x.inApp]]))
+      expect(rows[A('U')]).toEqual(['25000000000000', '25000000000000'])
+      expect(rows[factory]).toEqual(['6000000000000', '0'])
+    } finally {
+      await db.deleteFrom('token_claims').where('txid', '=', 'CLAIMU').execute()
+      await db.updateTable('holders').set({ balance: 25_000_000_000_000n, balance_asa: 0n, last_round: 2n }).where('address', '=', A('U')).where('launch_id', '=', 3n).execute()
+      await db.updateTable('indexer_state').set({ last_round: 100n }).where('name', '=', 'main').execute()
+      await other.close()
+    }
+  })
+
+  it('a pool swap after the list\'s round changes nothing; a Window claim after it is stale for as long as the list (nothing to read again)', async () => {
+    await db.updateTable('indexer_state').set({ last_round: 200n }).where('name', '=', 'main').execute()
+    const at = new Date()
+    await db
+      .insertInto('trades')
+      .values({ txid: 'POOLSWAP', event_index: 0, factory_app_id: F, launch_id: 3n, round: 150n, intra_round_offset: 0, trader: A('Z'), side: 'buy', algo_micro: 1_000_000n, tokens: 1_000n, price_after: '1', phase: 'pool', block_time: at })
+      .execute()
+    const one = await buildApp({ db, algorand: chainAt(onChain, 120n), config: CONFIG })
+    try {
+      const r = await get(`/v1/market/tokens/${KOI}/holders`, {}, one)
+      expect(r.body.stale).toBe(false)
+    } finally {
+      await one.close()
+    }
+    await db
+      .insertInto('window_claims')
+      .values({ txid: 'WCLAIM', event_index: 0, factory_app_id: F, launch_id: 3n, holder: A('Z'), deposit: 1n, tokens: 1n, refund: 0n, locked: false, round: 150n })
+      .execute()
+    const two = await buildApp({ db, algorand: chainAt(onChain, 120n), config: CONFIG })
+    try {
+      const r = await get(`/v1/market/tokens/${KOI}/holders`, {}, two)
+      expect(r.body.stale).toBe(true)
+      // reading the database again cannot help at this round: kept like any list
+      expect(r.headers['cache-control']).toContain('s-maxage=60')
+      expect(r.body.top10Bps).toBe(1810)
+    } finally {
+      await db.deleteFrom('window_claims').where('txid', '=', 'WCLAIM').execute()
+      await db.deleteFrom('trades').where('txid', '=', 'POOLSWAP').execute()
+      await db.updateTable('indexer_state').set({ last_round: 100n }).where('name', '=', 'main').execute()
+      await two.close()
+    }
+  })
+
+  it('a first lock on a token Qwoop did not launch: the Locker on the chain list is enough to wait for the indexer, never a hidden whale', async () => {
+    // nothing in the database knows of a lock on USDC yet; the chain list (round 150) shows 400 in the Locker
+    const other = await buildApp({ db, algorand: chainAt([{ address: locker, amount: 400n }, { address: A('H'), amount: 300n }], 150n), config: CONFIG })
+    try {
+      const r = await get(`/v1/market/tokens/${USDC}/holders`, {}, other)
+      expect(r.status).toBe(200)
+      expect(r.body.stale).toBe(true)
+      expect(r.headers['cache-control']).toContain('s-maxage=5,')
+      // the Locker's 400 counts on top of H's 300: as much as one wallet with 700
+      const one = await buildApp({ db, algorand: chainAt([{ address: A('H'), amount: 700n }], 150n), config: CONFIG })
+      try {
+        expect(r.body.top10Bps).toBe((await get(`/v1/market/tokens/${USDC}/holders`, {}, one)).body.top10Bps)
+      } finally {
+        await one.close()
+      }
+    } finally {
+      await other.close()
+    }
+  })
+
+  it('a chain list that gives no round cannot be matched to the database: stale', async () => {
+    const algorand = AlgorandClient.defaultLocalNet()
+    vi.spyOn(algorand.client.indexer, 'lookupAssetBalances').mockImplementation(
+      () => ({ currencyGreaterThan: () => ({ limit: () => ({ do: async () => ({ balances: onChain.map((b) => ({ ...b, deleted: false })) }) }) }) }) as never,
+    )
+    const other = await buildApp({ db, algorand, config: CONFIG })
+    try {
+      const r = await get(`/v1/market/tokens/${KOI}/holders`, {}, other)
+      expect(r.body.stale).toBe(true)
+      expect(r.body.top10Bps).toBe(1810)
+    } finally {
+      await other.close()
+    }
+  })
+
+  it('answers 503, never a BurnVault counted as a wallet, when the BurnVaults cannot be read yet', async () => {
+    const algorand = AlgorandClient.defaultLocalNet()
+    vi.spyOn(algorand.client.indexer, 'lookupAssetBalances').mockImplementation(
+      () => ({ currencyGreaterThan: () => ({ limit: () => ({ do: async () => ({ balances: [{ address: A('V'), amount: 1n, deleted: false }] }) }) }) }) as never,
+    )
+    const other = await buildApp({ db, algorand, config: CONFIG })
+    const real = other.deps.db.selectFrom.bind(other.deps.db)
+    const spy = vi.spyOn(other.deps.db, 'selectFrom').mockImplementation(((t: string) => {
+      if (t === 'holders') throw new Error('db down')
+      return real(t as never)
+    }) as never)
+    try {
+      expect((await get(`/v1/market/tokens/${KOI}/holders`, {}, other)).status).toBe(503)
+    } finally {
+      spy.mockRestore()
       await other.close()
     }
   })

@@ -180,6 +180,11 @@ export function TokenTabs({ ticker, now, trades, holders, holderCount, price, tr
                         <Name address={h.address} />
                       </Link>
                       {h.tag && <span className="tag">{h.tag}</span>}
+                      {h.lockedTokens !== undefined && h.lockedTokens > 0 && (
+                        <span className="tag" title="Tokens of this wallet in the Qwoop Locker, including locks past their date not withdrawn yet: still its own, counted in its holding">
+                          {h.lockedTokens >= 0.01 ? fmtTokens(h.lockedTokens) : '<0.01'} in Locker
+                        </span>
+                      )}
                     </span>
                   </span>
                   <span className="r tnum">{fmtTokens(h.tokens)}</span>

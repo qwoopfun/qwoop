@@ -350,7 +350,13 @@ describe('the Terminal (routes/market.ts)', () => {
         return [old, await marketHoldersRow(trx, id)]
       })
       expect(b === undefined).toBe(a === undefined)
-      if (a !== undefined) expect(b).toEqual({ pool: a.pool, reserve_algo: a.reserve_algo, total: a.total, reserve: a.reserve, creator: a.creator, decimals: a.decimals, launch_id: a.launch_id })
+      if (a !== undefined) {
+        const { factory_app_id, launch_creator, ...rest } = b!
+        expect(rest).toEqual({ pool: a.pool, reserve_algo: a.reserve_algo, total: a.total, reserve: a.reserve, creator: a.creator, decimals: a.decimals, launch_id: a.launch_id })
+        // the launch's factory and creator, for a Qwoop launch only (the holders route gives its unclaimed tokens back to their owners)
+        expect(factory_app_id === null).toBe(a.launch_id === null)
+        expect(launch_creator === null).toBe(a.launch_id === null)
+      }
     }
   })
 

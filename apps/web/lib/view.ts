@@ -34,6 +34,8 @@ export interface HolderView {
   readonly bps: number
   readonly tokens: number
   readonly tag: 'creator (locked)' | 'creator' | null
+  /** Whole tokens of this holder in the Qwoop Locker, counted in `tokens` (a lock is still a holding). */
+  readonly lockedTokens?: number
 }
 
 export interface SignalView {

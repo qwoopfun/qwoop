@@ -1,6 +1,7 @@
 import * as C from '@qwoop/curve'
 import type { QwoopDb } from '@qwoop/db'
 import { type SafetyReport, launchPrice, safetyReport } from '@qwoop/market'
+import algosdk from 'algosdk'
 import { type RawBuilder, sql } from 'kysely'
 import { type LaunchRef, launchKey } from './launch.js'
 
@@ -359,25 +360,56 @@ export async function getLaunch(db: QwoopDb, k: LaunchRef): Promise<LaunchSummar
 /**
  * The safety report of each launch, for the feed and the token page alike: the top 10 wallets, the
  * creator's share and the creator's launches in 24 hours, read in two queries for the whole list (only
- * the ten largest free balances and the creator's row of each launch). The funding graph is not
- * indexed yet, so no bundle signal can fire. Keyed by launchKey(factory, launch id).
+ * the ten largest holdings and the creator's row of each launch). A wallet's holding counts the tokens
+ * it keeps in the Qwoop Locker (locks not withdrawn yet, `lockerAppId`), so locking cannot hide a
+ * holding from the score (Jeremy on TG, 20 Dec). The funding graph is not indexed yet, so no bundle
+ * signal can fire. Keyed by launchKey(factory, launch id).
  */
-export async function safetyForLaunches(db: QwoopDb, launches: readonly Pick<LaunchSummary, 'factoryAppId' | 'launchId' | 'creator'>[]): Promise<Map<string, SafetyReport>> {
+export async function safetyForLaunches(
+  db: QwoopDb,
+  launches: readonly Pick<LaunchSummary, 'factoryAppId' | 'launchId' | 'creator' | 'assetId'>[],
+  /** The Qwoop Locker; undefined only where there is none (then no lock is counted). Required, so no caller forgets it. */
+  lockerAppId: bigint | undefined,
+): Promise<Map<string, SafetyReport>> {
   const out = new Map<string, SafetyReport>()
   if (launches.length === 0) return out
   const factories = launches.map((l) => l.factoryAppId.toString())
   const ids = launches.map((l) => l.launchId.toString())
-  const creators = [...new Set(launches.map((l) => l.creator))]
+  const assets = launches.map((l) => l.assetId.toString())
+  const creatorOf = launches.map((l) => l.creator)
+  const creators = [...new Set(creatorOf)]
+  const lockerAddress = lockerAppId === undefined ? null : algosdk.getApplicationAddress(lockerAppId).toString()
   const [rows, counts] = await Promise.all([
-    sql<{ factory_app_id: bigint; launch_id: bigint; address: string; free: bigint; locked: bigint; rn: number }>`
-      select factory_app_id, launch_id, address, free, locked, rn::int from (
-        select h.factory_app_id, h.launch_id, h.address, h.balance + h.balance_asa as free, h.locked,
-          row_number() over (partition by h.factory_app_id, h.launch_id order by h.balance + h.balance_asa desc, h.address) as rn
-        from qwoop.holders h
-        join unnest(${factories}::bigint[], ${ids}::bigint[]) as k(factory_app_id, launch_id)
-          on k.factory_app_id = h.factory_app_id and k.launch_id = h.launch_id
-        where h.kind = 'wallet'
-      ) t join qwoop.launches l using (factory_app_id, launch_id) where t.rn <= 10 or t.address = l.creator`.execute(db),
+    // each launch's wallets with their open Locker locks added (a lock is still its owner's holding,
+    // also once its date has passed and until it is withdrawn); the Locker's own account and the
+    // other app accounts are not wallets (kind 'app'/'pool'/'burn' in qwoop.holders) and an app that
+    // locked tokens is not counted as a wallet either
+    sql<{ factory_app_id: string; launch_id: string; address: string; free: string; locked: string; rn: number }>`
+      with k as (
+        select distinct * from unnest(${factories}::bigint[], ${ids}::bigint[], ${assets}::bigint[], ${creatorOf}::text[]) as k(factory_app_id, launch_id, asset_id, creator)
+      ),
+      h as (
+        select h.factory_app_id, h.launch_id, h.address, h.balance + h.balance_asa as free, h.locked
+        from qwoop.holders h join k using (factory_app_id, launch_id)
+        where h.kind = 'wallet' and (h.balance + h.balance_asa > 0 or h.locked > 0)
+          ${lockerAddress === null ? sql`` : sql`and h.address <> ${lockerAddress}`}
+      ),
+      lk as (
+        select k.factory_app_id, k.launch_id, x.owner as address, sum(x.amount) as in_locker
+        from qwoop.locks x join k on k.asset_id = x.asset_id
+        where ${lockerAppId === undefined ? sql`false` : sql`x.locker_app_id = ${lockerAppId} and x.owner <> ${lockerAddress}`}
+          and x.withdrawn_at is null and x.amount > 0
+          and not exists (select 1 from qwoop.holders o where o.factory_app_id = k.factory_app_id and o.launch_id = k.launch_id and o.address = x.owner and o.kind <> 'wallet')
+        group by 1, 2, 3
+      ),
+      t as (
+        select coalesce(h.factory_app_id, lk.factory_app_id) as factory_app_id, coalesce(h.launch_id, lk.launch_id) as launch_id,
+          coalesce(h.address, lk.address) as address, coalesce(h.free, 0)::numeric + coalesce(lk.in_locker, 0)::numeric as free, coalesce(h.locked, 0) as locked
+        from h full join lk on lk.factory_app_id = h.factory_app_id and lk.launch_id = h.launch_id and lk.address = h.address
+      )
+      select t.factory_app_id::text, t.launch_id::text, t.address, t.free::text, t.locked::text, t.rn::int from (
+        select t.*, row_number() over (partition by t.factory_app_id, t.launch_id order by t.free desc, t.address) as rn from t
+      ) t join k using (factory_app_id, launch_id) where t.rn <= 10 or t.address = k.creator`.execute(db),
     sql<{ creator: string; n: number }>`
       select creator, count(*)::int as n from qwoop.launches
       where creator = any(${creators}::text[]) and launched_at >= now() - interval '24 hours' group by creator`.execute(db),
@@ -385,15 +417,16 @@ export async function safetyForLaunches(db: QwoopDb, launches: readonly Pick<Lau
   const perCreator = new Map(counts.rows.map((r) => [r.creator, r.n]))
   const byLaunch = new Map<string, typeof rows.rows>()
   for (const r of rows.rows) {
-    const k = launchKey(r.factory_app_id, r.launch_id)
+    const k = launchKey(BigInt(r.factory_app_id), BigInt(r.launch_id))
     byLaunch.set(k, [...(byLaunch.get(k) ?? []), r])
   }
   for (const l of launches) {
     const balances = new Map<string, bigint>()
     let creatorLocked = 0n
     for (const h of byLaunch.get(launchKey(l.factoryAppId, l.launchId)) ?? []) {
-      if (h.free > 0n) balances.set(h.address, h.free)
-      if (h.address === l.creator) creatorLocked += h.locked
+      const free = BigInt(h.free)
+      if (free > 0n) balances.set(h.address, free)
+      if (h.address === l.creator) creatorLocked += BigInt(h.locked)
     }
     out.set(launchKey(l.factoryAppId, l.launchId), safetyReport({ supply: P.supply, balances, creator: l.creator, creatorLocked, fundedBy: new Map(), creatorLaunches24h: perCreator.get(l.creator) ?? 0 }))
   }

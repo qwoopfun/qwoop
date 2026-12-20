@@ -4,13 +4,44 @@ import { DEFAULT_IPFS_GATEWAYS, MAINNET_MAJORS, fetchGateway, logoLocation } fro
 import type { FastifyPluginAsync, FastifyReply } from 'fastify'
 import { type RawBuilder, sql } from 'kysely'
 import { z } from 'zod'
-import { type Holding, topHolders } from '../holders.js'
+import algosdk from 'algosdk'
+import { type Custodian, type Holding, topHolders, withCustody } from '../holders.js'
 import { makeMemo } from '../cache.js'
 import { UNIX_MAX, uint } from '../schemas.js'
 import { DecodeBusy, makeThumb, pngCopy, readCapped, smallCopy, smallSize, sniffImage } from '../images.js'
 import { alertView, tinymanAlarm } from '../poolwatch.js'
 import { readTokenLinks } from './links.js'
 import { cache } from './public.js'
+/** A token's biggest holders as the chain's indexer gave them, and the round it read them at (0n: not said). */
+interface ChainHolders {
+  holders: Holding[]
+  complete: boolean
+  round: bigint
+}
+/** What Qwoop's contracts kept for their owners at a chain list's round, read from Qwoop's database. */
+interface Custody {
+  /** Open Locker locks by owner. */
+  locks: Map<string, bigint>
+  /** For a Qwoop launch: what its factory kept for each owner (curve tokens not claimed yet, the creator's launch lock). */
+  unclaimed: Map<string, bigint>
+  /**
+   * The database could not be read as of the list's round (Qwoop's indexer was behind it, the list
+   * gave no round, or a launch's in-app holdings moved after it in a way not replayed here): the
+   * Locker's and the factory's rows then stay as they are, and the top 10 counts them on top.
+   */
+  stale: boolean
+  /** Stale only until Qwoop's indexer reaches the round: worth reading the database again in a few seconds. */
+  retry: boolean
+}
+
+/** How long holder reads wait and are kept; a mutable object only so tests can make the waits short. */
+export const holdersTiming = {
+  /** How often, and how many times, the first database read of a round waits for Qwoop's indexer to reach it. */
+  catchUpMs: 1_000,
+  catchUpTries: 4,
+  /** How long a stale custody read is kept before the database is read again (the chain list is kept). */
+  staleMs: 5_000,
+}
 
 /**
  * The Terminal for every Algorand token: every Tinyman v2 ASA/ALGO pool the market indexer reads,
@@ -39,6 +70,10 @@ const HOLDERS_CACHE_MAX = 500
 const HOLDERS_MISSES_PER_HOUR = 120
 /** Holders are listed for pools with this much ALGO, and for every Qwoop launch. */
 const HOLDERS_MIN_ALGO = 100n * 1_000_000n
+/** Holders read from the indexer per token: more than shown, so the owners of locks and the contracts do not push wallets out. */
+const HOLDERS_READ = 40
+/** Holders listed in the Terminal. */
+const HOLDERS_SHOWN = 20
 /** Every Qwoop launch mints the same supply (1B tokens, 6 decimals). */
 const QWOOP_SUPPLY = DEFAULT_PARAMS.supply
 
@@ -261,8 +296,8 @@ export async function marketTokenRow(db: QwoopDb, n: number | null, assetId: big
 /** What the holders route needs of a token's primary pool, asset and launch: no prices, no day, no logo. */
 export const marketHoldersRow = async (db: QwoopDb, assetId: bigint) =>
   (
-    await sql<{ pool: string; reserve_algo: bigint | null; total: string | null; reserve: string | null; creator: string | null; decimals: number | null; launch_id: bigint | null }>`
-      select p.pool, p.reserve_algo, a.total::text as total, a.reserve, a.creator, a.decimals, l.launch_id
+    await sql<{ pool: string; reserve_algo: bigint | null; total: string | null; reserve: string | null; creator: string | null; decimals: number | null; launch_id: bigint | null; factory_app_id: bigint | null; launch_creator: string | null }>`
+      select p.pool, p.reserve_algo, a.total::text as total, a.reserve, a.creator, a.decimals, l.launch_id, l.factory_app_id, l.creator as launch_creator
       from qwoop.market_pools p
       left join qwoop.market_assets a on a.asset_id = p.asset_id
       left join qwoop.launches l on l.asset_id = p.asset_id
@@ -406,30 +441,204 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
   const gateways = app.deps.config.ipfsGateways && app.deps.config.ipfsGateways.length > 0 ? app.deps.config.ipfsGateways : DEFAULT_IPFS_GATEWAYS
   const inflight = new Map<bigint, Promise<Buffer | null>>()
   let usd: { at: number; value: number | null } = { at: 0, value: null }
-  const holdersCache = new Map<bigint, { at: number; body: Promise<{ holders: Holding[]; complete: boolean }> }>()
+  const holdersCache = new Map<bigint, { at: number; body: Promise<ChainHolders> }>()
+  const custodyCache = new Map<bigint, { round: bigint; at: number; body: Promise<Custody>; retry: boolean }>()
 
   const holderMisses: number[] = []
 
+  const appAddress = (id: bigint | undefined) => (id === undefined ? null : algosdk.getApplicationAddress(id).toString())
+  const lockerAddress = appAddress(app.deps.config.lockerAppId)
   /**
-   * The biggest holders of an asset from the indexer, kept HOLDERS_TTL_MS; a failed read is not kept.
-   * Null when the hourly budget of new reads is spent and nothing is kept for this asset.
+   * The limit orders app holds the tokens of open sell orders: those can be sold (an order can be
+   * cancelled at any time), so it stays in the top-10 share like a wallet until open orders are given
+   * back to their owners (Neon, 20 Dec: leaving it out would let a whale hide behind an order).
    */
-  function holdersOf(assetId: bigint, total: bigint): Promise<{ holders: Holding[]; complete: boolean }> | null {
+  const ordersAddress = appAddress(app.deps.config.ordersAppId)
+  /** Qwoop's own app accounts that cannot sell into the pool (factories, buyback, cashback): contracts, not wallets. */
+  const contracts = new Set(
+    [...app.deps.config.factoryAppIds, app.deps.config.buybackAppId, app.deps.config.buybackV2AppId, app.deps.config.rewardsAppId, app.deps.config.rewardsV2AppId]
+      .map(appAddress)
+      .filter((a): a is string => a !== null),
+  )
+  /**
+   * The BurnVaults, as the indexer found them in each factory's state (holders of kind 'burn'), read
+   * every 10 minutes. A failed read keeps the last set; with none yet it throws (the route answers 503
+   * rather than count a BurnVault as a wallet).
+   */
+  let burnVaults: { at: number; set: Set<string> } | null = null
+  let burnRead: Promise<Set<string>> | null = null
+  /** After a failed read the next one waits this long (the last set, if any, is used meanwhile). */
+  let burnRetryAt = 0
+  const burnAddresses = async (): Promise<Set<string>> => {
+    if (burnVaults !== null && (Date.now() - burnVaults.at < HOLDERS_TTL_MS || Date.now() < burnRetryAt)) return burnVaults.set
+    try {
+      burnRead ??= db
+        .selectFrom('holders')
+        .select('address')
+        .distinct()
+        .where('kind', '=', 'burn')
+        .execute()
+        .then((r) => {
+          const set = new Set(r.map((x) => x.address))
+          burnVaults = { at: Date.now(), set }
+          return set
+        })
+        .finally(() => (burnRead = null))
+      return await burnRead
+    } catch (e) {
+      burnRetryAt = Date.now() + 30_000
+      if (burnVaults !== null) return burnVaults.set
+      throw e
+    }
+  }
+  /**
+   * What the Locker and (for a Qwoop launch) its factory kept for each owner at `round`, all read in one
+   * database snapshot: locks made by then and not withdrawn by then, and each owner's in-app tokens
+   * now with the claims made after `round` added back. `caughtUp` says Qwoop's indexer had reached
+   * `round` in that snapshot; `moved` that a Window or curve trade changed in-app tokens after it.
+   */
+  const custodyAt = (assetId: bigint, launch: { factory: bigint; launchId: bigint } | null, round: bigint) =>
+    db
+      .transaction()
+      .setIsolationLevel('repeatable read')
+      .execute(async (trx) => {
+        const indexed = (await trx.selectFrom('indexer_state').select('last_round').where('name', '=', 'main').executeTakeFirst())?.last_round ?? 0n
+        const lockerAppId = app.deps.config.lockerAppId
+        const locks =
+          lockerAppId === undefined
+            ? []
+            : await trx
+                .selectFrom('locks')
+                .select(['owner', sql<string>`sum(amount)::text`.as('amount')])
+                .where('locker_app_id', '=', lockerAppId)
+                .where('asset_id', '=', assetId)
+                .where('lock_round', '<=', round)
+                // not withdrawn, or withdrawn only after that round
+                .where((eb) => eb.or([eb('withdrawn_at', 'is', null), eb('withdraw_round', '>', round)]))
+                .where('owner', '!=', lockerAddress ?? '')
+                .where('amount', '>', '0')
+                .groupBy('owner')
+                // the biggest locks: enough for any top list, bounded however many small locks there are
+                .orderBy(sql`sum(amount)`, 'desc')
+                .limit(500)
+                .execute()
+        let unclaimed: { address: string; amount: string }[] = []
+        let moved = false
+        if (launch !== null) {
+          const { factory, launchId } = launch
+          unclaimed = (
+            await sql<{ address: string; amount: string }>`
+              with now as (
+                select address, balance + locked as amount from qwoop.holders
+                where factory_app_id = ${factory} and launch_id = ${launchId} and kind = 'wallet' and balance + locked > 0
+              ),
+              later as (
+                select holder as address, sum(amount) as amount from qwoop.token_claims
+                where factory_app_id = ${factory} and launch_id = ${launchId} and round > ${round} group by holder
+              )
+              select address, (coalesce(now.amount, 0) + coalesce(later.amount, 0))::text as amount
+              from now full join later using (address)
+              order by coalesce(now.amount, 0) + coalesce(later.amount, 0) desc, address limit 500`.execute(trx)
+          ).rows
+          // a Window or curve trade moves in-app tokens too (only before graduation; rare on the Terminal)
+          moved =
+            (
+              await sql<{ x: number }>`
+                select 1 as x from qwoop.trades where factory_app_id = ${factory} and launch_id = ${launchId} and round > ${round} and phase <> 'pool'
+                union all
+                select 1 from qwoop.window_claims where factory_app_id = ${factory} and launch_id = ${launchId} and round > ${round}
+                limit 1`.execute(trx)
+            ).rows.length > 0
+        }
+        return {
+          caughtUp: indexed >= round,
+          moved,
+          locks: new Map(locks.map((x) => [x.owner, BigInt(x.amount)])),
+          unclaimed: new Map(unclaimed.map((x) => [x.address, BigInt(x.amount)])),
+        }
+      })
+  /** Whether `assetId` has any lock in the Locker, open or not. */
+  const hasLocks = async (assetId: bigint): Promise<boolean> => {
+    const lockerAppId = app.deps.config.lockerAppId
+    if (lockerAppId === undefined) return false
+    return (await db.selectFrom('locks').select('lock_id').where('locker_app_id', '=', lockerAppId).where('asset_id', '=', assetId).limit(1).execute()).length > 0
+  }
+
+  /**
+   * The biggest holders of an asset from the chain's indexer, with the round they were read at, kept
+   * HOLDERS_TTL_MS; a failed read is not kept. Null when the hourly budget of new reads is spent and
+   * nothing is kept for this asset (an expired list is served then: its custody is read apart).
+   */
+  function holdersOf(assetId: bigint, total: bigint): Promise<ChainHolders> | null {
     const hit = holdersCache.get(assetId)
     if (hit && Date.now() - hit.at < HOLDERS_TTL_MS) return hit.body
     while (holderMisses.length > 0 && Date.now() - holderMisses[0]! >= 3_600_000) holderMisses.shift()
     if (holderMisses.length >= HOLDERS_MISSES_PER_HOUR) return hit ? hit.body : null
     holderMisses.push(Date.now())
     const indexer = app.deps.algorand.client.indexer
-    const body = topHolders(async (min, limit) => {
+    // each page says its round: the list keeps the round of the page its holders came from
+    const body: Promise<ChainHolders> = topHolders(async (min, limit) => {
       const r = await indexer.lookupAssetBalances(assetId).currencyGreaterThan(min).limit(limit).do()
       const page = r.balances ?? []
       // Nodely gives a next-token even under a full page: only a full page can have more after it
-      return { rows: page.filter((b) => !b.deleted).map((b) => ({ address: b.address.toString(), amount: BigInt(b.amount) })), more: page.length >= limit && Boolean(r.nextToken) }
-    }, total)
-    body.catch(() => holdersCache.delete(assetId))
+      return {
+        rows: page.filter((b) => !b.deleted).map((b) => ({ address: b.address.toString(), amount: BigInt(b.amount) })),
+        more: page.length >= limit && Boolean(r.nextToken),
+        ...(r.currentRound !== undefined ? { round: BigInt(r.currentRound) } : {}),
+      }
+    }, total, HOLDERS_READ)
+    // a failed read is dropped, unless a newer read has taken its place meanwhile
+    body.catch(() => {
+      if (holdersCache.get(assetId)?.body === body) holdersCache.delete(assetId)
+    })
+    holdersCache.delete(assetId)
     if (holdersCache.size >= HOLDERS_CACHE_MAX) holdersCache.delete(holdersCache.keys().next().value!)
     holdersCache.set(assetId, { at: Date.now(), body })
+    return body
+  }
+
+  /**
+   * The custody of a chain list, read from the database only: kept as long as the list for its round,
+   * or holdersTiming.staleMs when stale (then read again; the chain list is never read again for it).
+   * The first read of a round waits for Qwoop's indexer to reach it (usually a round or two behind
+   * Nodely's, ~3 s each); later reads of a stale round do not wait.
+   */
+  function custodyOf(assetId: bigint, launch: { factory: bigint; launchId: bigint } | null, chain: ChainHolders): Promise<Custody> {
+    const hit = custodyCache.get(assetId)
+    if (hit && hit.round === chain.round && Date.now() - hit.at < (hit.retry ? holdersTiming.staleMs : HOLDERS_TTL_MS)) return hit.body
+    const first = hit?.round !== chain.round
+    const body = (async (): Promise<Custody> => {
+      const none = { locks: new Map<string, bigint>(), unclaimed: new Map<string, bigint>(), retry: false }
+      // only a launch, or a token the Locker holds or has held, has custody to give back; with the
+      // Locker off a complete list it holds none of the token at that round
+      const lockerListed = lockerAddress !== null && chain.holders.some((h) => h.address === lockerAddress)
+      const lockerOff = chain.complete && chain.holders.length < HOLDERS_READ
+      if (launch === null && !lockerListed && (lockerOff || !(await hasLocks(assetId)))) return { ...none, stale: false }
+      // a list that gave no round cannot be matched to the database: the custodians stay as they are
+      // (until the list itself is read again: reading the database again would not help)
+      if (chain.round === 0n) return { ...none, stale: true }
+      let read = await custodyAt(assetId, launch, chain.round)
+      for (let i = 0; first && !read.caughtUp && i < holdersTiming.catchUpTries; i++) {
+        await new Promise((ok) => setTimeout(ok, holdersTiming.catchUpMs))
+        read = await custodyAt(assetId, launch, chain.round)
+      }
+      // behind: read again in a few seconds; moved after the round: stale until the list is read again
+      return { locks: read.locks, unclaimed: read.unclaimed, stale: !read.caughtUp || read.moved, retry: !read.caughtUp }
+    })()
+    const entry = { round: chain.round, at: Date.now(), body, retry: false }
+    body.then(
+      (c) => {
+        // kept from when it was read, not from when the read began (the first one may have waited)
+        entry.at = Date.now()
+        entry.retry = c.retry
+      },
+      () => {
+        if (custodyCache.get(assetId) === entry) custodyCache.delete(assetId)
+      },
+    )
+    custodyCache.delete(assetId)
+    if (custodyCache.size >= HOLDERS_CACHE_MAX) custodyCache.delete(custodyCache.keys().next().value!)
+    custodyCache.set(assetId, entry)
     return body
   }
 
@@ -665,30 +874,78 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
     if (r.launch_id === null && (r.reserve_algo ?? 0n) < HOLDERS_MIN_ALGO)
       return reply.code(422).send({ error: 'pool_too_small', message: 'Top holders are listed for tokens whose pool holds at least 100 ALGO. The explorer lists them all.' })
     const total = BigInt(r.total)
-    let found: { holders: Holding[]; complete: boolean }
+    let chain: ChainHolders
+    let custody: Custody
+    let burns: Set<string>
+    const launch = r.launch_id !== null && r.factory_app_id !== null ? { factory: r.factory_app_id, launchId: r.launch_id } : null
+    const read = holdersOf(assetId, total)
+    if (read === null) return reply.code(503).header('retry-after', '300').send({ error: 'busy', message: 'Too many holder lists were read in the last hour: try again in a few minutes.' })
     try {
-      const read = holdersOf(assetId, total)
-      if (read === null) return reply.code(503).header('retry-after', '300').send({ error: 'busy', message: 'Too many holder lists were read in the last hour: try again in a few minutes.' })
-      found = await read
+      ;[chain, burns] = await Promise.all([read, burnAddresses()])
+      custody = await custodyOf(assetId, launch, chain)
     } catch {
       return reply.code(503).send({ error: 'indexer_unavailable', message: 'The holder list could not be read right now.' })
     }
-    // who each big holder is, when the chain says so: the pool, the creator, the reserve
-    // the reserve first: on tokens like USDC the creator is also the reserve, and "reserve" says more
-    const label = (a: string) => (a === r.pool ? 'pool' : a === r.reserve ? 'reserve' : a === r.creator ? 'creator' : null)
+    // what Qwoop's contracts kept for their owners at the list's round goes back to them: the Locker's
+    // open locks and a launch's unclaimed tokens in its factory, so neither a lock nor an unclaimed
+    // balance hides a holding. The whole merged list is ranked before anything is cut, so the reserve
+    // and the top-10 share see it all. A stale custody gives nothing back (no token is counted twice)
+    const factoryAddress = launch === null ? null : algosdk.getApplicationAddress(launch.factory).toString()
+    const custodians: Custodian[] = []
+    if (!custody.stale && lockerAddress !== null) custodians.push({ address: lockerAddress, kind: 'locker', owners: custody.locks })
+    if (!custody.stale && factoryAddress !== null) custodians.push({ address: factoryAddress, kind: 'app', owners: custody.unclaimed })
+    const merged = withCustody(chain.holders, custodians, chain.complete && chain.holders.length < HOLDERS_READ)
+    // the two disagreed after all (not expected at one round): answered as for a stale custody
+    const stale = custody.stale || merged.skewed
+    const held = merged.skewed ? withCustody(chain.holders, [], false).holders : merged.holders
+    // who each big holder is, when the chain says so: the pool, the reserve, the BurnVault, a Qwoop contract, the creator
+    // the reserve before the creator: on tokens like USDC the creator is also the reserve, and "reserve" says more;
+    // a Qwoop launch's creator is the wallet that launched it (on chain its asset's creator is the factory, a contract)
+    const creator = r.launch_creator ?? r.creator
+    const label = (a: string) =>
+      a === r.pool
+        ? 'pool'
+        : burns.has(a)
+          ? 'burn'
+          : a === lockerAddress
+            ? 'locker'
+            : a === ordersAddress
+              ? 'orders'
+              : contracts.has(a) || a === factoryAddress
+                ? 'contract'
+                : a === r.reserve
+                  ? 'reserve'
+                  : a === creator
+                    ? 'creator'
+                    : null
     const share = (x: bigint, of: bigint) => (of > 0n ? Number((x * 10_000n) / of) : 0)
-    // the pool and the reserve (by convention the supply not out yet, as with USDC) are not wallets that can sell into it
-    const outsidePool = found.holders.filter((h) => h.address !== r.pool && h.address !== r.reserve)
-    const inReserve = found.holders.find((h) => r.reserve !== null && h.address === r.reserve)?.amount ?? 0n
-    cache(reply, 60)
+    // the pool, the reserve (by convention the supply not out yet, as with USDC), the burned tokens, the
+    // Locker's unlocked rest and Qwoop's contracts are not wallets that can sell into it; open limit orders are
+    const wallets = held.filter((h) => {
+      const l = label(h.address)
+      return l === null || l === 'creator' || l === 'orders'
+    })
+    // only a reserve that is none of the above: any ASA can name any address its reserve (a pool, the Locker, open orders)
+    const inReserve = held.find((h) => label(h.address) === 'reserve')?.amount ?? 0n
+    // stale: what the Locker and the factory hold may belong to any wallets, so it is added on top of the
+    // ten biggest (a share never lower than the truth, whoever the owners are); the reserve is out already
+    // (a Locker ranked below the HOLDERS_READ list is not in it: at most that list's smallest amount is missed)
+    const unattributed = stale ? held.filter((h) => h.address === lockerAddress || h.address === factoryAddress).reduce((s, h) => s + h.amount, 0n) : 0n
+    const top10 = wallets.slice(0, 10).reduce((s, h) => s + h.amount, 0n) + unattributed
+    // kept briefly only while the database may still catch up; otherwise as long as any list
+    cache(reply, custody.retry ? 5 : 60)
     return {
       decimals: r.decimals,
-      complete: found.complete,
-      // the ten biggest wallets other than the pool and the reserve, as a share of the supply outside the reserve
-      top10Bps: share(outsidePool.slice(0, 10).reduce((s, h) => s + h.amount, 0n), total - inReserve),
+      // the search saw every holder (a token with at most one page of them)
+      complete: chain.complete,
+      // the Locker's and the factory's rows could not be given back to their owners for now: the top 10 adds them on top
+      stale,
+      // the ten biggest wallets (their locked and unclaimed tokens included), as a share of the supply outside the reserve
+      top10Bps: Math.min(10_000, share(top10, total - inReserve)),
       outsideReserve: inReserve > 0n,
-      // shares of the supply outside the reserve, like top10Bps; the reserve's own row has none
-      holders: found.holders.map((h) => ({ address: h.address, amount: h.amount.toString(), bps: h.address === r.reserve ? null : share(h.amount, total - inReserve), label: label(h.address) })),
+      // shares of the supply outside the reserve, like top10Bps; the reserve's own row has none; `locked`
+      // is the part of `amount` in the Qwoop Locker, `inApp` the part its launch's factory keeps unclaimed
+      holders: held.slice(0, HOLDERS_SHOWN).map((h) => ({ address: h.address, amount: h.amount.toString(), locked: h.locked.toString(), inApp: h.inApp.toString(), bps: label(h.address) === 'reserve' ? null : share(h.amount, total - inReserve), label: label(h.address) })),
     }
   })
 
