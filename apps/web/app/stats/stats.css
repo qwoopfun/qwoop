@@ -57,6 +57,50 @@
 .st-net-how div { align-content: start; }
 .st-net-how dd { color: var(--tx); line-height: 1.5; }
 
+/* who uses Qwoop (components/StatsUsers.tsx): four counts, the daily bars and the cohort table */
+.st-net .st-users-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.st-users-cards { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.st-days { display: flex; align-items: flex-end; gap: 3px; height: 140px; padding-top: 4px; border-bottom: 1px solid var(--line2); }
+.st-day { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
+.st-day > span { min-height: 2px; }
+.st-day > span:first-child { border-radius: 3px 3px 0 0; }
+.st-day-new { background: var(--sky); }
+.st-day-ret { background: var(--brand); }
+.st-day:hover .st-day-new, .st-day:hover .st-day-ret { filter: brightness(1.25); }
+/* today is still filling: lighter, with a dashed outline */
+.st-day-today { outline: 1px dashed var(--mut); outline-offset: -1px; border-radius: 3px; }
+.st-day-today > span { opacity: .5; }
+.st-days-axis { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.st-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-top: 8px; }
+.st-key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+.st-key-new { background: var(--sky); margin-left: 8px; }
+.st-key-ret { background: var(--brand); }
+/* relative: the screen-reader-only spans in the cells stay inside the scroller, not widen the page */
+.st-cohort-wrap { position: relative; overflow-x: auto; border-radius: 8px; }
+.st-cohort-wrap:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.st-cohorts { width: 100%; border-collapse: separate; border-spacing: 3px; font-size: 13px; }
+.st-cohorts-note { margin-top: 8px; }
+.st-cohorts th { font-weight: 600; color: var(--mut); text-align: left; padding: 4px 6px; white-space: nowrap; }
+.st-cohorts td { text-align: center; padding: 6px; border-radius: 6px; white-space: nowrap; }
+.st-cohorts th.st-col-k { text-align: center; }
+.st-cohorts tbody th { color: var(--tx2); }
+/* the first column stays in view while the table scrolls sideways */
+.st-cohorts tbody th, .st-cohorts thead th:first-child { position: sticky; left: 0; z-index: 1; background: var(--s1); }
+.st-cell { background: var(--s2); color: var(--tx); }
+/* the current week, still filling */
+.st-cohorts td.st-cell-now { outline: 1px dashed var(--mut); outline-offset: -3px; }
+.st-days-table { margin-top: 10px; }
+.st-days-table summary { cursor: pointer; width: fit-content; }
+.st-days-table .st-cohort-wrap { max-height: 280px; overflow-y: auto; margin-top: 8px; }
+.st-days-table thead th { position: sticky; top: 0; z-index: 2; background: var(--s1); }
+#st-users-t:focus { outline: none; }
+.st-users-wait { min-height: 560px; }
+.st-retry { margin-left: 4px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line2); background: var(--s2); color: var(--tx); font: inherit; cursor: pointer; }
+.st-retry:hover { border-color: var(--brand); }
+@media (pointer: coarse) {
+  .st-retry { min-height: 44px; padding: 8px 16px; }
+}
+
 /* chart cards */
 .st-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 28px; }
 .st-card { position: relative; background: var(--s1); border: 1px solid var(--line2); border-radius: 20px; padding: 16px 16px 12px; min-width: 0; }
@@ -137,7 +181,8 @@
 
 @media (max-width: 1040px) {
   .st-widgets, .st-facts, .st-net .st-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .st-charts { grid-template-columns: minmax(0, 1fr); }
+  .st-charts, .st-users-cards { grid-template-columns: minmax(0, 1fr); }
+  .st-net .st-users-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
   .st-filters { flex-direction: column; align-items: stretch; padding: 10px 12px; }
@@ -155,8 +200,12 @@
   .st-drill-row { grid-template-columns: minmax(0, 1fr) auto; }
   .st-drill-row > :last-child { display: none; }
 }
+@media (max-width: 520px) {
+  .st-days { gap: 2px; }
+}
 @media (max-width: 340px) {
-  .st-widgets, .st-facts, .st-net .st-facts { grid-template-columns: minmax(0, 1fr); }
+  .st-widgets, .st-facts, .st-net .st-facts, .st-net .st-users-grid { grid-template-columns: minmax(0, 1fr); }
+  .st-days { gap: 1px; }
 }
 @media (pointer: coarse) {
   .st-icon { width: 44px; height: 44px; }

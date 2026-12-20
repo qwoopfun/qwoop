@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type StatsResponse, type Totals, bucketLabel, changeWords, changedCount, chartCsv, chartRows, chartTitle, drillRange, falconShare, microText, parseStatsQuery, statsHref, toCsv } from '../lib/stats'
+import { type StatsResponse, type Totals, bucketLabel, changeWords, cohortShares, dayPeak, dayScale, daysSummary, changedCount, chartCsv, chartRows, chartTitle, drillRange, falconShare, microText, parseStatsQuery, statsHref, toCsv } from '../lib/stats'
 
 const q = (s: string) => {
   const p = new URLSearchParams(s)
@@ -108,5 +108,29 @@ describe('falconShare', () => {
   it('has no share when nothing was signed', () => {
     const pq = { falcon: share(0, '0', 0), ed25519: share(0, '0', 0), other: share(0, '0', 0), wallets: 0 }
     expect(falconShare(pq)).toEqual({ actionsBps: null, volumeBps: null, walletsBps: null })
+  })
+})
+
+describe('the users section helpers', () => {
+  it('turns a cohort into the share of it that came back each later week', () => {
+    expect(cohortShares({ size: 4, active: [4, 2, 1, 0] })).toEqual([5_000, 2_500, 0])
+    expect(cohortShares({ size: 0, active: [0, 0] })).toEqual([null])
+    expect(cohortShares({ size: 3, active: [3] })).toEqual([])
+  })
+  it('scales the daily bars to the busiest day, never to zero', () => {
+    expect(dayScale([{ active: 2 }, { active: 7 }, { active: 0 }])).toBe(7)
+    expect(dayScale([{ active: 0 }])).toBe(1)
+    expect(dayScale([])).toBe(1)
+    // the label says the real busiest day, 0 in an empty month
+    expect(dayPeak([{ active: 0 }, { active: 0 }])).toBe(0)
+    expect(dayPeak([{ active: 2 }, { active: 7 }])).toBe(7)
+  })
+  it('says the daily chart in words', () => {
+    expect(daysSummary([{ day: '2026-12-01', active: 3, new: 1 }, { day: '2026-12-02', active: 9, new: 4 }, { day: '2026-12-03', active: 9, new: 0 }])).toBe(
+      'Active wallets per day from 2026-12-01 to 2026-12-03: the busiest day was 2026-12-02 with 9; 5 wallets were new in these days. The last day is today, still filling.',
+    )
+    expect(daysSummary([])).toBe('No days to show.')
+    expect(daysSummary([{ day: '2026-12-01', active: 1, new: 1 }])).toContain('1 wallet was new')
+    expect(daysSummary([{ day: '2026-12-01', active: 0, new: 0 }, { day: '2026-12-02', active: 0, new: 0 }])).toBe('No active wallets from 2026-12-01 to 2026-12-02.')
   })
 })

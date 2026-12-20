@@ -506,3 +506,42 @@ export const shareBps = (part: number, whole: number): number | null => (whole >
 
 /** The indexer's source, which computes every number on the page. */
 export const INDEXER_SOURCE = 'https://github.com/qwoopfun/qwoop/tree/main/apps/indexer'
+
+/** /v1/stats/users (src/kpi.ts in the API): who uses Qwoop over time, the team's and the treasury's wallets left out. */
+export interface UsersResponse {
+  asOf: string
+  dau: number
+  wau: number
+  mau: number
+  allTime: number
+  stickinessBps: number | null
+  /** The complete UTC days the stickiness is over (30, fewer while Qwoop is younger). */
+  stickinessDays: number
+  days: { day: string; active: number; new: number; returning: number }[]
+  cohorts: { week: string; size: number; active: number[] }[]
+}
+
+export const fetchUsers = (signal?: AbortSignal) => getJson<UsersResponse>('/v1/stats/users', signal)
+
+/**
+ * One cohort row as shown: each later week's returning wallets as a share of the cohort (basis points,
+ * null for an empty cohort), the first week left out (it is the cohort itself, 100%).
+ */
+export function cohortShares(c: { size: number; active: readonly number[] }): (number | null)[] {
+  return c.active.slice(1).map((n) => shareBps(n, c.size))
+}
+
+/** The busiest day's active wallets (0 when none). */
+export const dayPeak = (days: readonly { active: number }[]): number => Math.max(0, ...days.map((d) => d.active))
+
+/** The daily bars' scale: the busiest day, at least 1 so an empty month draws flat bars (never shown as a number). */
+export const dayScale = (days: readonly { active: number }[]): number => Math.max(1, dayPeak(days))
+
+/** The daily chart in words, for screen readers: the span, the busiest day and the new wallets in it. */
+export function daysSummary(days: readonly { day: string; active: number; new: number }[]): string {
+  if (days.length === 0) return 'No days to show.'
+  if (dayPeak(days) === 0) return `No active wallets from ${days[0]!.day} to ${days[days.length - 1]!.day}.`
+  const top = days.reduce((a, b) => (b.active > a.active ? b : a))
+  const fresh = days.reduce((s, d) => s + d.new, 0)
+  return `Active wallets per day from ${days[0]!.day} to ${days[days.length - 1]!.day}: the busiest day was ${top.day} with ${fmtInt(top.active)}; ${fmtInt(fresh)} ${fresh === 1 ? 'wallet was' : 'wallets were'} new in these days. The last day is today, still filling.`
+}

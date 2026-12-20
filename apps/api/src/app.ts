@@ -14,6 +14,7 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify'
 import { ZodError } from 'zod'
 import { clientIp, hasOriginSecret, ipGroup } from './ip.js'
 import { toJson } from './json.js'
+import type { chainFacts } from './stats.js'
 import { SESSION_COOKIE } from './session.js'
 import { authRoutes } from './routes/auth.js'
 import { callsMeRoutes, callsRoutes } from './routes/calls.js'
@@ -207,6 +208,8 @@ export interface ApiDeps {
   rewards?: RewardsSet
   /** Live events; created here unless a test passes its own. */
   hub?: LiveHub
+  /** The chain facts behind /v1/stats (balances, the treasury); read from algod unless a test passes its own. */
+  chainFacts?: typeof chainFacts
   /** SideShift, for /v1/fund (funding from other chains); undefined: the routes answer fund_off. */
   sideshift?: SideShift
   logger?: boolean

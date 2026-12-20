@@ -1,10 +1,12 @@
 import { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import { type QwoopDb, createDb, createPool, loadMigrations, migrateUp } from '@qwoop/db'
 import type { FastifyInstance } from 'fastify'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { sql } from 'kysely'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../src/app.js'
-import { type Run, STATS_QUERIES_AT_ONCE, atMost, bucketLists, buildStats, firstActivity, lastSigned, networkUse } from '../src/stats.js'
+import { type ChainFacts, type Run, STATS_QUERIES_AT_ONCE, atMost, bucketLists, buildStats, firstActivity, lastSigned, networkUse } from '../src/stats.js'
 import { resolvePeriod } from '../src/stats-period.js'
+import { userActivity } from '../src/kpi.js'
 
 /**
  * /v1/stats and /v1/stats/bucket against a throwaway Postgres, the chain tables seeded by hand:
@@ -357,3 +359,128 @@ describe('the stats queries and the pool (review 16 Dec, package 4)', () => {
   })
 })
 
+describe('userActivity (/v1/stats/users)', () => {
+  // Monday 9 November, noon: the seeded week (2-8 Nov) is the week before
+  const NOW = T('09T12:00:00')
+  it('counts the wallets that act through Qwoop: rolling windows, days, cohorts', async () => {
+    const u = await userActivity(db, [], NOW, { days: 10, cohortWeeks: 3 })
+    // active: Fay (29 Oct, 9 Nov), Alice and Bob (3 Nov), Dan (5 Nov), the Terminal's R (6 Nov); Carl's pool
+    // trade and the treasury's swaps were not made through Qwoop
+    expect(u).toMatchObject({ asOf: NOW.toISOString(), dau: 2, wau: 5, mau: 5, allTime: 5 })
+    // 8 wallet-days over the 11 complete days since the first action (Fay, 29 Oct), 5 wallets: 8 / 11 / 5
+    expect(u).toMatchObject({ stickinessBps: 1455, stickinessDays: 11 })
+    expect(u.days.map((d) => d.day)).toEqual(['2026-10-31', '2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06', '2026-11-07', '2026-11-08', '2026-11-09'])
+    expect(u.days.map((d) => [d.active, d.new, d.returning])).toEqual([
+      [0, 0, 0], [0, 0, 0], [0, 0, 0],
+      [2, 2, 0], // Alice and Bob, both new
+      [1, 0, 1], // Bob again
+      [2, 1, 1], // Dan new, Bob
+      [1, 1, 0], // R new
+      [0, 0, 0],
+      [1, 0, 1], // Bob, 23:59:59
+      [1, 0, 1], // Fay, back after 11 days
+    ])
+    expect(u.cohorts).toEqual([
+      { week: '2026-10-26', size: 1, active: [1, 0, 1] }, // Fay: gone the next week, back this week
+      { week: '2026-11-02', size: 4, active: [4, 0] }, // Bob's Sunday is still last week
+      { week: '2026-11-09', size: 0, active: [0] },
+    ])
+  })
+  it('leaves out the wallets it is told to, and nothing after now', async () => {
+    const u = await userActivity(db, [BOB, FAY], T('05T10:30:00'), { days: 3, cohortWeeks: 1 })
+    // Alice (3 Nov) and Dan (5 Nov 10:00); Bob and Fay are left out, R comes later
+    expect(u).toMatchObject({ dau: 1, wau: 2, mau: 2, allTime: 2 })
+    expect(u.days.map((d) => [d.day, d.active, d.new])).toEqual([['2026-11-03', 1, 1], ['2026-11-04', 0, 0], ['2026-11-05', 1, 1]])
+    expect(u.cohorts).toEqual([{ week: '2026-11-02', size: 2, active: [2] }])
+  })
+  it('agrees with itself whatever the session time zone', async () => {
+    const plain = await userActivity(db, [], NOW, { days: 10, cohortWeeks: 3 })
+    const shifted = await db.transaction().execute(async (trx) => {
+      await sql`set local time zone 'America/Havana'`.execute(trx)
+      return userActivity(trx, [], NOW, { days: 10, cohortWeeks: 3 })
+    })
+    expect(shifted).toEqual(plain)
+  })
+  it('is all zeros before anything happened, with no stickiness', async () => {
+    const u = await userActivity(db, [], new Date('2026-10-01T00:00:00Z'), { days: 3, cohortWeeks: 2 })
+    expect(u).toMatchObject({ dau: 0, wau: 0, mau: 0, allTime: 0, stickinessBps: null, stickinessDays: 0 })
+    expect(u.days.map((d) => [d.day, d.active])).toEqual([['2026-09-29', 0], ['2026-09-30', 0], ['2026-10-01', 0]])
+    expect(u.cohorts).toEqual([{ week: '2026-09-21', size: 0, active: [0, 0] }, { week: '2026-09-28', size: 0, active: [0] }])
+  })
+  it('has no stickiness after 30 full days without activity, though older days exist', async () => {
+    // the last action was on 9 Nov; on 20 Jan the 30 full days before are empty
+    const u = await userActivity(db, [], new Date('2027-01-20T12:00:00Z'), { days: 1, cohortWeeks: 1 })
+    expect(u).toMatchObject({ mau: 0, allTime: 5, stickinessBps: null, stickinessDays: 30 })
+  })
+  it('has no stickiness while the only activity is today', async () => {
+    // Alice and Bob on 3 Nov, their first actions; Fay left out
+    const u = await userActivity(db, [FAY], T('03T12:00:00'), { days: 1, cohortWeeks: 1 })
+    expect(u).toMatchObject({ dau: 2, mau: 2, allTime: 2, stickinessBps: null, stickinessDays: 0 })
+  })
+  it('counts an action at now, and not one exactly 24 hours before it', async () => {
+    // Alice deposited at 3 Nov 10:00, Bob bought at 4 Nov 10:00
+    expect(await userActivity(db, [FAY, BOB], T('04T10:00:00'))).toMatchObject({ dau: 0, wau: 1 })
+    expect(await userActivity(db, [FAY, ALICE], T('04T10:00:00'))).toMatchObject({ dau: 1, wau: 1 })
+  })
+  it('starts the week on Monday when now is a Sunday, and keeps older wallets out of the cohorts', async () => {
+    const u = await userActivity(db, [], T('08T23:59:59'), { days: 1, cohortWeeks: 2 })
+    expect(u.cohorts).toEqual([
+      { week: '2026-10-26', size: 1, active: [1, 0] },
+      { week: '2026-11-02', size: 4, active: [4] },
+    ])
+    // Fay (first seen 29 Oct) is back on 9 Nov: active, but in no cohort of the last two weeks
+    const later = await userActivity(db, [], NOW, { days: 1, cohortWeeks: 2 })
+    expect(later.dau).toBe(2)
+    expect(later.cohorts).toEqual([{ week: '2026-11-02', size: 4, active: [4, 0] }, { week: '2026-11-09', size: 0, active: [0] }])
+  })
+})
+
+describe('/v1/stats/users', () => {
+  const build = (facts: () => Promise<ChainFacts>) =>
+    buildApp({
+      db,
+      algorand: AlgorandClient.defaultLocalNet(),
+      chainFacts: facts,
+      config: { origins: ['http://localhost:3000'], domain: 'qwoop.test', genesisHash: 'x', factoryAppIds: [F1, F2], buybackAppId: 2n, tinymanAppId: 3n, secureCookies: false, ipSalt: 'test-salt', statsExclude: [ALICE] },
+    })
+  it('leaves out the team (from the configuration) and the treasury (from the chain), and is cached', async () => {
+    let up = true
+    let calls = 0
+    const a = await build(async () => {
+      calls++
+      if (!up) throw new Error('node down')
+      return { treasury: { address: DAN } } as unknown as ChainFacts
+    })
+    try {
+      const r = await a.inject({ method: 'GET', url: '/v1/stats/users' })
+      expect(r.statusCode).toBe(200)
+      // Bob, Fay and the Terminal's R; Alice is the team's, Dan the treasury
+      expect(r.json()).toMatchObject({ allTime: 3 })
+      expect(r.headers['cache-control']).toMatch(/s-maxage=300/)
+      // six minutes on, past the facts' and the counts' 5 minutes, the node stops answering: it is asked
+      // again, fails, and the last facts read still say who the treasury is
+      up = false
+      const later = Date.now() + 6 * 60_000
+      vi.spyOn(Date, 'now').mockReturnValue(later)
+      const again = await a.inject({ method: 'GET', url: '/v1/stats/users' })
+      expect(calls).toBe(2)
+      expect(again.statusCode).toBe(200)
+      expect(again.json()).toMatchObject({ allTime: 3 })
+    } finally {
+      vi.restoreAllMocks()
+      await a.close()
+    }
+  })
+  it('says busy, uncached, before the node ever answered (the treasury would count as a user)', async () => {
+    const a = await build(async () => {
+      throw new Error('node down')
+    })
+    try {
+      const r = await a.inject({ method: 'GET', url: '/v1/stats/users' })
+      expect(r.statusCode).toBe(503)
+      expect(r.headers['cache-control']).toBe('no-store')
+    } finally {
+      await a.close()
+    }
+  })
+})

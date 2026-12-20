@@ -9,10 +9,11 @@ import { StatsDrilldown } from './StatsDrilldown'
 import { StatsFilters } from './StatsFilters'
 import { StatsNetwork } from './StatsNetwork'
 import { StatsPostQuantum } from './StatsPostQuantum'
+import { StatsUsers } from './StatsUsers'
 import { StatsWidgets } from './StatsWidgets'
 
 /**
- * /stats: what Qwoop brings to Algorand (all time, before the filters), the filters, then the period's
+ * /stats: what Qwoop brings to Algorand and who uses it (all time and live, before the filters), the filters, then the period's
  * numbers, how they were signed, the charts, then the live chain facts.
  */
 export function StatsView() {
@@ -56,6 +57,7 @@ export function StatsView() {
       </div>
 
       {(data || !error) && <StatsNetwork data={data} />}
+      <StatsUsers />
 
       <StatsFilters key={key} q={q} />
 
