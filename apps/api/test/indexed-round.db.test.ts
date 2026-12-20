@@ -33,7 +33,7 @@ beforeAll(async () => {
   app = await buildApp({
     db,
     algorand,
-    config: { origins: ['http://localhost:3000'], domain: 'qwoop.test', genesisHash: 'x', factoryAppIds: [FACTORY], buybackAppId: 2n, tinymanAppId: 9n, secureCookies: false, ipSalt: 'test-salt' },
+    config: { origins: ['http://localhost:3000'], domain: 'qwoop.test', genesisHash: 'x', factoryAppIds: [FACTORY], buybackAppId: 2n, tinymanAppId: 9n, secureCookies: false, ipSalt: 'test-salt', releaseCommit: 'a'.repeat(40) },
   })
 }, 60_000)
 
@@ -66,7 +66,24 @@ describe('the indexed round of the lists', () => {
     // /status still asks the node for the chain's round, and gives the same indexed round
     const s = await get('/v1/status')
     expect(String(s.json().indexedRound)).toBe('130')
+    // the public commit the API runs, for anyone tying it to reviewed code
+    expect(s.json().release).toEqual({ api: 'a'.repeat(40) })
     expect(status).toHaveBeenCalled()
     status.mockRestore()
+  })
+
+  it('leaves the release out when the build is not a public one', async () => {
+    const plain = await buildApp({
+      db,
+      algorand,
+      config: { origins: ['http://localhost:3000'], domain: 'qwoop.test', genesisHash: 'x', factoryAppIds: [FACTORY], buybackAppId: 2n, tinymanAppId: 9n, secureCookies: false, ipSalt: 'test-salt' },
+    })
+    try {
+      const s = await plain.inject({ method: 'GET', url: '/v1/status' })
+      expect(s.statusCode).toBe(200)
+      expect('release' in s.json()).toBe(false)
+    } finally {
+      await plain.close()
+    }
   })
 })

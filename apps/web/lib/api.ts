@@ -280,6 +280,8 @@ export interface Status {
   paused?: { methods: string[]; sponsor: boolean }
   /** The reserve watch: several Tinyman pools lost value in the last hour; buys into Tinyman are held. */
   tinymanAlarm?: boolean
+  /** The public commit the API runs (absent on an older API, or one built outside Railway). */
+  release?: { api?: string }
 }
 
 export interface TxQuote {

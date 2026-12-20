@@ -91,6 +91,8 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
       tinymanAlarm: alarm,
       // the incident switch: the site shows a banner while anything is paused
       paused: { methods: [...(app.deps.config.pause?.methods ?? [])], sponsor: app.deps.config.pause?.sponsor ?? false },
+      // the public commit this API runs (absent when built outside Railway)
+      ...(app.deps.config.releaseCommit !== undefined ? { release: { api: app.deps.config.releaseCommit } } : {}),
     }
   }
   const refreshStatus = (): Promise<Record<string, unknown>> => {

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { type Status, api } from '@/lib/api'
-import { type Health, checksOf, worstOf } from '@/lib/status'
+import { type Health, checksOf, runningParts, worstOf } from '@/lib/status'
 import { useFeed, useFeedState } from '@/lib/liveFeed'
 
 const POLL_MS = 10_000
@@ -11,7 +11,7 @@ const noop = () => undefined
 
 const SUMMARY: Record<Health, string> = { ok: 'Everything is working', slow: 'Working, with something slow or held', down: 'Something is down', wait: 'Checking…' }
 
-export function StatusView() {
+export function StatusView({ siteCommit }: { siteCommit?: string }) {
   const [status, setStatus] = useState<Status | null>(null)
   const [ms, setMs] = useState<number | null>(null)
   const [read, setRead] = useState<number | null>(null)
@@ -70,6 +70,7 @@ export function StatusView() {
   }, [check])
 
   const checks = tried ? checksOf(status, ms, feed) : []
+  const running = runningParts(siteCommit, status)
   const worst = tried ? worstOf(checks) : 'wait'
   return (
     <main className="wrap tr">
@@ -91,6 +92,21 @@ export function StatusView() {
           </li>
         ))}
       </ul>
+      {running.length > 0 && (
+        <p className="fine">
+          {'The code running now, from the public repo: '}
+          {running.map((r, i) => (
+            <span key={r.part}>
+              {i > 0 ? ', ' : ''}
+              {`${r.part} `}
+              <a href={r.url} target="_blank" rel="noopener noreferrer" className="tnum" title={r.sha} aria-label={`${r.part} commit ${r.short}, on GitHub`}>
+                {r.short}
+              </a>
+            </span>
+          ))}
+          .
+        </p>
+      )}
       <p className="fine">
         {read !== null ? `Last checked ${new Date(read).toLocaleTimeString('en-GB')}. ` : ''}We do not keep a history of these checks yet. Money in and out of the treasury: <Link href="/transparency">Transparency</Link>.
       </p>

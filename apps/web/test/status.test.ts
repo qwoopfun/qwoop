@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checksOf, worstOf } from '../lib/status'
+import { checksOf, runningParts, worstOf } from '../lib/status'
 import type { Status } from '../lib/api'
 
 const OK: Status = { indexedRound: '100', chainRound: '102', lagRounds: 2, heartbeatAgeSeconds: 3, sponsor: { enabled: true, spentTodayMicro: '188000', budgetMicro: '20000000' }, paused: { methods: [], sponsor: false }, tinymanAlarm: false }
@@ -49,5 +49,29 @@ describe('/status checks', () => {
   it('follows the live feed: syncing is slow, paused is down', () => {
     expect(checksOf(OK, 100, { ...LIVE, health: 'syncing' }).find((x) => x.name === 'Live feed')?.health).toBe('slow')
     expect(checksOf(OK, 100, { ...LIVE, health: 'paused' }).find((x) => x.name === 'Live feed')?.health).toBe('down')
+  })
+})
+
+describe('runningParts', () => {
+  const A = '0123456789abcdef0123456789abcdef01234567'
+  const B = 'fedcba9876543210fedcba9876543210fedcba98'
+  const withApi = (api: unknown) => ({ release: { api } }) as unknown as Status
+  it('lists the site, then the API, each as a short link to the public commit', () => {
+    expect(runningParts(A, withApi(B))).toEqual([
+      { part: 'site', sha: A, short: '0123456', url: `https://github.com/qwoopfun/qwoop/commit/${A}` },
+      { part: 'API', sha: B, short: 'fedcba9', url: `https://github.com/qwoopfun/qwoop/commit/${B}` },
+    ])
+  })
+  it('shows what it knows: the site alone, the API alone, or nothing', () => {
+    expect(runningParts(A, null).map((r) => r.part)).toEqual(['site'])
+    expect(runningParts(A, {} as Status).map((r) => r.part)).toEqual(['site'])
+    expect(runningParts(undefined, withApi(B)).map((r) => r.part)).toEqual(['API'])
+    expect(runningParts(undefined, null)).toEqual([])
+  })
+  it('leaves out anything but a full commit id', () => {
+    for (const bad of ['', A.slice(0, 7), A.toUpperCase(), `${A}0`, 'javascript:alert(1)', 42, null]) {
+      expect(runningParts(undefined, withApi(bad))).toEqual([])
+    }
+    expect(runningParts('not a sha', null)).toEqual([])
   })
 })

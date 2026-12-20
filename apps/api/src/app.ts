@@ -141,6 +141,11 @@ export interface ApiConfig {
    * costs nothing while resolvers still hold the old DNS answer.
    */
   trustCloudflare?: boolean
+  /**
+   * The public commit this process was built from (Railway's RAILWAY_GIT_COMMIT_SHA, a commit of
+   * github.com/qwoopfun/qwoop), shown in /v1/status so anyone can tie the running API to reviewed code.
+   */
+  releaseCommit?: string
   /** One secret, or two while it is rotated; each at least 32 characters (main.ts checks). */
   originSecrets?: string[]
   /**

@@ -2,7 +2,7 @@ import { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import lockerSpec from '@qwoop/contracts/artifacts/qwoop_locker/QwoopLocker.arc56.json' with { type: 'json' }
 import rewardsV2Spec from '@qwoop/contracts/artifacts/qwoop_rewards_v2/QwoopRewardsV2.arc56.json' with { type: 'json' }
 import { createDb, createPool, parseFactoryAppIds } from '@qwoop/db'
-import { MAINNET_GENESIS_HASH, NODE_WAIT_TIMEOUT_MS, nodeClient, withRetry } from '@qwoop/market'
+import { MAINNET_GENESIS_HASH, NODE_WAIT_TIMEOUT_MS, nodeClient, publicCommitUrl, railwayCommit, withRetry } from '@qwoop/market'
 import algosdk from 'algosdk'
 import { CashbackJob, adoptLegacyRewardRows, factoryRewardsAddress, groupFactoriesByRewards } from './cashback.js'
 import { HolderSync } from './holders.js'
@@ -166,6 +166,9 @@ let versions: Map<bigint, FactoryVersion>
 /** Whether the node is on mainnet (Pact V2 is read there only). */
 let onMainnet = false
 {
+  // the public commit this was built from, in the log (the API shows its own in /v1/status)
+  const release = railwayCommit(process.env)
+  console.info(release !== undefined ? `release: ${publicCommitUrl(release)}` : 'release: not a build of the public repository')
   // the start's node reads are retried (withRetry: not a 404): a rate limit or a 5xx from Nodely while
   // Railway redeploys must not turn into a crash loop
   const facts = await readStartupFacts(algod, { expectedGenesisHash: process.env.QWOOP_GENESIS_HASH, factoryAppIds: apps.factories, tinymanAppId: apps.tinyman, retry: {} })

@@ -1,3 +1,4 @@
+import { isCommitSha, publicCommitUrl } from '@qwoop/market'
 import type { Status } from './api'
 import { fmtAlgo, fmtInt } from './format'
 
@@ -72,3 +73,25 @@ export function checksOf(s: Status | null, ms: number | null, feed: { health: 'l
 
 export const worstOf = (checks: readonly Check[]): Health => (checks.some((c) => c.health === 'down') ? 'down' : checks.some((c) => c.health === 'slow') ? 'slow' : checks.some((c) => c.health === 'wait') ? 'wait' : 'ok')
 
+
+/** A part of Qwoop and the public commit it runs. */
+export interface RunningPart {
+  readonly part: 'site' | 'API'
+  readonly sha: string
+  readonly short: string
+  readonly url: string
+}
+
+/**
+ * What the status page says runs now: the site's commit (from its build) and the API's (from
+ * /v1/status), each only as a full commit id, in that order. Empty when neither is known.
+ */
+export function runningParts(siteCommit: string | undefined, status: Status | null): RunningPart[] {
+  const parts: RunningPart[] = []
+  const add = (part: RunningPart['part'], sha: unknown) => {
+    if (isCommitSha(sha)) parts.push({ part, sha, short: sha.slice(0, 7), url: publicCommitUrl(sha) })
+  }
+  add('site', siteCommit)
+  add('API', status?.release?.api)
+  return parts
+}

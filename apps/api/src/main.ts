@@ -1,6 +1,6 @@
 import { AlgorandClient, microAlgo } from '@algorandfoundation/algokit-utils'
 import { createDb, createPool, currentFactory, parseFactoryAppIds } from '@qwoop/db'
-import { nodeClient } from '@qwoop/market'
+import { nodeClient, railwayCommit } from '@qwoop/market'
 import algosdk from 'algosdk'
 import { buildApp } from './app.js'
 import { alertSinkFromEnv, watchOps } from './ops.js'
@@ -149,6 +149,9 @@ if (ordersAppId !== undefined) await appStartupCheck(algod, ordersAppId, ordersS
 const rewardsV2AppId = process.env.QWOOP_REWARDS_V2_APP_ID ? BigInt(process.env.QWOOP_REWARDS_V2_APP_ID) : undefined
 if (rewardsV2AppId !== undefined) await appStartupCheck(algod, rewardsV2AppId, rewardsV2Spec.byteCode!.approval, `rewards v2 ${rewardsV2AppId} (QWOOP_REWARDS_V2_APP_ID)`, 'QwoopRewardsV2')
 
+// the public commit Railway built this from, shown in /v1/status (none for a build of another repository)
+const releaseCommit = railwayCommit(process.env)
+
 // a typo (TRUE, "1 ", yes) must not read as off without a word: the origin gate is a security setting
 const flag = (name: string) => {
   const v = (process.env[name] ?? '').trim().toLowerCase()
@@ -217,6 +220,7 @@ const app = await buildApp({
     ipSalt: env('QWOOP_IP_SALT'),
     trustedProxyHops: intEnv('QWOOP_PROXY_HOPS', 1, 0, 5),
     ...(trustCloudflare ? { trustCloudflare, originSecrets, enforceOrigin } : {}),
+    ...(releaseCommit !== undefined ? { releaseCommit } : {}),
     ...(process.env.QWOOP_CLIENT_IP_HEADER ? { clientIpHeader: process.env.QWOOP_CLIENT_IP_HEADER.trim().toLowerCase() } : {}),
     pause: parsePause(process.env.QWOOP_PAUSE),
     ...(process.env.QWOOP_SIMULATE_CONCURRENCY ? { simulateConcurrency: intEnv('QWOOP_SIMULATE_CONCURRENCY', 8, 1, 64) } : {}),
