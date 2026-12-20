@@ -38,6 +38,8 @@ const CHANNEL_TOLERANCE = 8
 const MAX_CHANGED_PIXELS = 20
 
 const ROUTES = ['/', '/coins', '/market', '/t/3310198442', '/launch', '/stats', '/status', '/transparency', '/vote', '/burn', '/me', '/about', '/docs', '/roadmap', '/risks', '/no-such-page']
+// responses read from the chain at run time, replaced by a committed copy (refresh it with: curl -s https://qwoop.fun/transparency/data)
+const FIXTURES = [['*/transparency/data*', 'scripts/visual-fixtures/transparency-data.json']]
 const VIEWPORTS = [
   { name: 'desktop', width: 1440, height: 900, mobile: false },
   { name: 'phone', width: 390, height: 844, mobile: true },
@@ -114,7 +116,8 @@ async function connect(wsUrl) {
       }
       listeners.push(l)
     })
-  return { send, once, close: () => ws.close() }
+  const on = (method, fn) => listeners.push((m) => m.method === method && fn(m.params, m.sessionId))
+  return { send, once, on, close: () => ws.close() }
 }
 
 /** Compares two PNGs (base64) in the page: share of changed pixels and a diff image (changed in red). */
@@ -206,6 +209,15 @@ async function main() {
     await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: FREEZE }, s)
     await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }, s)
     await cdp.send('Emulation.setTimezoneOverride', { timezoneId: 'UTC' }, s)
+    // live chain data behind a demo page: served from a fixed copy, so a growing treasury is not a diff
+    await cdp.send('Fetch.enable', { patterns: FIXTURES.map(([url]) => ({ urlPattern: url, requestStage: 'Request' })) }, s)
+    cdp.on('Fetch.requestPaused', ({ requestId, request }, sid) => {
+      const hit = FIXTURES.find(([url]) => request.url.includes(url.replaceAll('*', '')))
+      const body = hit ? readFileSync(join(ROOT, hit[1])).toString('base64') : undefined
+      void cdp
+        .send(hit ? 'Fetch.fulfillRequest' : 'Fetch.continueRequest', hit ? { requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'application/json' }], body } : { requestId }, sid)
+        .catch((e) => console.error(`fixture ${request.url}: ${e.message}`))
+    })
 
     for (const vp of VIEWPORTS)
       for (const route of ROUTES) {

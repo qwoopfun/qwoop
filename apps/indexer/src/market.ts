@@ -335,7 +335,13 @@ export const MARKET_RETENTION = {
 /** Deletes the rows past MARKET_RETENTION. Returns how many trades and candles went. */
 export async function pruneMarket(db: QwoopDb, now = new Date()): Promise<{ trades: bigint; candles: bigint }> {
   const day = 86_400_000
-  const t = await db.deleteFrom('market_trades').where('block_time', '<', new Date(now.getTime() - MARKET_RETENTION.tradesDays * day)).executeTakeFirst()
+  // a swap made through Qwoop's own Terminal (via 'qwoop') is kept for good: it is our fee history and what
+  // /stats counts all-time; only other apps' swaps age out
+  const t = await db
+    .deleteFrom('market_trades')
+    .where('block_time', '<', new Date(now.getTime() - MARKET_RETENTION.tradesDays * day))
+    .where('via', '=', 'extern')
+    .executeTakeFirst()
   let candles = 0n
   for (const [span, days] of Object.entries(MARKET_RETENTION.candleDays)) {
     const r = await db.deleteFrom('market_candles').where('span', '=', span as never).where('start_at', '<', new Date(now.getTime() - days * day)).executeTakeFirst()

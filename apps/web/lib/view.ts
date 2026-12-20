@@ -215,8 +215,8 @@ export function tokenView(t: DemoToken): TokenView {
     creatorEarned: algo(creatorEarned),
     prints: prints.map((p) => ({ time: p.time, price: p.price, volume: algo(p.volume) })),
     firstOpen: launchPrice(),
-    topHolders: topHolders.slice(0, 20),
-    recentTrades: trades.reverse().slice(0, 40),
+    topHolders: topHolders.slice(0, 100),
+    recentTrades: trades.reverse().slice(0, 60),
     curve: { realAlgo: realAlgo.toString(), tokenReserve: tokenReserve.toString() },
     safety: { score: report.score, level: report.level, signals: report.signals, bundleWallets: report.bundle?.wallets.length ?? 0 },
   }

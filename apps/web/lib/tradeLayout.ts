@@ -22,6 +22,8 @@ export interface SplitSizes {
   readonly side: number | null
   /** The bottom panel's height (px), or null for the default share of the column. */
   readonly bottom: number | null
+  /** The split view (panels fixed on screen) instead of the scrolling page; the page is the default. */
+  readonly split?: boolean
 }
 
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
@@ -30,10 +32,10 @@ export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.ma
 export function readSizes(raw: string | null): SplitSizes {
   if (!raw) return { side: null, bottom: null }
   try {
-    const v = JSON.parse(raw) as { side?: unknown; bottom?: unknown }
+    const v = JSON.parse(raw) as { side?: unknown; bottom?: unknown; split?: unknown }
     const side = typeof v.side === 'number' && Number.isFinite(v.side) ? clamp(Math.round(v.side), SIDE_MIN, SIDE_MAX) : null
     const bottom = typeof v.bottom === 'number' && Number.isFinite(v.bottom) && v.bottom >= TABS_ONLY ? Math.round(v.bottom) : null
-    return { side, bottom }
+    return v.split === true ? { side, bottom, split: true } : { side, bottom }
   } catch {
     return { side: null, bottom: null }
   }
@@ -47,4 +49,17 @@ export function clampBottom(want: number, column: number, snap = false): number 
   const max = Math.max(TABS_ONLY, column - GRIP - CHART_MIN)
   const v = clamp(Math.round(want), TABS_ONLY, max)
   return snap && v < TABS_ONLY + SNAP ? TABS_ONLY : v
+}
+
+/** What the chart keeps when the bottom panel opens at its default height. */
+export const CHART_KEEP = 300
+/** The bottom panel's default height at least, while the chart keeps CHART_KEEP. */
+export const BOTTOM_DEFAULT_MIN = 320
+
+/**
+ * The split view's bottom panel by default: 45% of the column, and at least 320 px while the chart keeps 300 px
+ * (a short window in split view still shows 6-8 rows, not 3-4: a trader's feedback, 20 Dec).
+ */
+export function defaultBottom(column: number): number {
+  return clampBottom(Math.max(column * 0.45, Math.min(BOTTOM_DEFAULT_MIN, column - GRIP - CHART_KEEP)), column)
 }

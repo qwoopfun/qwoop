@@ -195,7 +195,13 @@ describe('the Terminal indexer on LocalNet: every Tinyman v2 pool, not only Qwoo
     expect(await pruneMarket(db, new Date(t.getTime() + 86_400_000))).toEqual({ trades: 0n, candles: 0n })
     // forty days on: the trades and the 1m/5m/15m candles go; 4h stays a year, 1h and 1d forever
     const later = new Date(t.getTime() + 40 * 86_400_000)
-    expect(await pruneMarket(db, later)).toEqual({ trades: 2n, candles: 3n })
+    // one of the two made through Qwoop's Terminal, the other through another app: only the other one goes
+    const first = await db.selectFrom('market_trades').select(['txid', 'event_index']).where('asset_id', '=', asset).orderBy('block_time').executeTakeFirstOrThrow()
+    await db.updateTable('market_trades').set({ via: 'extern' }).where('asset_id', '=', asset).execute()
+    await db.updateTable('market_trades').set({ via: 'qwoop' }).where('txid', '=', first.txid).where('event_index', '=', first.event_index).execute()
+    expect(await pruneMarket(db, later)).toEqual({ trades: 1n, candles: 3n })
+    const left = await db.selectFrom('market_trades').select(['txid', 'via']).where('asset_id', '=', asset).execute()
+    expect(left).toEqual([{ txid: first.txid, via: 'qwoop' }])
     const spans = (await db.selectFrom('market_candles').select('span').where('asset_id', '=', asset).execute()).map((c) => c.span).sort()
     expect(spans).toEqual(['1d', '1h', '4h'])
     // the pool's totals are history, not rows: they stay

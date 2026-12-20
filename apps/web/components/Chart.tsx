@@ -6,6 +6,7 @@ import { type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, use
 import type { Slot } from '@/lib/chart'
 import { type LimitOrderLine, type PriceAxis, priceToY, yToPrice } from '@/lib/limitLine'
 import { fmtAlgo, fmtPct, fmtPrice, fmtUsd } from '@/lib/format'
+import { useLayoutMode } from '@/lib/layoutMode'
 import { WalletDot } from './bits'
 import { Icon } from './Icon'
 import { Name } from './Name'
@@ -88,6 +89,9 @@ const hmFmt = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-dig
 // what the chart lets the pointer do; turned off while the limit line is dragged, then back on
 const HANDLE_SCALE = { axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: { time: true, price: true }, mouseWheel: true, pinch: true }
 const HANDLE_SCROLL = { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false }
+// on a scrolling page the wheel moves the page, not the chart (drag still pans, the axes still zoom; full screen and the split view keep the wheel)
+const wheelOff = <T extends { mouseWheel: boolean }>(o: T): T => ({ ...o, mouseWheel: false })
+const handles = (wheel: boolean) => (wheel ? { handleScroll: HANDLE_SCROLL, handleScale: HANDLE_SCALE } : { handleScroll: wheelOff(HANDLE_SCROLL), handleScale: wheelOff(HANDLE_SCALE) })
 /** Half the height of the limit line's grab strip, in pixels (a 28 px target, easy to hit with a finger). */
 const GRAB_HALF = 14
 
@@ -104,6 +108,10 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
   const [mode, setMode] = useState<'line' | 'candles'>('candles')
   const [unit, setUnit] = useState<'usd' | 'algo'>('usd')
   const [full, setFull] = useState(false)
+  const layout = useLayoutMode()
+  // the wheel zooms the chart only where the chart has its own frame: full screen, the split view, or outside a trading screen
+  const wheel = full || layout === null || layout.mode === 'split'
+  const wheelRef = useRef(wheel)
   const [hover, setHover] = useState<Slot | null>(null)
   // bumped when the visible range moves, so the call markers follow their candles
   const [view, setView] = useState(0)
@@ -142,6 +150,12 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
   const draftLine = useRef<IPriceLine | null>(null)
   // while dragging: the price under the pointer (ALGO), which the line shows before the form answers
   const dragging = useRef<number | null>(null)
+  // the page and the split view (or full screen) switch the wheel between the page and the chart; a price line
+  // being dragged keeps the chart still until it is let go (endDrag applies the current mode)
+  useEffect(() => {
+    wheelRef.current = wheel
+    if (dragging.current === null) chart.current?.applyOptions(handles(wheel))
+  }, [wheel])
   const requestUpdate = useRef<(() => void) | null>(null)
   const lastPointer = useRef('')
 
@@ -258,8 +272,7 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
         },
         crosshair: { mode: CrosshairMode.Normal, vertLine: { color: line2, labelBackgroundColor: line2 }, horzLine: { color: line2, labelBackgroundColor: line2 } },
         localization: { priceFormatter: (p: number) => moneyRef.current(p), timeFormatter: (t: Time) => fullFmt(false).format(new Date(Number(t) * 1000)) },
-        handleScale: HANDLE_SCALE,
-        handleScroll: HANDLE_SCROLL,
+        ...handles(wheelRef.current),
       })
       // a young token's first trades move it by a hair (1% between the Window and the curve): stretched
       // over the whole height that looked like a pump, so the axis shows at least 6% of the price
@@ -444,7 +457,7 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
     if (dragging.current === null) return
     const last = dragging.current
     dragging.current = null
-    chart.current?.applyOptions({ handleScroll: HANDLE_SCROLL, handleScale: HANDLE_SCALE })
+    chart.current?.applyOptions(handles(wheelRef.current))
     cancelAnimationFrame(told.current)
     limitRef.current?.onPrice(last)
     requestUpdate.current?.()
@@ -585,6 +598,19 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
 
   const controls = (
     <div className="chart-ctl">
+      {layout && layout.mode !== 'stack' && !full && (
+        <div className="seg2">
+          <button
+            type="button"
+            aria-pressed={layout.mode === 'split'}
+            className={layout.mode === 'split' ? 'on' : ''}
+            title={layout.mode === 'split' ? 'Back to one scrolling page' : 'Split view: chart, list and trade panel fixed on screen, each scrolls on its own'}
+            onClick={layout.toggle}
+          >
+            Split view
+          </button>
+        </div>
+      )}
       {usd !== null && (
         <div className="seg2" role="group" aria-label="Currency">
           {(['usd', 'algo'] as const).map((u) => (

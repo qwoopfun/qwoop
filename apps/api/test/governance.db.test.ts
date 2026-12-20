@@ -882,6 +882,9 @@ describe('team proposals, the review queue and Falcon votes', () => {
       const signed = acct ? (await acct.txnSigner([t], [0]))[0]! : t.signTxn(holder.sk)
       return { res: await post(`/v1/proposals/${teamId}/vote`, { address: voter, option, at, signedTxn: Buffer.from(signed).toString('base64') }), lastValid: t.lastValid }
     }
+    // the previous test's vote from the same account: a new one must be signed later than it, and on a fast
+    // runner both land in the same second (409 newer_vote), so this test starts without it
+    await db.deleteFrom('proposal_votes').where('proposal_id', '=', teamId).where('voter', '=', FA).execute()
     // over the 0.01 ALGO cap: refused, on the fee alone
     expect((await withFee(10_001n, falc, FA, 2)).res.json()).toMatchObject({ error: 'vote_txn_mismatch', failed: ['fee'] })
     // an ed25519 signature never carries a fee (the holder is in the snapshot)

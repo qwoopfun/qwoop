@@ -208,6 +208,11 @@ export function TokenTabs({ ticker, now, trades, holders, holderCount, price, tr
             })}
             {holders.length === 0 && <p className="empty none" data-glyph="list">Tokens are handed out when the Window closes.</p>}
             {holders.length > 0 && shown.length === 0 && <p className="empty none" data-glyph="calls">None of the top holders has posted a call yet.</p>}
+            {holders.length > 0 && holderCount > holders.length && shown.length === holders.length && (
+              <p className="fine dtable-more">
+                The {holders.length} biggest of {fmtInt(holderCount)} holders.
+              </p>
+            )}
           </div>
         )}
         {tab === 'about' && <div className="tabout">{about}</div>}

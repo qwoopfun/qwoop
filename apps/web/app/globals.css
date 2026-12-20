@@ -2,6 +2,8 @@
    with B's trade tape and big numbers and C's flush 1px panels. One :root, no redefinitions below.
    Flat: no gradients, no glow, no text-shadow; shadows only on floating layers (menus, sheets, toasts). */
 :root {
+  /* the top bar and the trading screen's tab bar: sticky offsets are measured from these */
+  --topbar-h: 48px; --ttabs-h: 41px;
   /* surfaces: the canvas, then desaturated steps as they rise */
   --bg: #000d1a; --s1: #05111e; --s2: #0a1828; --s3: #102236;
   /* hairlines: --line between surfaces (about 1.2:1), --line2 on controls */
@@ -69,7 +71,7 @@ button:disabled { cursor: not-allowed; }
 /* shell: one 48 px bar across the top (Neon, phase 2: no side rail); on phones the brand and the wallet up top,
    the five main entries in a tab bar at the bottom */
 .shell { min-height: 100vh; }
-.topbar { position: sticky; top: 0; z-index: 20; height: 48px; display: flex; align-items: center; gap: 4px; padding: 0 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.topbar { position: sticky; top: 0; z-index: 20; height: var(--topbar-h); display: flex; align-items: center; gap: 4px; padding: 0 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
 .tb-brand { display: flex; align-items: center; color: var(--tx); margin-right: 18px; flex: none; }
 .wordmark .pupils { fill: var(--up); }
 .topnav { display: flex; align-items: stretch; height: 100%; gap: 2px; }
@@ -245,6 +247,7 @@ a.lrow:hover { background: var(--s1); }
 .ttabs-bar { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1px solid var(--line2); }
 .ttabs-bar .fine { padding-bottom: 12px; }
 .dtable { display: flex; flex-direction: column; font-size: 14px; }
+.dtable-more { padding: 12px 8px; text-align: center; }
 .drow { display: grid; align-items: center; gap: 12px; min-height: 34px; padding: 5px 12px; border-bottom: 1px solid var(--line); }
 .dhead { color: var(--mut); font-size: 12px; font-weight: 500; min-height: 30px; }
 .trades .drow { grid-template-columns: 90px minmax(0, 1.6fr) 1fr 1fr 1.1fr 50px; }
@@ -345,7 +348,7 @@ a.lrow:hover { background: var(--s1); }
   .lrow > :nth-child(4) { display: none; }
 }
 @media (max-width: 760px) {
-  .topbar { height: 56px; }
+  :root { --topbar-h: 56px; }
   .tb-brand { margin-right: auto; }
   .topnav, .topsearch, .tb-icon, .tb-launch { display: none !important; }
   .wrap { padding: 22px 16px 60px; }
@@ -755,7 +758,7 @@ a.cp-row:hover { background: var(--s2); }
 /* phones and narrow tablets: one panel at a time, behind a switcher */
 @media (max-width: 900px) {
   .term-page { padding: 10px 12px 12px; gap: 10px; }
-  .term-switch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; background: var(--s1); border: 1px solid var(--line2); border-radius: var(--r-md); padding: 4px; position: sticky; top: 48px; z-index: 6; }
+  .term-switch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; background: var(--s1); border: 1px solid var(--line2); border-radius: var(--r-md); padding: 4px; position: sticky; top: var(--topbar-h); z-index: 6; }
   .term-switch button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; border-radius: var(--r-sm); color: var(--mut); font-weight: 600; font-size: 14px; }
   .term-switch button.on { background: var(--s3); color: var(--tx); }
   .term { grid-template-columns: minmax(0, 1fr); }
@@ -939,7 +942,9 @@ a.cp-row:hover { background: var(--s2); }
 @media (max-width: 600px) { .award-cat { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 @media (forced-colors: active) { .award { border-color: LinkText; } .award-coin { border: 1px solid currentColor; } .award::after { display: none; } }
 .comp-winners { list-style: none; margin: 4px 0 12px; padding: 0; display: grid; gap: 12px; }
-.comp-winner { display: grid; gap: 4px; }
+.comp-winner { display: grid; gap: 4px; padding-left: 10px; border-left: 2px solid transparent; }
+/* the row a winner badge links to */
+.comp-winner:target { border-left-color: var(--award); }
 .comp-winner .comp-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
 .pera-flag { display: inline-flex; align-items: center; gap: 4px; text-decoration: none; cursor: pointer; }
 span.pera-flag { cursor: help; }
@@ -1657,14 +1662,16 @@ a.fund-attr:hover .fund-ss { color: var(--on-fill); }
 @media (max-width: 420px) { .gov-pop-act { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .gov-pop-back, .gov-pop { animation: none; } }
 
-/* ---- the resizable trading workspace on a desktop screen (components/TradeLayout.tsx), 1024 px and wider:
-   chart | trade panel side by side, trades and holders under the chart; flush panels, 1 px seams, no radius.
-   The page fills the screen and each panel scrolls on its own. */
+/* ---- the trading workspace on a desktop screen (components/TradeLayout.tsx), 1024 px and wider: chart | trade
+   panel side by side, trades and holders under the chart; flush panels, 1 px seams, no radius. Two modes:
+   .is-flow (the default) scrolls the page as a whole, .is-split (the chart's Split view button) fills the screen
+   and each panel scrolls on its own, with resize handles. */
 @media (min-width: 1024px) {
-  .tpage { display: flex; flex-direction: column; height: calc(100vh - 48px); height: calc(100dvh - 48px); min-height: 620px; padding-bottom: 0; }
+  .tpage { display: flex; flex-direction: column; padding-bottom: 0; }
+  .tpage:has(> .tsplit.is-split) { height: calc(100vh - var(--topbar-h)); height: calc(100dvh - var(--topbar-h)); min-height: 620px; }
   .tpage > .ttape, .tpage > .tbar, .tpage > .demo-note, .tpage > .mk-alert { flex: none; }
   .tsplit { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 7px var(--side-w, 340px); gap: 0; padding: 0; }
-  .tsplit-main { display: grid; grid-template-rows: minmax(0, 1fr) 7px var(--bottom-h, 38%); min-width: 0; min-height: 0; }
+  .tsplit-main { display: grid; grid-template-rows: minmax(0, 1fr) 7px var(--bottom-h, 45%); min-width: 0; min-height: 0; }
   /* the stacked layout's order is for phones: here the panels follow the source, handles between them */
   .tsplit .tchart, .tsplit .tbottom, .tsplit > .tside { order: 0; }
   .tsplit .tchart { min-height: 0; overflow: hidden; display: flex; flex-direction: column; border: 0; border-radius: 0; padding: 8px 12px 4px; }
@@ -1679,10 +1686,16 @@ a.fund-attr:hover .fund-ss { color: var(--on-fill); }
   .tsplit > .tside > .mode-tabs { margin: 12px 16px 0; border: 1px solid var(--line2); border-radius: var(--r-sm); }
   .tsplit > .tside > .panel.mk-alert { border-bottom: 1px solid var(--line); }
   /* the tab bar stays on top while the panel under it scrolls: dragged shut, the tab bar is all that shows */
-  .tsplit .ttabs-bar { position: sticky; top: 0; z-index: 3; min-height: 41px; padding: 0 12px; background: var(--bg); }
-  .tsplit .ttabs-bar .utabs a, .tsplit .ttabs-bar .utabs button { padding: 10px 8px 9px; font-size: 13px; }
+  /* one line, one height: the table head below is stuck at exactly this offset */
+  .tsplit .ttabs-bar { position: sticky; top: 0; z-index: 3; height: var(--ttabs-h); flex-wrap: nowrap; gap: 8px; padding: 0 12px; background: var(--bg); }
+  .tsplit .ttabs-bar .utabs { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; }
+  .tsplit .ttabs-bar .size-filter, .tsplit .ttabs-bar .ttabs-filter { flex: 0 1 auto; min-width: 0; align-self: center; padding: 0; white-space: nowrap; }
+  .tsplit .ttabs-bar .size-filter { overflow-x: auto; scrollbar-width: none; }
+  .tsplit .dtable .dhead { position: sticky; top: var(--ttabs-h); z-index: 2; background: var(--bg); }
+  .tsplit .ttabs-bar .utabs a, .tsplit .ttabs-bar .utabs button { padding: 10px 8px 9px; font-size: 14px; white-space: nowrap; }
   .tsplit .ctable-wrap { max-height: none !important; overflow: visible; border: 0; border-radius: 0; }
-  .tsplit .ctable thead th { top: 41px; }
+  .tsplit .ctable thead th { top: var(--ttabs-h); }
+  .tsplit .ctable thead th, .tsplit .dtable .dhead { font-size: 13px; }
   .tsplit .mk-holders > .fine { margin: 8px 12px; }
   .tsplit .dtable { padding: 0 4px; }
   .tsplit .tcalls { border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 12px; }
@@ -1705,6 +1718,24 @@ a.fund-attr:hover .fund-ss { color: var(--on-fill); }
   .tsplit.is-drag-v * { cursor: col-resize !important; }
   .tsplit.is-drag-h * { cursor: row-resize !important; }
   .tsplit.is-drag-v .tchart, .tsplit.is-drag-h .tchart { pointer-events: none; }
+}
+
+/* the default: the page scrolls as a whole. The chart keeps a fixed height, the trades and holders run to their
+   end under it (the mouse wheel reaches every row: a trader's feedback, 20 Dec), the tab bar and the table head
+   stay under the top bar, and the trade panel stays on screen beside them. Only the trade panel's width handle. */
+@media (min-width: 1024px) {
+  /* a row reached with Tab lands below the top bar, the tab bar and the table head */
+  html:has(.tsplit.is-flow) { scroll-padding-top: calc(var(--topbar-h) + var(--ttabs-h) + 44px); }
+  .tsplit.is-flow { flex: none; align-items: start; }
+  .tsplit.is-flow .tsplit-main { grid-template-rows: clamp(360px, calc(100dvh - 280px), 600px) auto; }
+  .tsplit.is-flow .split-h { display: none; }
+  .tsplit.is-flow .tbottom { overflow: visible; overflow-x: clip; border-top: 1px solid var(--line); }
+  .tsplit.is-flow .ttabs-bar { top: var(--topbar-h); }
+  .tsplit.is-flow .ctable thead th { top: calc(var(--topbar-h) + var(--ttabs-h)); }
+  .tsplit.is-flow .dtable .dhead { top: calc(var(--topbar-h) + var(--ttabs-h)); }
+  /* the trade panel scrolls on its own only when it is taller than the window, then hands the wheel back to the page */
+  .tsplit.is-flow > .tside { position: sticky; top: var(--topbar-h); align-self: start; max-height: calc(100dvh - var(--topbar-h)); overscroll-behavior: auto; }
+  .tsplit.is-flow .split-v { position: sticky; top: var(--topbar-h); align-self: start; height: calc(100dvh - var(--topbar-h)); }
 }
 @media (min-width: 1500px) {
   .tsplit .tbottom:not(.solo) { grid-template-columns: minmax(0, 1fr) 380px; }

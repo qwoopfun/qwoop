@@ -486,7 +486,7 @@ export const api = {
   /** The newest trades made on Qwoop, for the home's live tape. */
   recentTrades: (limit = 12) => call<{ trades: RecentTrade[] }>(`/v1/trades/recent?limit=${limit}`, fresh),
   candles: (r: LaunchRef, span = '1m', limit = 1500) => call<{ candles: Candle[] }>(launchPath(r, '/candles', `span=${span}&limit=${limit}`), fresh),
-  holders: (r: LaunchRef) => call<{ holders: HolderRow[] }>(launchPath(r, '/holders', 'limit=20'), fresh),
+  holders: (r: LaunchRef) => call<{ holders: HolderRow[] }>(launchPath(r, '/holders', 'limit=100'), fresh),
   theses: (r: LaunchRef, minAlgo = '10000000') => call<{ theses: Thesis[] }>(launchPath(r, '/theses', `minAlgo=${minAlgo}&limit=20`), fresh),
   positions: (address: string) => call<Positions>(`/v1/accounts/${address}/positions`, fresh),
   platform: (signal?: AbortSignal) => call<PlatformInfo>('/v1/platform', signal ? { ...fresh, signal } : fresh),

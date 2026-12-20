@@ -1,12 +1,13 @@
 'use client'
 
-import { CHART_MIN, DESK, GRIP, SIDE_DEFAULT, SIDE_MAX, SIDE_MIN, STEP, STEP_BIG, type SplitSizes, TABS_ONLY, clamp, clampBottom, readSizes } from '@/lib/tradeLayout'
-import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { CHART_MIN, DESK, GRIP, SIDE_DEFAULT, SIDE_MAX, SIDE_MIN, STEP, STEP_BIG, type SplitSizes, TABS_ONLY, clamp, clampBottom, defaultBottom, readSizes } from '@/lib/tradeLayout'
+import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { type DockSide, askSide } from '@/lib/tradeDock'
 import { sheetCloses, sheetOffset } from '@/lib/gesture'
 import { tick } from '@/lib/haptics'
 import { otherDialogOpen } from '@/lib/keys'
 import { useFocusTrap } from '@/lib/useFocusTrap'
+import { LayoutModeContext } from '@/lib/layoutMode'
 
 interface Props {
   /** localStorage key for the sizes (one per kind of page). */
@@ -23,9 +24,12 @@ interface Props {
 }
 
 /**
- * The trading screen's three panels on a desktop screen (1024 px and wider): the chart, the trade panel on the
- * right and the trades and holders under the chart, with a handle on each seam. Drag a handle (or focus it
- * and use the arrow keys) to resize; double-click it to go back to the default. The sizes stay in this browser.
+ * The trading screen on a desktop screen (1024 px and wider): the chart, the trade panel on the right and the
+ * trades and holders under the chart. By default the page scrolls as a whole: the full list runs under the chart
+ * and the trade panel stays on screen beside it (a trader's feedback, 20 Dec; Neon). The chart's Split button
+ * (lib/layoutMode.ts) fixes the panels on screen instead, each scrolling on its own, with a handle on each seam:
+ * drag a handle (or focus it and use the arrow keys) to resize, double-click it to go back to the default. The
+ * choice and the sizes stay in this browser.
  * Below 1024 px the panels stack and the handles are gone; there the dock's Buy and Sell open the trade panel as a
  * bottom sheet (drag its handle down, tap outside or press Escape to close it) that rides above the keyboard.
  */
@@ -55,16 +59,7 @@ export function TradeLayout({ store, chart, chartLabel, side, sideLabel, bottom,
     const on = () => setDesk(mq.matches)
     on()
     mq.addEventListener('change', on)
-    const el = col.current
-    const ro = typeof ResizeObserver === 'undefined' || !el ? null : new ResizeObserver(() => setColH(el.clientHeight))
-    if (el) {
-      setColH(el.clientHeight)
-      ro?.observe(el)
-    }
-    return () => {
-      mq.removeEventListener('change', on)
-      ro?.disconnect()
-    }
+    return () => mq.removeEventListener('change', on)
   }, [])
 
   // a boolean, not the dock object: a parent passing dock={{...}} inline must not re-create the observer on every render
@@ -198,7 +193,7 @@ export function TradeLayout({ store, chart, chartLabel, side, sideLabel, bottom,
     (next: SplitSizes) => {
       setSizes(next)
       try {
-        if (next.side === null && next.bottom === null) window.localStorage.removeItem(store)
+        if (next.side === null && next.bottom === null && next.split !== true) window.localStorage.removeItem(store)
         else window.localStorage.setItem(store, JSON.stringify(next))
       } catch {
         // storage blocked: the size holds until the page closes
@@ -207,13 +202,14 @@ export function TradeLayout({ store, chart, chartLabel, side, sideLabel, bottom,
     [store],
   )
 
-  // the default bottom panel: 38% of the column, never squeezing the chart under its minimum
-  const defBottom = colH > 0 ? clampBottom(colH * 0.38, colH) : 0
+  // the default bottom panel: 45% of the column and at least 320 px while the chart keeps 300 (lib/tradeLayout.ts)
+  const defBottom = colH > 0 ? defaultBottom(colH) : 0
   const bottomPx = sizes.bottom === null ? defBottom : colH > 0 ? clampBottom(sizes.bottom, colH) : sizes.bottom
   const sidePx = sizes.side ?? SIDE_DEFAULT
-  const shut = colH > 0 && bottomPx <= TABS_ONLY
+  const split = desk && sizes.split === true
+  const shut = split && colH > 0 && bottomPx <= TABS_ONLY
   // the separator's value: the share of the column the chart takes (the pane before the handle)
-  const chartPct = colH > 0 ? Math.round(((colH - GRIP - bottomPx) / colH) * 100) : 62
+  const chartPct = colH > 0 ? Math.round(((colH - GRIP - bottomPx) / colH) * 100) : 55
   const chartMinPct = colH > 0 ? Math.round((CHART_MIN / colH) * 100) : 0
   const chartMaxPct = colH > 0 ? Math.round(((colH - GRIP - TABS_ONLY) / colH) * 100) : 100
 
@@ -254,9 +250,36 @@ export function TradeLayout({ store, chart, chartLabel, side, sideLabel, bottom,
   }
   const reset = (kind: 'v' | 'h') => () => save(kind === 'v' ? { ...sizes, side: null } : { ...sizes, bottom: null })
 
-  const style = desk ? ({ '--side-w': `${sidePx}px`, '--bottom-h': colH > 0 ? `${bottomPx}px` : '38%' } as CSSProperties) : undefined
+  // the column is measured only in the split view, before the paint (the flowing page grows with every row and
+  // needs no sizes): entering the split view never shows a frame sized from the long page
+  useLayoutEffect(() => {
+    const el = col.current
+    if (!split || !el) return
+    const measure = () => setColH(el.clientHeight)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [split])
+  // a stable toggle: dragging a handle changes the sizes on every pixel, the chart's button must not re-render with them
+  const sizesNow = useRef(sizes)
+  useEffect(() => {
+    sizesNow.current = sizes
+  }, [sizes])
+  const toggleSplit = useCallback(() => {
+    const cur = sizesNow.current
+    const on = cur.split !== true
+    save(on ? { ...cur, split: true } : { side: cur.side, bottom: cur.bottom })
+    // the split view fills the window from the top of the page
+    if (on && window.scrollY > 0) window.scrollTo(0, 0)
+  }, [save])
+  const layout = useMemo(() => ({ mode: desk ? (split ? ('split' as const) : ('flow' as const)) : ('stack' as const), toggle: toggleSplit }), [desk, split, toggleSplit])
+
+  const style = desk ? ({ '--side-w': `${sidePx}px`, '--bottom-h': colH > 0 ? `${bottomPx}px` : '45%' } as CSSProperties) : undefined
   return (
-    <div ref={root} className={`tsplit${drag ? ` is-drag-${drag}` : ''}${shut ? ' bottom-shut' : ''}`} style={style}>
+    <LayoutModeContext.Provider value={layout}>
+    <div ref={root} className={`tsplit ${split ? 'is-split' : 'is-flow'}${drag ? ` is-drag-${drag}` : ''}${shut ? ' bottom-shut' : ''}`} style={style}>
       <div ref={col} className="tsplit-main">
         <section className="tchart" aria-label={chartLabel}>
           {chart}
@@ -270,7 +293,7 @@ export function TradeLayout({ store, chart, chartLabel, side, sideLabel, bottom,
           aria-valuenow={chartPct}
           aria-valuemin={chartMinPct}
           aria-valuemax={chartMaxPct}
-          aria-valuetext={shut ? 'Chart full height, trades and holders folded' : `Chart ${chartPct}% of the height`}
+          aria-valuetext={shut ? 'Chart full height, the panel under it folded' : `Chart ${chartPct}% of the height`}
           title="Drag to resize, double-click to reset"
           onPointerDown={down('h')}
           onPointerMove={move('h')}
@@ -344,5 +367,6 @@ export function TradeLayout({ store, chart, chartLabel, side, sideLabel, bottom,
         </div>
       )}
     </div>
+    </LayoutModeContext.Provider>
   )
 }

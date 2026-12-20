@@ -1,0 +1,341 @@
+{
+ "at": "2026-12-20T07:20:40.871Z",
+ "treasury": "RIVA7IW4GABEUIL67JV6HUOZGE72GGUJVNBVFQ2DXRKDLFVLXFZ5ZA5TYQ",
+ "holdings": {
+  "algo": "2856392665",
+  "qwoop": "14062697589597"
+ },
+ "terminalFees": {
+  "algo": "9547821446",
+  "count": 1186,
+  "since": 1796593002
+ },
+ "moves": [
+  {
+   "txid": "DL7GGCYKCCRGDCIYZ6E5S3U5NHTGJGB7HJIKXS4NP7ZYZKSVEBWQ",
+   "round": 67993213,
+   "time": 1797584034,
+   "algoOut": "141000",
+   "swapFee": "0",
+   "assetsOut": {
+    "3802723409": "40412903523"
+   },
+   "assetsIn": {},
+   "kind": "lock",
+   "title": "Locked the LP tokens in Qwoop Locker",
+   "until": 1829120011
+  },
+  {
+   "txid": "XP5LXQ5T2O7TSUUK4LT7WV2ZGUNLOKD2F7SABE7VJMBDORNGRXWA",
+   "round": 67993194,
+   "time": 1797583980,
+   "algoOut": "1000000000",
+   "swapFee": "0",
+   "assetsOut": {
+    "3802719869": "1790528518305"
+   },
+   "assetsIn": {
+    "3802723409": "40412903523"
+   },
+   "kind": "liquidity",
+   "title": "Added liquidity to the $QWOOP/ALGO pool"
+  },
+  {
+   "txid": "3R2FQBHXYUNNXRMXI4R2UJDRX5K7YXCY5IPMWL7BRW4FSZ3C3QSA",
+   "round": 67993105,
+   "time": 1797583732,
+   "algoOut": "2000000",
+   "swapFee": "0",
+   "assetsOut": {},
+   "assetsIn": {},
+   "kind": "consensus",
+   "title": "Kept the factory online in consensus (Valar)"
+  },
+  {
+   "txid": "X5A4PR4JMACF3K5X3XDW2NJ35KVIWCIEXBDFGHJNYBEOE6UVHUNA",
+   "round": 67993017,
+   "time": 1797583484,
+   "algoOut": "22092030",
+   "swapFee": "0",
+   "assetsOut": {},
+   "assetsIn": {},
+   "kind": "consensus",
+   "title": "Kept the factory online in consensus (Valar)"
+  },
+  {
+   "txid": "HG3J2RNSXA4AR4QAOANXUXAD7JZ3VWUU74LE4JIZMA336D3VPFPA",
+   "round": 67980276,
+   "time": 1797547745,
+   "algoOut": "3000000",
+   "swapFee": "0",
+   "assetsOut": {},
+   "assetsIn": {},
+   "kind": "ops",
+   "title": "Fees for the deploy account",
+   "to": "7VPPPFINTXKARA5QP4NTXJNR2MOZ5Z5HKERQDLOJ4RFU5NJAG2S755JLPI"
+  },
+  {
+   "txid": "MPOM5YNYVVYMS2EFONX4N7CTER3MCLBKXYVYZSGTHQRSYXISTJUA",
+   "round": 67937736,
+   "time": 1797428638,
+   "algoOut": "500000000",
+   "swapFee": "0",
+   "assetsOut": {},
+   "assetsIn": {},
+   "kind": "prize",
+   "title": "Competition prize, $FLOOP creator",
+   "to": "MLERXGQ2HYZJ5PQHKFAHQ7O5DBDZAFCSC6XP6UTWFO2EZ6EHAEJP4XCGIA"
+  },
+  {
+   "txid": "3KJBYBTN5OKCUVX2GFUIKKJCSWRZAJU3PIGIP5ED4FMJLZQBUCVQ",
+   "round": 67937727,
+   "time": 1797428613,
+   "algoOut": "1000000000",
+   "swapFee": "0",
+   "assetsOut": {},
+   "assetsIn": {},
+   "kind": "prize",
+   "title": "Competition prize, $POQ creator",
+   "to": "W4FETGND5PA7ABI4M4BA354MFSI2BZHQKOUUNDN2G6PZIK25RBGX5EQ7Z4"
+  },
+  {
+   "txid": "XPIAG2NT5J36SRG56LVEKJGIYZO76TU7ERVOFE3NBK36RHMZ7B3A",
+   "round": 67792191,
+   "time": 1797019408,
+   "algoOut": "10000000",
+   "swapFee": "0",
+   "assetsOut": {},
+   "assetsIn": {},
+   "kind": "feeBack",
+   "title": "Launch fee sent back, $QUDOG creator",
+   "to": "OW7Y54NPIGPC6QAS2TTS22D6QQM4LXOA4ZTYEXVUULNTMYJLCJOJ3T6JKA"
+  },
+  {
+   "txid": "2ZGHC63LOZXKOLADHQKMOMMDZZQRKA2M3VKJAIFYU4ZPVAB4WOEQ",
+   "round": 67696088,
+   "time": 1796747029,
+   "algoOut": "505000000",
+   "swapFee": "5000000",
+   "assetsOut": {},
+   "assetsIn": {
+    "3802719869": "1264619084359"
+   },
+   "kind": "buy",
+   "title": "Bought $QWOOP on Tinyman"
+  },
+  {
+   "txid": "2NTF65EWME33WI2PVSBPX2EOUG4I62POK7BCPVXUVRQU3KOGNH7Q",
+   "round": 67696075,
+   "time": 1796746991,
+   "algoOut": "505000000",
+   "swapFee": "5000000",
+   "assetsOut": {},
+   "assetsIn": {
+    "3802719869": "1284234545692"
+   },
+   "kind": "buy",
+   "title": "Bought $QWOOP on Tinyman"
+  },
+  {
+   "txid": "E4BYYG3FHS5X7LN7AENMNDLOPODYJRJE44VZKQI3Q5WFTOPUUKEA",
+   "round": 67696067,
+   "time": 1796746968,
+   "algoOut": "505000000",
+   "swapFee": "5000000",
+   "assetsOut": {},
+   "assetsIn": {
+    "3802719869": "1306416006684"
+   },
+   "kind": "buy",
+   "title": "Bought $QWOOP on Tinyman"
+  },
+  {
+   "txid": "YLZI6YJGZPV5ZN5IAPT4BTGINIIS4OOW6GIWOICTYC6GR2K3CE2Q",
+   "round": 67696020,
+   "time": 1796746832,
+   "algoOut": "404000000",
+   "swapFee": "4000000",
+   "assetsOut": {},
+   "assetsIn": {
+    "3802719869": "1120549291277"
+   },
+   "kind": "buy",
+   "title": "Bought $QWOOP on Tinyman"
+  },
+  {
+   "txid": "OTMDTBGFISJWCKVIY2G6MPAHWC66K4DJ67VEU64XVNIA2B2SDJOQ",
+   "round": 67695843,
+   "time": 1796746320,
+   "algoOut": "731240000",
+   "swapFee": "7240000",
+   "assetsOut": {},
+   "assetsIn": {
+    "3802719869": "1961658498076"
+   },
+   "kind": "buy",
+   "title": "Bought $QWOOP on Tinyman"
+  },
+  {
+   "txid": "33LGV65WYCSFKD3DT523ZYJFQGJI3CYML2TWPVU5P6EFX2TVZM3A",
+   "round": 67695822,
+   "time": 1796746259,
+   "algoOut": "1010000000",
+   "swapFee": "10000000",
+   "assetsOut": {},
+   "assetsIn": {
+    "3802719869": "3100913207164"
+   },
+   "kind": "buy",
+   "title": "Bought $QWOOP on Tinyman"
+  },
+  {
+   "txid": "QOHP6CP3FEHVIR6KCVZUDP4H77Y4RWPW6BZRJOQEYD5CDPZQ242Q",
+   "round": 67693532,
+   "time": 1796739538,
+   "algoOut": "353500000",
+   "swapFee": "3500000",
+   "assetsOut": {},
+   "assetsIn": {
+    "3802719869": "593054598293"
+   },
+   "kind": "buy",
+   "title": "Bought $QWOOP on Tinyman"
+  },
+  {
+   "txid": "JSZ4TYB26UMIHOGVZFDNIRZOAQZQRSQYAHNL5TNYKJVHTCBZPDVQ",
+   "round": 67693523,
+   "time": 1796739511,
+   "algoOut": "505000000",
+   "swapFee": "5000000",
+   "assetsOut": {},
+   "assetsIn": {
+    "3802719869": "869960665686"
+   },
+   "kind": "buy",
+   "title": "Bought $QWOOP on Tinyman"
+  },
+  {
+   "txid": "2DWQY4Y64BHLQ336SNMS2YTJATCNSYWJYQIFGSGQAT7V67WJEAEQ",
+   "round": 67692964,
+   "time": 1796737858,
+   "algoOut": "353500000",
+   "swapFee": "3500000",
+   "assetsOut": {},
+   "assetsIn": {
+    "3802719869": "673117911107"
+   },
+   "kind": "buy",
+   "title": "Bought $QWOOP on Tinyman"
+  },
+  {
+   "txid": "CEZV5AKZLD3PE57QSKNUONRO33F2IFZUIC63F7JBE47AXX3GMOSQ",
+   "round": 67692918,
+   "time": 1796737725,
+   "algoOut": "353500000",
+   "swapFee": "3500000",
+   "assetsOut": {},
+   "assetsIn": {
+    "3802719869": "699471284282"
+   },
+   "kind": "buy",
+   "title": "Bought $QWOOP on Tinyman"
+  },
+  {
+   "txid": "E3JYPC3HSZBIJ6EPLQOD25OQRGQSETAAYBW4XYQ7GAQFH3FODJDQ",
+   "round": 67692914,
+   "time": 1796737714,
+   "algoOut": "353500000",
+   "swapFee": "3500000",
+   "assetsOut": {},
+   "assetsIn": {
+    "3802719869": "713744879032"
+   },
+   "kind": "buy",
+   "title": "Bought $QWOOP on Tinyman"
+  },
+  {
+   "txid": "ZY6YVNKB7R76M4TD5CWJNIFR3RFP3LG4MNJ5W2WVKZOEHBWXWWOQ",
+   "round": 67687876,
+   "time": 1796723559,
+   "algoOut": "644380000",
+   "swapFee": "6380000",
+   "assetsOut": {},
+   "assetsIn": {
+    "3802719869": "871016219198"
+   },
+   "kind": "buy",
+   "title": "Bought $QWOOP on Tinyman"
+  },
+  {
+   "txid": "75GRPYHDJ5TTEOGZQIKHWS2EEN7OY6QNBO4AZYKOF2BWHAXJESLQ",
+   "round": 67687849,
+   "time": 1796723483,
+   "algoOut": "505000000",
+   "swapFee": "5000000",
+   "assetsOut": {},
+   "assetsIn": {
+    "3802719869": "692705609568"
+   },
+   "kind": "buy",
+   "title": "Bought $QWOOP on Tinyman"
+  },
+  {
+   "txid": "2YD2B5TCAV45LZMJHTPFRTLJQOPCTYRIUUTUGMG7KZ7IWXUIRZ3Q",
+   "round": 67687845,
+   "time": 1796723472,
+   "algoOut": "505000000",
+   "swapFee": "5000000",
+   "assetsOut": {},
+   "assetsIn": {
+    "3802719869": "701764307484"
+   },
+   "kind": "buy",
+   "title": "Bought $QWOOP on Tinyman"
+  },
+  {
+   "txid": "UJFYJ6AOGJPMPEAAX4MS6OID2CDEPX2AYZMAFY2AXU7GUKYUCHLA",
+   "round": 67537723,
+   "time": 1796300350,
+   "algoOut": "56400",
+   "swapFee": "0",
+   "assetsOut": {},
+   "assetsIn": {},
+   "kind": "name",
+   "title": "Set up the name qwoop.algo (NFD)"
+  },
+  {
+   "txid": "N6GYJ5JDHM7RKA46BC33VK67V65QTT76DKMMUQWJTU424C2Q757Q",
+   "round": 67537715,
+   "time": 1796300327,
+   "algoOut": "19600",
+   "swapFee": "0",
+   "assetsOut": {},
+   "assetsIn": {},
+   "kind": "name",
+   "title": "Set up the name qwoop.algo (NFD)"
+  },
+  {
+   "txid": "C4Y2N5DMPSHGTTRGFSZEMTIRXNPA2YHA2AHC2QC26GD3GTTPOYLA",
+   "round": 67537583,
+   "time": 1796299954,
+   "algoOut": "160800",
+   "swapFee": "0",
+   "assetsOut": {},
+   "assetsIn": {},
+   "kind": "name",
+   "title": "Set up the name qwoop.algo (NFD)"
+  },
+  {
+   "txid": "RX32ME5X6GU4KCFZ5OOPHA7HJKBHVDROIZAN7UUMZC2P7QAV3JMA",
+   "round": 67537252,
+   "time": 1796299012,
+   "algoOut": "69404600",
+   "swapFee": "0",
+   "assetsOut": {},
+   "assetsIn": {},
+   "kind": "name",
+   "title": "Bought the name qwoop.algo (NFD)"
+  }
+ ],
+ "partial": false
+}

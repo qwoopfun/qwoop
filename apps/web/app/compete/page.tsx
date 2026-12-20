@@ -40,7 +40,7 @@ export default function CompetePage() {
         </div>
         <ul className="comp-winners">
           {[...AWARDS].map(([asset, a]) => (
-            <li key={asset} className="comp-winner">
+            <li key={asset} id={`winner-${asset}`} className="comp-winner">
               <div className="comp-row">
                 <Link href={`/t/${asset}`}>
                   <b>${a.ticker}</b> {a.name}
