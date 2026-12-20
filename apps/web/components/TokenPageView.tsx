@@ -15,6 +15,7 @@ import { vestingWords } from '@/lib/vesting'
 import { callBadge, callDomId, thesisDomId } from './CallsFeed'
 import { ThesisFeed } from './ThesisFeed'
 import { CopyAsa } from './CopyAsa'
+import { AwardBadge } from './AwardBadge'
 import { PeraBadge } from './PeraBadge'
 import { QwoopBadge } from './QwoopBadge'
 import { TokenLinks } from './TokenLinks'
@@ -193,6 +194,7 @@ export function TokenPageView({ t, now, demo, panel, theses, graduating, calls, 
             <StageBadge stage={t.stage} progress={t.progress} secondsLeft={t.windowSecondsLeft} />
             {!demo && <PeraBadge asset={t.asset} />}
             {!demo && <QwoopBadge asset={t.asset} />}
+            {!demo && <AwardBadge asset={t.asset} />}
           </div>
         </div>
         <NotOfficial ticker={t.ticker} name={t.name} asset={t.asset} creator={t.creator} factoryAppId={t.factoryAppId} long />

@@ -4,6 +4,7 @@ import { type Positions, micro } from '@/lib/api'
 import { fmtPct, fmtPrice, fmtTokens, fmtUsd } from '@/lib/format'
 import { useAlgoUsd } from '@/lib/usd'
 import { useValueUnit } from '@/lib/valueUnit'
+import { notOfficial } from '@/lib/reserved'
 import { Label } from './NotOfficial'
 import { UnitSwitch, Worth } from './Usd'
 import { PositionShare } from './PositionShare'
@@ -36,7 +37,7 @@ export function YourPosition({ p, ticker }: { p: Held; ticker: string }) {
       <div className="mypos-head">
         <span className="fine">Your position</span>
         <span className="mypos-tools">
-          <PositionShare f={{ ticker, asset: p.assetId, tokens, avg, price, bps: pnl?.profitBps ?? null }} />
+          <PositionShare f={{ ticker, asset: p.assetId, tokens, avg, price, bps: pnl?.profitBps ?? null, fake: notOfficial(ticker, p.name, p.assetId, undefined, { factoryAppId: p.factoryAppId }) }} />
           <UnitSwitch />
         </span>
       </div>

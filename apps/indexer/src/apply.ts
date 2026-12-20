@@ -428,7 +428,12 @@ export class Applier {
     if (!isLockerEvent(ev)) return
     if (!(await applyLockerEvent(trx, { ...e, event: ev }))) return
     const asset = ev.name === 'LockerExtended' ? await assetOfLock(trx, e.appId, ev.id) : ev.asset
-    await this.outbox(trx, e, asset === null ? null : await launchOfLockedAsset(trx, asset))
+    const launch = asset === null ? null : await launchOfLockedAsset(trx, asset)
+    // a lock or a withdrawal moves tokens between the owner's wallet and the locker: the wallet
+    // balances are re-read soon (without this, a fresh lock showed next to the old wallet balance
+    // until the next pool trade, the locked tokens counted twice; 20 Dec)
+    if (launch !== null && ev.name !== 'LockerExtended') await this.dirty(trx, launch)
+    await this.outbox(trx, e, launch)
   }
 
   private async pool(trx: Trx, address: string): Promise<(LaunchKey & { asset: bigint }) | undefined> {

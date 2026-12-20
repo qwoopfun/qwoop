@@ -38,3 +38,6 @@ apps/web/public/datafeeds/
 
 # rewards-watch.mjs state (the copy that runs is on the VPS)
 .rewards-watch/
+
+# visual regression references and shots (scripts/visual-regression.mjs), local only
+.visual/

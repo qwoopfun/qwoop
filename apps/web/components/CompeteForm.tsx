@@ -18,14 +18,18 @@ const STATUS: Record<Entry['status'], string> = { entered: 'Entered', finalist: 
 /** The public list of entries in the open round: project, links and creator wallet (never the contact). */
 export function CompetitionEntries({ refresh }: { refresh?: number }) {
   const [entries, setEntries] = useState<Entry[] | null>(null)
+  const [failed, setFailed] = useState(false)
   useEffect(() => {
+    setFailed(false)
     competition
       .list()
       .then((r) => setEntries(r.entries))
-      .catch(() => setEntries([]))
+      .catch(() => setFailed(true))
   }, [refresh])
+  // a failed read is not an empty list: no empty-state glyph for it
+  if (failed && entries === null) return <p className="empty">The entries could not be loaded. Try again in a minute.</p>
   if (entries === null) return <p className="empty">Loading the entries…</p>
-  if (entries.length === 0) return <p className="empty">No entries through the form yet. Be the first.</p>
+  if (entries.length === 0) return <p className="empty none" data-glyph="list">No entries through the form yet. Be the first.</p>
   return (
     <ul className="comp-list">
       {entries.map((e) => (

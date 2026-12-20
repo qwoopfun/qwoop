@@ -1,5 +1,7 @@
 import type { Metadata } from 'next'
 import { CompeteBody } from '@/components/CompeteForm'
+import Link from 'next/link'
+import { AWARDS, payoutUrl } from '@/lib/awards'
 import { PRIZES, ROUND, utc } from '@/lib/competition'
 
 export const metadata: Metadata = {
@@ -32,6 +34,30 @@ export default function CompetePage() {
         </div>
       </dl>
       <p className="fine">Prizes are paid within 48 hours and the transaction is posted publicly. The top 3 in each category get a post on our X.</p>
+      <section className="panel pv-foot" id="winners" aria-labelledby="winners-title">
+        <div className="panel-head">
+          <h2 id="winners-title">Winners</h2>
+        </div>
+        <ul className="comp-winners">
+          {[...AWARDS].map(([asset, a]) => (
+            <li key={asset} className="comp-winner">
+              <div className="comp-row">
+                <Link href={`/t/${asset}`}>
+                  <b>${a.ticker}</b> {a.name}
+                </Link>
+                <span className="tag">{a.category}</span>
+              </div>
+              <p className="fine">
+                {a.contest}: {a.prizeAlgo.toLocaleString('en-US')} ALGO paid by the Qwoop treasury on {a.paidOn}.{' '}
+                <a href={payoutUrl(a)} target="_blank" rel="noopener noreferrer">
+                  The payment<span className="sr-only"> (opens in a new tab)</span>
+                </a>
+              </p>
+            </li>
+          ))}
+        </ul>
+        <p className="fine">A prize goes to an entry, judged by the team. It is not an audit or an endorsement of the token, and it says nothing about its price or future. Not investment advice.</p>
+      </section>
       <section className="panel pv-foot" aria-labelledby="rules-title">
         <div className="panel-head">
           <h2 id="rules-title">The rules</h2>

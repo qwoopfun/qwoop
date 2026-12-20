@@ -97,7 +97,7 @@ export function LeaderboardBody({ period, onPeriod, demo, hues }: Props) {
       {demo && <p className="demo-note">Demo leaderboard, computed from the simulated trades.</p>}
       {rows === null && <FeedState state="loading" what="the leaderboard" />}
       {rows === 'failed' && <FeedState state="failed" what="leaderboard" />}
-      {Array.isArray(rows) && rows.length === 0 && <p className="empty">{kind === 'traders' ? `Nobody traded in ${long}.` : `No creator earned fees in ${long}.`}</p>}
+      {Array.isArray(rows) && rows.length === 0 && <p className="empty none" data-glyph="list">{kind === 'traders' ? `Nobody traded in ${long}.` : `No creator earned fees in ${long}.`}</p>}
       {Array.isArray(rows) && rows.length > 0 && (
         <ol className="lead-list" aria-label={`${kind === 'traders' ? 'Traders by profit' : 'Creators by fees earned'}, ${long}`}>
           {rows.map((r) => {

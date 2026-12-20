@@ -360,7 +360,7 @@ export function MarketView() {
           )}
         </div>
       ) : rows.length === 0 ? (
-        <p className="empty">{query.q ? `No token matches “${query.q}” with a pool this size.` : 'No token with a pool this size traded yet. Lower the pool size filter.'}</p>
+        <p className="empty none" data-glyph="coins">{query.q ? `No token matches “${query.q}” with a pool this size.` : 'No token with a pool this size traded yet. Lower the pool size filter.'}</p>
       ) : (
         <div className="ctable-wrap" tabIndex={0} role="region" aria-label={`${SORT_LABEL[query.sort]} tokens`}>
           <table className="ctable">

@@ -216,7 +216,7 @@ export function CoinsBody({ demo, now: demoNow }: { demo?: readonly CoinRow[] | 
       {demo && <p className="demo-note">Demo coins, simulated on the real curve.</p>}
       {rows === null && (failed ? <FeedState state="failed" what="coins" /> : <FeedState state="loading" what="coins" rows={6} />)}
       {rows !== null && shown.length === 0 && (
-        <p className="empty">{q !== '' ? `No coin matches “${q}”.` : socials ? 'No coin in this tab has a website or socials yet.' : tab === 'window' ? 'No coin is in its Window right now.' : tab === 'graduated' ? 'No coin has graduated yet.' : 'No coins yet. Be the first to launch one.'}</p>
+        <p className="empty none" data-glyph="coins">{q !== '' ? `No coin matches “${q}”.` : socials ? 'No coin in this tab has a website or socials yet.' : tab === 'window' ? 'No coin is in its Window right now.' : tab === 'graduated' ? 'No coin has graduated yet.' : 'No coins yet. Be the first to launch one.'}</p>
       )}
       {shown.length > 0 && (
         <div className="cp-list">

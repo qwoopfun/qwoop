@@ -167,7 +167,7 @@ function WatchView({ address }: { address: string }) {
           Can&apos;t reach the Qwoop API right now.
         </p>
       ) : pos.positions.length === 0 && pos.windowDeposits.length === 0 ? (
-        <p className="empty">No Qwoop tokens in this wallet.</p>
+        <p className="empty none" data-glyph="wallet">No Qwoop tokens in this wallet.</p>
       ) : (
         <PositionsTable pos={pos} />
       )}

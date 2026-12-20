@@ -56,7 +56,7 @@ export function AccountTrades({ address }: { address: string }) {
         Can&apos;t reach the Qwoop API right now.
       </p>
     )
-  if (rows.length === 0) return <p className="empty">No trades from this wallet yet.</p>
+  if (rows.length === 0) return <p className="empty none" data-glyph="trades">No trades from this wallet yet.</p>
   return (
     <>
       <div className="dtable trades pf-trades">

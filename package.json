@@ -19,7 +19,8 @@
     "test:integration": "npm run build -w @qwoop/curve -w @qwoop/market -w @qwoop/db && npm test -w @qwoop/db && npm run test:localnet -w @qwoop/contracts && npm test -w @qwoop/indexer && npm test -w @qwoop/api",
     "typecheck": "npm run build -w @qwoop/curve -w @qwoop/market -w @qwoop/db && npm run typecheck --workspaces --if-present",
     "audit:prod": "npm audit --omit=dev",
-    "db:up": "docker compose up -d postgres"
+    "db:up": "docker compose up -d postgres",
+    "visual": "node scripts/visual-regression.mjs"
   },
   "overrides": {
     "cross-spawn": "7.1.2",

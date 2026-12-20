@@ -871,6 +871,41 @@ describe('team proposals, the review queue and Falcon votes', () => {
     expect(signatureCheck(algosdk.decodeSignedTransaction(Buffer.from(v.signedTxn, 'base64')), algosdk.Address.fromString(FA))).toBe('ok')
   })
 
+  it('a Falcon vote with the fee Pera adds is taken and published only after its last valid round', async () => {
+    // what the phone does since 19 Dec: the wallet sets a fee on what a Falcon account signs
+    const withFee = async (fee: bigint, acct: ReturnType<typeof falconSigner> | null, voter: string, option: number) => {
+      const r = await post(`/v1/proposals/${teamId}/vote/txn`, { address: voter, option })
+      expect(r.statusCode).toBe(200)
+      const { txn, at } = r.json() as { txn: string; at: number }
+      const t = algosdk.decodeUnsignedTransaction(Buffer.from(txn, 'base64'))
+      t.fee = fee
+      const signed = acct ? (await acct.txnSigner([t], [0]))[0]! : t.signTxn(holder.sk)
+      return { res: await post(`/v1/proposals/${teamId}/vote`, { address: voter, option, at, signedTxn: Buffer.from(signed).toString('base64') }), lastValid: t.lastValid }
+    }
+    // over the 0.01 ALGO cap: refused, on the fee alone
+    expect((await withFee(10_001n, falc, FA, 2)).res.json()).toMatchObject({ error: 'vote_txn_mismatch', failed: ['fee'] })
+    // an ed25519 signature never carries a fee (the holder is in the snapshot)
+    expect((await withFee(3_000n, null, H1, 0)).res.json()).toMatchObject({ error: 'vote_txn_mismatch', failed: ['fee'] })
+    // Pera's 3,000 microALGO on a Falcon signature: taken, and its power counted
+    const { res, lastValid } = await withFee(3_000n, falc, FA, 2)
+    expect(res.statusCode).toBe(200)
+    expect(res.json()).toMatchObject({ ok: true, option: 2, power: (2_000_000n * Q).toString() })
+    const shown = async () => (await get(`/v1/proposals/${teamId}/votes`)).json().votes.find((x: { voter: string }) => x.voter === FA)
+    const before = await db.selectFrom('indexer_state').select('last_round').where('name', '=', 'main').executeTakeFirstOrThrow()
+    try {
+      // while it could still enter a block, the vote counts but its signed transaction is not public
+      await db.updateTable('indexer_state').set({ last_round: lastValid }).where('name', '=', 'main').execute()
+      expect(await shown()).toMatchObject({ option: 2, signedTxn: null })
+      await db.updateTable('indexer_state').set({ last_round: lastValid + 1n }).where('name', '=', 'main').execute()
+      const v = await shown()
+      expect(v.signedTxn).toBeTruthy()
+      expect(algosdk.decodeSignedTransaction(Buffer.from(v.signedTxn, 'base64')).txn.fee).toBe(3_000n)
+      expect(signatureCheck(algosdk.decodeSignedTransaction(Buffer.from(v.signedTxn, 'base64')), algosdk.Address.fromString(FA))).toBe('ok')
+    } finally {
+      await db.updateTable('indexer_state').set({ last_round: before.last_round }).where('name', '=', 'main').execute()
+    }
+  })
+
   it('an account rekeyed to a Falcon key votes with that key, and only with it', async () => {
     const falconAddr = falc.address.toString()
     rekeyed.set(UP, falconAddr)

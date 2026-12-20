@@ -67,14 +67,20 @@ export function TradeLayout({ store, chart, chartLabel, side, sideLabel, bottom,
     }
   }, [])
 
+  // a boolean, not the dock object: a parent passing dock={{...}} inline must not re-create the observer on every render
+  const watchDock = dock !== undefined && !desk
   useEffect(() => {
     const el = aside.current
-    if (!dock || !el || typeof IntersectionObserver === 'undefined') return
+    if (!watchDock || !el || typeof IntersectionObserver === 'undefined') return
     // the bar steps aside once the panel's first ~100px (its Buy / Sell tabs) are on screen above it, not at its first pixel
-    const io = new IntersectionObserver(([e]) => setPanelSeen(e?.isIntersecting === true), { rootMargin: '0px 0px -180px 0px' })
+    const io = new IntersectionObserver((entries) => setPanelSeen(entries[entries.length - 1]?.isIntersecting === true), { rootMargin: '0px 0px -180px 0px' })
     io.observe(el)
-    return () => io.disconnect()
-  }, [dock])
+    // a stale "seen" must not outlive the observer: when the dock comes back, the first callback sets it again
+    return () => {
+      io.disconnect()
+      setPanelSeen(false)
+    }
+  }, [watchDock])
 
   // the phone's bottom sheet (D5): the trade panel slides up over the page instead of the page scrolling down to it
   const [sheet, setSheet] = useState<'off' | 'on' | 'closing'>('off')
@@ -114,13 +120,15 @@ export function TradeLayout({ store, chart, chartLabel, side, sideLabel, bottom,
     setSheet('on')
   }
 
+  const sheetOpen = sheet !== 'off'
   useEffect(() => {
-    if (sheet === 'off') return
+    if (!sheetOpen) return
     const el = aside.current
     const root = document.documentElement
-    const prev = root.style.overflow
-    root.style.overflow = 'hidden'
-    if (sheet === 'on') el?.focus({ preventScroll: true })
+    // the page behind stays still (globals.css, html.tsheet-open): html and body both, since iOS Safari scrolls the body
+    // otherwise, and no scroll chaining from a sheet too short to scroll. A class, not saved inline styles: a wallet or
+    // palette dialog that sets its own overflow is never restored over, whichever closes first
+    root.classList.add('tsheet-open')
     const onKey = (e: globalThis.KeyboardEvent) => {
       // the wallet or the palette open over the sheet closes first
       if (e.key === 'Escape' && !e.defaultPrevented && !otherDialogOpen(aside.current)) closeSheet()
@@ -137,16 +145,21 @@ export function TradeLayout({ store, chart, chartLabel, side, sideLabel, bottom,
     fit()
     vv?.addEventListener('resize', fit)
     vv?.addEventListener('scroll', fit)
-    // the closing slide ends the sheet; a timer too, in case the animation event never comes
-    const done = sheet === 'closing' ? window.setTimeout(finish, 320) : 0
     return () => {
-      root.style.overflow = prev
+      root.classList.remove('tsheet-open')
       window.removeEventListener('keydown', onKey)
       vv?.removeEventListener('resize', fit)
       vv?.removeEventListener('scroll', fit)
-      if (done) window.clearTimeout(done)
     }
-  }, [sheet, closeSheet, finish])
+  }, [sheetOpen, closeSheet])
+
+  useEffect(() => {
+    if (sheet === 'on') aside.current?.focus({ preventScroll: true })
+    // the closing slide ends the sheet; a timer too, in case the animation event never comes
+    if (sheet !== 'closing') return
+    const done = window.setTimeout(finish, 320)
+    return () => window.clearTimeout(done)
+  }, [sheet, finish])
 
   // a desktop-wide window has no sheet
   useEffect(() => {

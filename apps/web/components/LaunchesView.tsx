@@ -155,7 +155,7 @@ export function LaunchesView({ all, sort, view, now, demo, notice }: Props) {
         </div>
       </div>
 
-      {rows.length === 0 && !notice && <p className="empty">{sort === 'window' ? 'No launch is in its Window right now. A new one opens every time someone launches a token.' : 'No tokens yet. Be the first to launch one.'}</p>}
+      {rows.length === 0 && !notice && <p className="empty none" data-glyph="coins">{sort === 'window' ? 'No launch is in its Window right now. A new one opens every time someone launches a token.' : 'No tokens yet. Be the first to launch one.'}</p>}
 
       {view === 'list' ? (
         <div className="ltable">

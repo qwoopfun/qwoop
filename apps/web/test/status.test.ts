@@ -24,6 +24,21 @@ describe('/status checks', () => {
     expect(checksOf({ ...OK, lagRounds: 90 }, 100, LIVE).find((x) => x.name === 'Indexer')?.health).toBe('down')
   })
 
+  it('says why the indexer is slow when only its heartbeat is late', () => {
+    const late = checksOf({ ...OK, lagRounds: 1, heartbeatAgeSeconds: 95 }, 100, LIVE).find((x) => x.name === 'Indexer')
+    expect(late).toMatchObject({ health: 'slow', value: '1 block behind · last heartbeat 95 s ago' })
+    expect(checksOf(OK, 100, LIVE).find((x) => x.name === 'Indexer')?.value).toBe('2 blocks behind')
+  })
+
+  it('draws the heartbeat lines at 30 s, 31 s and 120 s, and reads no heartbeat as fine', () => {
+    const at = (b: number | null, lag = 0) => checksOf({ ...OK, lagRounds: lag, heartbeatAgeSeconds: b }, 100, LIVE).find((x) => x.name === 'Indexer')
+    expect(at(30)).toMatchObject({ health: 'ok', value: '0 blocks behind' })
+    expect(at(31)).toMatchObject({ health: 'slow', value: '0 blocks behind · last heartbeat 31 s ago' })
+    expect(at(30.4)).toMatchObject({ health: 'ok' })
+    expect(at(121)?.health).toBe('down')
+    expect(at(null)).toMatchObject({ health: 'ok', value: '0 blocks behind' })
+  })
+
   it('shows paused methods as down, a sponsor that is off as slow', () => {
     const c = checksOf({ ...OK, paused: { methods: ['buy'], sponsor: true } }, 100, LIVE)
     expect(c.find((x) => x.name === 'Trading')).toMatchObject({ health: 'down', value: 'paused: buy' })

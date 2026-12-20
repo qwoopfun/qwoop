@@ -222,7 +222,7 @@ export function CoinsView({ rows, query, now, demo, notice, buy, toast, search }
         </p>
       )}
 
-      {shown.length === 0 && !notice && <p className="empty">{query.q ? `No coin matches “${query.q}”. Search by name, ticker or asset ID.` : empty[tab]}</p>}
+      {shown.length === 0 && !notice && <p className="empty none" data-glyph="coins">{query.q ? `No coin matches “${query.q}”. Search by name, ticker or asset ID.` : empty[tab]}</p>}
 
       {view === 'grid' ? (
         <div className="lgrid">

@@ -210,16 +210,23 @@ async function idx(path: string): Promise<Record<string, unknown>> {
   return (await r.json()) as Record<string, unknown>
 }
 
-/** Pages through an indexer list, at most `pages` of 1000. */
+/**
+ * Indexer page size. Next.js keeps a fetch in its data cache only under 2 MB, and 1000 of the treasury's
+ * transactions (swaps with their inner transactions) came to 1.84 MB on 20 Dec: 500 keeps each page well under.
+ */
+const PAGE = 500
+
+/** Pages through an indexer list, at most `pages` of PAGE. */
 async function all(path: string, pages: number): Promise<{ txns: IdxTxn[]; partial: boolean }> {
   const txns: IdxTxn[] = []
   let next: string | undefined
   for (let i = 0; i < pages; i++) {
-    const d = await idx(`${path}&limit=1000${next ? `&next=${encodeURIComponent(next)}` : ''}`)
+    const d = await idx(`${path}&limit=${PAGE}${next ? `&next=${encodeURIComponent(next)}` : ''}`)
     const page = (d.transactions as IdxTxn[] | undefined) ?? []
     txns.push(...page)
     next = d['next-token'] as string | undefined
-    if (!next || page.length < 1000) return { txns, partial: false }
+    // only an empty page or no next-token ends the list: a short page (a proxy cutting it) must not read as the end
+    if (!next || page.length === 0) return { txns, partial: false }
   }
   return { txns, partial: true }
 }
@@ -228,8 +235,8 @@ async function all(path: string, pages: number): Promise<{ txns: IdxTxn[]; parti
 export async function loadTreasury(treasury = TREASURY): Promise<TreasuryData> {
   const a = encodeURIComponent(treasury)
   const [sent, fees, acct] = await Promise.all([
-    all(`/v2/transactions?address=${a}&address-role=sender`, 5),
-    all(`/v2/transactions?address=${a}&address-role=receiver&tx-type=pay&note-prefix=${encodeURIComponent(NOTE_FEE)}`, 10),
+    all(`/v2/transactions?address=${a}&address-role=sender`, 10),
+    all(`/v2/transactions?address=${a}&address-role=receiver&tx-type=pay&note-prefix=${encodeURIComponent(NOTE_FEE)}`, 20),
     idx(`/v2/accounts/${a}?exclude=apps-local-state,created-apps,created-assets`),
   ])
   let feeAlgo = 0n

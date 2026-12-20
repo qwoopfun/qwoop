@@ -104,7 +104,7 @@ export class HolderSync {
    * One snapshot: the balances are read from the indexer first, with no lock held, then written
    * under the lock in one transaction. A trade the launchpad applies while the pages are read sets
    * holders_dirty again; the write clears it only when every event of this launch that marks it
-   * due (a pool trade, a token claim, a harvest, the graduation: the rows the applier's dirty()
+   * due (a pool trade, a token claim, a harvest, the graduation, a QwoopLocker lock or withdrawal: the rows the applier's dirty()
    * callers write) is in the snapshot, i.e. none is at a round past the oldest one the pages were
    * read at. Otherwise the balances are written but the launch stays due, and the next pass
    * (minInterval later) reads it again. No version column is needed for that. Trades of other
@@ -113,7 +113,7 @@ export class HolderSync {
   async snapshot(k: { factory: bigint; launchId: bigint }, asset: bigint, pool: string | null): Promise<void> {
     const system = await this.system()
     const read = await this.read(asset)
-    const write = () => this.write(k, pool, system, read)
+    const write = () => this.write(k, asset, pool, system, read)
     await (this.o.lock !== undefined ? this.o.lock(write) : write())
   }
 
@@ -137,7 +137,7 @@ export class HolderSync {
     return { balances, round, floor }
   }
 
-  private async write(k: { factory: bigint; launchId: bigint }, pool: string | null, system: Map<string, HolderKind>, read: { balances: { address: string; amount: bigint }[]; round: bigint; floor: bigint }): Promise<void> {
+  private async write(k: { factory: bigint; launchId: bigint }, asset: bigint, pool: string | null, system: Map<string, HolderKind>, read: { balances: { address: string; amount: bigint }[]; round: bigint; floor: bigint }): Promise<void> {
     const { balances, round, floor } = read
     const kindOf = (a: string): HolderKind => (a === pool ? 'pool' : (system.get(a) ?? 'wallet'))
     await this.o.db.transaction().execute(async (trx) => {
@@ -175,6 +175,14 @@ export class HolderSync {
         .unionAll(later('token_claims'))
         .unionAll(later('harvests'))
         .unionAll(later('graduations'))
+        // a QwoopLocker lock or withdrawal of this token (apply.ts marks the launch due for those too)
+        .unionAll(
+          trx
+            .selectFrom('locks')
+            .select(sql<number>`1`.as('one'))
+            .where('asset_id', '=', asset)
+            .where((eb) => eb.or([eb('lock_round', '>', floor), eb('withdraw_round', '>', floor)])),
+        )
         .limit(1)
         .executeTakeFirst()
       const complete = newer === undefined

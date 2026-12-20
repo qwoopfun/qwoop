@@ -24,11 +24,15 @@ export function checksOf(s: Status | null, ms: number | null, feed: { health: 'l
       : { name: 'Qwoop API', health: ms <= 800 ? 'ok' : ms <= 2_500 ? 'slow' : 'down', value: `${fmtInt(ms)} ms`, why: 'Quotes, charts and lists come from it' }
   if (s === null) return [api]
   const lag = s.lagRounds
-  const beat = s.heartbeatAgeSeconds ?? null
+  const beat = s.heartbeatAgeSeconds == null ? null : Math.round(s.heartbeatAgeSeconds)
   const indexer: Check = {
     name: 'Indexer',
-    health: lag === null ? 'down' : lag <= 5 && (beat === null || beat <= 30) ? 'ok' : lag <= 30 ? 'slow' : 'down',
-    value: lag === null ? 'not reporting' : `${fmtInt(lag)} ${lag === 1 ? 'block' : 'blocks'} behind`,
+    health: lag === null || (beat !== null && beat > 120) ? 'down' : lag <= 5 && (beat === null || beat <= 30) ? 'ok' : lag <= 30 ? 'slow' : 'down',
+    // a stale heartbeat is the reason for "slow" when the lag looks fine, so the row says it
+    value:
+      lag === null
+        ? 'not reporting'
+        : `${fmtInt(lag)} ${lag === 1 ? 'block' : 'blocks'} behind${beat !== null && beat > 30 ? ` · last heartbeat ${fmtInt(beat)} s ago` : ''}`,
     why: 'Reads every Qwoop trade from Algorand; prices and holders follow it',
   }
   const chain: Check =

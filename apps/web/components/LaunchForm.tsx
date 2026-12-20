@@ -209,7 +209,8 @@ export function LaunchForm() {
       {uploads?.uploads && (
         <div className="img-pick">
           {/* eslint-disable-next-line @next/next/no-img-element -- a local preview (blob:) of the file just chosen */}
-          {preview && <img src={preview} alt="" className="img-preview" />}
+          {/* only ever a blob: URL made from the picked file (CodeQL js/xss-through-dom): anything else is not drawn */}
+          {preview?.startsWith('blob:') && <img src={preview} alt="" className="img-preview" />}
           {tx.address ? (
             <label className="btn img-btn">
               {upload.busy ? 'Uploading…' : preview ? 'Change image' : 'Upload an image'}

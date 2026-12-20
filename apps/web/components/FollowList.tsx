@@ -101,7 +101,7 @@ export function FollowList({ address, kind, onKind, onClose, me, mine, onFollow 
             </p>
           )}
           {!error && rows === null && <p className="empty">Loading…</p>}
-          {rows && rows.accounts.length === 0 && <p className="empty">{EMPTY[kind]}</p>}
+          {rows && rows.accounts.length === 0 && <p className="empty none" data-glyph="list">{EMPTY[kind]}</p>}
           {rows && rows.accounts.length > 0 && (
             <ul className="pf-follows">
               {rows.accounts.map((a) => {

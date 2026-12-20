@@ -19,6 +19,7 @@ import { Missing } from './CoinsView'
 import { Name } from './Name'
 import { Flags, TokenAvatar } from './MarketView'
 import { CopyAsa } from './CopyAsa'
+import { AwardBadge } from './AwardBadge'
 import { PeraBadge } from './PeraBadge'
 import { QwoopBadge } from './QwoopBadge'
 import { PriceIn, UnitName, UnitSwitch, Worth } from './Usd'
@@ -199,6 +200,7 @@ export function MarketTokenView({ asset }: { asset: string }) {
             <Flags t={t} />
             <PeraBadge asset={t.assetId} />
             <QwoopBadge asset={t.assetId} />
+            <AwardBadge asset={t.assetId} />
           </div>
         </div>
         {!t.verified && <NotOfficial ticker={label} name={t.name ?? ''} asset={t.assetId} long />}
@@ -342,7 +344,7 @@ function TradesSection({ t, label, trades, now }: { t: MarketToken; label: strin
   return (
     <section className="mk-trades">
       {trades.length === 0 ? (
-        <p className="empty">No trade in the last 30 days.</p>
+        <p className="empty none" data-glyph="trades">No trade in the last 30 days.</p>
       ) : (
         <div className="ctable-wrap" tabIndex={0} role="region" aria-label="Latest trades">
           <table className="ctable plain">

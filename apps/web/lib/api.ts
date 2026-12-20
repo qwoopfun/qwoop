@@ -472,7 +472,7 @@ const fresh = { cache: 'no-cache' } as const
 const cached = (revalidate?: number) => (revalidate !== undefined ? { next: { revalidate } } : fresh)
 
 export const api = {
-  status: () => call<Status>('/v1/status', fresh),
+  status: (signal?: AbortSignal) => call<Status>('/v1/status', signal ? { ...fresh, signal } : fresh),
   /** `socials`: only tokens whose creator set a website or a social. `q`: name, ticker or asset ID. */
   launches: (sort: string, limit = 60, spark?: string, socials = false, q?: string) =>
     call<{ launches: LaunchSummary[]; indexedRound?: string | null }>(
@@ -489,7 +489,7 @@ export const api = {
   holders: (r: LaunchRef) => call<{ holders: HolderRow[] }>(launchPath(r, '/holders', 'limit=20'), fresh),
   theses: (r: LaunchRef, minAlgo = '10000000') => call<{ theses: Thesis[] }>(launchPath(r, '/theses', `minAlgo=${minAlgo}&limit=20`), fresh),
   positions: (address: string) => call<Positions>(`/v1/accounts/${address}/positions`, fresh),
-  platform: () => call<PlatformInfo>('/v1/platform', fresh),
+  platform: (signal?: AbortSignal) => call<PlatformInfo>('/v1/platform', signal ? { ...fresh, signal } : fresh),
   profile: (address: string) => call<AccountSummary>(`/v1/accounts/${address}/summary`),
   /** Who follows the wallet, or whom it follows, latest first; `next` pages on. */
   follows: (address: string, kind: FollowKind, before?: string) =>

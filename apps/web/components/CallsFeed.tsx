@@ -514,7 +514,7 @@ export function CallsFeedView({ items, tab, onTab, composer, now, demo, actions,
       {demo && <p className="demo-note">Demo calls: made-up writers, positions from the simulated trades.</p>}
       {composer}
       {notice}
-      {items !== null && items.length === 0 && !notice && <p className="empty">{empty}</p>}
+      {items !== null && items.length === 0 && !notice && <p className="empty none" data-glyph="calls">{empty}</p>}
       <div className="calls-list">
         {(items ?? []).map((i) =>
           i.kind === 'call' ? <CallCard key={itemKey(i)} call={i.call} hue={i.hue} now={now} actions={actions} demo={demo} compact={compact} /> : <ThesisCard key={itemKey(i)} thesis={i.thesis} ticker={i.ticker} now={now} actions={actions} />,

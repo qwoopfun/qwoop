@@ -45,11 +45,16 @@ export function TransparencyView() {
         if (e.name !== 'AbortError') setFailed(true)
       })
     fetchStats(DEFAULT_QUERY, ctrl.signal)
-      .then(setStats)
+      .then((s) => {
+        if (!ctrl.signal.aborted) setStats(s)
+      })
       .catch(() => undefined)
+    // the same abort as the others: leaving the page or Retry drops it, so an old answer never lands late
     api
-      .platform()
-      .then((p) => setCut(p.buyback?.treasuryCut ?? null))
+      .platform(ctrl.signal)
+      .then((p) => {
+        if (!ctrl.signal.aborted) setCut(p.buyback?.treasuryCut ?? null)
+      })
       .catch(() => undefined)
     return () => ctrl.abort()
   }, [tries])

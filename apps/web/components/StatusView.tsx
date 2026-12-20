@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { type Status, api } from '@/lib/api'
 import { type Health, checksOf, worstOf } from '@/lib/status'
@@ -20,15 +20,29 @@ export function StatusView() {
   // the page subscribes to the block channel, so the live feed's row is measured, not guessed
   useFeed('round', noop)
 
+  // one check at a time: a slow answer is never overtaken by an older one, and leaving the page aborts it
+  const inFlight = useRef<AbortController | null>(null)
   const check = useCallback(async () => {
+    if (inFlight.current) return
+    const ctl = new AbortController()
+    inFlight.current = ctl
+    // past the "down" threshold there is nothing more to learn from waiting
+    const timer = window.setTimeout(() => ctl.abort(), 8_000)
     const t0 = performance.now()
+    // a check that was dropped (page left, tab hidden) writes nothing, even if its answer was already on the way
+    const current = () => inFlight.current === ctl && !ctl.signal.aborted
     try {
-      const s = await api.status()
+      const s = await api.status(ctl.signal)
+      if (!current()) return
       setStatus(s)
       setMs(Math.round(performance.now() - t0))
     } catch {
+      if (!current()) return
       setStatus(null)
       setMs(null)
+    } finally {
+      window.clearTimeout(timer)
+      if (inFlight.current === ctl) inFlight.current = null
     }
     setTried(true)
     setRead(Date.now())
@@ -39,13 +53,19 @@ export function StatusView() {
     const t = setInterval(() => {
       if (document.visibilityState === 'visible') void check()
     }, POLL_MS)
+    // a hidden tab drops its check: a laptop waking from sleep must not read the time asleep as the API's latency,
+    // and the check it starts when visible again must not be skipped as "one already in flight"
     const onVis = () => {
-      if (document.visibilityState === 'visible') void check()
+      if (document.visibilityState === 'visible') return void check()
+      inFlight.current?.abort()
+      inFlight.current = null
     }
     document.addEventListener('visibilitychange', onVis)
     return () => {
       clearInterval(t)
       document.removeEventListener('visibilitychange', onVis)
+      inFlight.current?.abort()
+      inFlight.current = null
     }
   }, [check])
 

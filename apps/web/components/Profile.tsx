@@ -331,7 +331,7 @@ export function ProfileView(p: ViewProps) {
             <Status v={p.positions} loading="Loading positions…" />
             {p.positions !== null && p.positions !== 'failed' &&
               (p.positions.positions.length === 0 && p.positions.windowDeposits.length === 0 ? (
-                <p className="empty">No Qwoop tokens in this wallet right now.</p>
+                <p className="empty none" data-glyph="wallet">No Qwoop tokens in this wallet right now.</p>
               ) : (
                 <PositionsTable pos={p.positions} />
               ))}
@@ -342,7 +342,7 @@ export function ProfileView(p: ViewProps) {
         {tab === 'calls' && (
           <>
             <Status v={p.calls} loading="Loading calls…" />
-            {Array.isArray(p.calls) && p.calls.length === 0 && <p className="empty">No calls from this wallet yet.</p>}
+            {Array.isArray(p.calls) && p.calls.length === 0 && <p className="empty none" data-glyph="calls">No calls from this wallet yet.</p>}
             {Array.isArray(p.calls) && p.calls.length > 0 && (
               <div className="calls-list pf-calls">
                 {p.calls.map((c) => (
@@ -362,7 +362,7 @@ export function ProfileView(p: ViewProps) {
           <>
             {p.creatorLine}
             <Status v={p.coins} loading="Loading coins…" />
-            {Array.isArray(p.coins) && p.coins.length === 0 && <p className="empty">This wallet has not launched a coin.</p>}
+            {Array.isArray(p.coins) && p.coins.length === 0 && <p className="empty none" data-glyph="coins">This wallet has not launched a coin.</p>}
             {Array.isArray(p.coins) && p.coins.length > 0 && (
               <div className="cp-list pf-coins">
                 {p.coins.map((r) => (

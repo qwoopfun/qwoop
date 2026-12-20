@@ -40,6 +40,9 @@ function at(txid: string, round: bigint, event: LockerEvent, appId = LOCKER): Ch
 async function apply(applier: Applier, events: ChainEvent[]): Promise<void> {
   await db.transaction().execute((trx) => applier.apply(trx, events))
 }
+// the launch's wallet balances are due for a re-read (holders.ts): a lock or a withdrawal moved them
+const dirty = async () => (await db.selectFrom('launches').select('holders_dirty').where('asset_id', '=', QWOOP_ASSET).executeTakeFirstOrThrow()).holders_dirty
+const clean = () => db.updateTable('launches').set({ holders_dirty: false }).where('asset_id', '=', QWOOP_ASSET).execute()
 const lockRow = (id: bigint) => db.selectFrom('locks').selectAll().where('locker_app_id', '=', LOCKER).where('lock_id', '=', id).executeTakeFirstOrThrow()
 const outbox = async () =>
   (await db.selectFrom('outbox').select(['topic', 'payload']).orderBy('id').execute()).map((r) => ({ topic: r.topic, payload: (typeof r.payload === 'string' ? JSON.parse(r.payload) : r.payload) as Record<string, unknown> }))
@@ -99,7 +102,9 @@ describe('qwoop.locks', () => {
   const lockedAny = at('LOCK1', 11n, { name: 'LockerLocked', id: 1n, owner: OTHER, asset: ANY_ASSET, amount: 2n ** 64n - 1n, unlockAt: UNLOCK + 60n })
 
   it('stores a lock once, whatever the ASA, and tells the launch page when it is a Qwoop token', async () => {
+    await clean()
     await apply(applier, [locked, lockedAny])
+    expect(await dirty()).toBe(true)
     await apply(applier, [locked, lockedAny])
     const a = await lockRow(0n)
     expect(a).toMatchObject({ owner: OWNER, asset_id: QWOOP_ASSET, amount: '1000000', lock_txid: 'LOCK0', lock_round: 10n, withdrawn_at: null, extended_txid: null })
@@ -116,7 +121,10 @@ describe('qwoop.locks', () => {
   it('moves the unlock time only later, once per extension', async () => {
     const first = at('EXT1', 20n, { name: 'LockerExtended', id: 0n, owner: OWNER, previousUnlockAt: UNLOCK, unlockAt: UNLOCK + 100n })
     const second = at('EXT2', 21n, { name: 'LockerExtended', id: 0n, owner: OWNER, previousUnlockAt: UNLOCK + 100n, unlockAt: UNLOCK + 200n })
+    await clean()
     await apply(applier, [first, second])
+    // an extension moves no tokens: the wallet balances stay as they are
+    expect(await dirty()).toBe(false)
     // the tail read again: both again, in chain order, change nothing
     await apply(applier, [first, second])
     const a = await lockRow(0n)
@@ -129,7 +137,9 @@ describe('qwoop.locks', () => {
 
   it('marks a withdrawal once and keeps the row (the history stays)', async () => {
     const out = at('UNLOCK0', 30n, { name: 'LockerUnlocked', id: 0n, owner: OWNER, asset: QWOOP_ASSET, amount: 1_000_000n })
+    await clean()
     await apply(applier, [out])
+    expect(await dirty()).toBe(true)
     await apply(applier, [out])
     const a = await lockRow(0n)
     expect([a.withdraw_txid, a.withdraw_round, a.withdrawn_at?.getTime()]).toEqual(['UNLOCK0', 30n, T0 + 90_000])

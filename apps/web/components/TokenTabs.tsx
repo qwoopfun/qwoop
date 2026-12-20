@@ -148,8 +148,8 @@ export function TokenTabs({ ticker, now, trades, holders, holderCount, price, tr
                 <span className="r tnum mut">{fmtAge(now - r.time)}</span>
               </div>
             ))}
-            {trades.length === 0 && <p className="empty">No trades yet.</p>}
-            {trades.length > 0 && tradesShown.length === 0 && <p className="empty">{mineOnly && me ? `None of the latest ${fmtInt(trades.length)} trades is yours${band.id === 'all' ? '' : ' in this size band'}.` : `None of the latest ${fmtInt(trades.length)} trades is in this size band.`}</p>}
+            {trades.length === 0 && <p className="empty none" data-glyph="trades">No trades yet.</p>}
+            {trades.length > 0 && tradesShown.length === 0 && <p className="empty none" data-glyph="trades">{mineOnly && me ? `None of the latest ${fmtInt(trades.length)} trades is yours${band.id === 'all' ? '' : ' in this size band'}.` : `None of the latest ${fmtInt(trades.length)} trades is in this size band.`}</p>}
           </div>
         )}
         {tab === 'holders' && (
@@ -206,8 +206,8 @@ export function TokenTabs({ ticker, now, trades, holders, holderCount, price, tr
                 </div>
               )
             })}
-            {holders.length === 0 && <p className="empty">Tokens are handed out when the Window closes.</p>}
-            {holders.length > 0 && shown.length === 0 && <p className="empty">None of the top holders has posted a call yet.</p>}
+            {holders.length === 0 && <p className="empty none" data-glyph="list">Tokens are handed out when the Window closes.</p>}
+            {holders.length > 0 && shown.length === 0 && <p className="empty none" data-glyph="calls">None of the top holders has posted a call yet.</p>}
           </div>
         )}
         {tab === 'about' && <div className="tabout">{about}</div>}
