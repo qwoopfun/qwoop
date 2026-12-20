@@ -18,11 +18,11 @@
     "@qwoop/db": "0.1.0",
     "@qwoop/market": "0.1.0",
     "algosdk": "3.9.0",
-    "kysely": "0.29.9"
+    "kysely": "0.29.10"
   },
   "devDependencies": {
     "@algorandfoundation/algokit-subscriber": "3.4.0",
-    "@types/node": "22.20.7",
+    "@types/node": "22.20.8",
     "typescript": "5.9.3",
     "vitest": "5.1.2"
   }
