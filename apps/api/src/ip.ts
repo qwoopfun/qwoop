@@ -11,8 +11,12 @@ export interface ClientIpConfig {
    * secret, so a client that reaches the origin directly cannot pick its own IP.
    */
   trustCloudflare?: boolean
-  /** The secret Cloudflare adds in ORIGIN_SECRET_HEADER (a transform rule); required with trustCloudflare. */
-  originSecret?: string
+  /**
+   * The secrets Cloudflare may add in ORIGIN_SECRET_HEADER (a transform rule); at least one is required
+   * with trustCloudflare. Two while the secret is rotated: the new one is added here, then the rule
+   * switches to it, then the old one is dropped.
+   */
+  originSecrets?: readonly string[]
   /**
    * A header the edge proxy overwrites with the client's IP on every request (Railway: x-real-ip),
    * lowercase. Opt-in: set it only where every request comes through that proxy, or a client could
@@ -28,6 +32,15 @@ export function sameSecret(given: string, expected: string): boolean {
   return timingSafeEqual(digest(given), digest(expected))
 }
 
+/** Whether the request carries one of the origin secrets (each compared in constant time, all of them). */
+export function hasOriginSecret(headers: FastifyRequest['headers'], secrets: readonly string[] | undefined): boolean {
+  const given = headers[ORIGIN_SECRET_HEADER]
+  if (typeof given !== 'string' || secrets === undefined) return false
+  let ok = false
+  for (const s of secrets) if (s !== '' && sameSecret(given, s)) ok = true
+  return ok
+}
+
 /**
  * The client's IP. Behind Cloudflare (opt-in), CF-Connecting-IP when the request proves it came
  * through Cloudflare with the origin secret; then, when configured (opt-in), the header the edge
@@ -35,9 +48,8 @@ export function sameSecret(given: string, expected: string): boolean {
  * as many hops as the proxies we trust.
  */
 export function clientIp(req: Pick<FastifyRequest, 'ip' | 'headers'>, c: ClientIpConfig): string {
-  if (c.trustCloudflare === true && c.originSecret !== undefined && c.originSecret !== '') {
-    const secret = req.headers[ORIGIN_SECRET_HEADER]
-    if (typeof secret === 'string' && sameSecret(secret, c.originSecret)) {
+  if (c.trustCloudflare === true) {
+    if (hasOriginSecret(req.headers, c.originSecrets)) {
       const cf = req.headers['cf-connecting-ip']
       const ip = typeof cf === 'string' ? cf.trim() : ''
       if (isIP(ip) !== 0) return ip

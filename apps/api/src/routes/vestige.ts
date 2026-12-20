@@ -822,8 +822,10 @@ export const vestigeRoutes: FastifyPluginAsync = async (app) => {
   // anything else under the prefix: not a Vestige endpoint we serve
   async function notServed(req: FastifyRequest, reply: FastifyReply) {
     const [path, search] = [req.url.split('?')[0]!, req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '']
-    // a trailing slash goes to the path without it, as Vestige (FastAPI) redirected
-    if (req.method === 'GET' && path.length > 1 && path.endsWith('/') && !path.endsWith('//')) {
+    // a trailing slash goes to the path without it, as Vestige (FastAPI) redirected; never a path a
+    // browser reads as another host ("//evil.example/", or "/\\evil.example/", which it treats as "//")
+    const sameSite = !path.startsWith('//') && !path.includes('\\')
+    if (req.method === 'GET' && sameSite && path.length > 1 && path.endsWith('/') && !path.endsWith('//')) {
       reply.header('cache-control', 'public, max-age=3600')
       return reply.redirect(path.slice(0, -1) + search, 307)
     }

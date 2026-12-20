@@ -51,10 +51,14 @@ import { parseAddressList } from './stats.js'
  *   QWOOP_GENESIS_HASH      optional: the network's genesis hash, base64 (mainnet:
  *                           wGHE2Pwdvd7S12BL5FaOP20EGYesN73ktiC1qzkkit8=); the API does not start on another node
  *   QWOOP_TRUST_CF          optional, 1 behind Cloudflare: the client IP comes from CF-Connecting-IP on
- *                           requests that carry QWOOP_ORIGIN_SECRET in x-qwoop-origin, and every other
- *                           request is refused (403) but Railway's healthcheck, GET /v1/status (default off)
+ *                           requests that carry QWOOP_ORIGIN_SECRET in x-qwoop-origin; the others are
+ *                           still answered (counted in the log once a minute) unless QWOOP_ORIGIN_ENFORCE
  *   QWOOP_ORIGIN_SECRET     the secret a Cloudflare transform rule adds to every request (a Railway
- *                           secret, never in git; at least 32 characters); required with QWOOP_TRUST_CF=1
+ *                           secret, never in git; at least 32 characters); required with QWOOP_TRUST_CF=1.
+ *                           Two, comma-separated, while it is rotated (new added, rule switched, old dropped)
+ *   QWOOP_ORIGIN_ENFORCE    optional, 1 with QWOOP_TRUST_CF: refuse (403) every request without the secret but
+ *                           Railway's healthcheck (GET /v1/health) and the Vestige hosts (GET/HEAD there).
+ *                           Only once the log shows no request without it (old DNS answers expired)
  *   QWOOP_PAUSE             optional incident switch: all, sponsor, or methods (buy,sell,...); docs/INCIDENT.md
  *   QWOOP_SIMULATE_CONCURRENCY  optional: simulations the transaction builder runs at once (default 8)
  *   QWOOP_DOMAIN            the sign-in domain (qwoop.fun)
@@ -145,10 +149,21 @@ if (ordersAppId !== undefined) await appStartupCheck(algod, ordersAppId, ordersS
 const rewardsV2AppId = process.env.QWOOP_REWARDS_V2_APP_ID ? BigInt(process.env.QWOOP_REWARDS_V2_APP_ID) : undefined
 if (rewardsV2AppId !== undefined) await appStartupCheck(algod, rewardsV2AppId, rewardsV2Spec.byteCode!.approval, `rewards v2 ${rewardsV2AppId} (QWOOP_REWARDS_V2_APP_ID)`, 'QwoopRewardsV2')
 
-const trustCloudflare = process.env.QWOOP_TRUST_CF === '1' || process.env.QWOOP_TRUST_CF === 'true'
-const originSecret = process.env.QWOOP_ORIGIN_SECRET ?? ''
+// a typo (TRUE, "1 ", yes) must not read as off without a word: the origin gate is a security setting
+const flag = (name: string) => {
+  const v = (process.env[name] ?? '').trim().toLowerCase()
+  if (v === '' || v === '0' || v === 'false') return false
+  if (v === '1' || v === 'true') return true
+  throw new Error(`${name}: expected 1 or 0, got ${JSON.stringify(process.env[name])}`)
+}
+const trustCloudflare = flag('QWOOP_TRUST_CF')
+const enforceOrigin = flag('QWOOP_ORIGIN_ENFORCE')
+const originSecrets = (process.env.QWOOP_ORIGIN_SECRET ?? '').split(',').map((x) => x.trim()).filter((x) => x !== '')
 // trusting CF-Connecting-IP without a secret would let anyone who reaches the origin pick their IP
-if (trustCloudflare && originSecret.length < 32) throw new Error('QWOOP_TRUST_CF=1 needs QWOOP_ORIGIN_SECRET (at least 32 characters)')
+if (trustCloudflare && (originSecrets.length === 0 || originSecrets.length > 2 || originSecrets.some((x) => x.length < 32))) {
+  throw new Error('QWOOP_TRUST_CF=1 needs QWOOP_ORIGIN_SECRET: one secret (two while rotating), each at least 32 characters')
+}
+if (enforceOrigin && !trustCloudflare) throw new Error('QWOOP_ORIGIN_ENFORCE=1 needs QWOOP_TRUST_CF=1')
 
 // the image links of the Vestige-compatible API point here
 const publicApiUrl = process.env.QWOOP_PUBLIC_API_URL ? process.env.QWOOP_PUBLIC_API_URL.trim().replace(/\/$/, '') : genesisHash === MAINNET_GENESIS_HASH ? 'https://api.qwoop.fun' : undefined
@@ -201,7 +216,7 @@ const app = await buildApp({
     ...(process.env.QWOOP_COOKIE_LEGACY_DOMAIN ? { legacyCookieDomain: process.env.QWOOP_COOKIE_LEGACY_DOMAIN } : {}),
     ipSalt: env('QWOOP_IP_SALT'),
     trustedProxyHops: intEnv('QWOOP_PROXY_HOPS', 1, 0, 5),
-    ...(trustCloudflare ? { trustCloudflare, originSecret } : {}),
+    ...(trustCloudflare ? { trustCloudflare, originSecrets, enforceOrigin } : {}),
     ...(process.env.QWOOP_CLIENT_IP_HEADER ? { clientIpHeader: process.env.QWOOP_CLIENT_IP_HEADER.trim().toLowerCase() } : {}),
     pause: parsePause(process.env.QWOOP_PAUSE),
     ...(process.env.QWOOP_SIMULATE_CONCURRENCY ? { simulateConcurrency: intEnv('QWOOP_SIMULATE_CONCURRENCY', 8, 1, 64) } : {}),

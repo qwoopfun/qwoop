@@ -12,7 +12,7 @@ import { type QwoopDb, currentFactory } from '@qwoop/db'
 import type { PactIds } from '@qwoop/market'
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify'
 import { ZodError } from 'zod'
-import { ORIGIN_SECRET_HEADER, clientIp, ipGroup, sameSecret } from './ip.js'
+import { clientIp, hasOriginSecret, ipGroup } from './ip.js'
 import { toJson } from './json.js'
 import { SESSION_COOKIE } from './session.js'
 import { authRoutes } from './routes/auth.js'
@@ -134,13 +134,22 @@ export interface ApiConfig {
    */
   trustedProxyHops?: number
   /**
-   * Behind Cloudflare: take the client IP from CF-Connecting-IP, but only on requests that carry
-   * `originSecret` in the x-qwoop-origin header (a Cloudflare transform rule adds it), so nobody
-   * reaching the origin directly can choose their IP. With both set, a request without the secret is
-   * refused (403), all but Railway's healthcheck (HEALTHCHECK_PATH). Off: trustedProxyHops decides.
+   * Behind Cloudflare: take the client IP from CF-Connecting-IP, but only on requests that carry one of
+   * `originSecrets` in the x-qwoop-origin header (a Cloudflare transform rule adds it), so nobody
+   * reaching the origin directly can choose their IP. Off: trustedProxyHops decides. Trusting alone
+   * refuses nobody (requests without the secret are counted in the log), so the switch to the proxy
+   * costs nothing while resolvers still hold the old DNS answer.
    */
   trustCloudflare?: boolean
-  originSecret?: string
+  /** One secret, or two while it is rotated; each at least 32 characters (main.ts checks). */
+  originSecrets?: string[]
+  /**
+   * With trustCloudflare: refuse (403) every request without an origin secret, all but Railway's
+   * healthcheck (HEALTHCHECK_PATH) and the Vestige hosts (vestigeHosts, DNS only), where only GET and
+   * HEAD reach the Vestige routes (and OPTIONS, the CORS preflight). Turned on once no request comes
+   * without the secret any more (the log says).
+   */
+  enforceOrigin?: boolean
   /**
    * A header the edge proxy overwrites with the client's IP (Railway documents x-real-ip), lowercase;
    * when set and valid it wins over X-Forwarded-For (QWOOP_CLIENT_IP_HEADER). Opt-in: only where
@@ -226,14 +235,23 @@ export function requestLogFields(req: Pick<FastifyRequest, 'method' | 'url' | 'i
  * database round trip, nothing else (a slow node or a full status build must not fail a deploy).
  */
 export const HEALTHCHECK_PATH = '/v1/health'
-/** Answered without the origin secret too: the healthcheck and the public status page's source. */
-const OPEN_PATHS = new Set([HEALTHCHECK_PATH, '/v1/status'])
-const isHealthcheck = (req: Pick<FastifyRequest, 'method' | 'url'>) => (req.method === 'GET' || req.method === 'HEAD') && OPEN_PATHS.has(req.url.split('?')[0] ?? '')
+/** Answered without the origin secret too: Railway's healthcheck, which calls the origin directly (a plain read, never an upgrade). */
+const isHealthcheck = (req: Pick<FastifyRequest, 'method' | 'url' | 'headers'>) =>
+  (req.method === 'GET' || req.method === 'HEAD') && req.headers.upgrade === undefined && (req.url.split('?')[0] ?? '') === HEALTHCHECK_PATH
+/** The Host header's name, lowercase, without a port. */
+const hostOf = (req: { headers: { host?: string | undefined } }) => String(req.headers.host ?? '').toLowerCase().replace(/:\d+$/, '')
+/** How often trust-only mode logs the requests that came without the origin secret. */
+const UNSIGNED_LOG_MS = 60_000
+/** At most this many host names counted one by one in that log; the rest go under "other". */
+const UNSIGNED_HOSTS = 16
 
 export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   const hops = deps.config.trustedProxyHops ?? 1
   // hop 0 is the socket peer (our proxy): trust exactly `hops` of them, never the client's own XFF entries
-  const ipConfig = { trustCloudflare: deps.config.trustCloudflare === true, ...(deps.config.originSecret ? { originSecret: deps.config.originSecret } : {}), ...(deps.config.clientIpHeader ? { clientIpHeader: deps.config.clientIpHeader } : {}) }
+  const originSecrets = (deps.config.originSecrets ?? []).filter((x) => x !== '')
+  const ipConfig = { trustCloudflare: deps.config.trustCloudflare === true && originSecrets.length > 0, originSecrets, ...(deps.config.clientIpHeader ? { clientIpHeader: deps.config.clientIpHeader } : {}) }
+  const vestigeHosts = new Set((deps.config.vestigeHosts ?? []).map((h) => h.toLowerCase()))
+  const isVestigeHost = (req: { headers: { host?: string | undefined } }) => vestigeHosts.size > 0 && vestigeHosts.has(hostOf(req))
   const app = Fastify({
     logger: deps.logger === true ? { serializers: { req: (req: FastifyRequest) => requestLogFields(req) }, ...(deps.logStream ? { stream: deps.logStream } : {}) } : false,
     trustProxy: (_addr: string, hop: number) => hop < hops,
@@ -241,25 +259,12 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
     // a Vestige host (vestigeHosts): every path is the Vestige-compatible API's, read under its prefix
     rewriteUrl: (req) => {
       const url = req.url ?? '/'
-      const hosts = deps.config.vestigeHosts
-      if (hosts === undefined || hosts.length === 0) return url
-      const host = String(req.headers.host ?? '').toLowerCase().replace(/:\d+$/, '')
-      if (!hosts.includes(host) || url.startsWith('/vestige/v4/') || url === '/vestige/v4' || url.startsWith('/vestige/v4?')) return url
-      return `/vestige/v4${url === '/' ? '' : url}`
+      if (!isVestigeHost(req) || url.startsWith('/vestige/v4/') || url === '/vestige/v4' || url.startsWith('/vestige/v4?')) return url
+      // the host root, with or without a query, is the prefix itself (not "/vestige/v4/")
+      return url === '/' || url.startsWith('/?') ? `/vestige/v4${url.slice(1)}` : `/vestige/v4${url}`
     },
   })
   app.decorateRequest('clientIp', '')
-  // Behind Cloudflare, the origin answers only what came through Cloudflare (it adds the secret): a
-  // request straight to the Railway host would otherwise reach every route, past the edge's limits and
-  // firewall. Railway's healthcheck (GET /v1/health) and /v1/status call the origin directly, so they stay open.
-  const gated = ipConfig.trustCloudflare && ipConfig.originSecret !== undefined && ipConfig.originSecret !== ''
-  app.addHook('onRequest', async (req, reply) => {
-    if (gated && !isHealthcheck(req)) {
-      const given = req.headers[ORIGIN_SECRET_HEADER]
-      if (typeof given !== 'string' || !sameSecret(given, ipConfig.originSecret!)) return reply.code(403).send({ error: 'forbidden' })
-    }
-    req.clientIp = clientIp(req, ipConfig)
-  })
   if (deps.rewards === undefined) {
     const ids = [deps.config.rewardsAppId, deps.config.rewardsV2AppId].filter((a): a is bigint => a !== undefined)
     const sponsoredFrom = deps.sponsor?.limits.minClaimMicro ?? null
@@ -280,6 +285,58 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
     return reply.code(status).send({ error: named ?? (status >= 500 ? 'internal_error' : (err as Error).message) })
   })
 
+  // Registered before every other onRequest hook (this gate's, the rate limit's): its own hook marks
+  // a real upgrade (req.ws), so it closes that socket itself when a plain answer (403, 429) ends it.
+  await app.register(websocket, { options: { maxPayload: 4 * 1024 } })
+
+  // Behind Cloudflare (enforceOrigin), the origin answers only what came through Cloudflare (it adds
+  // the secret): a request straight to the Railway host would otherwise reach every route, past the
+  // edge's limits and firewall. Railway's healthcheck (GET /v1/health) calls the origin directly, so it
+  // stays open. So does a Vestige host: a fourth-level name (vestige.api.qwoop.fun) that Cloudflare's
+  // free certificate does not cover, so it is DNS only; rewriteUrl keeps every path on it under
+  // /vestige/v4, and here only GET and HEAD on those routes get through, plus CORS preflights, never
+  // a WebSocket upgrade.
+  // Trusting without enforcing refuses nobody: it counts what came without the secret, by host, for the log.
+  const enforced = ipConfig.trustCloudflare && deps.config.enforceOrigin === true
+  app.log.info({ originGate: enforced ? 'enforce' : ipConfig.trustCloudflare ? 'trust' : 'off', secrets: ipConfig.trustCloudflare ? originSecrets.length : 0, vestigeHosts: vestigeHosts.size }, 'origin gate')
+  const unsigned = new Map<string, number>()
+  const countUnsigned = (host: string) => {
+    // a host name is at most 253 characters: anything longer is junk, kept out of the log line
+    const h = host === '' ? '(none)' : host.length > 253 ? 'other' : host
+    const key = unsigned.has(h) || unsigned.size < UNSIGNED_HOSTS ? h : 'other'
+    unsigned.set(key, (unsigned.get(key) ?? 0) + 1)
+  }
+  const unsignedLog = ipConfig.trustCloudflare && !enforced
+    ? setInterval(() => {
+        if (unsigned.size === 0) return
+        app.log.info({ byHost: Object.fromEntries(unsigned) }, 'requests without the Cloudflare origin secret (trust only: answered)')
+        unsigned.clear()
+      }, UNSIGNED_LOG_MS)
+    : undefined
+  unsignedLog?.unref()
+  app.addHook('onClose', async () => clearInterval(unsignedLog))
+  app.addHook('onRequest', async (req, reply) => {
+    const vestige = isVestigeHost(req)
+    // the Vestige host is DNS only: nothing on it comes through Cloudflare
+    const signed = ipConfig.trustCloudflare && !vestige && hasOriginSecret(req.headers, originSecrets)
+    if (ipConfig.trustCloudflare && !isHealthcheck(req)) {
+      if (vestige) {
+        if (enforced) {
+          const route = req.routeOptions.url ?? ''
+          const plain = req.headers.upgrade === undefined
+          const read = (req.method === 'GET' || req.method === 'HEAD') && (route === '/vestige/v4' || route.startsWith('/vestige/v4/'))
+          // the CORS plugin answers a preflight before routing: an OPTIONS without one has no route here
+          const preflight = req.method === 'OPTIONS' && req.headers.origin !== undefined && req.headers['access-control-request-method'] !== undefined
+          if (!plain || !(read || preflight)) return reply.code(403).send({ error: 'forbidden' })
+        }
+      } else if (!signed) {
+        if (enforced) return reply.code(403).send({ error: 'forbidden' })
+        countUnsigned(hostOf(req))
+      }
+    }
+    req.clientIp = clientIp(req, signed ? ipConfig : { ...ipConfig, trustCloudflare: false })
+  })
+
   await app.register(helmet, {
     // a JSON API (and images): no HTML, no scripts, no styles, so the strictest policy costs nothing.
     // useDefaults false: exactly these two directives, without helmet's defaults for HTML pages
@@ -291,8 +348,10 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
     hsts: { maxAge: 31_536_000, includeSubDomains: true, preload: true },
     referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   })
-  app.addHook('onSend', async (_req, reply) => {
+  app.addHook('onSend', async (req, reply) => {
     reply.header('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=()')
+    // an upgrade answered with a plain response (403, 429): the WebSocket plugin closes that socket next
+    if ((req as { ws?: boolean }).ws === true) reply.header('connection', 'close')
   })
   // our site: every method, with its cookies. Any other site (the public API, /docs/api): GET only,
   // never with cookies, so a page elsewhere can read public data but cannot act as a signed-in user
@@ -307,8 +366,7 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   })
   await app.register(cookie)
   // limits count an IPv6 client by its /64
-  await app.register(rateLimit, { max: deps.config.rateLimitPerMinute ?? 300, timeWindow: '1 minute', keyGenerator: (req) => ipGroup(clientIp(req, ipConfig)) })
-  await app.register(websocket, { options: { maxPayload: 4 * 1024 } })
+  await app.register(rateLimit, { max: deps.config.rateLimitPerMinute ?? 300, timeWindow: '1 minute', keyGenerator: (req) => ipGroup(req.clientIp || clientIp(req, ipConfig)) })
 
   // Writes that ride on the session cookie must come from our own site (CSRF). Browsers send Origin
   // on every write; a write with the session cookie and no Origin did not come from our site's
