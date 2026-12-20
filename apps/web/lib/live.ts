@@ -107,6 +107,17 @@ export interface LiveExtras {
 }
 
 /** The token page: the launch, its last trades, holders, candles and theses. */
+/**
+ * The chart's candles topped up: `fresh` starts at the last kept candle (which may have grown since) and runs to
+ * now, so every kept candle from fresh[0].t on is replaced. At most `max` are kept, the newest.
+ */
+export function mergeCandles(kept: readonly Candle[], fresh: readonly Candle[], max: number): readonly Candle[] {
+  const first = fresh[0]
+  if (first === undefined) return kept
+  const merged = [...kept.filter((c) => c.t < first.t), ...fresh]
+  return merged.length > max ? merged.slice(merged.length - max) : merged
+}
+
 export function detailView(d: LaunchDetail, trades: TradeRow[], holders: HolderRow[], candles: Candle[], theses: Thesis[], round: bigint | null): { view: TokenView; extras: LiveExtras } {
   const l = d.launch
   const base = summaryView(l, round)
@@ -130,7 +141,7 @@ export function detailView(d: LaunchDetail, trades: TradeRow[], holders: HolderR
     creatorEarned: micro(l.creatorFees),
     prints: candlePrints(candles),
     topHolders: wallets.map((h) => ({ address: h.address, bps: h.bps, tokens: micro(h.total), tag: TAG(h) })),
-    recentTrades: trades.map((t) => ({ time: t.time, trader: t.trader ?? '', side: t.side, algo: micro(t.algo), tokens: micro(t.tokens), price: Number(t.price) })),
+    recentTrades: trades.map((t) => ({ id: `${t.txid}:${t.eventIndex ?? 0}`, time: t.time, trader: t.trader ?? '', side: t.side, algo: micro(t.algo), tokens: micro(t.tokens), price: Number(t.price) })),
     safety: { score: d.safety.score, level: d.safety.level, signals: d.safety.signals, bundleWallets: 0 },
     links: d.links ?? null,
   }

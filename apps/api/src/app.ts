@@ -221,9 +221,14 @@ export function requestLogFields(req: Pick<FastifyRequest, 'method' | 'url' | 'i
   return { method: req.method, url: req.url.split('?')[0], reqId: req.id }
 }
 
-/** The path Railway's healthcheck calls on the origin, without the origin secret. */
-export const HEALTHCHECK_PATH = '/v1/status'
-const isHealthcheck = (req: Pick<FastifyRequest, 'method' | 'url'>) => (req.method === 'GET' || req.method === 'HEAD') && req.url.split('?')[0] === HEALTHCHECK_PATH
+/**
+ * The path Railway's healthcheck calls on the origin, without the origin secret: the process and one
+ * database round trip, nothing else (a slow node or a full status build must not fail a deploy).
+ */
+export const HEALTHCHECK_PATH = '/v1/health'
+/** Answered without the origin secret too: the healthcheck and the public status page's source. */
+const OPEN_PATHS = new Set([HEALTHCHECK_PATH, '/v1/status'])
+const isHealthcheck = (req: Pick<FastifyRequest, 'method' | 'url'>) => (req.method === 'GET' || req.method === 'HEAD') && OPEN_PATHS.has(req.url.split('?')[0] ?? '')
 
 export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   const hops = deps.config.trustedProxyHops ?? 1
@@ -246,7 +251,7 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   app.decorateRequest('clientIp', '')
   // Behind Cloudflare, the origin answers only what came through Cloudflare (it adds the secret): a
   // request straight to the Railway host would otherwise reach every route, past the edge's limits and
-  // firewall. Railway's healthcheck (GET /v1/status) calls the origin directly, so it stays open.
+  // firewall. Railway's healthcheck (GET /v1/health) and /v1/status call the origin directly, so they stay open.
   const gated = ipConfig.trustCloudflare && ipConfig.originSecret !== undefined && ipConfig.originSecret !== ''
   app.addHook('onRequest', async (req, reply) => {
     if (gated && !isHealthcheck(req)) {

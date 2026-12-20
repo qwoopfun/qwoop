@@ -108,6 +108,8 @@ export interface AccountTrade {
 
 export interface TradeRow {
   txid: string
+  /** The event's index in its transaction: with the txid, one trade. */
+  eventIndex?: number
   round: string
   time: number
   trader: string | null
@@ -485,7 +487,8 @@ export const api = {
   trades: (r: LaunchRef, limit = 60) => call<{ trades: TradeRow[] }>(launchPath(r, '/trades', `limit=${limit}`), fresh),
   /** The newest trades made on Qwoop, for the home's live tape. */
   recentTrades: (limit = 12) => call<{ trades: RecentTrade[] }>(`/v1/trades/recent?limit=${limit}`, fresh),
-  candles: (r: LaunchRef, span = '1m', limit = 1500) => call<{ candles: Candle[] }>(launchPath(r, '/candles', `span=${span}&limit=${limit}`), fresh),
+  /** `from`: only the candles that start at or after it (unix seconds), to top up a chart already loaded. */
+  candles: (r: LaunchRef, span = '1m', limit = 1500, from?: number) => call<{ candles: Candle[] }>(launchPath(r, '/candles', `span=${span}&limit=${limit}${from !== undefined ? `&from=${from}` : ''}`), fresh),
   holders: (r: LaunchRef) => call<{ holders: HolderRow[] }>(launchPath(r, '/holders', 'limit=100'), fresh),
   theses: (r: LaunchRef, minAlgo = '10000000') => call<{ theses: Thesis[] }>(launchPath(r, '/theses', `minAlgo=${minAlgo}&limit=20`), fresh),
   positions: (address: string) => call<Positions>(`/v1/accounts/${address}/positions`, fresh),

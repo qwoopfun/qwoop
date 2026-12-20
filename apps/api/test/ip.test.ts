@@ -154,11 +154,13 @@ describe('the app behind Cloudflare', () => {
         // the healthcheck answers whatever the status is (no database here): never 403
         expect((await at('/v1/status', h)).statusCode).not.toBe(403)
         expect((await at('/v1/status?x=1', h)).statusCode).not.toBe(403)
+        expect((await at('/v1/health', h)).statusCode).not.toBe(403)
       }
       expect((await at('/test/ip', { [ORIGIN_SECRET_HEADER]: SECRET })).statusCode).toBe(200)
       // only the exact path: not a lookalike
       expect((await at('/v1/status/../launches', {})).statusCode).toBe(403)
       expect((await at('/v1/statusx', {})).statusCode).toBe(403)
+      expect((await at('/v1/health/../launches', {})).statusCode).toBe(403)
     } finally {
       await app.close()
     }

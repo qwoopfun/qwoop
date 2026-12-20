@@ -1725,7 +1725,7 @@ a.fund-attr:hover .fund-ss { color: var(--on-fill); }
    stay under the top bar, and the trade panel stays on screen beside them. Only the trade panel's width handle. */
 @media (min-width: 1024px) {
   /* a row reached with Tab lands below the top bar, the tab bar and the table head */
-  html:has(.tsplit.is-flow) { scroll-padding-top: calc(var(--topbar-h) + var(--ttabs-h) + 44px); }
+  html[data-trade-layout='flow'] { scroll-padding-top: calc(var(--topbar-h) + var(--ttabs-h) + 44px); }
   .tsplit.is-flow { flex: none; align-items: start; }
   .tsplit.is-flow .tsplit-main { grid-template-rows: clamp(360px, calc(100dvh - 280px), 600px) auto; }
   .tsplit.is-flow .split-h { display: none; }
@@ -1740,6 +1740,8 @@ a.fund-attr:hover .fund-ss { color: var(--on-fill); }
 @media (min-width: 1500px) {
   .tsplit .tbottom:not(.solo) { grid-template-columns: minmax(0, 1fr) 380px; }
   .tsplit .tbottom:not(.solo) .tcalls { border-top: 0; border-left: 1px solid var(--line); }
+  /* on the scrolling page the calls stay beside the rows as they run, under the top bar */
+  .tsplit.is-flow .tbottom:not(.solo) .tcalls { position: sticky; top: var(--topbar-h); align-self: start; max-height: calc(100dvh - var(--topbar-h)); overflow-y: auto; overscroll-behavior: auto; scrollbar-width: thin; }
 }
 /* the chart in a resizable panel: its box sets the height and the library follows (components/Chart.tsx, fill) */
 .chart.chart-fill { display: flex; flex-direction: column; min-height: 0; }

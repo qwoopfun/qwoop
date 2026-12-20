@@ -26,6 +26,17 @@ export interface SplitSizes {
   readonly split?: boolean
 }
 
+/**
+ * The split view is one choice for every trading page (the token page and the Terminal's /m share the chart's
+ * button), so it is kept under its own key: 'split' or 'flow'. The sizes stay per kind of page.
+ */
+export const MODE_KEY = 'qwoop-layout-mode'
+
+/** The split view from the shared key; before that key existed the choice was kept with each page's sizes. */
+export function readSplit(mode: string | null, sizes: SplitSizes): boolean {
+  return mode === 'split' || (mode === null && sizes.split === true)
+}
+
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
 /** Reads the saved sizes; anything unreadable counts as "default". */

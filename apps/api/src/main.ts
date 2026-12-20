@@ -3,6 +3,7 @@ import { createDb, createPool, currentFactory, parseFactoryAppIds } from '@qwoop
 import { nodeClient } from '@qwoop/market'
 import algosdk from 'algosdk'
 import { buildApp } from './app.js'
+import { alertSinkFromEnv, watchOps } from './ops.js'
 import { factoryKind } from './factories.js'
 import { parsePause } from './pause.js'
 import { housekeeping } from './housekeeping.js'
@@ -66,6 +67,9 @@ import { parseAddressList } from './stats.js'
  *                           users pay their own network fees.
  *   QWOOP_SPONSOR_DAILY_ALGO  optional daily budget in ALGO (default 10)
  *   PORT                    (Railway sets it)
+ *   QWOOP_ALERT_TG_TOKEN, QWOOP_ALERT_TG_CHAT  optional, both or neither (the indexer's, as Railway references):
+ *                           server-error bursts, refused sign-ins and a database pool that keeps requests
+ *                           waiting also go to the team's Telegram chat (src/ops.ts); else the log only
  *   QWOOP_HOST              optional listen address (default 0.0.0.0 for Railway; 127.0.0.1 to keep it on this computer)
  *   QWOOP_IPFS_GATEWAYS     optional, comma-separated gateway origins for token images (a dedicated one first)
  *   QWOOP_PINATA_JWT        optional: Pinata JWT for the creator's image upload (a Railway secret, never in git)
@@ -210,6 +214,11 @@ const app = await buildApp({
     ...(process.env.QWOOP_UPLOADS_TOTAL ? { uploadsTotal: intEnv('QWOOP_UPLOADS_TOTAL', 450, 0, 1_000_000) } : {}),
   },
 })
+// what a person must look at: 5xx bursts, refused sign-ins, a pool with requests waiting (src/ops.ts)
+watchOps(app, alertSinkFromEnv(), [
+  { name: 'main', pool },
+  { name: 'public', pool: publicPool },
+])
 if (sponsor) app.log.info(`sponsor on, account ${sponsor.address}`)
 if (governanceOffReason !== undefined) app.log.error(`governance off: ${governanceOffReason}`)
 if (voteToken !== undefined && governanceOffReason === undefined) app.log.info(`governance on: ${govTeam.length} team wallet(s), others submit for review`)

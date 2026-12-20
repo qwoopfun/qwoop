@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CHART_MIN, SIDE_MAX, SIDE_MIN, TABS_ONLY, clampBottom, defaultBottom, readSizes } from '../lib/tradeLayout'
+import { CHART_MIN, SIDE_MAX, SIDE_MIN, TABS_ONLY, clampBottom, defaultBottom, readSizes, readSplit } from '../lib/tradeLayout'
 
 describe('the trading layout sizes', () => {
   it('reads saved sizes and clamps the trade panel to 280-480 px', () => {
@@ -37,6 +37,15 @@ describe('the trading layout sizes', () => {
     // a short window: the chart keeps its minimum before the list grows
     expect(defaultBottom(500)).toBe(225)
     expect(500 - 7 - defaultBottom(500)).toBeGreaterThanOrEqual(CHART_MIN)
+  })
+
+  it('takes the split view from the shared key, and from the old per-page value only while that key is unset', () => {
+    const old = { side: null, bottom: null, split: true } as const
+    expect(readSplit('split', { side: null, bottom: null })).toBe(true)
+    expect(readSplit('flow', old)).toBe(false)
+    expect(readSplit(null, old)).toBe(true)
+    expect(readSplit(null, { side: null, bottom: null })).toBe(false)
+    expect(readSplit('nonsense', old)).toBe(false)
   })
 
   it('remembers the split view, and only a real true turns it on', () => {

@@ -1,6 +1,6 @@
 'use client'
 
-import { CHART_MIN, DESK, GRIP, SIDE_DEFAULT, SIDE_MAX, SIDE_MIN, STEP, STEP_BIG, type SplitSizes, TABS_ONLY, clamp, clampBottom, defaultBottom, readSizes } from '@/lib/tradeLayout'
+import { CHART_MIN, DESK, GRIP, SIDE_DEFAULT, SIDE_MAX, SIDE_MIN, STEP, STEP_BIG, MODE_KEY, type SplitSizes, TABS_ONLY, clamp, clampBottom, defaultBottom, readSizes, readSplit } from '@/lib/tradeLayout'
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { type DockSide, askSide } from '@/lib/tradeDock'
 import { sheetCloses, sheetOffset } from '@/lib/gesture'
@@ -48,7 +48,13 @@ export function TradeLayout({ store, chart, chartLabel, side, sideLabel, bottom,
   // the saved sizes, read once in the browser (the server renders the defaults)
   useEffect(() => {
     try {
-      setSizes(readSizes(window.localStorage.getItem(store)))
+      const saved = readSizes(window.localStorage.getItem(store))
+      const mode = window.localStorage.getItem(MODE_KEY)
+      const split = readSplit(mode, saved)
+      setSizes(split ? { side: saved.side, bottom: saved.bottom, split: true } : { side: saved.side, bottom: saved.bottom })
+      // the choice saved the old way moves to the shared key now, before a resize rewrites the sizes without it
+      // (after setSizes: a full storage that refuses the write must not lose what was just read)
+      if (mode === null && split) window.localStorage.setItem(MODE_KEY, 'split')
     } catch {
       // storage blocked: the defaults
     }
@@ -193,8 +199,9 @@ export function TradeLayout({ store, chart, chartLabel, side, sideLabel, bottom,
     (next: SplitSizes) => {
       setSizes(next)
       try {
-        if (next.side === null && next.bottom === null && next.split !== true) window.localStorage.removeItem(store)
-        else window.localStorage.setItem(store, JSON.stringify(next))
+        // the sizes per kind of page, the split view in the shared key (toggleSplit)
+        if (next.side === null && next.bottom === null) window.localStorage.removeItem(store)
+        else window.localStorage.setItem(store, JSON.stringify({ side: next.side, bottom: next.bottom }))
       } catch {
         // storage blocked: the size holds until the page closes
       }
@@ -271,10 +278,24 @@ export function TradeLayout({ store, chart, chartLabel, side, sideLabel, bottom,
     const cur = sizesNow.current
     const on = cur.split !== true
     save(on ? { ...cur, split: true } : { side: cur.side, bottom: cur.bottom })
+    try {
+      window.localStorage.setItem(MODE_KEY, on ? 'split' : 'flow')
+    } catch {
+      // storage blocked: the view holds until the page closes
+    }
     // the split view fills the window from the top of the page
     if (on && window.scrollY > 0) window.scrollTo(0, 0)
   }, [save])
   const layout = useMemo(() => ({ mode: desk ? (split ? ('split' as const) : ('flow' as const)) : ('stack' as const), toggle: toggleSplit }), [desk, split, toggleSplit])
+  // the page's mode on <html> for the rules outside this box (the flowing page's scroll padding), in place of
+  // an html:has() that the browser would recheck on every row the live page adds
+  useLayoutEffect(() => {
+    const html = document.documentElement
+    html.dataset.tradeLayout = layout.mode
+    return () => {
+      delete html.dataset.tradeLayout
+    }
+  }, [layout.mode])
 
   const style = desk ? ({ '--side-w': `${sidePx}px`, '--bottom-h': colH > 0 ? `${bottomPx}px` : '45%' } as CSSProperties) : undefined
   return (

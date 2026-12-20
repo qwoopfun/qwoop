@@ -128,7 +128,7 @@ export function TokenTabs({ ticker, now, trades, holders, holderCount, price, tr
               </div>
             )}
             {tradesShown.map((r, i) => (
-              <div key={i} className="drow">
+              <div key={r.id ?? i} className="drow">
                 <span className={r.side === 'sell' ? 'dn' : r.side === 'buy' ? 'up' : 'mut'}>{SIDE[r.side]}</span>
                 <span className="who" title={r.trader}>
                   <Link prefetch={false} href={`/u/${r.trader}`} className="who-dot" tabIndex={-1} aria-hidden>

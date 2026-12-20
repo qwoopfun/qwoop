@@ -139,6 +139,48 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
     return currentStatus()
   })
 
+  // the healthcheck (app.ts HEALTHCHECK_PATH): the process answers and the database does one round trip,
+  // within 2 s; never cached by others, nothing read from the node. It is open past the origin gate, so
+  // one query at a time per process, until the database itself answers (a check that gave up after 2 s
+  // leaves its query running, and the next check waits on that same query), and a result reused for a
+  // second: a flood of calls, or a database that hangs, holds at most one connection, never the pool.
+  let healthQuery: Promise<unknown> | null = null
+  let healthRun: Promise<boolean> | null = null
+  let healthAt = 0
+  let healthOk = false
+  const checkHealth = (log: FastifyRequest['log']): Promise<boolean> => {
+    if (healthRun) return healthRun
+    if (Date.now() - healthAt < 1_000) return Promise.resolve(healthOk)
+    let timer: NodeJS.Timeout | undefined
+    if (healthQuery === null) {
+      healthQuery = sql`select 1`.execute(db).finally(() => {
+        healthQuery = null
+      })
+    }
+    healthRun = Promise.race([
+      healthQuery.then(() => true),
+      new Promise<boolean>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('the database did not answer within 2 s')), 2_000)
+      }),
+    ])
+      .catch((e: unknown) => {
+        log.warn({ err: e }, 'healthcheck failed')
+        return false
+      })
+      .then((ok) => {
+        clearTimeout(timer)
+        healthOk = ok
+        healthAt = Date.now()
+        healthRun = null
+        return ok
+      })
+    return healthRun
+  }
+  app.get('/health', async (req, reply) => {
+    reply.header('cache-control', 'no-store')
+    return (await checkHealth(req.log)) ? { ok: true } : reply.code(503).send({ ok: false })
+  })
+
   app.get('/launches', async (req, reply) => {
     const q = z
       .object({ sort: z.enum(SORTS).default('new'), limit: z.coerce.number().int().min(1).max(100).default(30), offset: z.coerce.number().int().min(0).max(5_000).default(0), q: z.string().max(64).optional(), creator: address.optional(), spark: z.enum(INTERVALS).optional(), socials: z.literal('1').optional() })

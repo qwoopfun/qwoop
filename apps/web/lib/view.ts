@@ -16,6 +16,8 @@ const P = C.DEFAULT_PARAMS
 export type Stage = 'window' | 'curve' | 'graduated'
 
 export interface TradeRow {
+  /** A stable row key (live data: txid and event index); demo rows have none. */
+  readonly id?: string
   readonly time: number
   readonly trader: string
   readonly side: 'buy' | 'sell' | 'window'

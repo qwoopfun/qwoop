@@ -227,3 +227,59 @@ export async function latestBlockTime(algod: BlockClock): Promise<bigint> {
   const status = await algod.status().do()
   return BigInt((await algod.block(status.lastRound).headerOnly(true).do()).block.header.timestamp)
 }
+
+/** Whether a node failure means "this node is in trouble", not "the request was wrong": no answer, a rate limit, a 5xx. */
+export function nodeIsDown(e: unknown): boolean {
+  const s = algodStatus(e)
+  return s === undefined || s === 429 || s >= 500
+}
+
+/**
+ * Requests that must stay on one node: a transaction sent (a second node would refuse it as already
+ * seen, or worse, both would take it in a retry), and a pending transaction's status (only the node
+ * the transaction was sent to knows it before it is in a block).
+ */
+const pinned = (method: string, relativePath: string) => {
+  const path = relativePath.split('?')[0] ?? ''
+  return method === 'POST' ? /(^|\/)v2\/transactions(\/async)?\/?$/.test(path) : path.includes('v2/transactions/pending/')
+}
+
+export interface FailoverOptions {
+  /** How long the primary is skipped after it failed (default 30 s): one slow node must not slow every request. */
+  readonly coolMs?: number
+  readonly now?: () => number
+  /** Told once each time the primary is set aside (an alert or a log line). */
+  readonly onFailover?: (e: unknown) => void
+}
+
+/**
+ * Two nodes for one network (a paid primary, a fallback): a read or a simulation the primary cannot answer
+ * (no answer, 429, 5xx) is asked of the fallback, and for `coolMs` after that the fallback is asked first.
+ * A 4xx is the request's own fault and is thrown as it is. A transaction sent and a pending transaction's
+ * status always go to the primary. A request the caller cancelled is never retried.
+ */
+export function failoverNodeClient(primary: NodeHttpClient, fallback: NodeHttpClient, o: FailoverOptions = {}): NodeHttpClient {
+  const coolMs = o.coolMs ?? 30_000
+  const now = o.now ?? Date.now
+  let downUntil = 0
+  const run = async <T>(method: string, relativePath: string, customOptions: Record<string, unknown> | undefined, call: (c: NodeHttpClient) => Promise<T>): Promise<T> => {
+    if (pinned(method, relativePath)) return call(primary)
+    const cancelled = () => (customOptions?.signal as AbortSignal | undefined)?.aborted === true
+    const [first, second] = now() < downUntil ? [fallback, primary] : [primary, fallback]
+    try {
+      return await call(first)
+    } catch (e) {
+      if (cancelled() || !nodeIsDown(e)) throw e
+      if (first === primary) {
+        if (now() >= downUntil) o.onFailover?.(e)
+        downUntil = now() + coolMs
+      }
+      return call(second)
+    }
+  }
+  return {
+    get: (relativePath, query, requestHeaders, customOptions) => run('GET', relativePath, customOptions, (c) => c.get(relativePath, query, requestHeaders, customOptions)),
+    post: (relativePath, data, query, requestHeaders, customOptions) => run('POST', relativePath, customOptions, (c) => c.post(relativePath, data, query, requestHeaders, customOptions)),
+    delete: (relativePath, data, query, requestHeaders, customOptions) => run('DELETE', relativePath, customOptions, (c) => c.delete(relativePath, data, query, requestHeaders, customOptions)),
+  }
+}
