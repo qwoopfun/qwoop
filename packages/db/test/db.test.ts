@@ -12,6 +12,14 @@ import {
   migrateUp,
   priceDecimal,
   recordTrade,
+  recordMarketTrade,
+  readOutbox,
+  outboxHead,
+  outboxTimeAt,
+  parseCursor,
+  cursorText,
+  after,
+  type MarketTrade,
   type Migration,
   type QwoopDb,
   type TradeRow,
@@ -375,6 +383,76 @@ describe('several factories', () => {
     await expect(job('poke', FACTORY, -1n)).rejects.toThrow(/keeper_jobs_poke_factory/)
     await expect(job('settle', 0n, 0n)).rejects.toThrow(/keeper_jobs_poke_factory/)
     expect((await db.selectFrom('keeper_jobs').select('factory_app_id').where('kind', '=', 'settle').execute()).length).toBe(2)
+  })
+})
+
+describe('the outbox', () => {
+  const mt = (txid: string, algo: bigint, time = new Date()): MarketTrade => ({
+    txid, event_index: 0, pool: A('P'), app_id: 1_002_541_853n, amm: 'tinyman', asset_id: 77_001n, round: 9_000n, intra_round_offset: 3,
+    trader: TRADER, side: 'buy', algo_micro: algo, tokens: 1_234_567n, price_after: '0.5', reserve_asset: null, reserve_algo: null,
+    via: 'qwoop', signer: null, block_time: time,
+  })
+
+  it('never skips a row that commits after a later one was read (two writers)', async () => {
+    const from = await outboxHead(db)
+    const a = await pool.connect()
+    const b = await pool.connect()
+    try {
+      // B takes its transaction id first, then A writes a row, then B writes one and commits:
+      // B's row has the higher id but the lower transaction id, the case an id cursor loses
+      await b.query('begin')
+      await b.query('select pg_current_xact_id()')
+      await a.query('begin')
+      const ra = await a.query<{ id: string }>(`insert into qwoop.outbox (topic, payload) values ('chain.Test', '{"w":"A"}') returning id`)
+      const rb = await b.query<{ id: string }>(`insert into qwoop.outbox (topic, payload) values ('chain.Test', '{"w":"B"}') returning id`)
+      expect(BigInt(rb.rows[0]!.id)).toBeGreaterThan(BigInt(ra.rows[0]!.id))
+      await b.query('commit')
+      const first = await readOutbox(db, from, 10)
+      expect(first.map((r) => r.payload.w)).toEqual(['B'])
+      // A is still running: an id cursor would now be past A's row for good
+      await a.query('commit')
+      const next = await readOutbox(db, { xid: first[0]!.xid, id: first[0]!.id }, 10)
+      expect(next.map((r) => r.payload.w)).toEqual(['A'])
+    } finally {
+      await a.query('rollback').catch(() => undefined)
+      await b.query('rollback').catch(() => undefined)
+      a.release()
+      b.release()
+    }
+  })
+
+  it('publishes a new Terminal swap of 5 ALGO or more, once, and only while it is recent', async () => {
+    const from = await outboxHead(db)
+    expect(await recordMarketTrade(db, mt('M1', 25_000_000n))).toBe(true)
+    expect(await recordMarketTrade(db, mt('M1', 25_000_000n))).toBe(false) // seen before: nothing again
+    expect(await recordMarketTrade(db, mt('M2', 4_999_999n))).toBe(true) // dust
+    expect(await recordMarketTrade(db, mt('M3', 90_000_000n, new Date(Date.now() - 3_600_000)))).toBe(true) // a catch-up
+    const rows = await readOutbox(db, from, 10, { topics: ['market.'] })
+    expect(rows.map((r) => r.payload.txid)).toEqual(['M1'])
+    expect(rows[0]!.topic).toBe('market.trade')
+    expect(rows[0]!.payload).toMatchObject({ assetId: '77001', side: 'buy', algo: '25000000', tokens: '1234567', amm: 'tinyman', via: 'qwoop', trader: TRADER, round: '9000', priceAfter: '0.5' })
+    expect(await readOutbox(db, from, 10, { topics: ['chain.'] })).toEqual([])
+  })
+
+  it('reads up to a place and from a time; a place knows when its row was written, and that it is gone', async () => {
+    const start = await outboxHead(db)
+    for (const w of ['x', 'y', 'z']) await db.insertInto('outbox').values({ topic: 'chain.Test', payload: JSON.stringify({ w }) }).execute()
+    const all = await readOutbox(db, start, 10)
+    expect(all.map((r) => r.payload.w)).toEqual(['x', 'y', 'z'])
+    const upTo = await readOutbox(db, start, 10, { upTo: { xid: all[1]!.xid, id: all[1]!.id } })
+    expect(upTo.map((r) => r.payload.w)).toEqual(['x', 'y'])
+    expect(await readOutbox(db, start, 10, { since: new Date(Date.now() + 60_000) })).toEqual([])
+    const at = await outboxTimeAt(db, { xid: all[1]!.xid, id: all[1]!.id })
+    expect(at?.getTime()).toBe(all[1]!.created_at.getTime())
+    expect(await outboxTimeAt(db, { xid: '0', id: 0n })).toBeNull()
+  })
+
+  it('cursors as text', () => {
+    expect(cursorText({ xid: '812', id: 44n })).toBe('812-44')
+    expect(parseCursor(' 812-44 ')).toEqual({ xid: '812', id: 44n })
+    for (const bad of ['', '812', '-44', '812-', 'a-1', '1-2-3', '99999999999999999999-1', '1-9223372036854775808', null, undefined]) expect(parseCursor(bad)).toBeNull()
+    expect(after({ xid: '2', id: 1n }, { xid: '1', id: 9n })).toBe(true)
+    expect(after({ xid: '1', id: 9n }, { xid: '1', id: 9n })).toBe(false)
   })
 })
 

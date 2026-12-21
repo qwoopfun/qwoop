@@ -48,6 +48,8 @@ import { ordersRoutes } from './routes/orders.js'
 import type { Pause } from './pause.js'
 import type { Sponsor } from './sponsor.js'
 import { LiveHub } from './ws.js'
+import { StreamHub } from './stream.js'
+import { streamRoutes } from './routes/stream.js'
 
 export interface ApiConfig {
   /** How long the market list, token reads and the public launch reads are shared in this process, in ms (default 5 s / 3 s / 2 s); tests that change the data between reads set 0. */
@@ -218,6 +220,8 @@ export interface ApiDeps {
   rewards?: RewardsSet
   /** Live events; created here unless a test passes its own. */
   hub?: LiveHub
+  /** The event stream for bots (GET /v1/stream); tests pass one with short timers. */
+  stream?: StreamHub
   /** The chain facts behind /v1/stats (balances, the treasury); read from algod unless a test passes its own. */
   chainFacts?: typeof chainFacts
   /** SideShift, for /v1/fund (funding from other chains); undefined: the routes answer fund_off. */
@@ -383,7 +387,7 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
       const read = req.method === 'GET' || req.method === 'HEAD' || (req.method === 'OPTIONS' && String(req.headers['access-control-request-method'] ?? '').toUpperCase() === 'GET')
       // the MCP server (routes/mcp.ts): any site may POST to it, never with cookies (it reads none)
       if (!ours && (req.url ?? '').split('?')[0] === '/mcp') return cb(null, { origin: '*', credentials: false, methods: ['POST'], allowedHeaders: ['content-type', 'accept', 'mcp-protocol-version'], maxAge: 600 })
-      cb(null, ours ? { origin: true, credentials: true, methods: ['GET', 'POST', 'PUT', 'DELETE'], maxAge: 600 } : { origin: read ? '*' : false, credentials: false, methods: ['GET'], allowedHeaders: ['content-type', 'x-api-key', 'accept'], maxAge: 600 })
+      cb(null, ours ? { origin: true, credentials: true, methods: ['GET', 'POST', 'PUT', 'DELETE'], maxAge: 600 } : { origin: read ? '*' : false, credentials: false, methods: ['GET'], allowedHeaders: ['content-type', 'x-api-key', 'accept', 'last-event-id'], maxAge: 600 })
     },
   })
   await app.register(cookie)
@@ -434,6 +438,10 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
     { prefix: '/v1' },
   )
   await app.register(mcpRoutes({ risk: deps.risk !== undefined }))
+  const stream = deps.stream ?? new StreamHub(deps.db)
+  await app.register(streamRoutes(stream), { prefix: '/v1' })
+  // before the server closes: an open stream would keep it waiting, so each is told when to come back
+  app.addHook('preClose', async () => stream.stop())
   app.register(async (scope) => {
     scope.get('/v1/ws', { websocket: true }, (socket, req) => hub.connect(socket, ipGroup(req.clientIp), req.headers.origin))
   })

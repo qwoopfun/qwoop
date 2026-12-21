@@ -676,6 +676,8 @@ export interface SponsorRequestsTable {
 
 export interface OutboxTable {
   id: Generated<bigint>
+  /** The writing transaction (xid8, as text): readers order by (xid, id), see outbox.ts (0038). */
+  xid: Generated<string>
   topic: string
   payload: unknown
   created_at: Timestamp

@@ -29,12 +29,22 @@ export interface MarketTrade {
 }
 
 /**
+ * The event stream's dust floor (Neon I): a swap under 5 ALGO never enters the outbox, so arbitrage and
+ * dust do not fill it. A swap older than STREAM_MAX_AGE when it is indexed (a backfill, a catch-up after
+ * downtime) is not published either: the stream is for what happens now.
+ */
+export const STREAM_DUST_MICRO = 5_000_000n
+const STREAM_MAX_AGE = sql`interval '15 minutes'`
+
+/**
  * Records one market trade in one statement: the trade row, the six candle spans and the pool's
  * running totals. Everything after the insert reads its RETURNING, which is empty for a trade seen
  * before, so a round applied twice changes nothing. A candle opens at the pool's last price (the
  * chart stays continuous), and the pool's price, reserves and close only move forward in
  * (round, offset, event) order, whatever order the rows arrive in. A Pact trade feeds the candles
- * only while the token has no Tinyman pool, so a chart never mixes two venues. Returns whether it was new.
+ * only while the token has no Tinyman pool, so a chart never mixes two venues. A new swap of at least STREAM_DUST_MICRO, indexed
+ * while recent, is also written to the outbox as 'market.trade' (the event stream), in the same
+ * statement: nothing is published that was not recorded. Returns whether it was new.
  */
 export async function recordMarketTrade(db: QwoopDb, t: MarketTrade): Promise<boolean> {
   const amm = t.amm ?? 'tinyman'
@@ -90,8 +100,19 @@ export async function recordMarketTrade(db: QwoopDb, t: MarketTrade): Promise<bo
         trades = p.trades + 1,
         volume_micro = p.volume_micro + excluded.volume_micro
       returning 1
+    ), o as (
+      insert into qwoop.outbox (topic, payload)
+      select 'market.trade', jsonb_build_object(
+        'txid', ${t.txid}::text, 'eventIndex', ${t.event_index}::int, 'pool', ${t.pool}::text, 'amm', ${amm}::text,
+        'assetId', t.asset_id::text, 'round', t.round::text, 'offset', t.intra_round_offset, 'trader', ${t.trader}::text,
+        'side', t.side, 'algo', t.algo_micro::text, 'tokens', ${t.tokens.toString()}::text, 'priceAfter', t.price_after::text,
+        'via', ${t.via}::text, 'time', t.block_time)
+      from t
+      where t.algo_micro >= ${STREAM_DUST_MICRO} and t.block_time > now() - ${STREAM_MAX_AGE}
+      returning 1
     )
-    select (select count(*) from t)::int as inserted, (select count(*) from c)::int as candles, (select count(*) from p)::int as pools`.execute(db)
+    select (select count(*) from t)::int as inserted, (select count(*) from c)::int as candles, (select count(*) from p)::int as pools,
+      (select count(*) from o)::int as published`.execute(db)
   return (r.rows[0]?.inserted ?? 0) > 0
 }
 

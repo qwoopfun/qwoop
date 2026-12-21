@@ -160,6 +160,28 @@ describe('MCP tools', () => {
     expect(JSON.stringify(w.result!.content)).toContain('In the Window')
   })
 
+  it('get_token_candles: a pool token reads the Terminal candles, a curve launch its own; prices stay exact, volume in ALGO', async () => {
+    asked.length = 0
+    const c = { t: 1797868800, o: '0.000595720473995638', h: '0.0006', l: '0.0005', c: '0.000595887534595559', v: '10000000', buys: 1, sells: 0 }
+    const r = await call('get_token_candles', { assetId: '3802719869', span: '1h', limit: 2 }, stub({
+      // the stub matches by prefix: the longer path first
+      '/v1/market/tokens/3802719869/candles': { body: { span: '1h', candles: [c] } },
+      '/v1/market/tokens/3802719869': { body: { token: MARKET_TOKEN } },
+    }))
+    expect(asked).toEqual(['/v1/market/tokens/3802719869', '/v1/market/tokens/3802719869/candles?span=1h&limit=2'])
+    expect(structured(r)).toMatchObject({ priceUnit: 'ALGO per whole token', candles: [{ time: '2026-12-21T16:00:00.000Z', open: '0.000595720473995638', close: '0.000595887534595559', volumeAlgo: '10', buys: 1, sells: 0 }] })
+    asked.length = 0
+    const l = await call('get_token_candles', { assetId: '3810642789', span: null, limit: null }, stub({
+      '/v1/market/tokens/3810642789': { status: 404, body: {} },
+      '/v1/assets/3810642789': { body: { launchId: '12', factoryAppId: '3802288143' } },
+      '/v1/launches/12/candles': { body: { span: '1h', candles: [] } },
+    }))
+    expect(asked[2]).toBe('/v1/launches/12/candles?factory=3802288143&span=1h&limit=48')
+    expect(structured(l)).toMatchObject({ candles: [], note: 'No indexed trades in this range.' })
+    const none = await call('get_token_candles', { assetId: '77' }, stub({ '/v1/market/tokens/77': { status: 404, body: {} }, '/v1/assets/77': { status: 404, body: {} } }))
+    expect(none.result!.isError).toBe(true)
+  })
+
   it('toBase: whole amounts to base units, refusing what it cannot represent', () => {
     expect(toBase('25', 6)).toBe(25_000_000n)
     expect(toBase('0.000001', 6)).toBe(1n)

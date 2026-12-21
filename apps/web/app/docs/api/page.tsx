@@ -149,6 +149,7 @@ const TOC: [string, string][] = [
   ['numbers', 'Numbers'],
   ...GROUPS.map((g): [string, string] => [g.id, g.title]),
   ['agents', 'AI agents'],
+  ['stream', 'Event stream'],
   ['limits', 'Limits'],
   ['trading', 'Trading'],
 ]
@@ -163,6 +164,21 @@ const MCP_CONFIG = `{
     "qwoop": { "type": "http", "url": "https://api.qwoop.fun/mcp" }
   }
 }`
+
+const STREAM = `const es = new EventSource("https://api.qwoop.fun/v1/stream?topics=launch,trade&minAlgo=50")
+es.addEventListener("launch.created", (e) => console.log("new launch", JSON.parse(e.data).data.url))
+es.addEventListener("trade", (e) => {
+  const { data } = JSON.parse(e.data)
+  console.log(data.unitName, data.side, data.algo, "ALGO", data.venue)
+})
+es.addEventListener("reset", () => { /* too far behind: read /v1/trades/recent again */ })`
+
+const STREAM_EVENT = `event: trade
+id: 912345-48121
+data: {"v":1,"type":"trade","round":51234567,"ts":"2026-12-21T18:00:04.000Z","txid":"…",
+  "data":{"assetId":"3802719869","name":"Qwoop","unitName":"QWOOP","decimals":6,"side":"buy",
+  "algo":"50","tokens":"82411.25","priceAlgo":"0.000606713","venue":"tinyman_v2",
+  "viaQwoopTerminal":true,"trader":"…","isCreator":false,"url":"https://qwoop.fun/m/3802719869"}}`
 
 /** /docs/api: the public API, read only, no key. */
 export default function ApiDocsPage() {
@@ -252,13 +268,44 @@ export default function ApiDocsPage() {
           <section id="agents" className="dc-sec">
             <h2>AI agents</h2>
             <p>
-              An MCP server at <code className="api-inline">https://api.qwoop.fun/mcp</code> (Streamable HTTP, no key, read only) gives an agent the same data as tools: search tokens, one token, prices, top holders, supply, a swap estimate, Qwoop launches
+              An MCP server at <code className="api-inline">https://api.qwoop.fun/mcp</code> (Streamable HTTP, no key, read only) gives an agent the same data as tools: search tokens, one token, prices, price history, top holders, supply, a swap estimate, Qwoop launches
               and Qwoop&apos;s totals. Every amount comes in whole units as a plain decimal string, and nothing it offers can sign or send a transaction: the swap estimate comes with a link to the token&apos;s page with the trade filled in (for example <code className="api-inline">?side=buy&amp;amount=25</code>), where the person checks it and signs in their own wallet. 60 requests a minute.
             </p>
             <pre className="api-code">{MCP_CONFIG}</pre>
             <p>
               For agents that read the web: <a href="/llms.txt">llms.txt</a>. Moving a codebase off Vestige: <a href="/skills/vestige-migration/SKILL.md">a skill</a> that finds the base URL, swaps it and checks what differs.
             </p>
+          </section>
+
+          <section id="stream" className="dc-sec">
+            <h2>Event stream</h2>
+            <p>
+              <code className="api-inline">GET https://api.qwoop.fun/v1/stream</code> is a real-time stream of on-chain events (Server-Sent Events), for bots that would otherwise poll. Confirmed on-chain events only: no mempool and no
+              priority lane, so a client of the stream sees a trade when the site does. No key.
+            </p>
+            <ul className="dc-list">
+              <li>
+                <b>Events:</b> <code className="api-inline">launch.created</code>, <code className="api-inline">launch.window_settled</code>, <code className="api-inline">launch.curve_completed</code>,{' '}
+                <code className="api-inline">launch.graduated</code>, <code className="api-inline">trade</code> (Qwoop&apos;s curves, and every swap the Terminal indexes on Tinyman v2 and Pact from 5 ALGO),{' '}
+                <code className="api-inline">creator.trade</code> (a token&apos;s creator buying or selling it, with the same txid as its trade), <code className="api-inline">lock.created</code>,{' '}
+                <code className="api-inline">lock.extended</code>, <code className="api-inline">lock.unlocked</code>, and <code className="api-inline">reset</code>.
+              </li>
+              <li>
+                <b>Filters:</b> <code className="api-inline">topics</code> = launch, trade, creator, lock (all by default); <code className="api-inline">assets</code>, up to 50 asset ids;{' '}
+                <code className="api-inline">minAlgo</code>, the smallest trade sent: 25 ALGO by default and at least 10 for every token, down to 5 when you name the assets.
+              </li>
+              <li>
+                <b>Missed events:</b> every event has an id. A client that reconnects with <code className="api-inline">Last-Event-ID</code> (EventSource does it by itself; or{' '}
+                <code className="api-inline">?lastEventId=</code>) gets what it missed, up to 2 hours and 1,000 events back. Further than that it gets <code className="api-inline">reset</code>, with the current round: read the REST
+                routes again, then carry on. Between events, <code className="api-inline">ping</code> only brings a newer id, so a quiet filter does not fall behind: a client that keeps the id itself should take it from there too.
+              </li>
+              <li>
+                Amounts are whole units as plain decimal strings and asset ids are strings, as on the MCP server. A stream ends after about 14 minutes and the client reconnects with its last id, losing nothing. 3 streams per IP
+                address.
+              </li>
+            </ul>
+            <pre className="api-code">{STREAM}</pre>
+            <pre className="api-code">{STREAM_EVENT}</pre>
           </section>
 
           <section id="limits" className="dc-sec">

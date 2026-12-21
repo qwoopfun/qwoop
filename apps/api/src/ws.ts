@@ -1,4 +1,4 @@
-import type { QwoopDb } from '@qwoop/db'
+import { outboxHead, readOutbox, type OutboxCursor, type QwoopDb } from '@qwoop/db'
 import type { WebSocket } from 'ws'
 import { toJson } from './json.js'
 import type { LaunchRef } from './launch.js'
@@ -40,7 +40,8 @@ interface Client {
  * before a second factory existed; events of the current factory's launches go to both names.
  * A client sends `{op:'sub', ch}` / `{op:'unsub', ch}`; a `launch:` subscription answers with a
  * snapshot (the launch and its last 50 trades), then deltas as the indexer commits them. Deltas
- * come from qwoop.outbox, read by id cursor: the indexer writes it in the same transaction as the
+ * come from qwoop.outbox, read by its (xid, id) cursor (packages/db outbox.ts; the Terminal's trades are
+ * skipped here, they are for the event stream): the indexer writes it in the same transaction as the
  * data, so nothing is published that was rolled back, and no Redis is needed for one API instance.
  * The submit route also pushes a "confirmed" message straight away (the fast path), before the
  * indexer has the block. Each message carries `seq`; after a gap the client refetches over REST.
@@ -50,7 +51,7 @@ export class LiveHub {
   private readonly perIp = new Map<string, number>()
   /** Per-IP budget for snapshot reads that reach the database (a token bucket shared by its sockets). */
   private readonly snapBudget = new Map<string, { tokens: number; last: number }>()
-  private cursor: bigint | null = null
+  private cursor: OutboxCursor | null = null
   /** Moves whenever the indexer committed something new (a public read cache keys on it). */
   version = 0
   private lastRound: bigint | null = null
@@ -259,6 +260,8 @@ export class LiveHub {
 
   private start(): void {
     if (this.timer !== null) return
+    // a poll in flight when the last client left may have set it since: old by now, and its events with it
+    this.cursor = null
     this.ready = this.poll()
     this.timer = setInterval(() => void this.poll(), this.pollMs)
     this.timer.unref()
@@ -290,15 +293,14 @@ export class LiveHub {
     if (this.polling) return
     this.polling = true
     try {
-      if (this.cursor === null) {
-        const r = await this.db.selectFrom('outbox').select((eb) => eb.fn.max('id').as('id')).executeTakeFirst()
-        this.cursor = r?.id != null ? BigInt(r.id as bigint) : 0n
-      }
-      const rows = await this.db.selectFrom('outbox').select(['id', 'topic', 'payload']).where('id', '>', this.cursor).orderBy('id').limit(500).execute()
+      if (this.cursor === null) this.cursor = await outboxHead(this.db)
+      const rows = await readOutbox(this.db, this.cursor, 500)
       for (const row of rows) {
-        this.cursor = row.id
+        this.cursor = { xid: row.xid, id: row.id }
+        // the Terminal's trades are the event stream's (stream.ts): no page listens for them here
+        if (row.topic.startsWith('market.')) continue
         this.version++
-        const p = (typeof row.payload === 'string' ? JSON.parse(row.payload) : row.payload) as Record<string, unknown>
+        const p = row.payload
         const name = row.topic.startsWith('chain.') ? row.topic.slice(6) : row.topic
         const msg = { type: 'event', event: name, data: p }
         if (typeof p.launchId === 'string' && typeof p.factoryAppId === 'string') this.toLaunch({ factory: BigInt(p.factoryAppId), launchId: BigInt(p.launchId) }, msg)

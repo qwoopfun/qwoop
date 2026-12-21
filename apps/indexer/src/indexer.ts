@@ -105,9 +105,19 @@ export class QwoopIndexer {
     return this.o.tipLagRounds ?? 0
   }
 
-  /** Old outbox rows: the WebSocket only reads the last seconds of it. */
-  async pruneOutbox(olderThanHours = 24): Promise<bigint> {
-    const r = await this.o.db.deleteFrom('outbox').where('created_at', '<', new Date(Date.now() - olderThanHours * 3_600_000)).executeTakeFirst()
+  /**
+   * Old outbox rows. The WebSocket reads the last seconds of it and the event stream replays at most
+   * 2 hours, so the Terminal's trades (the bulk of it) go after 3 hours and the rest after a day.
+   */
+  async pruneOutbox(olderThanHours = 24, marketHours = 3): Promise<bigint> {
+    const now = Date.now()
+    const r = await this.o.db
+      .deleteFrom('outbox')
+      .where((eb) => eb.or([
+        eb('created_at', '<', new Date(now - olderThanHours * 3_600_000)),
+        eb.and([eb('topic', 'like', 'market.%'), eb('created_at', '<', new Date(now - marketHours * 3_600_000))]),
+      ]))
+      .executeTakeFirst()
     return r.numDeletedRows
   }
 

@@ -73,6 +73,7 @@ export function plain(v: unknown, sig = 8): string | null {
 }
 
 const VENUES: Record<string, string> = { tinyman: 'Tinyman v2', pact: 'Pact' }
+const CANDLE_SPANS = ['5m', '15m', '1h', '4h', '1d'] as const
 /** A whole amount ("12.5") in base units of `decimals`; null when it is not a positive decimal or has more decimals than the unit. */
 export function toBase(v: string, decimals: number): bigint | null {
   const m = /^(\d{1,20})(?:\.(\d+))?$/.exec(v.trim())
@@ -267,6 +268,54 @@ export const TOOLS: Tool[] = [
         ...(b.completesCurve === true ? { completesCurve: true } : {}),
         tradeUrl: link('t'),
         note: 'On the bonding curve the price follows the curve math exactly, its fees included; another trade before this one changes it. Nothing is reserved.',
+      }
+    },
+  },
+  {
+    name: 'get_token_candles',
+    title: 'Price history',
+    description: `Price candles of a token in ALGO per whole token, oldest first: open, high, low, close, volume in ALGO, and the number of buys and sells in each candle. Any token on Qwoop's Terminal, or a token launched on Qwoop and still on its bonding curve. Only trades Qwoop has indexed count (kept 30 days on the Terminal). Data, not a forecast. ${UNTRUSTED}`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        assetId: assetIdSchema,
+        span: { type: 'string', enum: [...CANDLE_SPANS], description: 'Candle length (default 1h).' },
+        limit: { type: 'integer', minimum: 1, maximum: 200, description: 'How many of the latest candles (default 48).' },
+      },
+      required: ['assetId'],
+    },
+    args: z.object({ assetId, span: opt(z.enum(CANDLE_SPANS).default('1h')), limit: opt(z.number().int().min(1).max(200).default(48)) }),
+    run: async (a: { assetId: string; span: string; limit: number }, read) => {
+      const q = `span=${a.span}&limit=${a.limit}`
+      const m = await read(`/v1/market/tokens/${a.assetId}`)
+      if (m.status === 429) throw new ToolError('rate limited: wait a minute and try again')
+      let path: string
+      if (m.status === 200) path = `/v1/market/tokens/${a.assetId}/candles?${q}`
+      else if (m.status === 404) {
+        // not on a pool: a Qwoop launch on its curve has candles of its own
+        const l = await read(`/v1/assets/${a.assetId}`)
+        if (l.status === 404) throw new ToolError('not found: no pool with ALGO for this asset, and not a Qwoop launch')
+        if (l.status >= 400 || typeof l.body !== 'object' || l.body === null) throw new ToolError(`the API answered ${l.status}`)
+        const ref = l.body as Json
+        path = `/v1/launches/${String(ref.launchId)}/candles?factory=${String(ref.factoryAppId)}&${q}`
+      } else throw new ToolError(`the API answered ${m.status}`)
+      const b = await ok(read, path)
+      const rows = Array.isArray(b.candles) ? (b.candles as Json[]) : []
+      return {
+        assetId: a.assetId,
+        span: a.span,
+        priceUnit: 'ALGO per whole token',
+        candles: rows.map((c) => ({
+          time: typeof c.t === 'number' ? new Date(c.t * 1000).toISOString() : null,
+          open: plain(c.o),
+          high: plain(c.h),
+          low: plain(c.l),
+          close: plain(c.c),
+          volumeAlgo: microToAlgo(c.v),
+          buys: c.buys ?? null,
+          sells: c.sells ?? null,
+        })),
+        ...(rows.length === 0 ? { note: 'No indexed trades in this range.' } : {}),
       }
     },
   },
