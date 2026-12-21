@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { isIP } from 'node:net'
-import { ipGroup, sameSecret } from '../ip.js'
+import { ipGroup, matchesSecretHash } from '../ip.js'
 import { riskJson, type RiskService } from '../risk.js'
 
 /**
@@ -17,29 +17,29 @@ import { riskJson, type RiskService } from '../risk.js'
 const OK_CACHE = 'public, max-age=30, s-maxage=30, stale-while-revalidate=60'
 
 /**
- * Who a request counts as: its own address, or, from the web's server rendering (one of `ssrKeys` in
- * x-qwoop-ssr-key, compared in constant time), the visitor's address it forwards in x-qwoop-client-ip.
- * Without a valid key that header is ignored.
+ * Who a request counts as: its own address, or, from the web's server rendering (a key in
+ * x-qwoop-ssr-key whose SHA-256 is one of `ssrKeyHashes`, compared in constant time), the visitor's
+ * address it forwards in x-qwoop-client-ip. Without a valid key that header is ignored.
  */
-export function riskClient(req: FastifyRequest, ssrKeys: readonly string[] | undefined): string {
+export function riskClient(req: FastifyRequest, ssrKeyHashes: readonly string[] | undefined): string {
   const key = req.headers['x-qwoop-ssr-key']
   const ip = req.headers['x-qwoop-client-ip']
-  if (typeof key === 'string' && typeof ip === 'string' && ssrKeys) {
+  if (typeof key === 'string' && key.length >= 32 && typeof ip === 'string' && ssrKeyHashes) {
     let ok = false
-    for (const k of ssrKeys) if (k !== '' && sameSecret(key, k)) ok = true
+    for (const h of ssrKeyHashes) if (matchesSecretHash(key, h)) ok = true
     const visitor = ip.trim()
     if (ok && isIP(visitor) !== 0) return ipGroup(visitor)
   }
   return ipGroup(req.clientIp)
 }
 
-export function riskRoutes(risk: RiskService | undefined, ssrKeys?: readonly string[]): FastifyPluginAsync {
+export function riskRoutes(risk: RiskService | undefined, ssrKeyHashes?: readonly string[]): FastifyPluginAsync {
   return async (app) => {
     // 60 a minute per visitor, kept reports included (they cost nothing; new scans have their own quota)
-    app.get('/risk/:assetId', { config: { rateLimit: { max: 60, timeWindow: '1 minute', keyGenerator: (req: FastifyRequest) => riskClient(req, ssrKeys) } } }, async (req, reply) => {
+    app.get('/risk/:assetId', { config: { rateLimit: { max: 60, timeWindow: '1 minute', keyGenerator: (req: FastifyRequest) => riskClient(req, ssrKeyHashes) } } }, async (req, reply) => {
       if (!risk) return reply.code(404).header('cache-control', 'no-store').send({ enabled: false })
       const { assetId } = req.params as { assetId: string }
-      const a = await risk.get(assetId, riskClient(req, ssrKeys))
+      const a = await risk.get(assetId, riskClient(req, ssrKeyHashes))
       reply.header('x-qwoop-cache', a.kind === 'report' || a.kind === 'not_found' ? a.cache : 'none')
       switch (a.kind) {
         case 'bad_id':

@@ -32,6 +32,15 @@ export function sameSecret(given: string, expected: string): boolean {
   return timingSafeEqual(digest(given), digest(expected))
 }
 
+/**
+ * Whether `given` hashes (SHA-256) to `expectedHex`, in constant time: the server keeps only the
+ * hash of a key, so its own configuration never holds the key itself.
+ */
+export function matchesSecretHash(given: string, expectedHex: string): boolean {
+  if (!/^[0-9a-f]{64}$/.test(expectedHex)) return false
+  return timingSafeEqual(digest(given), Buffer.from(expectedHex, 'hex'))
+}
+
 /** Whether the request carries one of the origin secrets (each compared in constant time, all of them). */
 export function hasOriginSecret(headers: FastifyRequest['headers'], secrets: readonly string[] | undefined): boolean {
   const given = headers[ORIGIN_SECRET_HEADER]

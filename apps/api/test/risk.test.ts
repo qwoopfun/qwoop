@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { createRestReader, type RiskReport } from '@qwoop/asa-risk'
 import type { FastifyRequest } from 'fastify'
+import { createHash } from 'node:crypto'
 import { RISK_STALE_MAX, RISK_TTL, RiskService, scanLabeled, staleMaxFor, ttlFor } from '../src/risk.js'
 import { riskClient, riskRoutes } from '../src/routes/risk.js'
 
@@ -259,16 +260,21 @@ describe('RiskService quotas', () => {
 
 describe('riskClient', () => {
   const KEY = 'k'.repeat(40)
+  const HASH = createHash('sha256').update(KEY).digest('hex')
   const req = (headers: Record<string, string>) => ({ headers, clientIp: '198.51.100.1' }) as unknown as FastifyRequest
   it("counts the web's server rendering by the visitor it forwards, only with a valid key", () => {
-    expect(riskClient(req({ 'x-qwoop-ssr-key': KEY, 'x-qwoop-client-ip': '203.0.113.9' }), [KEY])).toBe('203.0.113.9')
-    expect(riskClient(req({ 'x-qwoop-ssr-key': KEY, 'x-qwoop-client-ip': '2001:db8:1:2:3:4:5:6' }), [KEY])).toBe('2001:db8:1:2::/64')
+    expect(riskClient(req({ 'x-qwoop-ssr-key': KEY, 'x-qwoop-client-ip': '203.0.113.9' }), [HASH])).toBe('203.0.113.9')
+    expect(riskClient(req({ 'x-qwoop-ssr-key': KEY, 'x-qwoop-client-ip': '2001:db8:1:2:3:4:5:6' }), [HASH])).toBe('2001:db8:1:2::/64')
   })
   it('ignores a forwarded address without the key, with a wrong key, or when it is not an address', () => {
-    expect(riskClient(req({ 'x-qwoop-client-ip': '203.0.113.9' }), [KEY])).toBe('198.51.100.1')
-    expect(riskClient(req({ 'x-qwoop-ssr-key': 'x'.repeat(40), 'x-qwoop-client-ip': '203.0.113.9' }), [KEY])).toBe('198.51.100.1')
-    expect(riskClient(req({ 'x-qwoop-ssr-key': KEY, 'x-qwoop-client-ip': 'everyone' }), [KEY])).toBe('198.51.100.1')
+    expect(riskClient(req({ 'x-qwoop-client-ip': '203.0.113.9' }), [HASH])).toBe('198.51.100.1')
+    expect(riskClient(req({ 'x-qwoop-ssr-key': 'x'.repeat(40), 'x-qwoop-client-ip': '203.0.113.9' }), [HASH])).toBe('198.51.100.1')
+    expect(riskClient(req({ 'x-qwoop-ssr-key': KEY, 'x-qwoop-client-ip': 'everyone' }), [HASH])).toBe('198.51.100.1')
     expect(riskClient(req({ 'x-qwoop-ssr-key': '', 'x-qwoop-client-ip': '203.0.113.9' }), [''])).toBe('198.51.100.1')
+    // the key itself in place of its hash matches nothing: only the hash is configured
+    expect(riskClient(req({ 'x-qwoop-ssr-key': KEY, 'x-qwoop-client-ip': '203.0.113.9' }), [KEY])).toBe('198.51.100.1')
+    // a short key is refused before hashing
+    expect(riskClient(req({ 'x-qwoop-ssr-key': 'k', 'x-qwoop-client-ip': '203.0.113.9' }), [createHash('sha256').update('k').digest('hex')])).toBe('198.51.100.1')
     expect(riskClient(req({ 'x-qwoop-ssr-key': KEY, 'x-qwoop-client-ip': '203.0.113.9' }), undefined)).toBe('198.51.100.1')
   })
 })

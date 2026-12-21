@@ -215,8 +215,9 @@ const risk =
       })
     : undefined
 
-// the web's server rendering of /scan forwards each visitor's address with one of these keys (32+ characters each)
-const riskSsrKeys = (process.env.QWOOP_RISK_SSR_KEY ?? '').split(',').map((x) => x.trim()).filter((x) => x.length >= 32)
+// the web's server rendering of /scan forwards each visitor's address with a key (QWOOP_SSR_KEY on Vercel);
+// only its SHA-256 (hex) is set here, one or two while it is rotated
+const riskSsrKeyHashes = (process.env.QWOOP_RISK_SSR_KEY_SHA256 ?? '').split(',').map((x) => x.trim().toLowerCase()).filter((x) => /^[0-9a-f]{64}$/.test(x))
 
 const app = await buildApp({
   db,
@@ -253,7 +254,7 @@ const app = await buildApp({
     ipSalt: env('QWOOP_IP_SALT'),
     trustedProxyHops: intEnv('QWOOP_PROXY_HOPS', 1, 0, 5),
     ...(trustCloudflare ? { trustCloudflare, originSecrets, enforceOrigin } : {}),
-    ...(riskSsrKeys.length ? { riskSsrKeys } : {}),
+    ...(riskSsrKeyHashes.length ? { riskSsrKeyHashes } : {}),
     ...(releaseCommit !== undefined ? { releaseCommit } : {}),
     ...(process.env.QWOOP_CLIENT_IP_HEADER ? { clientIpHeader: process.env.QWOOP_CLIENT_IP_HEADER.trim().toLowerCase() } : {}),
     pause: parsePause(process.env.QWOOP_PAUSE),

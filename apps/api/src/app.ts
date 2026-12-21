@@ -152,11 +152,12 @@ export interface ApiConfig {
   /** One secret, or two while it is rotated; each at least 32 characters (main.ts checks). */
   originSecrets?: string[]
   /**
-   * Keys the web's server rendering sends (x-qwoop-ssr-key) with the visitor's address
-   * (x-qwoop-client-ip), so /v1/risk counts each visitor rather than Vercel's shared address. Any
-   * other caller's x-qwoop-client-ip is ignored. Empty: every caller counts by its own address.
+   * SHA-256 (hex) of the keys the web's server rendering sends (x-qwoop-ssr-key) with the visitor's
+   * address (x-qwoop-client-ip), so /v1/risk counts each visitor rather than Vercel's shared address.
+   * Only the hash is kept here. Any other caller's x-qwoop-client-ip is ignored. Empty: every caller
+   * counts by its own address.
    */
-  riskSsrKeys?: string[]
+  riskSsrKeyHashes?: string[]
   /**
    * With trustCloudflare: refuse (403) every request without an origin secret, all but Railway's
    * healthcheck (HEALTHCHECK_PATH) and the Vestige hosts (vestigeHosts, DNS only), where only GET and
@@ -409,7 +410,7 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   await app.register(supplyRoutes, { prefix: '/v1' })
   // Vestige's v4 read API, for the bots and apps that used it (Vestige closes on 31 Dec 2026)
   await app.register(vestigeRoutes, { prefix: '/vestige/v4' })
-  await app.register(riskRoutes(deps.risk, deps.config.riskSsrKeys), { prefix: '/v1' })
+  await app.register(riskRoutes(deps.risk, deps.config.riskSsrKeyHashes), { prefix: '/v1' })
   await app.register(linksRoutes, { prefix: '/v1' })
   await app.register(scheduledRoutes, { prefix: '/v1' })
   await app.register(verifyRoutes, { prefix: '/v1' })
