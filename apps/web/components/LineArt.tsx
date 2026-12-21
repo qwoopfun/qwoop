@@ -5,7 +5,7 @@ import type { CSSProperties, ReactNode } from 'react'
  * one accent in the link blue (the flame in the burn colour), drawn once on load and then one small motion,
  * all in CSS (app/more-v3.css). Decoration only: hidden from screen readers.
  */
-export type ArtName = 'leaderboard' | 'burn' | 'vote' | 'referral' | 'compete' | 'docs' | 'me'
+export type ArtName = 'leaderboard' | 'burn' | 'vote' | 'referral' | 'compete' | 'docs' | 'me' | 'start'
 
 // every shape gets pathLength 1, so one dash rule draws a circle, a box or a path the same way
 // the draw's delay as a variable, not an inline animation-delay: that would override every animation
@@ -94,6 +94,22 @@ function Shapes({ name }: { name: ArtName }): ReactNode {
           <path className="d" pathLength={1} style={at(2)} d="M64.5 46.5h52M64.5 57.5h62M64.5 68.5h40M64.5 102.5h56M64.5 113.5h34" />
           <path className="d a" pathLength={1} style={at(3)} d="M72.5 80.5l-6 5 6 5M94.5 80.5l6 5-6 5M87.5 78.5l-6 14" />
           <rect className="caret" x="102" y="107" width="2" height="11" />
+        </>
+      )
+    case 'start':
+      // a phone (the wallet), a coin (the first ALGO), the swap arrows: the guide's three moves, left to right
+      return (
+        <>
+          <rect className="d" pathLength={1} style={at(0)} x="18.5" y="38.5" width="42" height="74" rx="7" />
+          <path className="d" pathLength={1} style={at(1)} d="M33.5 46.5h12M35.5 104.5h8" />
+          <path className="d" pathLength={1} style={at(2)} d="M66.5 75.5h20" />
+          <circle className="d" pathLength={1} style={at(3)} cx="106.5" cy="75.5" r="17" />
+          <circle className="d" pathLength={1} style={at(4)} cx="106.5" cy="75.5" r="10" />
+          <path className="d" pathLength={1} style={at(5)} d="M127.5 75.5h16" />
+          <path className="d a" pathLength={1} style={at(6)} d="M150.5 64.5h32l-7-7M182.5 86.5h-32l7 7" />
+          <circle className="dot" cx="106.5" cy="75.5" r="2.5" />
+          <circle className="dot pulse" cx="39.5" cy="75.5" r="1.5" />
+          <circle className="dot pulse late" cx="166.5" cy="34" r="1.5" />
         </>
       )
     case 'me':

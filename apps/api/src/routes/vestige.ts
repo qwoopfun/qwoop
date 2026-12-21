@@ -52,6 +52,7 @@ import {
   sortAssets,
 } from '../vestige.js'
 import { HIDDEN_SQL, PRIMARY_POOL, USDC_ASSET_ID, USD_POOL_MIN_ALGO } from './market.js'
+import { vestigeOpenApi } from '../vestige-openapi.js'
 
 /**
  * The Vestige-compatible read API, registered under /vestige/v4 (src/vestige.ts says why and which
@@ -805,12 +806,23 @@ export const vestigeRoutes: FastifyPluginAsync = async (app) => {
     return p
   })
 
+  // the OpenAPI description, for client generators: built once, from the same constants as the routes;
+  // its servers are the hosts this API is reached at (a Vestige host's root, and the prefix on the API's own origin)
+  const servers = [...(config.vestigeHosts ?? []).map((h) => `https://${h.toLowerCase()}`), ...(publicUrl === null ? [] : [`${publicUrl}/vestige/v4`])]
+  const openApi = JSON.stringify(vestigeOpenApi({ servers, ratePerMinute: VESTIGE_RATE_PER_MINUTE, heavyPerMinute: VESTIGE_HEAVY_RATE_PER_MINUTE }))
+  app.get('/openapi.json', async (_req, reply) => {
+    cache(reply, 3_600)
+    // already JSON: sent as it is, past the reply serializer
+    return reply.type('application/json; charset=utf-8').serializer((x: unknown) => x as string).send(openApi)
+  })
+
   // What this API is, for a developer who opens the base URL
   app.get('/', async (_req, reply) => {
     cache(reply, 3_600)
     return {
       name: "Qwoop's Vestige-compatible API (read-only)",
       docs: 'https://qwoop.fun/docs/vestige',
+      openapi: servers.length === 0 ? null : `${servers[0]}/openapi.json`,
       supported: SUPPORTED_ENDPOINTS,
       protocols: PROTOCOLS.map((p) => ({ id: p.id, name: p.name })),
       rate_limit: `${VESTIGE_RATE_PER_MINUTE} requests a minute per client, of which ${VESTIGE_HEAVY_RATE_PER_MINUTE} to candles and search`,

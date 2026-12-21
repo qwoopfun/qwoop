@@ -210,7 +210,8 @@ export default function ApiDocsPage() {
               <p>{g.intro}</p>
               {g.base && (
                 <p>
-                  Base: <code className="api-inline">{g.base}</code>. Route by route, with what differs from Vestige: <Link href="/docs/vestige">migrating from Vestige</Link>.
+                  Base: <code className="api-inline">{g.base}</code>. Route by route, with what differs from Vestige: <Link href="/docs/vestige">migrating from Vestige</Link>. OpenAPI 3.1:{' '}
+                  <a href={`${g.base}/openapi.json`}>openapi.json</a>.
                 </p>
               )}
               <div className="api-routes">

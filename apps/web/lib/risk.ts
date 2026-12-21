@@ -86,7 +86,7 @@ export const FACT_TITLE: Record<string, string> = {
   defaultFrozen: 'Frozen by default',
   manager: 'Manager',
   metadata: 'Metadata',
-  nameCollision: 'Look-alike name',
+  nameCollision: "Matches a known asset's name",
   supply: 'Supply',
   reserve: 'Reserve',
   liquidity: 'Liquidity',

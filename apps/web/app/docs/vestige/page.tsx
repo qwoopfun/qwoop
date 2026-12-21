@@ -158,6 +158,8 @@ const prices = await r.json() // [{ network_id, asset_id, denominating_asset_id,
 
 const ROOT_NOTE = `new URL("/assets/price", "${BASE}")
 // -> https://api.qwoop.fun/assets/price   (the path in the base is dropped)
+new URL("/assets/price", "${ROOT_HOST}")
+// -> ${ROOT_HOST}/assets/price
 new URL("assets/price", "${BASE}/")
 // -> ${BASE}/assets/price`
 
@@ -218,17 +220,24 @@ export default function VestigeMigrationPage() {
                 <code>{BASE}</code>
               </li>
               <li className="vd-base">
-                <span className="vd-tag vd-tag-soon">Coming</span>
+                <span className="vd-tag vd-tag-live">Live</span>
                 <code>{ROOT_HOST}</code>
               </li>
             </ul>
             <pre className="api-code">{SWITCH}</pre>
             <p className="dc-honest">
-              <b>Does your client build URLs from the host root?</b> If it calls <code className="api-inline">new URL(&quot;/assets/price&quot;, base)</code>, the <code className="api-inline">/vestige/v4</code> part of the base is dropped. Two ways
-              out: write the path without its leading slash and end the base with one, or wait for <code className="api-inline">{ROOT_HOST}</code>, which will serve the same API at the root of its own host. It is not live yet; this page will
-              say when it is.
+              <b>Does your client build URLs from the host root?</b> If it calls <code className="api-inline">new URL(&quot;/assets/price&quot;, base)</code>, the <code className="api-inline">/vestige/v4</code> part of the base is dropped. Use{' '}
+              <code className="api-inline">{ROOT_HOST}</code>: it serves the same API at the root of its own host, so a path with a leading slash still lands on it. Or keep the first base, write the path without its leading slash and end the
+              base with one.
             </p>
             <pre className="api-code">{ROOT_NOTE}</pre>
+            <p>
+              <b>Generating a client?</b> The OpenAPI 3.1 description of exactly what is served here is at{' '}
+              <a className="api-inline" href={`${ROOT_HOST}/openapi.json`}>
+                {ROOT_HOST}/openapi.json
+              </a>
+              , with Vestige&apos;s serializer names and fields, so a client generated from Vestige&apos;s spec reads it unchanged. It says which fields are always null and which routes exist; any other path answers 404 with the list.
+            </p>
           </section>
 
           <section id="routes" className="dc-sec">
@@ -385,7 +394,7 @@ export default function VestigeMigrationPage() {
                 swap, history and composition tools do not.
               </li>
               <li>
-                <b>VibeKit&apos;s vestige plugin</b> takes a base URL (<code className="api-inline">vestigePlugin(baseUrl)</code>) but builds URLs from the host root, so it needs <code className="api-inline">{ROOT_HOST}</code> (coming). Its price
+                <b>VibeKit&apos;s vestige plugin</b> takes a base URL (<code className="api-inline">vestigePlugin(baseUrl)</code>) but builds URLs from the host root, so it needs <code className="api-inline">{ROOT_HOST}</code>. Its price
                 history tool also needs a candle volume: it should ask for <code className="api-inline">volume_in_denominating_asset=true</code>.
               </li>
               <li>

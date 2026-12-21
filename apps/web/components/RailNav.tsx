@@ -22,6 +22,7 @@ const PRIMARY: readonly Entry[] = [
   { key: 'stats', href: '/stats', label: 'Stats' },
 ]
 const MORE: readonly Entry[] = [
+  { key: 'start', href: '/start', label: 'Start on Algorand' },
   { key: 'leaderboard', href: '/leaderboard', label: 'Leaderboard' },
   { key: 'burn', href: '/burn', label: 'Burn' },
   { key: 'vote', href: '/vote', label: 'Vote' },

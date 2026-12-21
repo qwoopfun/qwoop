@@ -1,5 +1,5 @@
 /** The main navigation's entries (components/RailNav.tsx). */
-export type NavKey = 'home' | 'market' | 'coins' | 'leaderboard' | 'stats' | 'burn' | 'launch' | 'me' | 'referral' | 'fund' | 'vote' | 'compete' | 'docs'
+export type NavKey = 'home' | 'market' | 'coins' | 'leaderboard' | 'stats' | 'burn' | 'launch' | 'me' | 'referral' | 'fund' | 'vote' | 'compete' | 'docs' | 'start'
 
 /** Which entry the page belongs to. The leaderboard has its own page (21 Dec) and stays a panel of the home page (/#leaderboard). */
 export function activeEntry(pathname: string, hash: string): NavKey | null {
@@ -17,5 +17,6 @@ export function activeEntry(pathname: string, hash: string): NavKey | null {
   if (under('/vote')) return 'vote'
   if (under('/compete')) return 'compete'
   if (under('/docs') || under('/whitepaper')) return 'docs'
+  if (under('/start')) return 'start'
   return null
 }

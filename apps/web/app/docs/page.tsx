@@ -47,6 +47,7 @@ const MAINNET = [
 
 // the three ways in, under the head
 const QUICK = [
+  { href: '/start', title: 'New to Algorand', line: 'A wallet, your first ALGO and a first swap, step by step' },
   { href: '/market', title: 'Trade', line: 'Any Algorand token with a Tinyman v2 pool' },
   { href: '/launch', title: 'Launch', line: 'A new token in one transaction, 10 ALGO' },
   { href: '/referral', title: 'Share', line: 'A part of the fee the traders you bring in pay' },

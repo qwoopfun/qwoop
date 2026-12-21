@@ -1,0 +1,22 @@
+/* /start: four numbered steps, each with what to do, what to watch for and its links (more-v3.css for the head) */
+.st-steps { display: grid; gap: 12px; margin: 0 0 28px; padding: 0; list-style: none; counter-reset: st-step; }
+.st-step { counter-increment: st-step; display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 6px 16px; padding: 18px 20px; background: var(--s1); border: 1px solid var(--line); border-radius: var(--r-md); scroll-margin-top: 72px; }
+.st-step::before { content: counter(st-step); grid-row: span 4; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--line2); border-radius: var(--r-sm); font-size: 15px; font-weight: 600; color: var(--link); font-variant-numeric: tabular-nums; }
+.st-step:target { border-color: var(--line2); }
+.st-step h2 { align-self: center; font-size: 17px; font-weight: 600; line-height: 1.35; }
+.st-body { display: grid; gap: 8px; font-size: 14px; line-height: 1.6; color: var(--tx2); }
+.st-body a, .st-watch a { color: var(--link); }
+.st-body a:hover, .st-watch a:hover { text-decoration: underline; }
+.st-body b { color: var(--tx); font-weight: 600; }
+.st-ways { display: grid; gap: 6px; margin: 0; padding-left: 18px; }
+.st-ways li::marker { color: var(--mut); }
+.st-watch { margin-top: 4px; padding: 10px 12px; font-size: 13px; line-height: 1.55; color: var(--tx2); background: var(--s2); border-left: 2px solid var(--warn); border-radius: 0 var(--r-sm) var(--r-sm) 0; }
+.st-watch > b:first-child { color: var(--tx); font-weight: 600; }
+.st-act { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.st-next-h { margin: 0 0 12px; font-size: 17px; font-weight: 600; }
+.st-next .fine { font-size: 13px; line-height: 1.5; color: var(--mut); }
+
+@media (max-width: 560px) {
+  .st-step { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+  .st-step::before { grid-row: auto; width: 28px; height: 28px; font-size: 13px; }
+}
