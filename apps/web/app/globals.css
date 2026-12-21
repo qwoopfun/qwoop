@@ -1941,6 +1941,7 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 
 /* ---- D7: palette, shortcuts, /me tools, density, micro-motion ---- */
 .cmdk-btn { height: 32px; padding: 0 6px; border-radius: var(--r-sm); color: var(--dim); display: inline-flex; align-items: center; transition: color var(--t-fast), background-color var(--t-fast); }
+.cmdk-btn svg { display: none; }
 .cmdk-btn:hover { color: var(--tx); background: var(--s2); }
 .cmdk-btn kbd, .cmdk kbd { font-family: var(--font-mono); font-size: 11px; color: var(--dim); border: 1px solid var(--line2); border-radius: var(--r-xs); padding: 0 5px; line-height: 16px; }
 .cmdk-back { position: fixed; inset: 0; z-index: 90; background: rgba(0, 6, 14, .62); display: flex; justify-content: center; align-items: flex-start; padding: min(14vh, 120px) 16px 16px; animation: cmdk-fade 120ms ease-out; }
@@ -2010,3 +2011,19 @@ nav a, .more-list a, .tabbar a, .foot-nav a { text-decoration: none; }
 .nf-alt:hover { background: var(--s3); }
 .nf-k { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; }
 @media (max-width: 1023px) { .nf-k { display: none; } }
+
+/* ---- the top bar between a phone and a desktop: Connect stays on screen (it was cut off from 768 to 1085 px) ---- */
+@media (min-width: 768px) and (max-width: 1139px) {
+  /* both are in the footer: About and Code */
+  .topbar .tb-icon { display: none; }
+  .topbar .topsearch { flex: 0 1 auto; min-width: 0; }
+  .topbar .feedind.is-live .feedind-l { display: none; }
+}
+@media (min-width: 768px) and (max-width: 979px) {
+  /* no room for the box: a magnifier opens the same token search */
+  .topbar .topsearch { display: none; }
+  .topbar .cmdk-btn { display: inline-flex; padding: 0 7px; color: var(--mut); }
+  .topbar .cmdk-btn svg { display: block; }
+  .topbar .cmdk-btn kbd { display: none; }
+  .topbar .tb-act { margin-left: auto; }
+}

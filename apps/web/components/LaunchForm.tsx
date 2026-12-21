@@ -11,7 +11,9 @@ import { SCHEDULE_MAX_MS, SCHEDULE_MIN_MS, fromLocalInput, launchBody, scheduled
 import { useSession } from '@/lib/useSession'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
 import { useWalletPreload } from '@/lib/wallet'
-import { ConnectButton, openWallet, useIsFalcon } from './Wallet'
+import { ConnectButton, useIsFalcon } from './Wallet'
+import { BrandIcon, Icon } from './bits'
+import { LaunchPreview } from './LaunchPreview'
 import { TickerTaken } from './TickerTwins'
 import { VestingNote } from './VestingNote'
 
@@ -61,6 +63,8 @@ export function LaunchForm() {
   const session = useSession()
   const [uploads, setUploads] = useState<ImageUploads | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
+  // a picture chosen but not on IPFS yet: shown in the preview, never launched with
+  const [picked, setPicked] = useState<File | null>(null)
   const [upload, setUpload] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null })
   useEffect(() => {
     imageUploads().then(setUploads, () => setUploads(null))
@@ -72,12 +76,18 @@ export function LaunchForm() {
     if (!file || !uploads?.uploads || upload.busy) return
     if (!uploads.kinds.some((k) => file.type === `image/${k}`)) return setUpload({ busy: false, error: 'PNG, JPEG, GIF or WebP only.' })
     if (file.size > uploads.maxBytes) return setUpload({ busy: false, error: `Up to ${uploads.maxBytes / 1_000_000} MB.` })
+    // the preview shows it at once; the link of an earlier picture goes, so what is launched is what is shown
+    if (file !== picked) setPreview(URL.createObjectURL(file))
+    setImage('')
+    setPicked(file)
+    // no wallet yet: it stays on this computer until one is connected
+    if (!tx.address) return setUpload({ busy: false, error: null })
     setUpload({ busy: true, error: null })
     try {
       if (!session.address && !(await session.signIn())) throw new Error(session.error ?? 'Sign in with your wallet to upload.')
       const url = await uploadImage(file)
       setImage(url)
-      setPreview(URL.createObjectURL(file))
+      setPicked(null)
       setUpload({ busy: false, error: null })
     } catch (e) {
       setUpload({ busy: false, error: (e as Error).message })
@@ -125,7 +135,7 @@ export function LaunchForm() {
                 ? 'Pick a time at least 10 minutes from now and within the next 7 days.'
                 : null
   // an empty field disables the button too: say which, or the button looks broken
-  const missing = [!name.trim() && 'a name', !ticker && 'a ticker', !image && 'an image (upload one or paste an IPFS link)'].filter(Boolean) as string[]
+  const missing = [!name.trim() && 'a name', !ticker && 'a ticker', !image && (picked ? 'the picture: upload it' : 'an image (upload one or paste an IPFS link)')].filter(Boolean) as string[]
   const total = 10 + 0.2 + (buyOk ? buyAlgo : 0)
   // launching is permissionless, so a well-known name is allowed; the site marks the token instead
   const clash = reservedMatch(ticker, name)
@@ -172,6 +182,7 @@ export function LaunchForm() {
         onChange={(e) => {
           setImage(e.target.value.trim())
           setPreview(null)
+          setPicked(null)
         }}
         placeholder="ipfs://bafy…"
         required={!uploads?.uploads}
@@ -185,7 +196,28 @@ export function LaunchForm() {
     </label>
   )
 
+  const draftLinks = [
+    { key: 'website', label: 'Website', on: website, icon: <Icon name="globe" /> },
+    { key: 'x', label: 'X', on: xHandle, icon: <BrandIcon name="x" /> },
+    { key: 'telegram', label: 'Telegram', on: telegram, icon: <BrandIcon name="telegram" /> },
+    { key: 'discord', label: 'Discord', on: discord, icon: <BrandIcon name="discord" /> },
+  ].filter((l) => l.on.trim() !== '')
+
   return (
+    <div className="launch-grid">
+    <LaunchPreview
+      d={{
+        name,
+        ticker,
+        about,
+        localImage: preview,
+        image,
+        links: draftLinks,
+        clash: clash ? clash.ticker : null,
+        firstBuyBps: buyQuote ? Number((buyQuote.tokensOut * 10_000n) / C.DEFAULT_PARAMS.supply) : null,
+        when: mode === 'later' && whenAt !== null && whenOk ? new Date(whenAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : null,
+      }}
+    />
     <form className="panel launch-form" onSubmit={(e) => void submit(e)}>
       <label>
         <span>Name</span>
@@ -211,20 +243,30 @@ export function LaunchForm() {
           {/* eslint-disable-next-line @next/next/no-img-element -- a local preview (blob:) of the file just chosen */}
           {/* only ever a blob: URL made from the picked file (CodeQL js/xss-through-dom): anything else is not drawn */}
           {preview?.startsWith('blob:') && <img src={preview} alt="" className="img-preview" />}
-          {tx.address ? (
-            <label className="btn img-btn">
-              {upload.busy ? 'Uploading…' : preview ? 'Change image' : 'Upload an image'}
-              <input type="file" accept={uploads.kinds.map((k) => `image/${k}`).join(',')} hidden disabled={upload.busy || busy || sent} onChange={(e) => void pick(e.target.files?.[0])} />
-            </label>
-          ) : (
-            // no wallet yet: the same button connects one first, then picks the file
-            <button type="button" className="btn img-btn" onClick={openWallet}>
-              Upload an image
+          <label className="btn img-btn">
+            {upload.busy ? 'Uploading…' : preview ? 'Change image' : 'Choose an image'}
+            <input
+              type="file"
+              accept={uploads.kinds.map((k) => `image/${k}`).join(',')}
+              className="sr-only"
+              disabled={upload.busy || busy || sent}
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                // the same file can be chosen again after an error
+                e.target.value = ''
+                void pick(f)
+              }}
+            />
+          </label>
+          {picked && tx.address && !upload.busy && (
+            <button type="button" className="btn img-btn" onClick={() => void pick(picked)}>
+              Upload this image
             </button>
           )}
-          <span className="fine">
-            PNG, JPEG, GIF or WebP, up to {uploads.maxBytes / 1_000_000} MB. It goes on IPFS for good
-            {tx.address ? (session.address ? '' : '; your wallet signs in first (no transaction)') : '; connect a wallet first'}.
+          <span className="fine" role="status">
+            {picked && !tx.address
+              ? 'Only you see it for now. Connect a wallet to put it on IPFS; the launch needs that.'
+              : `PNG, JPEG, GIF or WebP, up to ${uploads.maxBytes / 1_000_000} MB. It goes on IPFS for good${tx.address && !session.address ? '; your wallet signs in first (no transaction)' : ''}.`}
           </span>
           {upload.error && (
             <span className="fine dn" role="alert">
@@ -369,5 +411,6 @@ export function LaunchForm() {
         <p className="fine">Window shares on a new launch unlock over time: 25% when the Window settles, right after it closes, and the rest linearly over the next 48 hours.</p>
       </VestingNote>
     </form>
+    </div>
   )
 }

@@ -1,0 +1,54 @@
+/* /launch: the form and, beside it, the token as the site will show it (components/LaunchPreview.tsx) */
+.launch-wrap { max-width: 1064px; }
+.launch-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; margin-top: 24px; }
+.launch-grid .launch-form { grid-column: 1; grid-row: 1; margin-top: 0; }
+.lp { grid-column: 2; grid-row: 1; position: sticky; top: calc(var(--topbar-h) + 16px); min-width: 0; }
+.lp-k { margin-bottom: 8px; font-size: 13px; font-weight: 600; color: var(--tx); }
+.lp-k .fine { margin-left: 6px; font-weight: 400; }
+.lp-card { background: var(--s1); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
+.lp-top { display: flex; align-items: center; gap: 14px; padding: 16px; }
+.lp-img { flex: none; width: 88px; height: 88px; border-radius: var(--r-md); overflow: hidden; }
+.lp-id { flex: 1; min-width: 0; }
+.lp-name { font-size: 20px; font-weight: 600; letter-spacing: -.015em; line-height: 1.2; overflow-wrap: anywhere; color: var(--tx); }
+.lp-tick { margin-top: 4px; font-size: 14px; font-weight: 500; color: var(--mut); }
+.lp-cap { display: none; }
+.lp .lp-blank { color: var(--dim); }
+.lp-more { padding: 0 16px 16px; }
+.lp-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 22px; }
+.lp-link { display: inline-flex; color: var(--mut); }
+.lp-link svg { width: 16px; height: 16px; }
+.lp-about { margin-top: 12px; font-size: 14px; line-height: 1.5; color: var(--tx2); overflow-wrap: anywhere; }
+.lp-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; margin: 14px -16px -16px; background: var(--line); border-top: 1px solid var(--line); }
+.lp-facts > div { min-width: 0; padding: 10px 12px; background: var(--s1); }
+.lp-facts dt { font-size: 12px; color: var(--mut); }
+.lp-facts dd { margin: 2px 0 0; font-size: 13px; font-weight: 600; color: var(--tx); overflow-wrap: anywhere; }
+.lp-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--r-md); }
+.lp-row .timg { flex: none; border-radius: var(--r-sm); overflow: hidden; }
+.lp-row-id { flex: 1; min-width: 0; display: grid; line-height: 1.3; }
+.lp-row-id b, .lp-row-id span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-row-id b { font-size: 14px; font-weight: 600; }
+.lp-row-id span { font-size: 12px; color: var(--mut); }
+.lp-row-cap { font-size: 14px; font-weight: 600; }
+.lp-row-buy { padding: 4px 10px; border: 1px solid var(--line2); border-radius: var(--r-sm); font-size: 12px; font-weight: 600; color: var(--mut); }
+.lp-cap-note { margin-top: 6px; }
+.lp-steps { margin: 18px 0 0; padding: 0; list-style: none; display: grid; }
+.lp-steps li { position: relative; display: grid; gap: 2px; padding: 0 0 14px 20px; }
+.lp-steps li::before { content: ''; position: absolute; left: 3px; top: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--link); }
+.lp-steps li:not(:last-child)::after { content: ''; position: absolute; left: 6px; top: 18px; bottom: -4px; width: 1px; background: var(--line2); }
+.lp-steps b { font-size: 13px; font-weight: 600; }
+.lp-steps span { font-size: 13px; line-height: 1.45; color: var(--mut); }
+
+/* a phone or a tablet: one slim strip that stays under the top bar while the form scrolls */
+@media (max-width: 1023px) {
+  .launch-wrap { max-width: 640px; }
+  .launch-grid { display: block; margin-top: 16px; }
+  .lp { top: var(--topbar-h); z-index: 5; margin: 0 -16px 16px; }
+  .lp-k, .lp-more, .lp-row, .lp-cap-note, .lp-steps { display: none; }
+  .lp-card { border-width: 0 0 1px; border-radius: 0; background: var(--bg); }
+  .lp-top { gap: 12px; padding: 8px 16px; }
+  .lp-img { width: 40px; height: 40px; border-radius: var(--r-sm); }
+  .lp-name { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lp-tick { margin-top: 0; font-size: 12px; }
+  .lp-cap { display: grid; flex: none; text-align: right; font-size: 12px; color: var(--mut); line-height: 1.3; }
+  .lp-cap b { font-size: 14px; font-weight: 600; color: var(--tx); }
+}

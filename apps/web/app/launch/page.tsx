@@ -2,12 +2,13 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { LaunchForm } from '@/components/LaunchForm'
 import { LIVE } from '@/lib/api'
+import './launch.css'
 
 export const metadata: Metadata = { title: 'Launch a token' }
 
 export default function LaunchPage() {
   return (
-    <main className="wrap narrow">
+    <main className="wrap launch-wrap">
       <Link href="/" className="back">
         ‹ Launches
       </Link>

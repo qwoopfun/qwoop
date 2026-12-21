@@ -294,6 +294,7 @@ export function CommandPalette() {
 export function PaletteButton() {
   return (
     <button type="button" className="cmdk-btn" onClick={openPalette} aria-label="⌘K: command palette" title="Command palette (⌘K or Ctrl+K)">
+      <Icon name="search" size={18} />
       <kbd>⌘K</kbd>
     </button>
   )
