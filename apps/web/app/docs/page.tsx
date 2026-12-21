@@ -1,6 +1,7 @@
 import * as C from '@qwoop/curve'
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { PageHero } from '@/components/PageHero'
 import { VestingNote } from '@/components/VestingNote'
 import { NETWORK } from '@/lib/api'
 import { fmtAlgo } from '@/lib/format'
@@ -42,6 +43,13 @@ const MAINNET = [
   { name: '$QWOOP LP', what: 'The $QWOOP/ALGO Tinyman v2 LP token, held by the factory forever', kind: 'asset', id: '3802723409' },
   { name: 'Valar delegation', what: 'Keeps the factory online in consensus (Valar’s contract)', kind: 'application', id: '3816773459' },
   { name: 'Treasury', what: 'A post-quantum Falcon account', kind: 'account', id: 'RIVA7IW4GABEUIL67JV6HUOZGE72GGUJVNBVFQ2DXRKDLFVLXFZ5ZA5TYQ' },
+] as const
+
+// the three ways in, under the head
+const QUICK = [
+  { href: '/market', title: 'Trade', line: 'Any Algorand token with a Tinyman v2 pool' },
+  { href: '/launch', title: 'Launch', line: 'A new token in one transaction, 10 ALGO' },
+  { href: '/referral', title: 'Share', line: 'A part of the fee the traders you bring in pay' },
 ] as const
 
 const explorer = (kind: string, id: string) => `https://allo.info/${kind}/${id}`
@@ -105,27 +113,30 @@ const FAQ = [
 export default function DocsPage() {
   return (
     <main className="dc">
-      <header className="dc-hero">
-        <p className="dc-kicker">Docs</p>
-        <h1>
-          Everything about Qwoop, <span>in one place.</span>
-        </h1>
-        <p className="dc-sub">How to trade, how to launch, where every fee goes and which contract does what. Plain words, numbers straight from the contracts.</p>
-        <div className="dc-quick">
-          <Link href="/market">
-            <b>Trade</b>
-            <span>Any Algorand token with a Tinyman v2 pool</span>
-          </Link>
-          <Link href="/launch">
-            <b>Launch</b>
-            <span>A new token in one transaction, 10 ALGO</span>
-          </Link>
-          <Link href="/referral">
-            <b>Share</b>
-            <span>Earn a part of the fee your friends pay</span>
-          </Link>
-        </div>
-      </header>
+      <PageHero
+        art="docs"
+        kicker="Docs"
+        title="Everything about Qwoop, in one place"
+        sub="How to trade, how to launch, where every fee goes and which contract does what. Plain words, numbers straight from the contracts."
+        figures={[
+          { k: 'Fee per trade', v: FEE, note: `${CREATOR} creator · ${PLATFORM} platform · ${LIQUIDITY} liquidity` },
+          { k: 'The Window', v: `${ROUNDS} rounds`, note: `one price for all, up to ${CAP} ALGO a wallet` },
+          { k: 'Graduation at', v: `${TARGET} ALGO`, note: 'then a Tinyman v2 pool' },
+          { k: 'Mainnet ids', v: String(MAINNET.length), note: 'apps, assets and accounts, listed below' },
+        ]}
+      />
+      <ul className="mh-cards dc-cards" aria-label="Start with">
+        {QUICK.map((q) => (
+          <li key={q.href} className="mh-card">
+            <h3>
+              <Link href={q.href}>
+                {q.title} <span aria-hidden="true">→</span>
+              </Link>
+            </h3>
+            <p className="fine">{q.line}</p>
+          </li>
+        ))}
+      </ul>
 
       <div className="dc-body">
         <nav className="dc-toc" aria-label="On this page">

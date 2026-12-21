@@ -1,7 +1,7 @@
 import { Global, TransactionType, Uint64 } from '@algorandfoundation/algorand-typescript'
 import type { Account, Application, Asset } from '@algorandfoundation/algorand-typescript'
 import { TestExecutionContext } from '@algorandfoundation/algorand-typescript-testing'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { tinymanPoolAddress } from '../smart_contracts/lib/tinyman.algo'
 import { EXEC_DEPOSIT, FEE_BPS, MAX_ORDER_SECONDS, MIN_ORDER_ALGO, QwoopOrders, feeOf, sellPoolMin } from '../smart_contracts/qwoop_orders/contract.algo'

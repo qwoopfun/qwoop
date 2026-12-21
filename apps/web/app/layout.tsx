@@ -6,6 +6,7 @@ import { Shell } from '@/components/bits'
 import { LIVE } from '@/lib/api'
 import './globals.css'
 import './pages-v2.css'
+import './more-v3.css'
 
 // Geist for the UI and the numbers (tabular figures, ₀–₉ for the small-price zeros, arrows), Geist Mono for
 // addresses, asset ids and transaction ids. Self-hosted variable files, SIL OFL 1.1 (app/fonts/LICENSE.txt).

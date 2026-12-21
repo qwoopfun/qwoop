@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { AvmDecodeError, analyseApproval, disassemble, setsRekeyTo } from '../src/avm.js'
 import { TXN_FIELDS } from '../src/avm-opcodes.js'

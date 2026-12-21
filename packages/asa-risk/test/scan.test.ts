@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { applicationAddress } from '../src/lockers.js'
+import { ReadFailed } from '../src/chain-reader.js'
 import { createRestReader } from '../src/readers/rest.js'
 import type { Fact, LpLockValue, RiskReport } from '../src/report.js'
 import { scan } from '../src/scan.js'
@@ -85,6 +86,30 @@ describe('scan, replayed from mainnet', () => {
     expect(fact(report, 'metadata').value).toMatchObject({ standards: [] })
   })
 
+  it("$QWOOP: the launchpad's custody, as of the holder list's round, completes the creator's share", async () => {
+    const rec = fixtures['3802719869']!
+    const curve = 'JDZGAZL644WP7MPSE3377YPFRSHKFTLOZF66KVHBCNFQE7NB4BV4AQCIW4'
+    const plain = json(await scan(replay(rec).reader, '3802719869', { now: new Date(rec.now) })) as RiskReport
+    // without it, what the factory still keeps for buyers is unknown: the creator's share is partial
+    expect(fact(plain, 'creatorShare').degraded).toBe(true)
+    const asked: bigint[] = []
+    const custody = async (_id: bigint, round: bigint) => {
+      asked.push(round)
+      return [{ locker: curve, owners: new Map([['5PDMJTSNPJT4DTQPKOYVZLXWFRV4JPRRPGSQRQSUAJXDVHRT2AJQLK2DRA', 0n]]), source: "Qwoop's indexer" }]
+    }
+    const withIt = json(await scan({ ...replay(rec).reader, getCustody: custody }, '3802719869', { now: new Date(rec.now) })) as RiskReport
+    expect(asked).toHaveLength(1)
+    // the round of the indexer page the holders came from
+    expect(asked).toEqual([68070080n])
+    expect(fact(withIt, 'creatorShare')).toMatchObject({ status: 'ok', degraded: false })
+    // the top 10 says whose word the owners in the curve are, at which round
+    expect(fact(withIt, 'top10').evidence).toContainEqual({ kind: 'account', ref: curve, round: '68070080', note: "owners as reported by Qwoop's indexer at this round" })
+    // a caller that cannot answer for that round: partial again, nothing counted
+    const failing = json(await scan({ ...replay(rec).reader, getCustody: async () => { throw new ReadFailed('behind') } }, '3802719869', { now: new Date(rec.now) })) as RiskReport
+    expect(fact(failing, 'creatorShare').degraded).toBe(true)
+    expect(fact(failing, 'top10').degraded).toBe(true)
+  })
+
   it('USDC: rekeyed roles signed by multisigs, attention on the issuer powers', async () => {
     const { report } = await run('31566704')
     expect(report.roleAccounts.find((a) => a.role === 'reserve')).toMatchObject({ authAddr: expect.any(String), signer: 'msig' })
@@ -105,6 +130,43 @@ describe('scan, replayed from mainnet', () => {
     expect(report.assetKind).toBe('lp_token')
     expect(report.parentPool?.protocol).toBe('tinyman_v2')
     for (const c of ['liquidity', 'lpLock', 'top10']) expect(fact(report, c).status).toBe('not_applicable')
+  })
+
+  it('a token whose main pool is on Tinyman v1.1: its LP locked in TinyLock counts', async () => {
+    const { report, calls } = await run('756578163')
+    expect(calls).toBeLessThanOrEqual(25)
+    const liq = fact(report, 'liquidity').value as { mainPool: { protocol: string; address: string }; byPool: { protocol: string }[] }
+    expect(liq.mainPool).toMatchObject({ protocol: 'tinyman_v1_1', address: 'OJ7PTBMPFI4RIH4SRIW2KP3IX4YHVJGCFK5LUPGGNG6WAZNYB2RUGEUGNM' })
+    expect(liq.byPool.map((p) => p.protocol)).toContain('tinyman_v2')
+    const lp = fact(report, 'lpLock')
+    expect(lp.status).toBe('ok')
+    const v = lp.value as LpLockValue
+    expect(v.pool.protocol).toBe('tinyman_v1_1')
+    expect(v.bps.timeLocked).toBeGreaterThan(5_000)
+    expect(v.nextUnlockAt).not.toBeNull()
+  })
+
+  it('a Tinyman v1.1 LP token points to its pool (checked against the pair\'s LogicSig)', async () => {
+    const { report } = await run('756579044')
+    expect(report.assetKind).toBe('lp_token')
+    expect(report.parentPool).toEqual({ address: 'OJ7PTBMPFI4RIH4SRIW2KP3IX4YHVJGCFK5LUPGGNG6WAZNYB2RUGEUGNM', protocol: 'tinyman_v1_1' })
+    for (const c of ['liquidity', 'lpLock', 'top10']) expect(fact(report, c).status).toBe('not_applicable')
+  })
+
+  it('a Tinyman v1.1 LP token whose pool cannot be read: judged as a token, its facts marked partial', async () => {
+    const { report } = await run('756579044', (url) => (url === 'algod:/v2/accounts/OJ7PTBMPFI4RIH4SRIW2KP3IX4YHVJGCFK5LUPGGNG6WAZNYB2RUGEUGNM' ? 503 : null))
+    expect(report.parentPool).toBeUndefined()
+    for (const c of ['supply', 'reserve', 'top10', 'creatorShare', 'liquidity']) {
+      const f = fact(report, c)
+      if (f.status !== 'not_applicable') expect(f.degraded, c).toBe(true)
+    }
+    // judged as a token it takes reads the recorded LP scan never made (they answered 503 here)
+    misses.splice(0)
+  })
+
+  it('MOIST on v1.1: the 1000 LP of the first mint stay in the pool for good, not with its users', async () => {
+    const { report } = await run('756578163')
+    expect((fact(report, 'lpLock').value as LpLockValue).lockedInPool).toBe('1000')
   })
 
   it('LP in many Vestige vaults: the biggest read live, the rest from the archive', async () => {
@@ -150,6 +212,27 @@ describe('scan, replayed from mainnet', () => {
     expect(fact(report, 'nameCollision')).toMatchObject({ level: 'notice', value: { matches: [{ assetId: '31566704', field: 'unitName' }] } })
     // everything still in the reserve: no top 10 to judge
     expect(fact(report, 'top10').status).toBe('not_applicable')
+  })
+
+  it('a homoglyph of USDC (a Cyrillic С) is caught on the unit name', async () => {
+    const { report } = await run('3615624429')
+    expect(report.assetKind).toBe('fungible')
+    expect(fact(report, 'nameCollision')).toMatchObject({ level: 'notice', value: { matches: [{ assetId: '31566704', field: 'unitName' }] } })
+  })
+
+  it('a homoglyph of ALGO (a Cyrillic А) is caught on the name and the unit name', async () => {
+    const { report } = await run('3615624753')
+    const m = (fact(report, 'nameCollision').value as { matches: { assetId: string; field: string }[] }).matches
+    expect(m.map((x) => `${x.assetId}:${x.field}`).sort()).toEqual(['0:name', '0:unitName'])
+  })
+
+  it('an NFT edition with no pool: no liquidity, no LP and no top 10 to judge', async () => {
+    const { report } = await run('2903728831')
+    expect(report.assetKind).toBe('nft_edition')
+    for (const c of ['liquidity', 'lpLock', 'top10']) expect(fact(report, c).status).toBe('not_applicable')
+    // most units still with the creator, as reserve: that is still said
+    expect(fact(report, 'reserve').status).toBe('ok')
+    expect((fact(report, 'metadata').value as { standards: string[] }).standards).toContain('ARC-3')
   })
 
   it('a Pact LP points to its pool, whose reserve is not judged', async () => {

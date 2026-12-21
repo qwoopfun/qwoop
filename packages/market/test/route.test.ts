@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { pactSwapOut } from '../src/pact.js'
 import { MIN_SPLIT_GAIN_BPS, MIN_SPLIT_LEG_BPS, bestSplit, pactLeg, splitShares, tinymanLeg } from '../src/route.js'

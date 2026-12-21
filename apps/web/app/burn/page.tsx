@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { BurnView } from '@/components/BurnView'
+import { PageHero } from '@/components/PageHero'
 import { LIVE } from '@/lib/api'
 import './burn.css'
 
@@ -13,10 +14,8 @@ export default function BurnPage() {
   if (!LIVE) {
     return (
       <main className="wrap bn">
-        <header className="page-head">
-          <h1>$QWOOP burn</h1>
-        </header>
-        <p className="empty">This copy of the site is not connected to the Qwoop indexer, so it has no burns to show.</p>
+        <PageHero art="burn" kicker="$QWOOP buyback and burn" title="$QWOOP burn" />
+        <p className="empty none" data-glyph="flame">This copy of the site is not connected to the Qwoop indexer, so it has no burns to show.</p>
       </main>
     )
   }

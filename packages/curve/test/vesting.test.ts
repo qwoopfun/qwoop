@@ -5,7 +5,7 @@
  *  - any sequence of claims (each one "unlocked now minus already claimed") adds up to the share
  *    exactly once the 48 h are over, and never to more at any moment
  */
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import {
   CurveError,

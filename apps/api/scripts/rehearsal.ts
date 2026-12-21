@@ -95,7 +95,7 @@ async function chainNode(): Promise<algosdk.Algodv2> {
 }
 
 async function accounts(): Promise<void> {
-  if (existsSync(ENV_FILE)) throw new Error('.env.rehearsal exists already: delete it by hand to start over (the old accounts keep their testnet ALGO)')
+  // no existence check here: the 'wx' write below is the only one, and it refuses an existing file
   const ignored = spawnSync('git', ['check-ignore', '-q', ENV_FILE], { cwd: ROOT })
   if (ignored.status !== 0) throw new Error('.env.rehearsal is not ignored by git: fix .gitignore first')
   const deployer = algosdk.generateAccount()
@@ -115,7 +115,7 @@ async function accounts(): Promise<void> {
     `REHEARSAL_API_PASSWORD=${randomBytes(18).toString('base64url')}`,
     '',
   ]
-  // 'wx' creates the file or fails if it exists: nothing can slip in between the check above and this write
+  // 'wx' creates the file or fails if it exists, in one step (the keys generated above are then simply dropped)
   try {
     writeFileSync(ENV_FILE, lines.join('\n'), { mode: 0o600, flag: 'wx' })
   } catch (e) {

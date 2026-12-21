@@ -1,6 +1,7 @@
 /**
  * liquidity and lpLock. Pools come from the caller (its database) or are derived: a Tinyman v2 pool
- * is the LogicSig of (validator, max(asset ids), min(asset ids)), so its address needs no lookup.
+ * is the LogicSig of (validator, max(asset ids), min(asset ids)), so its address needs no lookup; a
+ * Tinyman v1.1 pool likewise, from its own LogicSig.
  */
 import type { AssetParams } from '../chain-reader.js'
 import { logicSigAddress } from '../lockers.js'
@@ -23,10 +24,39 @@ export function tinymanV2PoolProgram(validator: bigint, assetA: bigint, assetB: 
 
 export const tinymanV2PoolAddress = (validator: bigint, assetA: bigint, assetB: bigint) => logicSigAddress(tinymanV2PoolProgram(validator, assetA, assetB))
 
+/**
+ * Tinyman v1.1 pool LogicSig (TEAL v4): the program with its three template values written as
+ * varints, so its length changes with them. Read from a v1.1 pool's own signature on mainnet;
+ * TMPL_ASSET_ID_2 (the smaller id, 0 for ALGO) comes first, then TMPL_ASSET_ID_1, then the validator.
+ */
+const TINYMAN_V11_POOL_HEAD = '0420080100'
+const TINYMAN_V11_POOL_MID = '030405062524' + '0d443109320312443115320312443120320312443204220d44330100310012443301102107124433011881'
+const TINYMAN_V11_POOL_TAIL =
+  '1244330119221233011b2104121037011a008009626f6f747374726170121040005c33011923124433011b81021237011a00800473776170121040023b33011b22124437011a0080046d696e741240013b37011a0080046275726e1240019837011a00800672656465656d1240025b37011a008004666565731240027900210621052423124d3204124437011a0117251237011a0217241210443302003100124433021021041244330221231244330222231c1244330223210712443302242312443302258008544d504f4f4c3131124433022651000f800f54696e796d616e506f6f6c312e31201244330227801368747470733a2f2f74696e796d616e2e6f726712443302293203124433022a3203124433022b3203124433022c32031244330300310012443303102105124433031125124433031431001244330312231244242313400010330101330201083303010835014201b1330400310012443304102105124433041124124433041431001244330412231244330101330201083303010833040108350142017c32042106124437011c013100134437011c0133041412443302003100134433021431001244330300330200124433021125124433031433030733031022124d310012443303112333031022124d24124433040031001244330414330200124433010133040108350142011132042106124437011c013100134437011c01330214124433031433030733031022124d37011c0112443302003100124433021433040012443302112512443303003100124433031433030733031022124d33040012443303112333031022124d24124433040031001344330414310012443301013302010833030108350142009032042105124437011c013100134433020037011c011244330200310013443303003100124433021433020733021022124d3100124433031433030733031022124d330200124433010133030108350142003e32042104124437011c013100134433021433020733021022124d37011c011244330101330201083501420012320421041244330101330201083501420000330000310013443300073100124433000834010f43'
+
+function uvarint(n: bigint): string {
+  if (n < 0n || n > 0xffff_ffff_ffff_ffffn) throw new RangeError(`not a uint64: ${n}`)
+  const out: number[] = []
+  do {
+    const b = Number(n & 0x7fn)
+    n >>= 7n
+    out.push(n > 0n ? b | 0x80 : b)
+  } while (n > 0n)
+  return Buffer.from(out).toString('hex')
+}
+
+export function tinymanV11PoolProgram(validator: bigint, assetA: bigint, assetB: bigint): Uint8Array {
+  if (validator <= 0n || assetA < 0n || assetB < 0n || assetA === assetB) throw new RangeError('a v1.1 pool needs a validator and two different assets')
+  const [hi, lo] = assetA > assetB ? [assetA, assetB] : [assetB, assetA]
+  return new Uint8Array(Buffer.from(TINYMAN_V11_POOL_HEAD + uvarint(lo) + uvarint(hi) + TINYMAN_V11_POOL_MID + uvarint(validator) + TINYMAN_V11_POOL_TAIL, 'hex'))
+}
+
+export const tinymanV11PoolAddress = (validator: bigint, assetA: bigint, assetB: bigint) => logicSigAddress(tinymanV11PoolProgram(validator, assetA, assetB))
+
 export const USDC = 31566704n
 
 export interface PoolReading {
-  protocol: 'tinyman_v2' | 'pact' | 'pact_stableswap' | 'other'
+  protocol: 'tinyman_v2' | 'tinyman_v1_1' | 'pact' | 'pact_stableswap' | 'other'
   address: string
   appId?: bigint
   lpAssetId: bigint
@@ -34,8 +64,10 @@ export interface PoolReading {
   quoteAssetId: bigint
   reserveToken: bigint
   reserveQuote: bigint
-  /** LP issued (Tinyman issued_pool_tokens, Pact L). */
+  /** LP issued (Tinyman issued_pool_tokens, v1.1 ilt, Pact L). */
   issued: bigint
+  /** Tinyman v1.1: issued LP the pool still holds for users to redeem (theirs, not locked). */
+  owedInPool?: bigint
 }
 
 export interface LiquidityValue {
@@ -152,12 +184,14 @@ export function isoSeconds(t: bigint): string {
 export function lpLockFact(i: LpLockInput): Fact<'lpLock', LpLockValue> {
   const external = i.lpTotal - i.poolLpBalance
   const evidence: Evidence[] = [{ kind: 'account', ref: i.pool.address, round: i.round.toString() }, { kind: 'asset', ref: i.pool.lpAssetId.toString() }]
-  if (external < 0n || external > i.pool.issued) return { code: 'lpLock', status: 'unavailable', evidence, degraded: true }
-  const lockedInPool = i.pool.issued - external
+  // issued LP still in the pool for its users to redeem (Tinyman v1.1): theirs, so it counts as unlocked
+  const owed = i.pool.owedInPool ?? 0n
+  if (external < 0n || owed < 0n || external + owed > i.pool.issued) return { code: 'lpLock', status: 'unavailable', evidence, degraded: true }
+  const lockedInPool = i.pool.issued - external - owed
   // LP sent into the pool above what it keeps: on Tinyman v2 nothing can take it out again (issued
-  // never goes down without a removal). On Pact this is not verified, so it counts as unclassified.
+  // never goes down without a removal). On Pact and Tinyman v1.1 this is not verified, so it counts as unclassified.
   const donated = lockedInPool > i.minimumLocked ? lockedInPool - i.minimumLocked : 0n
-  const base = external + donated
+  const base = external + owed + donated
   const roles = i.lpParams
   const rolesExpected = roles.manager === null && roles.freeze === null && roles.clawback === null && (roles.reserve === null || roles.reserve === i.pool.address)
   const poolRef = { protocol: i.pool.protocol, address: i.pool.address, ...(i.pool.appId !== undefined ? { appId: i.pool.appId.toString() } : {}) }
@@ -187,8 +221,9 @@ export function lpLockFact(i: LpLockInput): Fact<'lpLock', LpLockValue> {
   let largest: [string, bigint] | null = null
   for (const e of withdrawable) if (largest === null || e[1] > largest[1] || (e[1] === largest[1] && e[0] < largest[0])) largest = e
   const classified = sums.burned_permanent + sums.burned_revocable + sums.time_locked + sums.lock_expired + sums.farm + sums.contract_unclassified
-  // more classified than exists outside the pool: the reads disagree, so no shares are given
-  if (classified > base) return { code: 'lpLock', status: 'unavailable', evidence, degraded: true }
+  // more classified than exists outside the pool: the reads disagree, so no shares are given. The
+  // owed LP is in the base but never classified: what holders are said to hold must fit in the rest
+  if (classified + owed > base) return { code: 'lpLock', status: 'unavailable', evidence, degraded: true }
   const b = {
     burnedPermanent: bps(sums.burned_permanent, base),
     burnedRevocable: bps(sums.burned_revocable, base),
@@ -217,8 +252,9 @@ export function lpLockFact(i: LpLockInput): Fact<'lpLock', LpLockValue> {
       lockedInPool: lockedInPool.toString(),
       bps: b,
       nextUnlockAt: next === null ? null : isoSeconds(next),
-      // the indexer does not sort by balance: from a cut list the largest is not known
-      largestWallet: largest === null || i.truncated ? null : { address: largest[0], bps: bps(largest[1], base) },
+      // the indexer does not sort by balance: from a cut list the largest is not known; nor is it when
+      // the pool holds owed LP (Tinyman v1.1), which any one user may own all of
+      largestWallet: largest === null || i.truncated || owed > 0n ? null : { address: largest[0], bps: bps(largest[1], base) },
       lpAssetRolesExpected: rolesExpected,
     },
     evidence,

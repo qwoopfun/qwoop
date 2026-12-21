@@ -8,6 +8,8 @@ import { factoryKind } from './factories.js'
 import { parsePause } from './pause.js'
 import { housekeeping } from './housekeeping.js'
 import { SideShift } from './sideshift.js'
+import { RiskService } from './risk.js'
+import { custodyAt, scanCustody } from './custody.js'
 import { Sponsor, sponsorAccountFromSecret } from './sponsor.js'
 import lockerSpec from '@qwoop/contracts/artifacts/qwoop_locker/QwoopLocker.arc56.json' with { type: 'json' }
 import ordersSpec from '@qwoop/contracts/artifacts/qwoop_orders/QwoopOrders.arc56.json' with { type: 'json' }
@@ -20,6 +22,9 @@ import { parseAddressList } from './stats.js'
  * The "api" service (Railway). Everything comes from the environment:
  *   QWOOP_DATABASE_URL      the qwoop_api login (never the owner)
  *   ALGOD_SERVER, ALGOD_TOKEN, INDEXER_SERVER, INDEXER_TOKEN   (Nodely)
+ *   QWOOP_RISK_SCANS_PER_MINUTE  optional: turns on /v1/risk/:assetId (the ASA risk scanner) with at most this
+ *                           many new scans a minute for the whole process (each up to 25 node reads);
+ *                           QWOOP_RISK_PER_CLIENT_PER_MINUTE (default 6) per client. Unset: the route 404s
  *   QWOOP_FACTORY_APP_IDS   every QwoopFactory, comma-separated, oldest first; the last one takes the new
  *                           launches (the single QWOOP_FACTORY_APP_ID still works as a list of one).
  *                           Versions are mixed freely (1.1 and 2): each factory's version is read from
@@ -186,6 +191,33 @@ const sideshiftId = process.env.SIDESHIFT_AFFILIATE_ID?.trim() ?? ''
 const sideshiftKey = process.env.SIDESHIFT_PRIVATE_KEY?.trim() ?? ''
 const sideshift = sideshiftId !== '' && sideshiftKey !== '' ? new SideShift({ affiliateId: sideshiftId, secret: sideshiftKey }) : undefined
 
+// the ASA risk scanner (/v1/risk): off unless a scan rate is set, since every new scan reads Nodely
+const riskLockerAddress = lockerAppId === undefined ? null : algosdk.getApplicationAddress(lockerAppId).toString()
+const riskRate = Number(process.env.QWOOP_RISK_SCANS_PER_MINUTE ?? '0')
+const risk =
+  Number.isInteger(riskRate) && riskRate > 0
+    ? new RiskService({
+        algod: env('ALGOD_SERVER').replace(/\/+$/, ''),
+        indexer: env('INDEXER_SERVER').replace(/\/+$/, ''),
+        ...(process.env.ALGOD_TOKEN ? { token: process.env.ALGOD_TOKEN } : {}),
+        scansPerMinute: riskRate,
+        perClientPerMinute: Number(process.env.QWOOP_RISK_PER_CLIENT_PER_MINUTE ?? '6') || 6,
+        // the Locker's locks and a launch's unclaimed curve tokens, from Qwoop's database at the scan's round
+        custody: scanCustody({
+          launchOf: async (assetId) => {
+            const l = await db.selectFrom('launches').select(['factory_app_id', 'launch_id']).where('asset_id', '=', assetId).executeTakeFirst()
+            return l ? { factory: l.factory_app_id, launchId: l.launch_id } : null
+          },
+          readAt: (assetId, launch, round) => custodyAt(db, { lockerAppId, lockerAddress: riskLockerAddress }, assetId, launch, round),
+          lockerAddress: riskLockerAddress,
+          factoryAddress: (factory) => algosdk.getApplicationAddress(factory).toString(),
+        }),
+      })
+    : undefined
+
+// the web's server rendering of /scan forwards each visitor's address with one of these keys (32+ characters each)
+const riskSsrKeys = (process.env.QWOOP_RISK_SSR_KEY ?? '').split(',').map((x) => x.trim()).filter((x) => x.length >= 32)
+
 const app = await buildApp({
   db,
   publicDb,
@@ -193,6 +225,7 @@ const app = await buildApp({
   logger: true,
   ...(sponsor ? { sponsor } : {}),
   ...(sideshift ? { sideshift } : {}),
+  ...(risk ? { risk } : {}),
   config: {
     origins: env('QWOOP_ORIGINS').split(',').map((s) => s.trim()).filter(Boolean),
     domain: env('QWOOP_DOMAIN'),
@@ -220,6 +253,7 @@ const app = await buildApp({
     ipSalt: env('QWOOP_IP_SALT'),
     trustedProxyHops: intEnv('QWOOP_PROXY_HOPS', 1, 0, 5),
     ...(trustCloudflare ? { trustCloudflare, originSecrets, enforceOrigin } : {}),
+    ...(riskSsrKeys.length ? { riskSsrKeys } : {}),
     ...(releaseCommit !== undefined ? { releaseCommit } : {}),
     ...(process.env.QWOOP_CLIENT_IP_HEADER ? { clientIpHeader: process.env.QWOOP_CLIENT_IP_HEADER.trim().toLowerCase() } : {}),
     pause: parsePause(process.env.QWOOP_PAUSE),

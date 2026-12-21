@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { type ReferralView, api, micro } from '@/lib/api'
 import { shortAddress } from '@/lib/format'
 import { REF_LEVELS, forgetRef, refLink } from '@/lib/referral'
+import { ConnectButton } from './Wallet'
 
 // the post a sharer starts from (X and Telegram add the link after it); no promise of any return
 const SHARE_TEXT =
@@ -91,7 +92,13 @@ export function Referral() {
     }
   }, [needsCode, signedIn, activeAddress])
 
-  if (!activeAddress) return <p className="empty">Connect a wallet to get your referral link.</p>
+  if (!activeAddress)
+    return (
+      <div className="empty none" data-glyph="tree">
+        <p>Connect a wallet to get your referral link.</p>
+        <ConnectButton />
+      </div>
+    )
   if (failed && (view === null || view.code === null)) return <p className="empty">Your referral link could not load. Try again in a moment.</p>
   if (view === null) return <p className="empty">Loading your link…</p>
   if (view.code === null) {

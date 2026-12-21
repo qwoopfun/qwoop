@@ -7,7 +7,7 @@
  *  - the creator's first buy (at launch, before the window, on the fresh curve) gives at most 2%
  *    of the supply, and the window price is never below the creator's price
  */
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import {
   type CurveParams,

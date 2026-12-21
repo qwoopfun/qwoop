@@ -5,9 +5,9 @@
  * 3 the top 10, the role accounts in detail and the age.
  */
 import { parseAssetId } from './asset-id.js'
-import { type AccountRead, type ApplicationRead, BudgetExceeded, type ChainReader, ReadFailed, type SignerEvidence } from './chain-reader.js'
+import { type AccountRead, type ApplicationRead, BudgetExceeded, type ChainReader, type Custodian, ReadFailed, type SignerEvidence } from './chain-reader.js'
 import { assetKind, clawbackFact, defaultFrozenFact, freezeFact, managerFact, metadataFact, type MetadataValue, nameCollisionFact } from './facts/level1.js'
-import { type LpHolder, liquidityFact, lpLockFact, type PoolReading, pricerFrom, tinymanV2PoolAddress, USDC } from './facts/liquidity.js'
+import { type LpHolder, liquidityFact, lpLockFact, type PoolReading, pricerFrom, tinymanV11PoolAddress, tinymanV2PoolAddress, USDC } from './facts/liquidity.js'
 import { ageFact, roleAccountsFact, verifyApplication } from './facts/roles.js'
 import { type BurnHolding, bps, creatorShareFact, reserveFact, supplyFact, type Top10Application, top10Fact, withCustody } from './facts/supply.js'
 import { applicationAddress, decodeVestigeVault } from './lockers.js'
@@ -18,12 +18,19 @@ import { readFileSync } from 'node:fs'
 import { roundTime } from './time.js'
 import { createHash } from 'node:crypto'
 
-export const METHODOLOGY_VERSION = '0.1.0'
+export const METHODOLOGY_VERSION = '0.2.0'
 export const METHODOLOGY_URL = 'https://github.com/qwoopfun/qwoop/blob/main/packages/asa-risk/registry/METHODOLOGY-CHANGELOG.md'
 export const DISCLAIMER =
   'Facts read from the Algorand chain at the round shown, each with its evidence. Not financial advice and not a verdict on any project: a right someone holds is not a claim they will use it.'
 
 const b64key = (s: string) => Buffer.from(s, 'utf8').toString('base64')
+/** Tinyman v1.1's key for what the pool owes its users in an asset: 'o' + the asset id, 8 bytes big-endian. */
+const owedKey = (assetId: bigint) => {
+  const b = Buffer.alloc(9)
+  b.write('o', 0, 'latin1')
+  b.writeBigUInt64BE(assetId, 1)
+  return b.toString('base64')
+}
 const sha256 = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
 /** Rounds in 30 days at Algorand's ~2.8 s per round (activity is counted by round, not by clock). */
 const ROUNDS_30D = 925_714n
@@ -60,6 +67,10 @@ export interface ScanOptions {
 }
 
 /** Scans one asset. Returns null when the asset does not exist. */
+/** Evidence for owners a caller reported (getCustody): the locker's account, and who said whose it is. */
+const custodyEvidence = (custody: Custodian[], round: bigint) =>
+  custody.filter((c) => c.owners.size > 0).map((c) => ({ kind: 'account' as const, ref: c.locker, round: round.toString(), note: `owners as reported by ${c.source ?? 'the caller'} at this round` }))
+
 export async function scan(reader: ChainReader, rawAssetId: string, opts: ScanOptions = {}): Promise<RiskReport | null> {
   const parsed = parseAssetId(rawAssetId)
   if (!parsed) throw new NonCanonicalAssetId(`not a canonical asset id: ${rawAssetId}`)
@@ -132,20 +143,35 @@ export async function scan(reader: ChainReader, rawAssetId: string, opts: ScanOp
   put(metadata)
   put(nameCollisionFact(ref, asset))
 
-  // is it an LP token? Pact by list, Tinyman v2 by the creator's local state on the validator
+  // is it an LP token? Pact by list, Tinyman v2 by the creator's local state on the validator,
+  // Tinyman v1.1 by its unit name (its LogicSig fixes it) and the creator being that pair's pool
   const pactRow = pactPools().pools.find((r) => r[3] === ref)
   let parentPool: RiskReport['parentPool']
+  // the read that would tell an LP token failed: its kind, and every fact that depends on it, is not sure
+  let kindUnsure = false
   if (pactRow) parentPool = { address: pactRow[2], protocol: pactRow[0] === 'pact' ? 'pact' : 'pact_stableswap' }
   else if (p.creator === applicationAddress(reg.tinymanValidator) && p.reserve) {
     // Tinyman v2 creates the LP from the validator and makes the pool its reserve
     const pool = await account(p.reserve)
+    if (pool === undefined) kindUnsure = true
     const ls = pool?.appsLocalState.find((s) => s.appId === reg.tinymanValidator)
     if (ls && ls.keyValue[b64key('pool_token_asset_id')] === id) parentPool = { address: p.reserve, protocol: 'tinyman_v2' }
+  } else if (p.unitName === 'TMPOOL11' && p.creator) {
+    const pool = await account(p.creator)
+    if (pool === undefined) kindUnsure = true
+    const kv = pool?.appsLocalState.find((s) => s.appId === reg.tinymanV11Validator)?.keyValue
+    const [a1, a2] = [kv?.[b64key('a1')], kv?.[b64key('a2')]]
+    if (kv && kv[b64key('lt')] === id && typeof a1 === 'bigint' && typeof a2 === 'bigint' && tinymanV11PoolAddress(reg.tinymanV11Validator, a1, a2) === p.creator) parentPool = { address: p.creator, protocol: 'tinyman_v1_1' }
   }
   const md = metadata.value as MetadataValue
   const kind = assetKind(p, parentPool !== undefined, md.standards)
 
   const report = (): RiskReport => {
+    // an LP token judged as a token: the facts that read it as one are partial
+    if (kindUnsure) for (const c of ['supply', 'reserve', 'top10', 'creatorShare', 'liquidity', 'lpLock'] as const) {
+      const f = facts.get(c)
+      if (f && f.status !== 'not_applicable') f.degraded = true
+    }
     const list = [...facts.values()].sort((a, b) => FACT_ORDER.indexOf(a.code) - FACT_ORDER.indexOf(b.code))
     return {
       schemaVersion: SCHEMA_VERSION,
@@ -182,7 +208,12 @@ export async function scan(reader: ChainReader, rawAssetId: string, opts: ScanOp
       else poolsComplete = false
     } else {
       const quotes = [0n, USDC].filter((q) => q !== id)
-      const read = await Promise.all(quotes.map((q) => account(tinymanV2PoolAddress(reg.tinymanValidator, id, q))))
+      const quotesV11 = id === 0n ? [] : [0n]
+      const [read, readV11] = await Promise.all([
+        Promise.all(quotes.map((q) => account(tinymanV2PoolAddress(reg.tinymanValidator, id, q)))),
+        // v1.1 against ALGO only: its USDC pools hold almost nothing, and each read costs the budget
+        Promise.all(quotesV11.map((q) => account(tinymanV11PoolAddress(reg.tinymanV11Validator, id, q)))),
+      ])
       for (const [n, quote] of quotes.entries()) {
         const addr = tinymanV2PoolAddress(reg.tinymanValidator, id, quote)
         const acct = read[n]
@@ -204,6 +235,34 @@ export async function scan(reader: ChainReader, rawAssetId: string, opts: ScanOp
           reserveToken: tokenIsFirst ? u('asset_1_reserves') : u('asset_2_reserves'),
           reserveQuote: tokenIsFirst ? u('asset_2_reserves') : u('asset_1_reserves'),
           issued: u('issued_pool_tokens'),
+        })
+      }
+      // Tinyman v1.1 (retired, its pools still live): a1 > a2, s1 and s2 their reserves
+      for (const [n, quote] of quotesV11.entries()) {
+        const acct = readV11[n]
+        if (acct === undefined) {
+          poolsComplete = false
+          continue
+        }
+        const kv = acct?.appsLocalState.find((s) => s.appId === reg.tinymanV11Validator)?.keyValue
+        if (!kv) continue
+        const u = (k: string) => (typeof kv[k] === 'bigint' ? (kv[k] as bigint) : 0n)
+        const lt = u(b64key('lt'))
+        // a pool never bootstrapped, or one whose assets are not this pair, is not a pool
+        if (lt === 0n || u(b64key('a1')) !== (id > quote ? id : quote) || u(b64key('a2')) !== (id > quote ? quote : id)) continue
+        const tokenIsFirst = id > quote
+        pools.push({
+          protocol: 'tinyman_v1_1',
+          address: tinymanV11PoolAddress(reg.tinymanV11Validator, id, quote),
+          appId: reg.tinymanV11Validator,
+          lpAssetId: lt,
+          quoteAssetId: quote,
+          reserveToken: tokenIsFirst ? u(b64key('s1')) : u(b64key('s2')),
+          reserveQuote: tokenIsFirst ? u(b64key('s2')) : u(b64key('s1')),
+          issued: u(b64key('ilt')),
+          // the pool's 'o' + LP id is what its users may still redeem plus the 1000 LP the first mint
+          // locked for good (the validator writes both there); only the first part is theirs
+          owedInPool: u(owedKey(lt)) > reg.tinymanV11LockedPoolTokens ? u(owedKey(lt)) - reg.tinymanV11LockedPoolTokens : 0n,
         })
       }
       // Pact pools against ALGO or USDC, from the list (their state: A, B, L)
@@ -253,6 +312,20 @@ export async function scan(reader: ChainReader, rawAssetId: string, opts: ScanOp
   const reserveBalance = reserveRead === undefined ? null : (reserveRead ?? 0n)
   const minRead = p.total - (reserveBalance ?? 0n) > 0n ? (p.total - (reserveBalance ?? 0n)) / HOLDER_DIVISOR : 0n
   const holders = await tryRead(() => reader.getHoldersAbove(id, minRead, 3))
+  // custody is read as of the holder list's round; with no list there is nothing to give it back to.
+  // A caller that cannot answer for that round (ReadFailed) leaves the facts using it partial: it is
+  // not a node read, so it marks nothing else. Started now and awaited in level 3, so a caller that
+  // waits for its own data does not hold up the node reads in between
+  const custodyRead: Promise<Custodian[] | null> = !reader.getCustody
+    ? Promise.resolve([])
+    : !holders
+      ? Promise.resolve(null)
+      : reader.getCustody(id, holders.round).catch((e: unknown) => {
+          if (e instanceof ReadFailed) return null
+          throw e
+        })
+  // handled here too, so a failure before level 3 is not an unhandled rejection (it is awaited there)
+  custodyRead.catch(() => {})
   const balanceOf = new Map<string, bigint>((holders?.holders ?? []).map((h) => [h.address, h.amount]))
 
   // burn places among the holders, verified live (both hashes, no auth-addr)
@@ -314,7 +387,7 @@ export async function scan(reader: ChainReader, rawAssetId: string, opts: ScanOp
 
   // liquidity and the main pool's LP
   const hasPool = pools.length > 0
-  const naSet = notApplicable(kind, { destroyed: false, hasPool, circulatingZero: circulating === 0n })
+  const naSet = notApplicable(kind, { destroyed: false, hasPool, circulatingZero: circulating === 0n, circulating })
   if (naSet.has('liquidity')) {
     put(na('liquidity', ref))
     put(na('lpLock', ref))
@@ -422,12 +495,12 @@ export async function scan(reader: ChainReader, rawAssetId: string, opts: ScanOp
       }
       out.push({ address: h.address, amount: h.amount, kind: 'wallet' })
     }
-    const f = lpLockFact({ pool: main, lpParams: lp.params, lpTotal: lp.params.total, poolLpBalance: poolBal, minimumLocked: main.protocol === 'tinyman_v2' ? reg.tinymanLockedPoolTokens : 0n, holders: out, now: nowSec, round: lpHolders.round, truncated: partial })
+    const f = lpLockFact({ pool: main, lpParams: lp.params, lpTotal: lp.params.total, poolLpBalance: poolBal, minimumLocked: main.protocol === 'tinyman_v2' ? reg.tinymanLockedPoolTokens : main.protocol === 'tinyman_v1_1' ? reg.tinymanV11LockedPoolTokens : 0n, holders: out, now: nowSec, round: lpHolders.round, truncated: partial })
     return f
   }
 
   // ---- level 3: top 10, creator, role accounts, age --------------------------------------------
-  const custody = reader.getCustody ? ((await tryRead(() => reader.getCustody!(id))) ?? null) : []
+  const custody = await custodyRead
   const curveUnseen = onCurve && !(custody ?? []).some((c) => c.locker === curveAddress)
   // what the creator may keep on such a curve, as a share of what can exist
   const curveBps = curveUnseen ? bps(balanceOf.get(curveAddress!)!, p.total - burnedPermanent) : 0
@@ -465,6 +538,8 @@ export async function scan(reader: ChainReader, rawAssetId: string, opts: ScanOp
     else {
       const f = creatorShareFact(ref, p, burnedPermanent, { address: realCreator, ...(resolvedFrom ? { resolvedFrom } : {}), amount: isReserve ? 0n : (amount ?? 0n), excludesReserve: isReserve, round })
       if (curveBps > 0) f.degraded = true
+      // what a locker keeps for the creator counts as the creator's: say who reported it
+      if (f.status === 'ok' && realCreator) f.evidence.push(...custodyEvidence((custody ?? []).filter((c) => (c.owners.get(realCreator!) ?? 0n) > 0n), holders.round))
       put(f)
     }
   }
@@ -610,6 +685,7 @@ export async function scan(reader: ChainReader, rawAssetId: string, opts: ScanOp
     )
     if (checking.some((h) => !evs.has(h.address))) unchecked = true
     const f = candidates.length ? top10Fact({ ...base, applications, applicationsChecked: !unchecked }) : plain
+    f.evidence.push(...custodyEvidence(custody ?? [], base.round))
     if (unchecked) f.degraded = true
     put(f)
   }

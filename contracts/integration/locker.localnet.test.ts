@@ -1,7 +1,7 @@
 import { AlgorandClient, Config, algo, microAlgo } from '@algorandfoundation/algokit-utils'
 import { nullLogger } from '@algorandfoundation/algokit-utils/types/logging'
 import algosdk from 'algosdk'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'

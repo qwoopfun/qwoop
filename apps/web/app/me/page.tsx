@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import { DemoCashback } from '@/components/Cashback'
 import { MeView } from '@/components/MeView'
+import { PageHero } from '@/components/PageHero'
 import { LIVE } from '@/lib/api'
 
 export const metadata: Metadata = { title: 'Your tokens', robots: { index: false } }
@@ -16,9 +17,7 @@ export default function MePage() {
         </Suspense>
       ) : (
         <>
-          <header className="page-head">
-            <h1>Your tokens</h1>
-          </header>
+          <PageHero art="me" kicker="Your wallet" title="Your tokens" sub="Your Qwoop tokens, cashback, locks and orders, in one place." />
           <DemoCashback />
           <p className="empty">Connect a wallet once the app runs on chain to see your tokens here.</p>
         </>

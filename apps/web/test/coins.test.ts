@@ -185,6 +185,7 @@ describe('the main navigation', () => {
   it('marks the page the visitor is on', () => {
     expect(activeEntry('/', '')).toBe('home')
     expect(activeEntry('/', '#leaderboard')).toBe('leaderboard')
+    expect(activeEntry('/leaderboard', '')).toBe('leaderboard')
     expect(activeEntry('/coins', '')).toBe('coins')
     expect(activeEntry('/launch', '')).toBe('launch')
     expect(activeEntry('/me', '')).toBe('me')

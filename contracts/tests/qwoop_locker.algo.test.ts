@@ -1,7 +1,7 @@
 import { Global, TransactionType, Uint64 } from '@algorandfoundation/algorand-typescript'
 import type { Account, Application, Asset } from '@algorandfoundation/algorand-typescript'
 import { TestExecutionContext } from '@algorandfoundation/algorand-typescript-testing'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { MAX_LOCK_SECONDS, QwoopLocker } from '../smart_contracts/qwoop_locker/contract.algo'

@@ -10,7 +10,10 @@ describe('notApplicable', () => {
     expect([...notApplicable('lp_token', base)].sort()).toEqual(['liquidity', 'lpLock', 'top10'])
   })
   it('an edition without a pool is not judged on liquidity or LP; with one it is', () => {
-    expect([...notApplicable('nft_edition', { ...base, hasPool: false })].sort()).toEqual(['liquidity', 'lpLock'])
+    expect([...notApplicable('nft_edition', { ...base, hasPool: false, circulating: 8n })].sort()).toEqual(['liquidity', 'lpLock', 'top10'])
+    // past 40 in circulation, even one unit per wallet can stay under 25%: the top 10 is judged
+    expect([...notApplicable('nft_edition', { ...base, hasPool: false, circulating: 41n })].sort()).toEqual(['liquidity', 'lpLock'])
+    expect([...notApplicable('nft_edition', { ...base, hasPool: false, circulating: 1_000n })].sort()).toEqual(['liquidity', 'lpLock'])
     expect(notApplicable('nft_edition', base).size).toBe(0)
   })
   it('a token without a pool shows the missing pool once, under liquidity', () => {

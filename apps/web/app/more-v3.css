@@ -1,0 +1,131 @@
+/* The More pages, stepped up (21 Dec): /leaderboard, /burn, /vote, /referral, /compete, /docs and /me. Same design
+   system v2 (tokens from :root only, except the hex inside the data-URI SVGs of .mh-art and .empty.none glyphs, which CSS variables cannot reach: change them with the palette, flat, 1px hairlines, radius at most --r-md, green only for live / up), plus a
+   head with the page's live numbers and its line drawing (components/PageHero.tsx, LineArt.tsx), richer cards and
+   drawn empty states. Motion is CSS only and stops under prefers-reduced-motion (globals.css). */
+
+/* ------------------------------------------------------------------ the head */
+.mh { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 20px 32px; align-items: center; margin: 0 0 20px; padding: 24px 24px 20px; background: var(--s1); border: 1px solid var(--line); border-radius: var(--r-md); }
+.mh-text { min-width: 0; }
+.mh-kicker { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--mut); }
+.mh-kicker .live-dot { width: 6px; height: 6px; flex: none; }
+.mh h1 { margin-top: 8px; font-size: 28px; font-weight: 600; letter-spacing: -.02em; line-height: 1.15; text-wrap: balance; }
+.mh h1 .h-ico { display: inline-flex; }
+.mh-sub { margin-top: 10px; max-width: 64ch; font-size: 14px; line-height: 1.55; color: var(--tx2); }
+.mh-sub a, .mh-text .fine a { color: var(--link); }
+.mh-sub a:hover, .mh-text .fine a:hover { text-decoration: underline; }
+.mh-text .fine { margin-top: 8px; }
+.mh-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+
+/* the drawing sits on a faint dot grid, the instrument's graph paper */
+.mh-art { display: grid; place-items: center; width: 200px; height: 140px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Ccircle cx='8' cy='8' r='.8' fill='%23132438'/%3E%3C/svg%3E") center / 16px 16px; }
+
+/* the numbers: one block of cells split by shared hairlines, the first one larger */
+.mh-figs { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; margin: 0; background: var(--line); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
+.mh-figs[data-n="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mh-figs[data-n="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.mh-figs[data-n="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.mh-fig { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 12px 14px; background: var(--bg); }
+.mh-fig dt { font-size: 12px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mh-v { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.01em; line-height: 1.25; font-variant-numeric: tabular-nums; color: var(--tx); overflow-wrap: anywhere; animation: mh-in 420ms cubic-bezier(.16, 1, .3, 1) both; }
+.mh-lead .mh-v { font-size: 26px; letter-spacing: -.02em; }
+.mh-note { margin: 0; font-size: 12px; line-height: 1.45; color: var(--mut); }
+.mh-note a { color: var(--link); }
+@keyframes mh-in { from { opacity: 0; transform: translateY(4px); } }
+
+/* a narrow page (640px) has no room for four cells in a row: two by two, the art a little smaller */
+.wrap.narrow .mh { grid-template-columns: minmax(0, 1fr) 168px; }
+.wrap.narrow .mh-art { width: 168px; height: 118px; }
+.wrap.narrow .mh-art .la { width: 168px; height: 118px; }
+.wrap.narrow .mh-figs, .wrap.narrow .mh-figs[data-n="3"], .wrap.narrow .mh-figs[data-n="5"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.wrap.narrow .mh-figs[data-n="3"] .mh-lead { grid-column: 1 / -1; }
+
+@media (max-width: 760px) {
+  .mh, .wrap.narrow .mh { grid-template-columns: minmax(0, 1fr) 120px; gap: 16px; padding: 18px 16px 16px; }
+  .mh h1 { font-size: 22px; }
+  .mh-art, .wrap.narrow .mh-art { width: 120px; height: 84px; background-size: 12px 12px; }
+  .mh-art .la, .wrap.narrow .mh-art .la { width: 120px; height: 84px; }
+  .mh-figs, .mh-figs[data-n="3"], .mh-figs[data-n="5"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mh-figs .mh-lead { grid-column: 1 / -1; }
+  .mh-figs[data-n="2"] .mh-lead, .mh-figs[data-n="4"] .mh-lead { grid-column: auto; }
+  .mh-lead .mh-v { font-size: 22px; }
+}
+@media (max-width: 420px) {
+  .mh, .wrap.narrow .mh { grid-template-columns: minmax(0, 1fr); }
+  .mh-art { display: none; }
+}
+
+/* ------------------------------------------------------------------ the drawings */
+.la { display: block; overflow: visible; }
+.la .d, .la .flow { fill: none; stroke: var(--sel-line); stroke-width: 1px; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
+.la .a { stroke: var(--link); }
+.la .fire { stroke: var(--burn); }
+.la .dot, .la .caret { fill: var(--link); }
+/* drawn once: every shape has pathLength 1, so one dash of 1 is the whole line */
+.la .d { stroke-dasharray: 1 1; stroke-dashoffset: 1; animation: la-draw 1100ms cubic-bezier(.16, 1, .3, 1) forwards; animation-delay: var(--la-delay, 0ms); }
+@keyframes la-draw { to { stroke-dashoffset: 0; } }
+/* then one small motion per drawing, after the lines are in */
+.la .flow { stroke-dasharray: 2 10; opacity: .9; animation: la-flow 1.6s linear 900ms infinite; }
+@keyframes la-flow { to { stroke-dashoffset: -24; } }
+.la .float { animation: la-float 3.2s ease-in-out 1s infinite; }
+@keyframes la-float { 50% { transform: translateY(-3px); } }
+.la .drop { animation: la-drop 2.6s cubic-bezier(.45, 0, .2, 1) 1s infinite; }
+@keyframes la-drop { 0%, 20% { transform: translateY(0); } 60%, 70% { transform: translateY(8px); } 100% { transform: translateY(0); } }
+.la .flicker { transform-box: fill-box; transform-origin: 50% 100%; animation: la-flicker 1.8s ease-in-out 1s infinite; }
+@keyframes la-flicker { 30% { transform: scale(1, 1.06); } 60% { transform: scale(1, .97); } }
+.la .pulse { animation: pulse 2.4s ease-in-out 1s infinite; }
+.la .pulse.late { animation-delay: 2.2s; }
+.la .d.pulse { animation: la-draw 1100ms cubic-bezier(.16, 1, .3, 1) forwards, pulse 2.4s ease-in-out 1.4s infinite; animation-delay: var(--la-delay, 0ms), 1.4s; }
+.la .caret { animation: la-blink 1.1s steps(1) 1s infinite; }
+@keyframes la-blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .la .d { animation: none; stroke-dasharray: none; stroke-dashoffset: 0; }
+  .la .flow, .la .float, .la .drop, .la .flicker, .la .pulse, .la .caret, .mh-v { animation: none; }
+}
+@media (forced-colors: active) {
+  .la .d, .la .flow { stroke: CanvasText; }
+  .la .dot, .la .caret { fill: CanvasText; }
+  .mh-art { background: none; }
+}
+
+/* ------------------------------------------------------------------ cards */
+/* numbered steps in a row: the number in a small square, a title, one line */
+.mh-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; margin: 0 0 20px; padding: 0; list-style: none; background: var(--line); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; counter-reset: mh-step; }
+.mh-steps li { counter-increment: mh-step; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 4px 12px; align-content: start; padding: 14px 16px; background: var(--s1); }
+.mh-steps li::before { content: counter(mh-step); grid-row: span 2; display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--line2); border-radius: var(--r-sm); font-size: 13px; font-weight: 600; color: var(--link); font-variant-numeric: tabular-nums; }
+.mh-steps b { font-size: 14px; font-weight: 600; color: var(--tx); line-height: 1.4; }
+.mh-steps span { font-size: 13px; color: var(--mut); line-height: 1.5; }
+@media (max-width: 760px) { .mh-steps { grid-template-columns: minmax(0, 1fr); } }
+
+/* a grid of cards that lift one hairline on hover */
+.mh-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.mh-card { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 16px; background: var(--s1); border: 1px solid var(--line); border-radius: var(--r-md); transition: border-color var(--t-base), background-color var(--t-base); }
+.mh-card:hover { border-color: var(--line2); background: var(--s2); }
+.mh-card-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.mh-card-top > :last-child { margin-left: auto; }
+.mh-card h3 { font-size: 15px; font-weight: 600; line-height: 1.35; min-width: 0; overflow-wrap: anywhere; }
+.mh-card h3 a::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-md); }
+.mh-card h3 a:focus-visible { outline: none; }
+.mh-card h3 a:focus-visible::after { outline: 2px solid var(--focus); outline-offset: 2px; }
+.mh-card .mh-big { font-size: 22px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.mh-card .fine a { position: relative; z-index: 1; color: var(--link); }
+
+/* ------------------------------------------------------------------ empty states with a drawing (globals.css .empty.none) */
+.empty.none[data-glyph="trophy"] { --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath stroke='%231d334d' stroke-width='1' fill='none' d='M15.5 8.5h17v8a8.5 8.5 0 0 1-17 0zM15.5 11.5h-4a4 4 0 0 0 4.5 6M32.5 11.5h4a4 4 0 0 1-4.5 6M24 25.5v7M18.5 32.5h11v4h-11zM14.5 40.5h19'/%3E%3Ccircle cx='24' cy='14' r='2' fill='%23788bff'/%3E%3C/svg%3E"); }
+.empty.none[data-glyph="ballot"] { --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath stroke='%231d334d' stroke-width='1' fill='none' d='M8.5 26.5h31v14h-31zM6.5 22.5h35v4h-35zM16.5 6.5h15v14h-15zM18.5 24.5h11'/%3E%3Ccircle cx='24' cy='13.5' r='2' fill='%23788bff'/%3E%3C/svg%3E"); }
+.empty.none[data-glyph="tree"] { --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath stroke='%231d334d' stroke-width='1' fill='none' d='M24 13l-10 11M24 13l10 11M14 27l-6 10M14 27l6 10M34 27l-6 10M34 27l6 10'/%3E%3Ccircle cx='14' cy='25.5' r='2.5' stroke='%231d334d' fill='none'/%3E%3Ccircle cx='34' cy='25.5' r='2.5' stroke='%231d334d' fill='none'/%3E%3Ccircle cx='24' cy='11' r='2.5' fill='%23788bff'/%3E%3C/svg%3E"); }
+.empty.none[data-glyph="flame"] { --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath stroke='%231d334d' stroke-width='1' fill='none' d='M22.5 40.5c-9-6-5-18 3-25 0 8 9 10 7 18-1 4-5 7-10 7zM8.5 40.5h31'/%3E%3Ccircle cx='24' cy='33' r='2' fill='%23788bff'/%3E%3C/svg%3E"); }
+.empty.none > .btn, .empty.none > p + .btn { margin-top: 12px; }
+
+/* ------------------------------------------------------------------ per page */
+/* /burn: the lead number in the burn colour, the only place it shows besides the flame */
+.bn .mh-lead .mh-v { color: var(--burn); }
+
+/* /compete: the winners as cards, the prize large; a linked winner (#winner-<asset>) gets the award rim */
+.comp .mh-card.comp-winner { padding: 16px; border: 1px solid var(--line); }
+.comp .mh-card.comp-winner:target { border-color: var(--award); }
+.comp .mh-card .tag { flex: none; }
+.comp .mh-card .mh-big { color: var(--tx); }
+
+/* /leaderboard: the full list on its own page, a little more air than the home panel */
+.lb-page .lead-bar { margin-bottom: 8px; }
+.lb-page .lead { background: var(--s1); border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px; }

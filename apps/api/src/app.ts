@@ -35,6 +35,8 @@ import { rewardsRoutes } from './routes/rewards.js'
 import { statsRoutes } from './routes/stats.js'
 import { supplyRoutes } from './routes/supply.js'
 import { vestigeRoutes } from './routes/vestige.js'
+import { riskRoutes } from './routes/risk.js'
+import type { RiskService } from './risk.js'
 import { RewardsService, RewardsSet } from './rewards.js'
 import { txRoutes } from './routes/tx.js'
 import { fundRoutes } from './routes/fund.js'
@@ -150,6 +152,12 @@ export interface ApiConfig {
   /** One secret, or two while it is rotated; each at least 32 characters (main.ts checks). */
   originSecrets?: string[]
   /**
+   * Keys the web's server rendering sends (x-qwoop-ssr-key) with the visitor's address
+   * (x-qwoop-client-ip), so /v1/risk counts each visitor rather than Vercel's shared address. Any
+   * other caller's x-qwoop-client-ip is ignored. Empty: every caller counts by its own address.
+   */
+  riskSsrKeys?: string[]
+  /**
    * With trustCloudflare: refuse (403) every request without an origin secret, all but Railway's
    * healthcheck (HEALTHCHECK_PATH) and the Vestige hosts (vestigeHosts, DNS only), where only GET and
    * HEAD reach the Vestige routes (and OPTIONS, the CORS preflight). Turned on once no request comes
@@ -212,6 +220,8 @@ export interface ApiDeps {
   chainFacts?: typeof chainFacts
   /** SideShift, for /v1/fund (funding from other chains); undefined: the routes answer fund_off. */
   sideshift?: SideShift
+  /** The ASA risk scanner behind /v1/risk/:assetId; undefined: that route answers 404 { enabled: false }. */
+  risk?: RiskService
   logger?: boolean
   /** Where the log goes when logger is on (default stdout); for tests. */
   logStream?: { write(line: string): void }
@@ -399,6 +409,7 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   await app.register(supplyRoutes, { prefix: '/v1' })
   // Vestige's v4 read API, for the bots and apps that used it (Vestige closes on 31 Dec 2026)
   await app.register(vestigeRoutes, { prefix: '/vestige/v4' })
+  await app.register(riskRoutes(deps.risk, deps.config.riskSsrKeys), { prefix: '/v1' })
   await app.register(linksRoutes, { prefix: '/v1' })
   await app.register(scheduledRoutes, { prefix: '/v1' })
   await app.register(verifyRoutes, { prefix: '/v1' })

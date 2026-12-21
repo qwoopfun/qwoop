@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useId, useState } from 'react'
 import { isAlgorandAddress } from '@/lib/address'
 import { type Positions, api } from '@/lib/api'
-import { shortAddress } from '@/lib/format'
+import { fmtAlgo, shortAddress } from '@/lib/format'
 import { LOCKER_ON } from '@/lib/locker'
 import { useAlgoBalance } from '@/lib/useAlgoBalance'
 import { useWallet, useWalletPreload } from '@/lib/wallet'
@@ -14,6 +14,7 @@ import { AccountTrades } from './AccountTrades'
 import { Cashback } from './Cashback'
 import { MyTokens, PositionsTable } from './MyTokens'
 import { Name } from './Name'
+import { PageHero } from './PageHero'
 import { openWallet } from './Wallet'
 import { WalletDot } from './WalletDot'
 
@@ -43,9 +44,7 @@ export function MeView() {
   return (
     <>
       <WalletPreload />
-      <header className="page-head">
-        <h1>Your tokens</h1>
-      </header>
+      <MeHero address={activeAddress ?? null} />
       {raw !== null && (
         <p className="fine dn me-bad" role="alert">
           That is not an Algorand address. Paste the 58 characters of the address you want to watch.
@@ -120,6 +119,33 @@ export function WatchForm({ initial = '' }: { initial?: string }) {
   )
 }
 
+/** The head of /me: the connected wallet and its spendable ALGO, read live; without a wallet, what the page is for. */
+function MeHero({ address }: { address: string | null }) {
+  const { spendable } = useAlgoBalance()
+  if (!address)
+    return (
+      <PageHero
+        art="me"
+        kicker="Your wallet"
+        title="Your tokens"
+        sub="Connect a wallet to see your Qwoop tokens, your cashback, your locks and your orders in one place. Or watch any address, read-only, below."
+      />
+    )
+  return (
+    <PageHero
+      art="me"
+      kicker="Connected"
+      live={spendable !== null}
+      title="Your tokens"
+      sub="Every Qwoop token in this wallet, your cashback, locks and orders, read from the chain."
+      figures={[
+        { k: 'Wallet', v: shortAddress(address), note: <Link prefetch={false} href={`/u/${address}`}>Your public profile</Link> },
+        { k: 'Spendable ALGO', v: spendable === null ? '…' : fmtAlgo(Number(spendable) / 1e6), note: 'what you can send or trade now' },
+      ]}
+    />
+  )
+}
+
 /** One wallet's public picture, read-only: positions, locks and trades. Nothing on it can sign or send. */
 function WatchView({ address }: { address: string }) {
   const [pos, setPos] = useState<Positions | null | 'failed'>(null)
@@ -137,9 +163,7 @@ function WatchView({ address }: { address: string }) {
 
   return (
     <>
-      <header className="page-head">
-        <h1>Watching</h1>
-      </header>
+      <PageHero art="me" kicker="Watching · read-only" title="Watching a wallet" sub="The public picture of one wallet: its Qwoop tokens, locks and trades. Nothing on this page can sign or send." />
       <div className="watch-bar">
         <WalletDot address={address} />
         <span className="watch-who">

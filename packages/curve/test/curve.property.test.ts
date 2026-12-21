@@ -7,7 +7,7 @@
  *  - fees are exactly 1%, split 60/30/10 without negative shares
  *  - solvency: every holder can always sell everything back (bank run)
  */
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import {
   type CurveParams,

@@ -319,7 +319,7 @@ export function VoteHome() {
       </section>
 
       <h2 className="pv-h2">Open proposals</h2>
-      {list === null ? <p className="empty">Loading…</p> : open.length === 0 ? <p className="empty">No open proposal right now.</p> : <ProposalList items={open} />}
+      {list === null ? <p className="empty">Loading…</p> : open.length === 0 ? <p className="empty none" data-glyph="ballot">No open proposal right now. When one opens, it shows here first.</p> : <ProposalList items={open} />}
 
       <Rules cfg={cfg} />
       <WhoPosts cfg={cfg} mine={mine} />

@@ -1,8 +1,8 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import type { AssetParams, SignerEvidence } from '../src/chain-reader.js'
 import { normalizeName } from '../src/facts/level1.js'
-import { type LpHolder, type LpHolderKind, lpLockFact, type PoolReading } from '../src/facts/liquidity.js'
+import { type LpHolder, type LpHolderKind, lpLockFact, type PoolReading, tinymanV11PoolAddress, tinymanV11PoolProgram, tinymanV2PoolAddress } from '../src/facts/liquidity.js'
 import { roleAccountsFact } from '../src/facts/roles.js'
 import { bps, reserveFact, supplyFact, type Top10Application, top10Fact, withCustody } from '../src/facts/supply.js'
 import { ROUND_TIMES } from '../src/round-times.js'
@@ -159,6 +159,86 @@ describe('lpLockFact', () => {
         if (clawback) expect(b.burnedPermanent).toBe(0)
       }),
     )
+  })
+  it('Tinyman v1.1: LP the pool holds for its users to redeem is theirs (unlocked), what is sent above it unclassified', () => {
+    const lpTotal = 10n ** 9n
+    const external = 6_000n
+    const f = lpLockFact({
+      // issued 10000: 6000 outside, 3000 owed to users in the pool, 1000 sent into it
+      pool: { ...pool(10_000n), protocol: 'tinyman_v1_1', owedInPool: 3_000n },
+      lpParams: params({ total: lpTotal }),
+      lpTotal,
+      poolLpBalance: lpTotal - external,
+      minimumLocked: 0n,
+      holders: [{ address: ADDR(1), amount: 6_000n, kind: 'time_locked', unlockAt: 2_000_000_000n }],
+      now: 1_800_000_000n,
+      round: 1n,
+      truncated: false,
+    })
+    expect(f.status).toBe('ok')
+    expect(f.value!.lockedInPool).toBe('1000')
+    expect(f.value!.bps).toMatchObject({ timeLocked: 6_000, smartContractUnclassified: 1_000, burnedPermanent: 0, unlocked: 3_000 })
+  })
+  it('Tinyman v1.1: holders said to hold more than exists outside the pool is a bad read, even with owed LP in the base', () => {
+    // 5000 outside, 4000 owed in the pool; a stale list says 7000 are time-locked outside
+    const f = lpLockFact({
+      pool: { ...pool(9_000n), protocol: 'tinyman_v1_1', owedInPool: 4_000n },
+      lpParams: params(),
+      lpTotal: 10n ** 9n,
+      poolLpBalance: 10n ** 9n - 5_000n,
+      minimumLocked: 0n,
+      holders: [{ address: ADDR(1), amount: 7_000n, kind: 'time_locked', unlockAt: 2_000_000_000n }],
+      now: 1n,
+      round: 1n,
+      truncated: false,
+    })
+    expect(f.status).toBe('unavailable')
+  })
+  it('Tinyman v1.1: with owed LP in the pool, no one wallet is named the largest (any user may own all of it)', () => {
+    const lpTotal = 10n ** 9n
+    const f = lpLockFact({
+      pool: { ...pool(10_000n), protocol: 'tinyman_v1_1', owedInPool: 2_000n },
+      lpParams: params({ total: lpTotal }),
+      lpTotal,
+      poolLpBalance: lpTotal - 8_000n,
+      minimumLocked: 0n,
+      holders: [{ address: ADDR(2), amount: 8_000n, kind: 'wallet' }],
+      now: 1n,
+      round: 1n,
+      truncated: false,
+    })
+    expect(f.status).toBe('ok')
+    expect(f.value!.largestWallet).toBeNull()
+  })
+  it('Tinyman v1.1: nothing outside the pool, only owed LP: all of it free to withdraw', () => {
+    const lpTotal = 10n ** 9n
+    const f = lpLockFact({
+      pool: { ...pool(3_000n), protocol: 'tinyman_v1_1', owedInPool: 3_000n },
+      lpParams: params({ total: lpTotal }),
+      lpTotal,
+      poolLpBalance: lpTotal,
+      minimumLocked: 0n,
+      holders: [],
+      now: 1n,
+      round: 1n,
+      truncated: false,
+    })
+    expect(f.status).toBe('ok')
+    expect(f.value!.bps.unlocked).toBe(10_000)
+  })
+  it('Tinyman v1.1: more owed than issued is a bad read, not a share', () => {
+    const f = lpLockFact({
+      pool: { ...pool(5_000n), protocol: 'tinyman_v1_1', owedInPool: 3_000n },
+      lpParams: params(),
+      lpTotal: 10_000n,
+      poolLpBalance: 6_000n,
+      minimumLocked: 0n,
+      holders: [],
+      now: 1n,
+      round: 1n,
+      truncated: false,
+    })
+    expect(f.status).toBe('unavailable')
   })
   it('refuses when more is classified than exists outside the pool', () => {
     const f = lpLockFact({
@@ -363,5 +443,40 @@ describe('reserve and supply', () => {
     expect(usual).toMatchObject({ reserveBalance: '400', reserveInCirculation: false, circulatingSupply: '600' })
     expect(kept).toMatchObject({ reserveBalance: '400', reserveInCirculation: true, circulatingSupply: '1000' })
     expect(reserveFact('1', p, 400n, { ...ctx, isPool: true }).value).toMatchObject({ role: 'dex_pool', balance: '400' })
+  })
+  it('tokens in a BurnVault are burned for good only when no clawback can take them back', () => {
+    const burns = [{ address: ADDR(7), amount: 300n, registryId: 'qwoop-burn-vault' }]
+    const plain = supplyFact('1', { params: params({ total: 1_000n }), reserveBalance: 0n, burns, round: 1n }).value!
+    const clawed = supplyFact('1', { params: params({ total: 1_000n, clawback: ADDR(5) }), reserveBalance: 0n, burns, round: 1n }).value!
+    expect(plain).toMatchObject({ burnedPermanent: '300', burnedRevocable: '0', circulatingSupply: '700' })
+    // a clawback can pull them out of the vault: still counted, as revocable, and still in circulation
+    expect(clawed).toMatchObject({ burnedPermanent: '0', burnedRevocable: '300', circulatingSupply: '1000' })
+  })
+  it('the reserve that is also a burn place is counted once', () => {
+    const p = params({ total: 1_000n, reserve: ADDR(7) })
+    const v = supplyFact('1', { params: p, reserveBalance: 300n, burns: [{ address: ADDR(7), amount: 300n, registryId: 'qwoop-burn-vault' }], round: 1n }).value!
+    expect(v).toMatchObject({ burnedPermanent: '300', circulatingSupply: '700' })
+  })
+})
+
+describe('Tinyman pool addresses', () => {
+  // pools read on mainnet on 21 Dec 2026
+  it('v2: USDC/ALGO', () => {
+    expect(tinymanV2PoolAddress(1002541853n, 31566704n, 0n)).toBe('2PIFZW53RHCSFSYMCFUBW4XOCXOMB7XOYQSQ6KGT3KVGJTL4HM6COZRNMM')
+  })
+  it('v1.1: an asset pair and an ALGO pair (a one-byte varint), in either order', () => {
+    expect(tinymanV11PoolAddress(552635992n, 577324308n, 378382099n)).toBe('DJCEEF5CC4AM7M4XKEBNUYVQBJO3QFMFXHPHTNY4NAVGFMATO2O7UYIBJI')
+    expect(tinymanV11PoolAddress(552635992n, 378382099n, 577324308n)).toBe('DJCEEF5CC4AM7M4XKEBNUYVQBJO3QFMFXHPHTNY4NAVGFMATO2O7UYIBJI')
+    expect(tinymanV11PoolAddress(552635992n, 31566704n, 0n)).toBe('FPOU46NBKTWUZCNMNQNXRWNW3SMPOOK4ZJIN5WSILCWP662ANJLTXVRUKA')
+    expect(tinymanV11PoolAddress(552635992n, 0n, 756578163n)).toBe('OJ7PTBMPFI4RIH4SRIW2KP3IX4YHVJGCFK5LUPGGNG6WAZNYB2RUGEUGNM')
+  })
+  it('v1.1: refuses what cannot be a pool', () => {
+    expect(() => tinymanV11PoolProgram(552635992n, 5n, 5n)).toThrow(RangeError)
+    expect(() => tinymanV11PoolProgram(552635992n, -1n, 5n)).toThrow(RangeError)
+    expect(() => tinymanV11PoolProgram(0n, 1n, 5n)).toThrow(RangeError)
+  })
+  it('v1.1: the program grows and shrinks with its varints', () => {
+    expect(tinymanV11PoolProgram(552635992n, 577324308n, 378382099n).length).toBe(866)
+    expect(tinymanV11PoolProgram(552635992n, 31566704n, 0n).length).toBe(866 - 4 - 1)
   })
 })

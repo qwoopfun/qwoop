@@ -7,6 +7,8 @@
  * through `number`. Shares are basis points (0..10000) as integers.
  */
 
+import { THRESHOLDS } from './thresholds.js'
+
 export const SCHEMA_VERSION = 1 as const
 
 /** A non-negative integer in base units, as a decimal string ("0", "1000000"). */
@@ -138,9 +140,9 @@ export interface Top10Value {
 }
 
 export interface LpLockValue {
-  pool: { protocol: 'tinyman_v2' | 'pact' | 'pact_stableswap' | 'other'; address: Address; appId?: string }
+  pool: { protocol: 'tinyman_v2' | 'tinyman_v1_1' | 'pact' | 'pact_stableswap' | 'other'; address: Address; appId?: string }
   lpAssetId: string
-  /** lpTotal - the pool's own LP balance. The shares below are of externalLP plus the LP sent into the pool above what it keeps (on Tinyman v2 burned for good; on Pact unclassified). */
+  /** lpTotal - the pool's own LP balance. The shares below are of externalLP plus the LP sent into the pool above what it keeps (on Tinyman v2 burned for good; on Pact and Tinyman v1.1 unclassified) plus, on Tinyman v1.1, the issued LP the pool holds for users to redeem (unlocked). */
   externalLP: Amount
   /** The LP the pool keeps forever (1000 on Tinyman v2), plus any LP sent into the pool. */
   lockedInPool: Amount
@@ -194,7 +196,13 @@ export interface RiskReport {
  * Which facts do not apply, by kind and state. A destroyed asset stops after level 1 (no further
  * calls); an asset with no pool has no LP to judge; a zero circulating supply has no top 10.
  */
-export function notApplicable(kind: AssetKind, opts: { destroyed: boolean; hasPool: boolean; circulatingZero: boolean }): Set<FactCode> {
+/**
+ * An edition with no pool circulating this little (base units) cannot keep its top 10 under the notice
+ * line even at one unit per wallet: 10 / 40 is 25%. Above it, concentration is a real reading.
+ */
+export const EDITION_TOP10_MIN_CIRCULATING = (10n * 10_000n) / BigInt(THRESHOLDS.top10NoticeBps)
+
+export function notApplicable(kind: AssetKind, opts: { destroyed: boolean; hasPool: boolean; circulatingZero: boolean; circulating?: bigint | null }): Set<FactCode> {
   const out = new Set<FactCode>()
   if (opts.destroyed) {
     for (const c of ['supply', 'reserve', 'top10', 'creatorShare', 'liquidity', 'lpLock', 'age'] as const) out.add(c)
@@ -204,7 +212,13 @@ export function notApplicable(kind: AssetKind, opts: { destroyed: boolean; hasPo
   // the one unit of a 1/1 sits with its creator (often as reserve) until it is sold: that is neither
   // concentration nor a reserve held back
   if (kind === 'nft_1of1') for (const c of ['creatorShare', 'reserve'] as const) out.add(c)
-  if (kind === 'nft_edition' && !opts.hasPool) for (const c of ['liquidity', 'lpLock'] as const) out.add(c)
+  // an edition with no pool: no liquidity or LP to judge. Its top 10 only when so little circulates that
+  // the share is high by arithmetic, not by risk (an edition traded on NFT markets, or a small token
+  // that reads as an edition, can still be concentrated)
+  if (kind === 'nft_edition' && !opts.hasPool) {
+    for (const c of ['liquidity', 'lpLock'] as const) out.add(c)
+    if (opts.circulating !== undefined && opts.circulating !== null && opts.circulating <= EDITION_TOP10_MIN_CIRCULATING) out.add('top10')
+  }
   if (!opts.hasPool) out.add('lpLock')
   if (opts.circulatingZero) out.add('top10')
   return out

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { CompeteBody } from '@/components/CompeteForm'
+import { PageHero } from '@/components/PageHero'
 import Link from 'next/link'
 import { AWARDS, payoutUrl } from '@/lib/awards'
 import { PRIZES, ROUND, utc } from '@/lib/competition'
@@ -10,53 +11,54 @@ export const metadata: Metadata = {
 }
 
 export default function CompetePage() {
+  const closed = Date.now() >= ROUND.closesAt
+  // "paid" only once winners are published: a closed round with none yet still shows the prize pool
+  const paidOut = closed && AWARDS.size > 0
+  const paid = [...AWARDS.values()].reduce((sum, a) => sum + a.prizeAlgo, 0)
   return (
     <main className="wrap narrow comp">
-      <header className="pv-head">
-        <h1>The Qwoop competition</h1>
-        <p className="pv-sub">Two prizes from the Qwoop treasury, one winner each.</p>
-      </header>
-      <dl className="pv-tiles pv-2" aria-label="Prizes and dates">
-        {(['utility', 'meme'] as const).map((c) => (
-          <div key={c} className="pv-tile">
-            <dt>{PRIZES[c].title}</dt>
-            <dd>{PRIZES[c].algo}</dd>
-            <dd className="pv-note">{PRIZES[c].what}</dd>
-          </div>
-        ))}
-        <div className="pv-tile">
-          <dt>Entries close</dt>
-          <dd>{utc(ROUND.closesAt)}</dd>
-        </div>
-        <div className="pv-tile">
-          <dt>The team posts the results</dt>
-          <dd>{utc(ROUND.resultsAt)}</dd>
-        </div>
-      </dl>
-      <p className="fine">Prizes are paid within 48 hours and the transaction is posted publicly. The top 3 in each category get a post on our X.</p>
-      <section className="panel pv-foot" id="winners" aria-labelledby="winners-title">
-        <div className="panel-head">
+      <PageHero
+        art="compete"
+        kicker={paidOut ? `December 2026 round · ${AWARDS.size} prizes paid` : closed ? 'December 2026 round · closed' : 'December 2026 round · open'}
+        title="The Qwoop competition"
+        sub="Two prizes from the Qwoop treasury for tokens launched on qwoop.fun: one for the best thing built, one for the best meme. One winner each, judged by the team."
+        figures={[
+          paidOut ? { k: 'Paid to winners', v: `${paid.toLocaleString('en-US')} ALGO`, note: 'every payment public, linked below' } : { k: 'In prizes', v: '1,500 ALGO', note: 'from the Qwoop treasury' },
+          { k: PRIZES.utility.title, v: PRIZES.utility.algo },
+          { k: PRIZES.meme.title, v: PRIZES.meme.algo },
+          { k: closed ? 'Entries closed' : 'Entries close', v: utc(ROUND.closesAt), note: `results ${utc(ROUND.resultsAt)}` },
+        ]}
+      />
+      <section className="pv-foot" id="winners" aria-labelledby="winners-title">
+        <div className="pv-sec-head">
           <h2 id="winners-title">Winners</h2>
         </div>
-        <ul className="comp-winners">
-          {[...AWARDS].map(([asset, a]) => (
-            <li key={asset} id={`winner-${asset}`} className="comp-winner">
-              <div className="comp-row">
-                <Link href={`/t/${asset}`}>
-                  <b>${a.ticker}</b> {a.name}
-                </Link>
-                <span className="tag">{a.category}</span>
-              </div>
-              <p className="fine">
-                {a.contest}: {a.prizeAlgo.toLocaleString('en-US')} ALGO paid by the Qwoop treasury on {a.paidOn}.{' '}
-                <a href={payoutUrl(a)} target="_blank" rel="noopener noreferrer">
-                  The payment<span className="sr-only"> (opens in a new tab)</span>
-                </a>
-              </p>
-            </li>
-          ))}
-        </ul>
-        <p className="fine">A prize goes to an entry, judged by the team. It is not an audit or an endorsement of the token, and it says nothing about its price or future. Not investment advice.</p>
+        {AWARDS.size === 0 ? (
+          <p className="empty none" data-glyph="trophy">No winners yet. The team posts them on {utc(ROUND.resultsAt)}.</p>
+        ) : (
+          <ul className="mh-cards comp-winners">
+            {[...AWARDS].map(([asset, a]) => (
+              <li key={asset} id={`winner-${asset}`} className="mh-card comp-winner">
+                <div className="mh-card-top">
+                  <span className="tag">{a.short}</span>
+                </div>
+                <h3>
+                  <Link href={`/t/${asset}`}>
+                    ${a.ticker} <span className="mut">{a.name}</span>
+                  </Link>
+                </h3>
+                <p className="mh-big">{a.prizeAlgo.toLocaleString('en-US')} ALGO</p>
+                <p className="fine">
+                  {a.contest}, paid by the Qwoop treasury on {a.paidOn}.{' '}
+                  <a href={payoutUrl(a)} target="_blank" rel="noopener noreferrer">
+                    The payment<span className="sr-only"> (opens in a new tab)</span>
+                  </a>
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="fine">Prizes are paid within 48 hours and the transaction is posted publicly. The top 3 in each category get a post on our X. A prize goes to an entry, judged by the team. It is not an audit or an endorsement of the token, and it says nothing about its price or future. Not investment advice.</p>
       </section>
       <section className="panel pv-foot" aria-labelledby="rules-title">
         <div className="panel-head">

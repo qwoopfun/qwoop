@@ -1,6 +1,6 @@
 'use client'
 
-import { Icon } from './Icon'
+import { PageHero } from './PageHero'
 import { useCallback, useEffect, useState } from 'react'
 import { API, NETWORK } from '@/lib/api'
 import { fmtAge, fmtAlgo, fmtCompact, fmtUsdCompact } from '@/lib/format'
@@ -179,41 +179,39 @@ export function BurnView() {
 
   return (
     <main className="wrap bn">
-      <header className="pv-head">
-        <h1 className="h-ico"><Icon name="burn" size={22} />$QWOOP burn</h1>
-        <p className="pv-sub">
-          Every ~14 minutes the buyback spends platform fees on $QWOOP from the Tinyman pool and sends what it buys to the BurnVault, an app nobody can take tokens out of, the team included.
-          {lq && ' The newer buyback adds half of what it spends to the pool as liquidity it keeps for good: only the trading fees that liquidity earns come out, the ALGO to the treasury and the $QWOOP burned.'} Every
-          number here is read from the chain.
-        </p>
-      </header>
+      <PageHero
+        art="burn"
+        kicker="$QWOOP buyback and burn"
+        live={data !== null}
+        title="$QWOOP burn"
+        sub={
+          <>
+            Every ~14 minutes the buyback checks for platform fees and, when there are enough, spends them on $QWOOP from the Tinyman pool and sends what it buys to the BurnVault, an app nobody can take tokens out of, the team included.
+            {lq && ' The newer buyback adds half of what it spends to the pool as liquidity it keeps for good: only the trading fees that liquidity earns come out, the ALGO to the treasury and the $QWOOP burned.'} Every
+            number here is read from the chain.
+          </>
+        }
+        figures={[
+          {
+            k: 'Burned for good',
+            v: data ? `${fmtCompact(shown)} QWOOP` : '…',
+            note: !data ? '\u00a0' : `${pct.toFixed(2)}% of the supply${inVault !== null && inVault > burned ? ` · ${fmtCompact(burned)} by buybacks, ${fmtCompact(inVault - burned)} at graduation` : ''}`,
+          },
+          {
+            k: 'Worth now',
+            v: value === null ? '…' : usd !== null ? fmtUsdCompact(value * usd) : `${fmtCompact(value)} ALGO`,
+            note: value !== null && usd !== null ? `${fmtCompact(value)} ALGO at today's price` : "at today's price",
+          },
+          {
+            k: 'ALGO spent',
+            v: data ? `${fmtAlgo(spent)} ALGO` : '…',
+            note: lpSpent > 0 ? `${fmtAlgo(lpSpent)} of it added to the pool` : usd !== null && data ? `≈ ${fmtUsdCompact(spent * usd)}` : '\u00a0',
+          },
+          { k: 'Buybacks', v: data ? String(data.totals.burns) : '…', note: last ? `last one ${fmtAge(Math.max(0, now - Date.parse(last.at) / 1000))} ago` : '\u00a0' },
+        ]}
+      />
 
       {error && !data && <p className="bn-error">The burns could not be loaded. Try again in a moment.</p>}
-
-      <dl className="pv-tiles" aria-label="Totals">
-        <div className="pv-tile">
-          <dt>Burned for good</dt>
-          <dd>{data ? fmtCompact(shown) : '…'} QWOOP</dd>
-          <dd className="pv-note">{data ? `${pct.toFixed(2)}% of the supply` : '\u00a0'}</dd>
-          {/* a blank line while loading, so the tiles do not grow when this one arrives */}
-          {!data ? <dd className="pv-note" aria-hidden>{'\u00a0'}</dd> : inVault !== null && inVault > burned && <dd className="pv-note">{fmtCompact(burned)} by buybacks, {fmtCompact(inVault - burned)} at graduation</dd>}
-        </div>
-        <div className="pv-tile">
-          <dt>Worth now</dt>
-          <dd>{value === null ? '…' : usd !== null ? fmtUsdCompact(value * usd) : `${fmtCompact(value)} ALGO`}</dd>
-          <dd className="pv-note">{value !== null && usd !== null ? `${fmtCompact(value)} ALGO at today's price` : "at today's price"}</dd>
-        </div>
-        <div className="pv-tile">
-          <dt>ALGO spent on buybacks</dt>
-          <dd>{data ? fmtAlgo(spent) : '…'} ALGO</dd>
-          <dd className="pv-note">{lpSpent > 0 ? `${fmtAlgo(lpSpent)} of it added to the pool` : usd !== null && data ? `≈ ${fmtUsdCompact(spent * usd)}` : '\u00a0'}</dd>
-        </div>
-        <div className="pv-tile">
-          <dt>Buybacks</dt>
-          <dd>{data ? data.totals.burns : '…'}</dd>
-          <dd className="pv-note">{last ? `last one ${fmtAge(Math.max(0, now - Date.parse(last.at) / 1000))} ago` : '\u00a0'}</dd>
-        </div>
-      </dl>
 
       {lq && <LockedLiquidity lq={lq} usd={usd} price={price} />}
 

@@ -4,7 +4,7 @@ import { TestExecutionContext } from '@algorandfoundation/algorand-typescript-te
 import * as C from '@qwoop/curve'
 import * as M from '@qwoop/market'
 import { readFileSync } from 'node:fs'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { afterEach, describe, expect, it } from 'vitest'
 import { QwoopFactoryV2 } from '../smart_contracts/qwoop_factory_v2/contract.algo'
 import { emulatorEvent, isqrt } from './helpers'

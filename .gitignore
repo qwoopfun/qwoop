@@ -41,3 +41,6 @@ apps/web/public/datafeeds/
 
 # visual regression references and shots (scripts/visual-regression.mjs), local only
 .visual/
+
+# calibration runs of the risk scanner (packages/asa-risk/scripts/calibrate.ts): mainnet reads, kept local
+packages/asa-risk/calibration/

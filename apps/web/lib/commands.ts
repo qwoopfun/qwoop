@@ -24,7 +24,7 @@ export const PAGES: readonly Command[] = [
   { id: 'me', kind: 'page', label: 'Your tokens', href: '/me', words: 'profile positions portfolio pnl claims locks orders' },
   { id: 'fund', kind: 'page', label: 'Fund your wallet', href: '/fund', words: 'bridge deposit usdc eth sol buy algo' },
   { id: 'stats', kind: 'page', label: 'Stats', href: '/stats', words: 'volume numbers analytics falcon post-quantum' },
-  { id: 'leaderboard', kind: 'page', label: 'Leaderboard', href: '/#leaderboard', words: 'top traders pnl ranking' },
+  { id: 'leaderboard', kind: 'page', label: 'Leaderboard', href: '/leaderboard', words: 'top traders pnl ranking' },
   { id: 'burn', kind: 'page', label: 'Burn', href: '/burn', words: 'buyback burned supply' },
   { id: 'vote', kind: 'page', label: 'Vote', href: '/vote', words: 'governance poll lock power' },
   { id: 'transparency', kind: 'page', label: 'Transparency', href: '/transparency', words: 'treasury contracts security dca' },

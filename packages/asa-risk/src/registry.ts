@@ -75,6 +75,10 @@ export interface Registry {
   farms: FarmEntry[]
   tinymanValidator: bigint
   tinymanLockedPoolTokens: bigint
+  /** Tinyman v1.1 (retired, pools still live): its pools are derived like v2's, from another LogicSig. */
+  tinymanV11Validator: bigint
+  /** The LP a v1.1 pool keeps forever: its validator writes them into the pool's own 'o' + LP id on the first mint. */
+  tinymanV11LockedPoolTokens: bigint
 }
 
 export function registry(): Registry {
@@ -82,6 +86,8 @@ export function registry(): Registry {
   const dex = load<{ tokenFactories: TokenFactoryEntry[]; poolValidators: { id: string; appId: string; lockedPoolTokens: string }[] }>('dex-factories.json')
   const tinyman = dex.poolValidators.find((v) => v.id === 'tinyman-v2')
   if (!tinyman) throw new Error('registry: the Tinyman v2 validator is missing')
+  const v11 = dex.poolValidators.find((v) => v.id === 'tinyman-v1.1')
+  if (!v11) throw new Error('registry: the Tinyman v1.1 validator is missing')
   cache = {
     knownAssets: load<{ assets: KnownAsset[] }>('known-assets.json').assets,
     burnVaults: load<{ vaults: BurnVaultEntry[] }>('burn-vaults.json').vaults,
@@ -91,6 +97,8 @@ export function registry(): Registry {
     farms: load<{ farms: FarmEntry[] }>('lp-farms.json').farms,
     tinymanValidator: BigInt(tinyman.appId),
     tinymanLockedPoolTokens: BigInt(tinyman.lockedPoolTokens),
+    tinymanV11Validator: BigInt(v11.appId),
+    tinymanV11LockedPoolTokens: BigInt(v11.lockedPoolTokens),
   }
   return cache
 }

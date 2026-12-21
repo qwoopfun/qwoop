@@ -129,7 +129,7 @@ export interface ApplicationRead {
 }
 
 export interface PoolRef {
-  protocol: 'tinyman_v2' | 'pact' | 'pact_stableswap' | 'other'
+  protocol: 'tinyman_v2' | 'tinyman_v1_1' | 'pact' | 'pact_stableswap' | 'other'
   address: string
   appId?: bigint
   lpAssetId: bigint
@@ -140,6 +140,15 @@ export interface PoolRef {
   reserveQuote: bigint
   /** LP issued (Tinyman issued_pool_tokens, Pact L), when known. */
   issued?: bigint
+}
+
+/** Who owns what a locker holds, as its operator reports them (ChainReader.getCustody). */
+export interface Custodian {
+  /** The locker's (or launchpad's) account. */
+  locker: string
+  owners: Map<string, bigint>
+  /** Where the owners come from, shown with the facts they feed (e.g. "Qwoop's indexer"). */
+  source?: string
 }
 
 export interface ChainReader {
@@ -168,8 +177,12 @@ export interface ChainReader {
 
   /** Optional: pools the caller already knows (the API's database). Without it, only Tinyman v2 pools are derived. */
   getPools?(assetId: bigint): Promise<PoolRef[]>
-  /** Optional: who owns what a locker holds (at Qwoop, the Locker's open locks). */
-  getCustody?(assetId: bigint): Promise<{ locker: string; owners: Map<string, bigint> }[]>
+  /**
+   * Optional: who owns what a locker holds (at Qwoop, the Locker's open locks and a launch's unclaimed
+   * curve tokens), as of `round`, the round the holder list was read at. A caller that cannot answer
+   * for that round throws ReadFailed: the facts that need it are then marked partial, never counted twice.
+   */
+  getCustody?(assetId: bigint, round: bigint): Promise<Custodian[]>
   /** Optional: how many node calls the budget still allows, so optional checks can be skipped rather than refused. */
   callsLeft?(): number
   /** Optional: the round an account was first funded (the indexer's created-at-round). */

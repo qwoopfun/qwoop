@@ -1,0 +1,41 @@
+/* /scan: the risk scanner. Flat panels like /vestige/vaults, sc- prefixed. Levels: attention in the burn
+   colour, notice in the link colour, info muted; green stays for live and up only. */
+.sc-head { gap: 6px; }
+.sc-kicker { color: var(--sky); font-weight: 600; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+.sc-head .pv-sub { max-width: 80ch; }
+.sc-unit { color: var(--mut); font-weight: 500; }
+
+.sc-search { display: flex; gap: 8px; margin: 0 0 10px; max-width: 640px; }
+.sc-q { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 12px; background: var(--s1); border: 1px solid var(--line2); border-radius: var(--r-md); color: var(--mut); transition: border-color var(--t-fast); }
+.sc-q:focus-within { border-color: var(--focus); }
+.sc-q input { flex: 1; min-width: 0; padding: 11px 0; background: transparent; border: 0; outline: 0; color: var(--tx); font-size: 14px; font-variant-numeric: tabular-nums; }
+.sc-q input::placeholder { color: var(--dim); }
+.sc-search .btn { background: var(--brand); color: var(--on-fill); }
+.sc-search .btn:hover { background: var(--brand-h); }
+.sc-err { color: var(--burn); font-size: 13px; }
+.sc-try { color: var(--mut); font-size: 13px; }
+.sc-try a, .sc-note a, .sc-foot a { color: var(--link); }
+.sc-try a:hover, .sc-note a:hover, .sc-foot a:hover, .sc-ev a:hover { text-decoration: underline; }
+
+.sc-note { margin: 0 0 12px; font-size: 13px; color: var(--tx2); }
+.sc-facts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 8px; }
+.sc-fact { display: grid; gap: 6px; align-content: start; padding: 12px 14px; background: var(--s1); border: 1px solid var(--line); border-radius: var(--r-md); }
+.sc-ft { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.sc-ft h3 { font-size: 14px; font-weight: 600; }
+.sc-lv { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--mut); }
+.sc-fact p { font-size: 14px; color: var(--tx2); overflow-wrap: anywhere; }
+.sc-attention { border-color: color-mix(in srgb, var(--burn) 45%, var(--line)); }
+.sc-attention .sc-lv { color: var(--burn); }
+.sc-notice .sc-lv { color: var(--link); }
+.sc-na { opacity: .7; }
+.sc-ev { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; }
+.sc-ev a { color: var(--link); }
+.sc-deg { color: var(--mut); }
+.sc-foot { margin-top: 18px; display: grid; gap: 6px; font-size: 12px; color: var(--mut); max-width: 90ch; }
+
+@media (forced-colors: active) {
+  .sc-attention { border-color: CanvasText; }
+}
+.sc-dispute { font-size: 12px; }
+.sc-dispute a { color: var(--mut); text-decoration: underline; text-underline-offset: 2px; }
+.sc-dispute a:hover { color: var(--tx2); }

@@ -4,6 +4,27 @@
   "private": true,
   "license": "MIT",
   "description": "Facts about the rights and concentrations of any Algorand Standard Asset, each with its on-chain evidence. No verdicts, no scores. Amounts in bigint.",
+  "keywords": [
+    "algorand",
+    "asa",
+    "risk",
+    "token",
+    "security",
+    "tinyman",
+    "pact"
+  ],
+  "homepage": "https://github.com/qwoopfun/qwoop/tree/main/packages/asa-risk#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/qwoopfun/qwoop.git",
+    "directory": "packages/asa-risk"
+  },
+  "bugs": {
+    "url": "https://github.com/qwoopfun/qwoop/issues"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "type": "module",
   "sideEffects": false,
   "main": "./dist/index.js",
@@ -25,11 +46,13 @@
     "opcodes": "python -I scripts/gen-opcodes.py",
     "fixtures": "python -I scripts/build-fixtures.py",
     "localnet-verdicts": "tsx scripts/localnet-verdicts.ts",
-    "record-scans": "tsx scripts/record-scans.ts"
+    "localnet-roles": "tsx scripts/localnet-roles.ts",
+    "record-scans": "tsx scripts/record-scans.ts",
+    "calibrate": "tsx scripts/calibrate.ts"
   },
   "devDependencies": {
     "algosdk": "3.9.0",
-    "fast-check": "4.11.0",
+    "fast-check": "5.0.1",
     "typescript": "5.9.3",
     "vitest": "5.1.2"
   }

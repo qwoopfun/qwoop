@@ -7,6 +7,7 @@ import { z } from 'zod'
 import algosdk from 'algosdk'
 import { type Custodian, type Holding, topHolders, withCustody } from '../holders.js'
 import { makeMemo } from '../cache.js'
+import { custodyAt as readCustodyAt } from '../custody.js'
 import { UNIX_MAX, uint } from '../schemas.js'
 import { DecodeBusy, makeThumb, pngCopy, readCapped, smallCopy, smallSize, sniffImage } from '../images.js'
 import { alertView, tinymanAlarm } from '../poolwatch.js'
@@ -491,72 +492,8 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
       throw e
     }
   }
-  /**
-   * What the Locker and (for a Qwoop launch) its factory kept for each owner at `round`, all read in one
-   * database snapshot: locks made by then and not withdrawn by then, and each owner's in-app tokens
-   * now with the claims made after `round` added back. `caughtUp` says Qwoop's indexer had reached
-   * `round` in that snapshot; `moved` that a Window or curve trade changed in-app tokens after it.
-   */
   const custodyAt = (assetId: bigint, launch: { factory: bigint; launchId: bigint } | null, round: bigint) =>
-    db
-      .transaction()
-      .setIsolationLevel('repeatable read')
-      .execute(async (trx) => {
-        const indexed = (await trx.selectFrom('indexer_state').select('last_round').where('name', '=', 'main').executeTakeFirst())?.last_round ?? 0n
-        const lockerAppId = app.deps.config.lockerAppId
-        const locks =
-          lockerAppId === undefined
-            ? []
-            : await trx
-                .selectFrom('locks')
-                .select(['owner', sql<string>`sum(amount)::text`.as('amount')])
-                .where('locker_app_id', '=', lockerAppId)
-                .where('asset_id', '=', assetId)
-                .where('lock_round', '<=', round)
-                // not withdrawn, or withdrawn only after that round
-                .where((eb) => eb.or([eb('withdrawn_at', 'is', null), eb('withdraw_round', '>', round)]))
-                .where('owner', '!=', lockerAddress ?? '')
-                .where('amount', '>', '0')
-                .groupBy('owner')
-                // the biggest locks: enough for any top list, bounded however many small locks there are
-                .orderBy(sql`sum(amount)`, 'desc')
-                .limit(500)
-                .execute()
-        let unclaimed: { address: string; amount: string }[] = []
-        let moved = false
-        if (launch !== null) {
-          const { factory, launchId } = launch
-          unclaimed = (
-            await sql<{ address: string; amount: string }>`
-              with now as (
-                select address, balance + locked as amount from qwoop.holders
-                where factory_app_id = ${factory} and launch_id = ${launchId} and kind = 'wallet' and balance + locked > 0
-              ),
-              later as (
-                select holder as address, sum(amount) as amount from qwoop.token_claims
-                where factory_app_id = ${factory} and launch_id = ${launchId} and round > ${round} group by holder
-              )
-              select address, (coalesce(now.amount, 0) + coalesce(later.amount, 0))::text as amount
-              from now full join later using (address)
-              order by coalesce(now.amount, 0) + coalesce(later.amount, 0) desc, address limit 500`.execute(trx)
-          ).rows
-          // a Window or curve trade moves in-app tokens too (only before graduation; rare on the Terminal)
-          moved =
-            (
-              await sql<{ x: number }>`
-                select 1 as x from qwoop.trades where factory_app_id = ${factory} and launch_id = ${launchId} and round > ${round} and phase <> 'pool'
-                union all
-                select 1 from qwoop.window_claims where factory_app_id = ${factory} and launch_id = ${launchId} and round > ${round}
-                limit 1`.execute(trx)
-            ).rows.length > 0
-        }
-        return {
-          caughtUp: indexed >= round,
-          moved,
-          locks: new Map(locks.map((x) => [x.owner, BigInt(x.amount)])),
-          unclaimed: new Map(unclaimed.map((x) => [x.address, BigInt(x.amount)])),
-        }
-      })
+    readCustodyAt(db, { lockerAppId: app.deps.config.lockerAppId, lockerAddress }, assetId, launch, round)
   /** Whether `assetId` has any lock in the Locker, open or not. */
   const hasLocks = async (assetId: bigint): Promise<boolean> => {
     const lockerAppId = app.deps.config.lockerAppId

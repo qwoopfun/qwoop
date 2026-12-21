@@ -21,6 +21,16 @@
       "clearSha256": "18ae2b5f0cd69ba19d8565c5560b1358f51289a0710ec225f253413ca603d8e3",
       "poolDerivation": "pool LogicSig from the validator id and the pair ordered (max, min); reserves from the pool's local state (asset_1_reserves, asset_2_reserves); issued_pool_tokens likewise",
       "lockedPoolTokens": "1000"
+    },
+    {
+      "id": "tinyman-v1.1",
+      "name": "Tinyman v1.1 validator",
+      "appId": "552635992",
+      "approvalSha256": "d986995336c293e659f09ad8a0ca2a521d6cb413f66b5d30c689d2dac3cd2bf4",
+      "clearSha256": "e4616bdff4b922f16edb2389ee982875fcff91acb1a0ed6ec04df44e57484b31",
+      "poolDerivation": "pool LogicSig (TEAL v4) with the pair (min, max) and the validator written as varints; reserves from the pool's local state (a1, a2 the asset ids with a1 > a2, s1, s2 their reserves); ilt the LP issued, lt the LP asset, 'o' + the LP id (8 bytes) the LP the pool holds for users to redeem plus the 1000 LP the first mint locks for good (the validator's first mint pays sqrt(s1*s2) - 1000 and writes the 1000 there; each user's own excess sits in that user's local state)",
+      "lockedPoolTokens": "1000",
+      "note": "Tinyman retired v1.1 for v2 in 2022; old pools keep their liquidity and TinyLock holds 35 active locks on v1.1 LP (read on 21 Dec 2026). The scanner derives v1.1 pools against ALGO only (its USDC pools hold almost nothing). Tinyman v1.0 (5 more locks) is not derived."
     }
   ],
   "pact": "see pact-pools.json: Pact pools are recognised by their creator (factory application 1072843805 or the Pact deployers) or by that list, not by a program hash (it differs between pools)"
