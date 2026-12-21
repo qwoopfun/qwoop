@@ -937,7 +937,8 @@ describe('QwoopLocker random sequences against a model, on LocalNet', () => {
 
   for (const seed of seeds) {
     it(`holding == sum of open locks == per-asset total, and ALGO == MBR, after every step (seed ${seed})`, async () => {
-      const ops = fc.sample(fc.array(opArb, { minLength: 80, maxLength: 80 }), { seed, numRuns: 1 })[0]
+      // fast-check 5 samples asynchronously (4 did not): awaited either way
+      const ops = (await fc.sample(fc.array(opArb, { minLength: 80, maxLength: 80 }), { seed, numRuns: 1 }))[0]!
       const locker = await deployLocker(algorand, { deployer, note: note(`deploy ${seed}`) })
       const issuer = await funded()
       const people = [await funded(), await funded(), await funded()]
