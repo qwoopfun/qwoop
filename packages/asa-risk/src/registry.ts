@@ -57,6 +57,15 @@ export interface FarmEntry {
   address?: string
 }
 
+/** An application account nobody can change (see registry/application-accounts.json). */
+export interface ApplicationAccountEntry {
+  appId: string
+  address: string
+  approvalSha256: string
+  clearSha256: string
+  checkedAtRound: string
+}
+
 export interface PactPools {
   factories: { appId: string; address: string }[]
   deployers: { address: string }[]
@@ -73,6 +82,8 @@ export interface Registry {
   lockers: LockerEntry[]
   issuers: KnownIssuer[]
   farms: FarmEntry[]
+  /** Immutable application accounts by address: the top 10 check reads nothing for them. */
+  applicationAccounts: Map<string, ApplicationAccountEntry>
   tinymanValidator: bigint
   tinymanLockedPoolTokens: bigint
   /** Tinyman v1.1 (retired, pools still live): its pools are derived like v2's, from another LogicSig. */
@@ -95,6 +106,7 @@ export function registry(): Registry {
     lockers: load<{ lockers: LockerEntry[] }>('lp-lockers.json').lockers,
     issuers: load<{ issuers: KnownIssuer[] }>('known-issuers.json').issuers,
     farms: load<{ farms: FarmEntry[] }>('lp-farms.json').farms,
+    applicationAccounts: new Map(load<{ applications: ApplicationAccountEntry[] }>('application-accounts.json').applications.map((a) => [a.address, a])),
     tinymanValidator: BigInt(tinyman.appId),
     tinymanLockedPoolTokens: BigInt(tinyman.lockedPoolTokens),
     tinymanV11Validator: BigInt(v11.appId),

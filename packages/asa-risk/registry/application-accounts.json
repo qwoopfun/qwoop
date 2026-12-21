@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "note": "Application accounts nobody can change: update and delete proven impossible in the approval program, no itxn_field RekeyTo in either program, no auth-addr on the account, at the round written. Their programs cannot change and only they could rekey their account, so the top 10 check reads nothing for them. Entries are not 'verified' (that needs the source): an immutable application can still pay out what its logic allows. Built and re-checked by scripts/build-application-accounts.ts.",
+  "applications": [
+    {
+      "appId": "971373361",
+      "address": "TO56M4DLPYEHBWGFOTG55EE7CNQCJ7RYZECTWY4G7XG6LGHGPXCV4CI7MM",
+      "approvalSha256": "66f4f25e05f6b326590ff10fa843f7d870d9ea176fbc7d9ce8f0bc2a3b7e43cd",
+      "clearSha256": "18ae2b5f0cd69ba19d8565c5560b1358f51289a0710ec225f253413ca603d8e3",
+      "checkedAtRound": "68091652"
+    },
+    {
+      "appId": "971373611",
+      "address": "3DSRBNSMEK7RR7M7SWRIK5QWGITNM7ZFUJOPPGWM3NPOPO4EQRHRSUXHL4",
+      "approvalSha256": "66f4f25e05f6b326590ff10fa843f7d870d9ea176fbc7d9ce8f0bc2a3b7e43cd",
+      "clearSha256": "18ae2b5f0cd69ba19d8565c5560b1358f51289a0710ec225f253413ca603d8e3",
+      "checkedAtRound": "68091652"
+    },
+    {
+      "appId": "1258515734",
+      "address": "FXSTEOMHRWW6N5K3KF3UU2I2QABPKRVV2NRIO5WMRCG46AHIW6YWKRJI7Y",
+      "approvalSha256": "ea02e9b0af850bc38715641b9e2ba362a1fa1cb23fef4f668f8c247653f1ec0e",
+      "clearSha256": "18ae2b5f0cd69ba19d8565c5560b1358f51289a0710ec225f253413ca603d8e3",
+      "checkedAtRound": "68091653"
+    },
+    {
+      "appId": "1258524099",
+      "address": "JK4OF7KFXTH4FPXM7WJP2QR7PS5OCTO64SPCSDQCVRS3OZXPCCE5ZAVKP4",
+      "approvalSha256": "b93c456c42bcb988607744f41e01a4b154e03c15dd68b4d467088101153b6335",
+      "clearSha256": "18ae2b5f0cd69ba19d8565c5560b1358f51289a0710ec225f253413ca603d8e3",
+      "checkedAtRound": "68091653"
+    },
+    {
+      "appId": "2200606875",
+      "address": "TTBK7PEHIKNZ7U7CMYHOOX2N4Y4CFXMY2NPSNNJ6246NHDYD33Z7AWHQYA",
+      "approvalSha256": "f22cb710fc04f5f6990805502ec75df801b39df9d3fb28a2b89cb4893f0072ec",
+      "clearSha256": "025cac42d37ff988e20a79fecec0f5407f5b233940946b94501db18f99ca87d5",
+      "checkedAtRound": "68091653"
+    },
+    {
+      "appId": "2537022861",
+      "address": "7CUF7J3QIVSOG4537G6YT66EOIJO2M2WSPUVEAJSC4NE3CTKDO4OBCDOJU",
+      "approvalSha256": "89893d698514f57635e0df1fe9c082585c1700b528903f731dec57b325b55505",
+      "clearSha256": "d17be8c9ad6dedb5b4394a8fdc00273a4deb4725415ff8ce151a12544b4a280a",
+      "checkedAtRound": "68091653"
+    },
+    {
+      "appId": "2611131944",
+      "address": "YO4ZOK3AEX4YDMOBIYLQUYHO75YPCIOD24PR6KIAVHUW5TZ4OCPSXV6BQE",
+      "approvalSha256": "8cc377c5f0e9ced2396b13120deef94d525711b108cfe92ad089bf1e20bed0ac",
+      "clearSha256": "18ae2b5f0cd69ba19d8565c5560b1358f51289a0710ec225f253413ca603d8e3",
+      "checkedAtRound": "68091653"
+    },
+    {
+      "appId": "2757646117",
+      "address": "VUCWJ4PS5ZHMX2WYQEAM3RQCAXGYFZMTZ52QCSGPWEK5PTG627K5SVTHBY",
+      "approvalSha256": "85a9a6a24f463fcf7f07982f8f06761dc75dae0369b5002ecddd0c749500e7fa",
+      "clearSha256": "23ddd26d4df850cf767cb03093a57ec691eb318e52839c13a321a22665afa0a8",
+      "checkedAtRound": "68091653"
+    },
+    {
+      "appId": "3211144814",
+      "address": "XO7YDSA6BZEMNCBHJ7HWWUWVL7C5TJE4CPEB46DQN356VNHK4YM7SM6JRI",
+      "approvalSha256": "85a9a6a24f463fcf7f07982f8f06761dc75dae0369b5002ecddd0c749500e7fa",
+      "clearSha256": "23ddd26d4df850cf767cb03093a57ec691eb318e52839c13a321a22665afa0a8",
+      "checkedAtRound": "68091653"
+    },
+    {
+      "appId": "3220125024",
+      "address": "K2I3QDUHAX6STDPL2I72YQJELLILZXKIYPPMCIFPRA4JQMY7LLSGI6BTGM",
+      "approvalSha256": "be3def4c241afecf0269e1ce5e672365c588fcf6b554d46c09872d4cb09be62c",
+      "clearSha256": "2b4c342f5433ebe591a1da77e013d1b72475562d48578dca8b84bac6651c3cb9",
+      "checkedAtRound": "68091653"
+    }
+  ]
+}

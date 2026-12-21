@@ -43,6 +43,7 @@ import { fundRoutes } from './routes/fund.js'
 import type { SideShift } from './sideshift.js'
 import type { FactoryVersions } from './factories.js'
 import { locksRoutes } from './routes/locks.js'
+import { mcpRoutes } from './routes/mcp.js'
 import { ordersRoutes } from './routes/orders.js'
 import type { Pause } from './pause.js'
 import type { Sponsor } from './sponsor.js'
@@ -380,6 +381,8 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
       const ours = origin === undefined || deps.config.origins.includes(origin)
       // a preflight for a GET (a public client that sends a header, an API key) is a read too
       const read = req.method === 'GET' || req.method === 'HEAD' || (req.method === 'OPTIONS' && String(req.headers['access-control-request-method'] ?? '').toUpperCase() === 'GET')
+      // the MCP server (routes/mcp.ts): any site may POST to it, never with cookies (it reads none)
+      if (!ours && (req.url ?? '').split('?')[0] === '/mcp') return cb(null, { origin: '*', credentials: false, methods: ['POST'], allowedHeaders: ['content-type', 'accept', 'mcp-protocol-version'], maxAge: 600 })
       cb(null, ours ? { origin: true, credentials: true, methods: ['GET', 'POST', 'PUT', 'DELETE'], maxAge: 600 } : { origin: read ? '*' : false, credentials: false, methods: ['GET'], allowedHeaders: ['content-type', 'x-api-key', 'accept'], maxAge: 600 })
     },
   })
@@ -392,6 +395,8 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   // pages, so it is refused too. A write without the cookie (a public client) may leave Origin out.
   app.addHook('preHandler', async (req, reply) => {
     if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return
+    // the MCP server never reads the session cookie (routes/mcp.ts forwards none): no CSRF to stop
+    if (req.routeOptions.url === '/mcp') return
     const origin = req.headers.origin
     if (origin !== undefined && !deps.config.origins.includes(origin)) return reply.code(403).send({ error: 'origin_not_allowed' })
     if (origin === undefined && req.cookies?.[SESSION_COOKIE] !== undefined) return reply.code(403).send({ error: 'origin_required' })
@@ -428,6 +433,7 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
     imagesRoutes(deps.images ?? new ImageService(deps.db, { ...(deps.config.ipfsGateways ? { gateways: deps.config.ipfsGateways } : {}), ...(deps.config.pinataJwt ? { pinataJwt: deps.config.pinataJwt } : {}) }), deps.config.uploadsPerDayTotal, deps.config.uploadsTotal, deps.funded ?? ((who) => walletFunded(deps.algorand.client.algod, who))),
     { prefix: '/v1' },
   )
+  await app.register(mcpRoutes({ risk: deps.risk !== undefined }))
   app.register(async (scope) => {
     scope.get('/v1/ws', { websocket: true }, (socket, req) => hub.connect(socket, ipGroup(req.clientIp), req.headers.origin))
   })

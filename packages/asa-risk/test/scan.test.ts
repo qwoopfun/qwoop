@@ -5,6 +5,7 @@ import { applicationAddress } from '../src/lockers.js'
 import { ReadFailed } from '../src/chain-reader.js'
 import { createRestReader } from '../src/readers/rest.js'
 import type { Fact, LpLockValue, RiskReport } from '../src/report.js'
+import { registry } from '../src/registry.js'
 import { scan } from '../src/scan.js'
 
 // recorded from mainnet by scripts/record-scans.ts; replayed here without a network
@@ -252,7 +253,7 @@ describe('scan, replayed from mainnet', () => {
     expect(roles.level).toBe('notice')
   })
 
-  it('tALGO: its own immutable staking application lowers the top 10 to notice, never to info', async () => {
+  it('tALGO: its own immutable staking application is reported beside the top 10, which stays at attention', async () => {
     const { report } = await run('2537013734')
     const f = fact(report, 'top10')
     const t = f.value as { bps: number; inImmutableApplicationsBps: number | null; withoutImmutableApplicationsBps: number | null; holders: { application?: { updatable: boolean | null; deletable: boolean | null; canRekey: boolean | null; verified: boolean } }[] }
@@ -260,16 +261,31 @@ describe('scan, replayed from mainnet', () => {
     expect(t.inImmutableApplicationsBps).toBeGreaterThan(0)
     expect(t.withoutImmutableApplicationsBps).toBeLessThan(2_500)
     expect(t.holders[0]!.application).toMatchObject({ updatable: false, deletable: false, canRekey: false, verified: false })
-    expect(f.level).toBe('notice')
+    expect(f.level).toBe('attention')
     expect(f.degraded).toBe(false)
   })
 
-  it('tALGO: an application account that cannot be read proves nothing: attention, degraded', async () => {
+  it('tALGO: its staking application is in the registry, so the check reads nothing for it', async () => {
     const holder = '7CUF7J3QIVSOG4537G6YT66EOIJO2M2WSPUVEAJSC4NE3CTKDO4OBCDOJU'
-    const { report } = await run('2537013734', (url) => (url.includes(`/v2/accounts/${holder}?exclude=all`) ? 503 : null))
+    expect(registry().applicationAccounts.get(holder)?.appId).toBe('2537022861')
+    const { report, asked } = await run('2537013734')
+    expect(asked.some((u) => u.includes(`/v2/accounts/${holder}?exclude=all`) || u.includes('/v2/applications/2537022861'))).toBe(false)
     const f = fact(report, 'top10')
     expect(f.level).toBe('attention')
-    expect(f.degraded).toBe(true)
+    expect(f.evidence).toContainEqual(expect.objectContaining({ kind: 'registry', ref: 'application-accounts.json#2537022861' }))
+  })
+
+  it('tALGO: an application account that cannot be read leaves its context unknown, not the level', async () => {
+    const holder = '7CUF7J3QIVSOG4537G6YT66EOIJO2M2WSPUVEAJSC4NE3CTKDO4OBCDOJU'
+    // out of the registry for this test, so the account is read live (and fails)
+    const known = registry().applicationAccounts
+    const entry = known.get(holder)!
+    known.delete(holder)
+    const { report } = await run('2537013734', (url) => (url.includes(`/v2/accounts/${holder}?exclude=all`) ? 503 : null)).finally(() => known.set(holder, entry))
+    const f = fact(report, 'top10')
+    expect(f.level).toBe('attention')
+    // the check never changes the level, so an unread application does not make the fact unsure
+    expect(f.degraded).toBe(false)
     expect((f.value as { inImmutableApplicationsBps: number | null }).inImmutableApplicationsBps).toBeNull()
   })
 
@@ -280,6 +296,17 @@ describe('scan, replayed from mainnet', () => {
     const f = fact(report, 'roleAccounts')
     expect(f.degraded).toBe(true)
     expect((f.value as { accounts: { address: string; signer: string }[] }).accounts.find((a) => a.address === freeze)?.signer).not.toBe('unknown')
+  })
+
+  it('a role without power (an ARC-19 pointer, the reserve, the creator) costs no look at the creator\'s applications', async () => {
+    const { asked } = await run('2570554764')
+    expect(asked.some((u) => u.includes('/created-applications'))).toBe(false)
+  })
+
+  it('USDC: when the creator\'s applications cannot be read and a power role stays unknown, roleAccounts is unsure', async () => {
+    expect(fact((await run('31566704')).report, 'roleAccounts').degraded).toBe(false)
+    const { report } = await run('31566704', (url) => (url.includes('/created-applications') ? 503 : null))
+    expect(fact(report, 'roleAccounts').degraded).toBe(true)
   })
 
   it('USDC: the big holders were checked and none is an application', async () => {

@@ -2,13 +2,28 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseAssetId } from '../src/asset-id.js'
-import { VESTIGE_VAULT_LAYOUTS } from '../src/lockers.js'
+import { applicationAddress, VESTIGE_VAULT_LAYOUTS } from '../src/lockers.js'
 
 const dir = join(import.meta.dirname, '..', 'registry')
 const read = (f: string) => JSON.parse(readFileSync(join(dir, f), 'utf8')) as Record<string, unknown>
 const HASH = /^[0-9a-f]{64}$/
 
 describe('registry', () => {
+  it('application accounts: each address is the one its id derives, with both hashes, once, in order', () => {
+    const a = read('application-accounts.json').applications as { appId: string; address: string; approvalSha256: string; clearSha256: string; checkedAtRound: string }[]
+    expect(a.length).toBeGreaterThan(0)
+    for (const e of a) {
+      expect(parseAssetId(e.appId), e.appId).not.toBeNull()
+      expect(e.address, e.appId).toBe(applicationAddress(BigInt(e.appId)))
+      expect(e.approvalSha256, e.appId).toMatch(HASH)
+      expect(e.clearSha256, e.appId).toMatch(HASH)
+      expect(e.checkedAtRound, e.appId).toMatch(/^[1-9]\d*$/)
+    }
+    const ids = a.map((e) => BigInt(e.appId))
+    expect(new Set(ids).size).toBe(ids.length)
+    expect([...ids].sort((x, y) => (x < y ? -1 : 1))).toEqual(ids)
+  })
+
   it('every JSON file parses and has a version', () => {
     for (const f of readdirSync(dir).filter((x) => x.endsWith('.json'))) expect(read(f).version, f).toBe(1)
   })

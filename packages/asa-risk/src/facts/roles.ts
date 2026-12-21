@@ -75,6 +75,10 @@ export interface RoleAccountsInput {
   round: bigint
   /** The ARC-19 URL takes its CID from the reserve address (parsed by the metadata fact). */
   arc19OnReserve?: boolean
+  /** The metadata wallets show is the manager's latest ARC-69 note (it can rewrite it any time). */
+  arc69Manager?: boolean
+  /** A role with power is still unknown and the creator's applications were not all read: unsure. */
+  unresolved?: boolean
 }
 
 export interface RoleAccountsValue {
@@ -96,12 +100,14 @@ export function roleAccountsFact(i: RoleAccountsInput): { fact: Fact<'roleAccoun
   const evidence: Evidence[] = []
   let attention = false
   let notice = false
-  let degraded = false
-  // the manager reaches holders only through a freeze or clawback it can still hand out; with both
-  // gone for good it can move the manager and reserve, and destroy only when the creator holds all.
-  // Under ARC-19 with the reserve in the URL, moving the reserve rewrites the metadata wallets show.
+  let degraded = i.unresolved === true
+  // the manager reaches holders through a freeze or clawback it can still hand out, or through the
+  // metadata wallets show: under ARC-19 with the reserve in the URL (moving the reserve rewrites it)
+  // or under ARC-69 (a new note rewrites it). Without these it can still move the manager and the
+  // reserve (which changes what counts as circulating: notice, not attention, since no balance
+  // moves), and destroy only when the creator holds all. ARC-89 metadata is not read yet.
   const arc19Reserve = i.arc19OnReserve === true && p.reserve !== null
-  const reaches = (role: RoleAccount['role']) => role !== 'manager' || p.freeze !== null || p.clawback !== null || arc19Reserve
+  const reaches = (role: RoleAccount['role']) => role !== 'manager' || p.freeze !== null || p.clawback !== null || arc19Reserve || i.arc69Manager === true
   const judge = (role: RoleAccount['role'], v: RoleAccount['appVerification']) => {
     // an application that can rekey its account can hand its key to anyone: as changeable as an update
     if (!POWER.has(role) || !v || (v.updatable === false && v.deletable === false && v.canRekey === false)) return

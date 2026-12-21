@@ -52,7 +52,7 @@ async function wallet(algo = 2_000_000): Promise<algosdk.Account> {
  * argument makes it send that address a 0-ALGO inner payment from that address (its own account, or
  * one rekeyed to it). `updatable` installs `int 1` for update and delete; otherwise both are rejected.
  */
-async function app(updatable: boolean): Promise<{ id: bigint; addr: string }> {
+async function app(updatable: boolean, o: { by?: algosdk.Account; silent?: boolean } = {}): Promise<{ id: bigint; addr: string }> {
   const approval = await compile(`#pragma version 10
 txn OnCompletion
 int NoOp
@@ -81,13 +81,14 @@ return
 `)
   const clear = await compile('#pragma version 10\nint 1\n')
   const r = await send(
-    algosdk.makeApplicationCreateTxnFromObject({ sender: boss.addr, approvalProgram: approval, clearProgram: clear, numGlobalByteSlices: 0, numGlobalInts: 0, numLocalByteSlices: 0, numLocalInts: 0, onComplete: algosdk.OnApplicationComplete.NoOpOC, suggestedParams: await sp() }),
-    boss.sk,
+    algosdk.makeApplicationCreateTxnFromObject({ sender: (o.by ?? boss).addr, approvalProgram: approval, clearProgram: clear, numGlobalByteSlices: 0, numGlobalInts: 0, numLocalByteSlices: 0, numLocalInts: 0, onComplete: algosdk.OnApplicationComplete.NoOpOC, suggestedParams: await sp() }),
+    (o.by ?? boss).sk,
   )
   const id = r.applicationIndex!
   const addr = algosdk.getApplicationAddress(id).toString()
   await send(algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender: boss.addr, receiver: addr, amount: 1_000_000, suggestedParams: await sp() }), boss.sk)
-  await act(id, addr)
+  // silent: never signs, so nothing on chain links its address back to it but its creator
+  if (!o.silent) await act(id, addr)
   return { id, addr }
 }
 
@@ -193,6 +194,10 @@ const CASES: Case[] = [
   // the manager fact weighs what the role can reach; who holds it (an application someone can change) is roleAccounts' notice
   { name: 'manager on an updatable app, no freeze/clawback', roles: async () => ({ manager: (await app(true)).addr }), expect: { manager: 'info', roleAccounts: 'notice', clawback: 'info', freeze: 'info' } },
   { name: 'manager on an immutable app, no freeze/clawback', roles: async () => ({ manager: (await app(false)).addr }), expect: { manager: 'info', roleAccounts: 'info' } },
+  // an application that never signed: found among the applications the token's creator made
+  { name: 'clawback on a creator updatable app, never signed', roles: async () => ({ clawback: (await app(true, { by: creator, silent: true })).addr }), expect: { clawback: 'attention', roleAccounts: 'attention' } },
+  { name: 'manager on a creator updatable app, never signed', roles: async () => ({ manager: (await app(true, { by: creator, silent: true })).addr }), expect: { manager: 'info', roleAccounts: 'notice' } },
+  { name: 'clawback on a creator immutable app, never signed', roles: async () => ({ clawback: (await app(false, { by: creator, silent: true })).addr }), expect: { clawback: 'attention', roleAccounts: 'info' } },
   { name: 'destroyed by its manager, the creator holding all', roles: async () => ({ manager: me() }), destroy: true, expect: {} },
 ]
 

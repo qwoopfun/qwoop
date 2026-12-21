@@ -1,7 +1,7 @@
 import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import type { AssetParams, SignerEvidence } from '../src/chain-reader.js'
-import { normalizeName } from '../src/facts/level1.js'
+import { managerFact, normalizeName } from '../src/facts/level1.js'
 import { type LpHolder, type LpHolderKind, lpLockFact, type PoolReading, tinymanV11PoolAddress, tinymanV11PoolProgram, tinymanV2PoolAddress } from '../src/facts/liquidity.js'
 import { roleAccountsFact } from '../src/facts/roles.js'
 import { bps, reserveFact, supplyFact, type Top10Application, top10Fact, withCustody } from '../src/facts/supply.js'
@@ -73,7 +73,7 @@ describe('top10Fact', () => {
     )
   })
 
-  it('an immutable application lowers the level to notice at most; a verified one fully; anything less counts like a wallet', () => {
+  it('an unverified immutable application stays in the level, reported beside it; a verified one is left out', () => {
     // one application with 60%, then eleven wallets of 3% each: the 11th refills the top 10
     const holders = [{ address: ADDR(2), amount: 6_000n }, ...Array.from({ length: 11 }, (_, k) => ({ address: ADDR(10 + k), amount: 300n }))]
     const at = (x: Partial<Top10Application>) =>
@@ -87,12 +87,13 @@ describe('top10Fact', () => {
     expect(fixed.value!.inImmutableApplicationsBps).toBe(6_000)
     // refilled: ten wallets of 3%, not nine
     expect(fixed.value!.withoutImmutableApplicationsBps).toBe(3_000)
-    expect(fixed.level).toBe('notice')
+    // immutable code can still have an admin written into it: no lower level without a verified hash
+    expect(fixed.level).toBe('attention')
     expect(fixed.value!.holders[0]!.application).toMatchObject({ appId: '9', canRekey: false, verified: false })
     // a verified hash can take it down to what the wallets alone give
     expect(at({ verified: true }).level).toBe('notice')
     expect(at({ verified: true }).value!.withoutImmutableApplicationsBps).toBe(3_000)
-    // changeable, undecided, able to rekey, or already rekeyed: like a wallet
+    // changeable, undecided, able to rekey, or already rekeyed: not even counted as immutable
     for (const x of [{ updatable: true }, { deletable: null }, { canRekey: true }, { canRekey: null }, { authAddr: ADDR(7) }, { authAddr: undefined }] as Partial<Top10Application>[]) {
       const f = at(x)
       expect(f.value!.inImmutableApplicationsBps).toBe(0)
@@ -379,6 +380,36 @@ describe('roleAccountsFact', () => {
     expect(level(ADDR(6))).toBe('attention')
     // an emptied reserve stays empty: the manager cannot point it anywhere, so the metadata is fixed
     expect(level(null)).toBe('notice')
+  })
+
+  it('ARC-69 metadata the manager can rewrite: a changeable application as manager reaches holders', () => {
+    const app = { appId: 9n, creator: ADDR(3), approvalProgram: new Uint8Array([0x0a, 0x81, 0x01]), clearStateProgram: new Uint8Array([0x0a, 0x81, 0x01]), globalState: {}, deleted: false, round: 1n }
+    const accounts = new Map([[ADDR(1), acct(ADDR(1), null)]])
+    const signers = new Map([[ADDR(1), { signer: 'app' as const, appId: 9n, round: 1n }]])
+    const level = (arc69Manager: boolean) => roleAccountsFact({ params: params({ manager: ADDR(1) }), accounts, signers, apps: new Map([['9', app]]), round: 1n, arc69Manager }).fact.level
+    expect(level(true)).toBe('attention')
+    expect(level(false)).toBe('notice')
+  })
+
+  it('the manager fact and roleAccounts never disagree: an attention manager held by a changeable application is attention here too', () => {
+    const app = { appId: 9n, creator: ADDR(3), approvalProgram: new Uint8Array([0x0a, 0x81, 0x01]), clearStateProgram: new Uint8Array([0x0a, 0x81, 0x01]), globalState: {}, deleted: false, round: 1n }
+    const accounts = new Map([[ADDR(1), acct(ADDR(1), null)]])
+    const signers = new Map([[ADDR(1), { signer: 'app' as const, appId: 9n, round: 1n }]])
+    for (const freeze of [null, ADDR(5)]) for (const clawback of [null, ADDR(6)]) for (const reserve of [null, ADDR(7)]) {
+      const p = params({ manager: ADDR(1), freeze, clawback, reserve })
+      const m = managerFact('1', { params: p, round: 1n } as never).level
+      const r = roleAccountsFact({ params: p, accounts, signers, apps: new Map([['9', app]]), round: 1n }).fact.level
+      if (m === 'attention') expect(r).toBe('attention')
+      else expect(r).toBe('notice')
+    }
+  })
+
+  it('a power role still unknown after an incomplete look at the creator\'s applications is unsure', () => {
+    const accounts = new Map([[ADDR(1), acct(ADDR(1), null)]])
+    const signers = new Map([[ADDR(1), { signer: 'unknown' as const, round: 1n }]])
+    const f = (unresolved: boolean) => roleAccountsFact({ params: params({ clawback: ADDR(1) }), accounts, signers, apps: new Map(), round: 1n, unresolved }).fact.degraded
+    // (the replayed USDC scan shows the other side: the same scan with every read answered is sure)
+    expect(f(true)).toBe(true)
   })
 
   it('an application that cannot be updated or deleted but can rekey its account weighs like a changeable one', () => {

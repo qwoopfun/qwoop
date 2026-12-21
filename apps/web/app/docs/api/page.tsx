@@ -142,6 +142,7 @@ const TOC: [string, string][] = [
   ['basics', 'Basics'],
   ['numbers', 'Numbers'],
   ...GROUPS.map((g): [string, string] => [g.id, g.title]),
+  ['agents', 'AI agents'],
   ['limits', 'Limits'],
   ['trading', 'Trading'],
 ]
@@ -150,6 +151,12 @@ const CURL = `curl "${BASE}/market/tokens?sort=volume&limit=5"`
 const FETCH = `const r = await fetch("${BASE}/launches?sort=trending&limit=10")
 const { launches } = await r.json()
 for (const l of launches) console.log(l.ticker, l.price, "ALGO")`
+
+const MCP_CONFIG = `{
+  "mcpServers": {
+    "qwoop": { "type": "http", "url": "https://api.qwoop.fun/mcp" }
+  }
+}`
 
 /** /docs/api: the public API, read only, no key. */
 export default function ApiDocsPage() {
@@ -235,6 +242,18 @@ export default function ApiDocsPage() {
               </div>
             </section>
           ))}
+
+          <section id="agents" className="dc-sec">
+            <h2>AI agents</h2>
+            <p>
+              An MCP server at <code className="api-inline">https://api.qwoop.fun/mcp</code> (Streamable HTTP, no key, read only) gives an agent the same data as tools: search tokens, one token, prices, top holders, supply, Qwoop launches
+              and Qwoop&apos;s totals. Every amount comes in whole units as a plain decimal string, and nothing it offers can sign or send a transaction: to trade, the agent gives the person the token&apos;s page. 60 requests a minute.
+            </p>
+            <pre className="api-code">{MCP_CONFIG}</pre>
+            <p>
+              For agents that read the web: <a href="/llms.txt">llms.txt</a>. Moving a codebase off Vestige: <a href="/skills/vestige-migration/SKILL.md">a skill</a> that finds the base URL, swaps it and checks what differs.
+            </p>
+          </section>
 
           <section id="limits" className="dc-sec">
             <h2>Limits</h2>

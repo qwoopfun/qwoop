@@ -38,6 +38,8 @@ const ROUNDS_30D = 925_714n
 const FACT_ORDER: FactCode[] = ['clawback', 'freeze', 'defaultFrozen', 'manager', 'metadata', 'nameCollision', 'supply', 'reserve', 'liquidity', 'lpLock', 'top10', 'creatorShare', 'roleAccounts', 'age']
 /** The biggest holders checked for being applications, at most. */
 const MAX_APPLICATION_CHECKS = 5
+/** Applications of the creator read to recognise a role on one that never signed (one page). */
+const CREATED_APPS_PAGE = 100
 /** Lockers read live per LP, biggest first: Vestige vaults (the rest from the archive), TinyLock escrows. */
 const MAX_VAULT_READS = 4
 const MAX_ESCROW_READS = 6
@@ -554,6 +556,9 @@ export async function scan(reader: ChainReader, rawAssetId: string, opts: ScanOp
     const factoryApp = reg.tokenFactories.find((f) => applicationAddress(BigInt(f.appId)) === a)
     if (factoryApp) return { signer: 'app', appId: BigInt(factoryApp.appId), round }
     if (applicationAddress(reg.tinymanValidator) === a) return { signer: 'app', appId: reg.tinymanValidator, round }
+    // an immutable application account in the registry: its id is known without a read
+    const entry = reg.applicationAccounts.get(a)
+    if (entry) return { signer: 'app', appId: BigInt(entry.appId), round }
     return undefined
   }
   // a rekeyed account signs with its auth account: that one's evidence is the one that matters
@@ -577,8 +582,39 @@ export async function scan(reader: ChainReader, rawAssetId: string, opts: ScanOp
       if (ev) signers.set(a, ev)
     }),
   )
+  // a role no transaction explains may be an application that has never signed: its address is a
+  // hash of its id, so look among the applications the creator made (one call each, programs included).
+  // Only for a role with power (manager, freeze, clawback, or the account signing for one): the
+  // reserve, an ARC-19 pointer and the creator are not judged, so a read for them is wasted
+  const powerTargets = new Set(
+    [p.manager, p.freeze, p.clawback]
+      .filter((x): x is string => x !== null)
+      .map((a) => anyAccount(a)?.authAddr ?? a),
+  )
+  const unsigned = [...signers].filter(([a, ev]) => ev.signer === 'unknown' && powerTargets.has(a)).map(([a]) => a)
+  // a page that failed or was full may hide the application: an unknown power role is then unsure
+  let createdIncomplete = false
+  if (unsigned.length && reader.getCreatedApplications) {
+    for (const c of [...new Set([p.creator, realCreator].filter((x): x is string => typeof x === 'string'))]) {
+      const left = unsigned.filter((a) => signers.get(a)?.signer === 'unknown')
+      if (!left.length) break
+      const made = await tryRead(() => reader.getCreatedApplications!(c, CREATED_APPS_PAGE))
+      if (!made) {
+        createdIncomplete = true
+        continue
+      }
+      if (made.more) createdIncomplete = true
+      for (const app of made.apps) {
+        const addr = applicationAddress(app.appId)
+        if (!left.includes(addr)) continue
+        signers.set(addr, { signer: 'app', appId: app.appId, round })
+        apps.set(app.appId.toString(), app)
+      }
+    }
+  }
   await Promise.all([...signers.values()].filter((ev) => ev.signer === 'app' && ev.appId !== undefined).map((ev) => application(ev.appId!)))
-  const ra = roleAccountsFact({ params: p, accounts: new Map([...lightAccounts, ...accounts]), signers, apps, round, arc19OnReserve: md.arc19Field === 'reserve' })
+  const stillUnknown = unsigned.some((a) => signers.get(a)?.signer === 'unknown')
+  const ra = roleAccountsFact({ params: p, accounts: new Map([...lightAccounts, ...accounts]), signers, apps, round, arc19OnReserve: md.arc19Field === 'reserve', arc69Manager: md.reason === 'arc69_manager', unresolved: stillUnknown && createdIncomplete })
   roleAccountsOut = ra.accounts
   put(ra.fact)
 
@@ -636,17 +672,27 @@ export async function scan(reader: ChainReader, rawAssetId: string, opts: ScanOp
       if (lower && !lower.truncated) base = { ...base, holders: lower.holders, minRead: minRead / 10n, round: lower.round }
     }
     const plain = top10Fact(base)
-    // the biggest holders are checked for being applications only when that could lower the level:
-    // an unverified application takes attention down to notice at most
-    const levelOf = (x: number) => (x >= THRESHOLDS.top10AttentionBps ? 2 : x >= THRESHOLDS.top10NoticeBps ? 1 : 0)
+    // at attention, the biggest holders are checked for being applications, as context beside the
+    // level: the registry's verified applications, the only ones that could lower it, are already left
+    // out of the list, so what is found here never changes the level, and what the budget leaves
+    // unchecked does not make the fact degraded (its application fields are then null)
     const big = plain.value!.holders.filter((h) => h.bps >= THRESHOLDS.top10ApplicationCheckBps)
-    const rest = bps(BigInt(plain.value!.holders.filter((h) => h.bps < THRESHOLDS.top10ApplicationCheckBps).reduce((s, h) => s + BigInt(h.amount), 0n)), circulating)
-    // (the registry's own applications, the only ones that could go lower, are already left out of the list)
-    const candidates = plain.level === 'attention' && levelOf(rest) < 2 ? big : []
+    const candidates = plain.level === 'attention' ? big : []
     const applications = new Map<string, Top10Application>()
     const left = () => (reader.callsLeft ? reader.callsLeft() : Infinity)
-    let unchecked = candidates.length > MAX_APPLICATION_CHECKS
-    const checking = candidates.slice(0, MAX_APPLICATION_CHECKS)
+    // immutable application accounts in the registry need no read: their programs cannot change
+    // and only they could rekey their account (scripts/build-application-accounts.ts checks both)
+    const known = registry().applicationAccounts
+    const fromRegistry: string[] = []
+    for (const h of candidates) {
+      const e = known.get(h.address)
+      if (!e) continue
+      applications.set(h.address, { appId: BigInt(e.appId), updatable: false, deletable: false, canRekey: false, authAddr: null, verified: false })
+      fromRegistry.push(e.appId)
+    }
+    const unknown = candidates.filter((h) => !known.has(h.address))
+    let unchecked = unknown.length > MAX_APPLICATION_CHECKS
+    const checking = unknown.slice(0, MAX_APPLICATION_CHECKS)
     // step 1: who signs for each (one call, none when already known)
     const evs = new Map<string, SignerEvidence>()
     const toAsk = checking.filter((h) => !signers.has(h.address))
@@ -685,8 +731,8 @@ export async function scan(reader: ChainReader, rawAssetId: string, opts: ScanOp
     )
     if (checking.some((h) => !evs.has(h.address))) unchecked = true
     const f = candidates.length ? top10Fact({ ...base, applications, applicationsChecked: !unchecked }) : plain
+    f.evidence.push(...fromRegistry.map((id) => ({ kind: 'registry' as const, ref: `application-accounts.json#${id}`, note: 'immutable application account, not read again' })))
     f.evidence.push(...custodyEvidence(custody ?? [], base.round))
-    if (unchecked) f.degraded = true
     put(f)
   }
   return report()

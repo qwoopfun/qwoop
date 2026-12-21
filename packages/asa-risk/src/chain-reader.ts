@@ -185,6 +185,12 @@ export interface ChainReader {
   getCustody?(assetId: bigint, round: bigint): Promise<Custodian[]>
   /** Optional: how many node calls the budget still allows, so optional checks can be skipped rather than refused. */
   callsLeft?(): number
+  /**
+   * Optional: applications `address` created that still exist, with their programs (one page of
+   * `limit`; `more` when there may be others). Used to recognise a role held by an application that
+   * has never signed: its address is a hash of its id, so only its creator links it back.
+   */
+  getCreatedApplications?(address: string, limit: number): Promise<{ apps: ApplicationRead[]; more: boolean }>
   /** Optional: the round an account was first funded (the indexer's created-at-round). */
   getAccountCreatedAtRound?(address: string): Promise<bigint | null>
   /** Optional: every open lock of an asset in lockers the caller indexes (at Qwoop, the Qwoop Locker), with its end. */

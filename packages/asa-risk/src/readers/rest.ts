@@ -24,7 +24,7 @@ export interface RestReaderOptions {
   indexer: string
   /** Sent as X-Algo-API-Token when set. */
   token?: string
-  /** At most this many requests (default 20). */
+  /** At most this many requests (default 25). */
   maxCalls?: number
   /** And this many milliseconds from the first request (default 3000). */
   maxMs?: number
@@ -208,6 +208,25 @@ export function createRestReader(o: RestReaderOptions): ChainReader & { calls():
         deleted: false,
         round: 0n,
       } satisfies ApplicationRead
+    },
+
+    async getCreatedApplications(address, limit) {
+      const r = await idx(`/v2/accounts/${address}/created-applications?limit=${limit}`)
+      const list = (r?.applications ?? []) as J[]
+      return {
+        apps: list
+          .filter((a) => a.deleted !== true && a.params?.['approval-program'])
+          .map((a) => ({
+            appId: big(a.id),
+            creator: a.params.creator,
+            approvalProgram: new Uint8Array(Buffer.from(a.params['approval-program'], 'base64')),
+            clearStateProgram: new Uint8Array(Buffer.from(a.params['clear-state-program'], 'base64')),
+            globalState: tealKv(a.params['global-state']),
+            deleted: false,
+            round: big(r['current-round']),
+          })) satisfies ApplicationRead[],
+        more: list.length >= limit && r?.['next-token'] !== undefined,
+      }
     },
 
     async getAccountCreatedAtRound(address) {

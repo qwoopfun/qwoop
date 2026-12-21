@@ -168,12 +168,13 @@ export function top10Fact(t: Top10Input): Fact<'top10', Top10Value> {
     return { r, share: bps(sum, t.circulating), err }
   }
   const all = top(() => false)
-  // a verified immutable application (registry hash) is left out of the level; any other immutable
-  // one can lower it to notice at most: an application nobody can change can still pay someone out
+  // only a verified immutable application (both registry hashes) is left out of the level. Any other
+  // immutable one stays in it: immutable code can still have an admin written into it that pays
+  // everything out (Neon, 21 Dec). Its share is reported beside the level, as context.
   const full = top((a) => immutable(a) && app(a)!.verified)
   const relaxed = top(immutable)
   const levelOf = (x: number) => (x >= THRESHOLDS.top10AttentionBps ? 2 : x >= THRESHOLDS.top10NoticeBps ? 1 : 0)
-  const judge = (e: number) => Math.max(levelOf(Math.min(10_000, relaxed.share + (e && relaxed.err))), Math.min(levelOf(Math.min(10_000, full.share + (e && full.err))), 1))
+  const judge = (e: number) => levelOf(Math.min(10_000, full.share + (e && full.err)))
   const level = judge(0)
   let attributed = 0n
   for (const c of t.custody) for (const a of c.owners.values()) attributed += a
