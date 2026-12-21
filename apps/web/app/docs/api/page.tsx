@@ -16,7 +16,7 @@ type Endpoint = { path: string; what: string; params?: string; returns: string }
 /** The Vestige-compatible routes live under their own base, not /v1. */
 const VESTIGE_BASE = 'https://api.qwoop.fun/vestige/v4'
 
-// every route and parameter below is read from apps/api/src/routes (public.ts, market.ts, stats.ts)
+// every route and parameter below is read from apps/api/src/routes (public.ts, market.ts, stats.ts, tx.ts)
 const GROUPS: { id: string; title: string; intro: string; base?: string; routes: Endpoint[] }[] = [
   {
     id: 'launches',
@@ -84,6 +84,12 @@ const GROUPS: { id: string; title: string; intro: string; base?: string; routes:
         what: 'Total, burned, locked, reserve and circulating supply of a token on the Terminal or launched on Qwoop, with how each number is counted (60 requests a minute).',
         params: 'q = circulating | total | burned | locked: the one number in whole tokens, as plain text',
         returns: '{ assetId, decimals, total, burned, locked, reserve, unsold, circulating, whole: { … }, method: { … } } (base units as strings; null when not tracked)',
+      },
+      {
+        path: '/tx/quote',
+        what: 'What a buy or a sell on the Terminal would give now, through the same pools and the same split as a real trade, after the Terminal\'s base 1% fee (20 requests a minute). An estimate, not an order: nothing is reserved, and the wallet shows the exact amount. 422 when the Terminal would refuse the trade (no pool, too thin, or a price move past 50%).',
+        params: 'assetId; side = buy | sell; amount in base units (microALGO for a buy, the token\'s base units for a sell)',
+        returns: '{ assetId, side, amountIn, out, terminalFee, terminalFeeBps, venue (tinyman | pact | split), split, priceImpactBps, tinymanBuysPaused, exact: false, note }',
       },
       { path: '/market/algo-usd', what: 'USD per ALGO, from the deepest USDC/ALGO pool.', returns: '{ algoUsd }' },
       {
@@ -246,8 +252,8 @@ export default function ApiDocsPage() {
           <section id="agents" className="dc-sec">
             <h2>AI agents</h2>
             <p>
-              An MCP server at <code className="api-inline">https://api.qwoop.fun/mcp</code> (Streamable HTTP, no key, read only) gives an agent the same data as tools: search tokens, one token, prices, top holders, supply, Qwoop launches
-              and Qwoop&apos;s totals. Every amount comes in whole units as a plain decimal string, and nothing it offers can sign or send a transaction: to trade, the agent gives the person the token&apos;s page. 60 requests a minute.
+              An MCP server at <code className="api-inline">https://api.qwoop.fun/mcp</code> (Streamable HTTP, no key, read only) gives an agent the same data as tools: search tokens, one token, prices, top holders, supply, a swap estimate, Qwoop launches
+              and Qwoop&apos;s totals. Every amount comes in whole units as a plain decimal string, and nothing it offers can sign or send a transaction: the swap estimate comes with a link to the token&apos;s page with the trade filled in (for example <code className="api-inline">?side=buy&amp;amount=25</code>), where the person checks it and signs in their own wallet. 60 requests a minute.
             </p>
             <pre className="api-code">{MCP_CONFIG}</pre>
             <p>

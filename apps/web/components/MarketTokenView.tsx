@@ -3,6 +3,7 @@
 import { flushSync } from 'react-dom'
 import { type Candle, type IntervalName } from '@qwoop/market'
 import { useWallet, useWalletPreload } from '@/lib/wallet'
+import { useTradePrefill } from '@/lib/tradePrefill'
 import { useLiveTitle } from '@/lib/useLiveTitle'
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -552,6 +553,11 @@ function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: str
   const { settings, save, slippageBps } = useSwapSettings()
   const [side, setSide] = useState<'buy' | 'sell'>('buy')
   const [amount, setAmount] = useState('10')
+  // a link with the trade filled in (?side=buy&amount=25): the box shows it, nothing is sent
+  useTradePrefill((p) => {
+    setSide(p.side)
+    setAmount(p.amount)
+  })
   const [held, setHeld] = useState<bigint | null>(null)
   // the wallet's spendable ALGO, shown on the buy side
   const { spendable, reload: reloadAlgo } = useAlgoBalance()

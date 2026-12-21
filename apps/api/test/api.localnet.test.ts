@@ -533,6 +533,11 @@ describe('the API on LocalNet', () => {
     const buybackAddr = algosdk.getApplicationAddress(d.buyback.appId)
     const feeBefore = (await algod.accountInformation(buybackAddr).do()).amount
     const trader = await wallet(algo(30).microAlgo)
+    // the read-only estimate (no sender), asked first: the same pools, fee and venue as the trade
+    const est = await get(`/v1/tx/quote?assetId=${outside}&side=buy&amount=${algo(10).microAlgo}`)
+    expect(est.status).toBe(200)
+    expect(est.body).toMatchObject({ side: 'buy', venue: 'tinyman', terminalFee: '100000', split: null, exact: false })
+    expect((await get(`/v1/tx/quote?assetId=${outside}&side=buy&amount=${algo(1_000).microAlgo}`)).body.error).toBe('refused')
     const b = await run('marketBuy', { assetId: outside.toString(), algoIn: algo(10).microAlgo.toString() }, trader)
     expect(b.state).toBe('confirmed')
     const q = b.quote as Json
@@ -542,6 +547,8 @@ describe('the API on LocalNet', () => {
     expect(q.sponsored).toBe(true)
     const got = (await algod.accountAssetInformation(trader.addr, outside).do()).assetHolding?.amount ?? 0n
     expect(got).toBe(BigInt(q.expectedOut as string))
+    // the estimate was exact: nothing traded in between
+    expect(BigInt(est.body.out as string)).toBe(got)
     expect(BigInt(b.result as string)).toBe(got)
     // the swap carries the Terminal's note, so the market indexer counts it as a Qwoop trade
     const swap = algosdk.decodeUnsignedTransaction(Buffer.from((q.txns as string[])[2]!, 'base64'))

@@ -1136,6 +1136,48 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
 
   // ------------------------------------------------------------ routes
 
+  /**
+   * GET /v1/tx/quote?assetId=&side=buy|sell&amount=  What a Terminal trade of any token with an ALGO
+   * pool would give now (amount: microAlgo for a buy, base units for a sell), read only, no sender:
+   * the pools read on chain now, the base Terminal fee, the venue or split the trade would take
+   * (terminalQuote). An estimate: the wallet shows the exact amount when the trade is built. Each one
+   * reads the node (the Tinyman pool and the token's Pact pools), so 20 a minute per client and
+   * the same question answered from memory for 3 seconds.
+   */
+  const estimates = new Map<string, { at: number; body: Record<string, unknown> }>()
+  app.get('/quote', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const q = z.object({ assetId: assetIdField, side: z.enum(['buy', 'sell']), amount: u64.refine((v) => v > 0n, 'amount must be positive') }).parse(req.query)
+    const key = `${q.assetId}:${q.side}:${q.amount}`
+    const hit = estimates.get(key)
+    reply.header('cache-control', 'no-store')
+    if (hit !== undefined && Date.now() - hit.at < 3_000) return hit.body
+    try {
+      const [tm, pactPools] = await Promise.all([tinymanNow(q.assetId), pactPoolsFor(q.assetId)])
+      const held = q.side === 'buy' && tm !== null ? (await buyHeld(tm.pool)) !== null : false
+      const r = terminalQuote(tm, pactPools, pact?.vaultAddress ?? null, q.side === 'buy', q.amount, baseFeeBps, held)
+      const body = {
+        assetId: q.assetId,
+        side: r.side,
+        amountIn: r.amountIn,
+        out: r.out,
+        terminalFee: r.terminalFee,
+        terminalFeeBps: baseFeeBps,
+        venue: r.venue,
+        split: r.split,
+        priceImpactBps: r.priceImpactBps,
+        tinymanBuysPaused: held,
+        exact: false,
+        note: 'Estimate from the pools as read now, at the base Terminal fee; the wallet shows the exact amount when the trade is built.',
+      }
+      if (estimates.size > 2_000) estimates.clear()
+      estimates.set(key, { at: Date.now(), body })
+      return body
+    } catch (e) {
+      if (e instanceof Refused) return fail(reply, 422, 'refused', e.message)
+      throw e
+    }
+  })
+
   app.post('/submit', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
     const body = z.object({ quoteId: z.string().uuid(), signed: z.array(z.string().min(10).max(20_000)).min(1).max(16) }).parse(req.body)
     const q = quotes.get(body.quoteId)
@@ -1546,6 +1588,60 @@ export function splitVenue(tinyman: TinymanNow | null, pactPools: readonly PactP
   if (priceImpactBps({ algo: tinyman.algo, token: tinyman.token, out: r.aOut }, buy, r.aIn) > MAX_PRICE_IMPACT_BPS) return null
   if (priceImpactBps({ algo: pact.reserveAlgo, token: pact.reserveAsset, out: r.bOut }, buy, r.bIn) > MAX_PRICE_IMPACT_BPS) return null
   return { tinyman, pact, tinymanIn: r.aIn, pactIn: r.bIn, tinymanOut: r.aOut, pactOut: r.bOut, out: r.out }
+}
+
+/** What a Terminal trade would give now, as the trade it builds would route it (terminalQuote). */
+export interface TerminalQuote {
+  side: 'buy' | 'sell'
+  amountIn: bigint
+  /** The Terminal fee, microAlgo: off the ALGO given on a buy, off the ALGO paid out on a sell. */
+  terminalFee: bigint
+  /** A buy: tokens out, base units. A sell: ALGO out after the fee, microAlgo. */
+  out: bigint
+  venue: 'tinyman' | 'pact' | 'split'
+  /** On a split, what goes into each pool (ALGO after the fee on a buy, tokens on a sell). */
+  split: { tinymanIn: bigint; pactIn: bigint } | null
+  /** How far below the pool's price before the trade it fills (the larger leg's, on a split), bps. */
+  priceImpactBps: bigint
+}
+
+/**
+ * A Terminal trade's estimate, from pools read now, by the same rules as the trade itself: the venue
+ * of bestVenue (the deepest-paying pool, floors and price-impact cap included), the Terminal fee of
+ * poolSwap (`feeBps`: the base fee, a wallet with a discount pays less), and the split of splitVenue
+ * when it pays more. `tinymanHeld`: buys into the Tinyman pool are paused, so a buy neither goes
+ * there nor splits. Throws Refused as the trade would.
+ */
+export function terminalQuote(tinyman: TinymanNow | null, pactPools: readonly PactPool[], pactVault: string | null, buy: boolean, amountIn: bigint, feeBps: bigint, tinymanHeld = false): TerminalQuote {
+  const tm = buy && tinymanHeld ? null : tinyman
+  if (buy && tinymanHeld && (pactVault === null || pactPools.length === 0)) throw new Refused('Buys into this token\'s Tinyman pool are paused by the reserve watch. Selling still works.')
+  const best = bestVenue(tm, pactPools, pactVault, buy, amountIn)
+  const buyFee = buy ? (amountIn * feeBps) / 10_000n : 0n
+  const toPool = amountIn - buyFee
+  if (toPool <= 0n) throw new Refused('This amount buys nothing after fees.')
+  const deepPact = pactVault !== null ? pactPools.filter((p) => p.reserveAlgo >= MIN_POOL_ALGO_MICRO) : []
+  const two = tm !== null && deepPact.length > 0 ? splitVenue(tm, deepPact, buy, toPool, SPLIT_EXTRA_FEE_MICRO) : null
+  let gross: bigint
+  let impact: bigint
+  if (two !== null) {
+    gross = two.out
+    const a = priceImpactBps({ algo: two.tinyman.algo, token: two.tinyman.token, out: two.tinymanOut }, buy, two.tinymanIn)
+    const b = priceImpactBps({ algo: two.pact.reserveAlgo, token: two.pact.reserveAsset, out: two.pactOut }, buy, two.pactIn)
+    impact = a > b ? a : b
+  } else {
+    gross = best.pact ? pactSwapOut(best.pact, buy, toPool) : tinymanOut(tm!, buy, toPool)
+    impact = priceImpactBps({ algo: best.algo, token: best.token, out: gross }, buy, toPool)
+  }
+  const sellFee = buy ? 0n : (gross * feeBps) / 10_000n
+  return {
+    side: buy ? 'buy' : 'sell',
+    amountIn,
+    terminalFee: buy ? buyFee : sellFee,
+    out: buy ? gross : gross - sellFee,
+    venue: two !== null ? 'split' : best.pact ? 'pact' : 'tinyman',
+    split: two !== null ? { tinymanIn: two.tinymanIn, pactIn: two.pactIn } : null,
+    priceImpactBps: impact,
+  }
 }
 
 /** A sell's ALGO out on the constant product, fee left out: only to decide which referral levels to pay. */

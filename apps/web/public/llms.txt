@@ -11,7 +11,7 @@ Rules for an agent using Qwoop:
 
 ## For agents
 
-- [MCP server](https://api.qwoop.fun/mcp): Streamable HTTP at `POST https://api.qwoop.fun/mcp`, no key, read only. Tools: search_tokens, get_token, get_prices, get_top_holders, get_supply, list_qwoop_launches, get_platform_stats. Every amount comes in whole units as a plain decimal string. 60 requests a minute.
+- [MCP server](https://api.qwoop.fun/mcp): Streamable HTTP at `POST https://api.qwoop.fun/mcp`, no key, read only. Tools: search_tokens, get_token, get_prices, get_top_holders, get_supply, get_swap_quote, list_qwoop_launches, get_platform_stats. Every amount comes in whole units as a plain decimal string. get_swap_quote returns an estimate and a qwoop.fun link with the trade filled in (?side=buy&amount=25): the person checks it and signs in their own wallet; nothing here signs or sends. 60 requests a minute.
 - [Skill: move a codebase from Vestige's API to Qwoop's](https://qwoop.fun/skills/vestige-migration/SKILL.md): finds the Vestige base URL in a repository, swaps it, and runs the checks that tell whether the code depends on something this API does not serve.
 
 ## API

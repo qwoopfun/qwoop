@@ -5,6 +5,7 @@ import { Icon } from './Icon'
 import * as C from '@qwoop/curve'
 import { cleanLabel, windowClaimHold } from '@qwoop/market'
 import { useWallet, useWalletPreload } from '@/lib/wallet'
+import { useTradePrefill } from '@/lib/tradePrefill'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { NETWORK, type Positions, api, micro, quoteErrorText } from '@/lib/api'
@@ -88,6 +89,11 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
   const { settings, save, slippageBps } = useSwapSettings()
   const [side, setSide] = useState<'buy' | 'sell'>('buy')
   const [amount, setAmount] = useState('50')
+  // a link with the trade filled in (?side=buy&amount=25): the box shows it, nothing is sent
+  useTradePrefill((p) => {
+    setSide(p.side)
+    setAmount(p.amount)
+  })
   const [thesis, setThesis] = useState('')
   // the last confirmed buy, for its share card; the next trade replaces it
   const [shareTx, setShareTx] = useState<string | null>(null)

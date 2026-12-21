@@ -2,7 +2,7 @@ import { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import { createDb, createPool } from '@qwoop/db'
 import { afterAll, describe, expect, it } from 'vitest'
 import { buildApp } from '../src/app.js'
-import { describeMcp, handleMcp, MCP_PROTOCOL_VERSIONS, plain, type ReadRoute, TOOLS, whole } from '../src/mcp.js'
+import { describeMcp, handleMcp, MCP_PROTOCOL_VERSIONS, plain, type ReadRoute, TOOLS, toBase, whole } from '../src/mcp.js'
 
 type Res = { jsonrpc: string; id: unknown; result?: Record<string, unknown>; error?: { code: number; message: string } }
 const asked: string[] = []
@@ -104,6 +104,69 @@ describe('MCP tools', () => {
     const r = await call('scan_token_risk', { assetId: '3802719869' }, stub({ '/v1/risk/': { body: { facts: [] } } }))
     expect(String(structured(r).note)).toContain('not make a token safe')
     expect((await call('scan_token_risk', { assetId: '5' }, stub({ '/v1/risk/': { status: 503, body: {} } }))).result!.isError).toBe(true)
+  })
+
+  it('get_swap_quote on a pool: the Terminal estimate in whole units, the route, and a link with the trade filled in', async () => {
+    asked.length = 0
+    const r = await call('get_swap_quote', { assetId: 3802719869, side: 'buy', amount: '25' }, stub({
+      '/v1/market/tokens/3802719869': { body: { token: MARKET_TOKEN } },
+      '/v1/tx/quote': { body: { out: '1234567890', terminalFee: '250000', terminalFeeBps: '100', venue: 'split', split: { tinymanIn: '19800000', pactIn: '4950000' }, priceImpactBps: '41', tinymanBuysPaused: false } },
+    }))
+    expect(asked).toEqual(['/v1/market/tokens/3802719869', '/v1/tx/quote?assetId=3802719869&side=buy&amount=25000000'])
+    expect(structured(r)).toMatchObject({
+      pay: { amount: '25', unit: 'ALGO' },
+      receiveEstimate: { amount: '1234.56789', unit: 'QWOOP' },
+      terminalFeeAlgo: '0.25',
+      terminalFeePercent: 1,
+      route: { venue: 'Tinyman v2 and Pact', tinymanPercent: 80 },
+      priceImpactPercent: 0.41,
+      tradeUrl: 'https://qwoop.fun/t/3802719869?side=buy&amount=25',
+    })
+    // a sell: the token's decimals, ALGO out
+    asked.length = 0
+    const s = await call('get_swap_quote', { assetId: '31566704', side: 'sell', amount: 1.5 }, stub({
+      '/v1/market/tokens/31566704': { body: { token: { ...MARKET_TOKEN, assetId: '31566704', unitName: 'USDC', qwoop: null } } },
+      '/v1/tx/quote': { body: { out: '7425000', terminalFee: '75000', terminalFeeBps: '100', venue: 'tinyman', split: null, priceImpactBps: '36' } },
+    }))
+    expect(asked[1]).toBe('/v1/tx/quote?assetId=31566704&side=sell&amount=1500000')
+    expect(structured(s)).toMatchObject({ pay: { amount: '1.5', unit: 'USDC' }, receiveEstimate: { amount: '7.425', unit: 'ALGO' }, route: { venue: 'Tinyman v2' }, tradeUrl: 'https://qwoop.fun/m/31566704?side=sell&amount=1.5' })
+  })
+
+  it('get_swap_quote: what the Terminal would refuse is said as such; an amount it cannot read is refused before any read', async () => {
+    const r = await call('get_swap_quote', { assetId: '9', side: 'buy', amount: '100000' }, stub({
+      '/v1/market/tokens/9': { body: { token: { ...MARKET_TOKEN, assetId: '9' } } },
+      '/v1/tx/quote': { status: 422, body: { error: 'refused', message: 'This trade alone would move the price more than 50%: try a smaller amount.' } },
+    }))
+    expect(r.result!.isError).toBe(true)
+    expect(JSON.stringify(r.result!.content)).toContain('would refuse this trade: This trade alone')
+    asked.length = 0
+    const bad = await call('get_swap_quote', { assetId: '9', side: 'buy', amount: '1.1234567' }, stub({ '/v1/market/tokens/9': { body: { token: { ...MARKET_TOKEN, assetId: '9' } } } }))
+    expect(JSON.stringify(bad.result!.content)).toContain('at most 6 decimals')
+    expect(asked).toEqual(['/v1/market/tokens/9'])
+  })
+
+  it('get_swap_quote on the bonding curve: the curve quote, its fees and the launch page', async () => {
+    asked.length = 0
+    const r = await call('get_swap_quote', { assetId: '3810642789', side: 'buy', amount: '10' }, stub({
+      '/v1/market/tokens/3810642789': { status: 404, body: {} },
+      '/v1/assets/3810642789': { body: { launchId: '12', factoryAppId: '3802288143' } },
+      '/v1/quote': { body: { phase: 'curve', side: 'buy', tokensOut: '5000000000000', fee: '150000', refund: '0', completesCurve: false, exact: true } },
+    }))
+    expect(asked[2]).toBe('/v1/quote?launchId=12&factory=3802288143&side=buy&amount=10000000')
+    expect(structured(r)).toMatchObject({ stage: 'bonding curve', receiveEstimate: { amount: '5000000', unit: 'token' }, curveFeesAlgo: '0.15', tradeUrl: 'https://qwoop.fun/t/3810642789?side=buy&amount=10' })
+    expect(structured(r).refundAlgo).toBeUndefined()
+    // in the Window there is no price yet: the API's reason reaches the agent
+    const w = await call('get_swap_quote', { assetId: '5', side: 'buy', amount: '1' }, stub({ '/v1/market/tokens/5': { status: 404, body: {} }, '/v1/assets/5': { body: { launchId: '1', factoryAppId: '2' } }, '/v1/quote': { status: 409, body: { message: 'In the Window every depositor pays the same price: deposit instead of buying.' } } }))
+    expect(JSON.stringify(w.result!.content)).toContain('In the Window')
+  })
+
+  it('toBase: whole amounts to base units, refusing what it cannot represent', () => {
+    expect(toBase('25', 6)).toBe(25_000_000n)
+    expect(toBase('0.000001', 6)).toBe(1n)
+    expect(toBase('1.5', 0)).toBeNull()
+    expect(toBase('0', 6)).toBeNull()
+    expect(toBase('-1', 6)).toBeNull()
+    expect(toBase('1e3', 6)).toBeNull()
   })
 
   it('holders, supply and platform totals come in whole tokens and whole ALGO', async () => {
