@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useId, useRef, useState } from 'react'
 import { API, ApiError, type MarketToken, NETWORK, api } from '@/lib/api'
 import { parseAlgo } from '@/lib/coins'
-import { fmtAge, fmtCompact, fmtPct, fmtPrice, fmtUsd, fmtUsdCompact } from '@/lib/format'
+import { fmtAge, fmtCompact, fmtPct, fmtPrice, fmtUsd, fmtUsdCompact, signClass } from '@/lib/format'
 import { DEFAULT_MARKET_QUERY, MAINNET_USDC, MARKET_SORTS, MIN_LIQUIDITY_CHOICES, type MarketQuery, SORT_HINT, SORT_LABEL, estimateBuy, marketApiQuery, marketHref, parseMarketQuery, tokenLabel, tokenWarnings, usdChangeBps, watchlistApiQuery } from '@/lib/market'
 import { sized } from '@/lib/image'
 import { marketNotOfficial } from '@/lib/reserved'
@@ -306,7 +306,8 @@ export function MarketView() {
               </button>
             ))}
           </div>
-          {algoUsd !== null && (
+          {/* there from the first paint: arriving with the prices, it pushed the list down */}
+          {(algoUsd !== null || list === null) && (
             <div className="seg2" role="group" aria-label="Currency">
               {(['usd', 'algo'] as const).map((c) => (
                 <button key={c} type="button" aria-pressed={c === query.cur} className={c === query.cur ? 'on' : ''} onClick={() => go({ cur: c })}>
@@ -441,7 +442,7 @@ export function MarketView() {
                         if (t.change24hBps === null) return <Missing label="No trades" why="No trade in the last 24 hours to compare with" />
                         const bps = inUsd ? usdChangeBps(t.change24hBps, usdcBps?.bps ?? null) : t.change24hBps
                         if (bps === null) return <Missing label="n/a" why="The dollar change needs the USDC pool's change too" />
-                        return <span className={bps >= 0 ? 'up' : 'dn'}>{fmtPct(bps / 100)}</span>
+                        return <span className={signClass(bps / 100)}>{fmtPct(bps / 100)}</span>
                       })()}
                     </td>
                     <td className="r num c-cap">{t.marketCapAlgo != null ? big(Number(t.marketCapAlgo)) : <Missing label="n/a" why={t.price === null ? 'No price yet' : "The reserve address's balance is being read: back in a few minutes"} />}</td>

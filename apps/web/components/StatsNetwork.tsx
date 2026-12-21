@@ -26,7 +26,7 @@ export function StatsNetwork({ data }: { readonly data: StatsResponse | null }) 
   )
   if (net === null) {
     return (
-      <section className="st-net" id="algorand" aria-labelledby="st-net-t">
+      <section className={data === null ? 'st-net st-net-wait' : 'st-net'} id="algorand" aria-labelledby="st-net-t">
         {head}
         <p className="empty">{data === null ? 'Loading the numbers…' : 'The node or the counts did not answer; this section shows again on the next load.'}</p>
       </section>

@@ -77,7 +77,7 @@ export function LeaderboardBody({ period, onPeriod, demo, hues }: Props) {
   const rows = useLeaders(kind, period, demo)
   const long = PERIODS.find((p) => p.id === period)!.long
   return (
-    <div className="lead">
+    <div className={rows === null ? 'lead lead-wait' : 'lead'}>
       <div className="lead-bar">
         <div className="ptabs" role="group" aria-label="Leaderboard">
           {(['traders', 'creators'] as const).map((k) => (

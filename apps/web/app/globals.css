@@ -502,7 +502,8 @@ a.lrow:hover { background: var(--s1); }
 .asa-copy-tip { font-size: 11px; font-weight: 600; }
 .miss { color: var(--mut); font-size: 12px; font-weight: 600; border-bottom: 1px dotted var(--line2); cursor: help; }
 .cspark { display: block; }
-.cspark .line { fill: none; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.cspark .area { fill: transparent; }
+.cspark .line { fill: none; stroke: var(--mut); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
 .cspark.up .line { stroke: var(--up); }
 .cspark.up .area { fill: color-mix(in srgb, var(--up) 12%, transparent); }
 .cspark.dn .line { stroke: var(--dn); }
@@ -1646,26 +1647,15 @@ a.fund-attr:hover .fund-ss { color: var(--on-fill); }
   .fund-tile { transition: none; }
 }
 
-/* governance pop-up (18 Dec): once per browser, centred, site colours */
-.gov-pop-back { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 18px; background: rgba(0, 6, 14, .72); animation: gov-fade .18s ease-out; }
-.gov-pop { position: relative; width: min(480px, 100%); padding: 24px 24px 20px; border-radius: var(--r-md); background: var(--s1); box-shadow: var(--shadow-float); animation: gov-rise .2s ease-out; }
-.gov-pop-x { position: absolute; top: 10px; right: 12px; width: 32px; height: 32px; border-radius: var(--r-sm); font-size: 20px; line-height: 1; color: var(--mut); }
-.gov-pop-x:hover { color: var(--tx); background: var(--s2); }
-.gov-pop-kick { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 500; color: var(--mut); }
-.gov-pop-kick i { width: 6px; height: 6px; border-radius: 50%; background: var(--up); }
-.gov-pop h2 { margin: 8px 0 8px; font-size: 20px; line-height: 1.25; font-weight: 600; letter-spacing: -.01em; }
-.gov-pop h2 span { color: var(--link); }
-.gov-pop p { color: var(--mut); font-size: 14px; line-height: 1.5; }
-.gov-pop .gov-pop-next { margin-top: 12px; padding: 12px 14px; border-radius: var(--r-md); background: var(--s2); border: 1px solid var(--line2); color: var(--tx); }
-.gov-pop-act { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
-.gov-pop-act .btn { text-align: center; }
-.gov-pop-ghost { border: 1px solid var(--line2); background: transparent; color: var(--tx); }
-.gov-pop-ghost:hover { background: var(--s2); }
-.gov-pop .gov-pop-fine { margin-top: 12px; font-size: 12px; text-align: center; }
-@keyframes gov-fade { from { opacity: 0 } }
-@keyframes gov-rise { from { opacity: 0; transform: translateY(10px) } }
-@media (max-width: 420px) { .gov-pop-act { grid-template-columns: 1fr; } }
-@media (prefers-reduced-motion: reduce) { .gov-pop-back, .gov-pop { animation: none; } }
+/* governance note (21 Dec): a card in the corner for a connected wallet, over nothing it needs */
+.gov-note { position: fixed; right: 16px; bottom: 16px; z-index: 40; width: min(320px, calc(100vw - 32px)); padding: 14px 16px; background: var(--s2); border: 1px solid var(--line2); border-radius: var(--r-md); box-shadow: var(--shadow-float); }
+.gov-note-x { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; border-radius: var(--r-sm); font-size: 18px; line-height: 1; color: var(--mut); }
+.gov-note-x:hover { color: var(--tx); background: var(--s1); }
+.gov-note-t { padding-right: 28px; font-size: 14px; font-weight: 600; color: var(--tx); }
+.gov-note-s { margin-top: 4px; font-size: 13px; line-height: 1.5; color: var(--mut); }
+.gov-note-a { display: flex; align-items: center; gap: 14px; margin-top: 12px; font-size: 13px; }
+/* above the phone's bottom bar */
+@media (max-width: 1023px) { .gov-note { bottom: calc(76px + env(safe-area-inset-bottom)); } }
 
 /* ---- the trading workspace on a desktop screen (components/TradeLayout.tsx), 1024 px and wider: chart | trade
    panel side by side, trades and holders under the chart; flush panels, 1 px seams, no radius. Two modes:

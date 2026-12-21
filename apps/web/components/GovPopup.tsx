@@ -2,15 +2,18 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { API, LIVE } from '@/lib/api'
+import { useWallet } from '@/lib/wallet'
 
 /**
- * The governance pop-up (18 Dec): shown once per wallet-less browser, the first time someone opens any page.
+ * The governance note (a pop-up over the page until 21 Dec): a small card in the corner, for a connected
+ * wallet only, once per browser. A first-time visitor who follows a link to a token sees the token.
  * - While a $QWOOP proposal is open, it names that vote and links to it (one showing per proposal).
- * - Before the first vote opens, TEASER says governance has started and points to the Locker, so holders lock
- *   in time: a vote's snapshot only counts locks made at least a day before it opens.
- * It never asks to sign anything, stays off /vote, and closes with Esc, the backdrop or the button.
+ * - Before the first vote opens, TEASER points to the Locker, so holders lock in time: a vote's snapshot
+ *   only counts locks made at least a day before it opens.
+ * It never covers the page, takes no focus, asks for no signature, and stays off /vote, the launch form and
+ * the trading pages (a phone has its Buy and Sell bar there).
  */
 const TEASER = { id: 'launch-1', on: true }
 const LOCK_HREF = '/m/3802719869#locks'
@@ -26,10 +29,11 @@ function ends(at: number) {
 export function GovPopup() {
   const path = usePathname()
   const [show, setShow] = useState<{ key: string; open: Open | null } | null>(null)
-  const closeRef = useRef<HTMLButtonElement>(null)
+  const me = useWallet().activeAddress
+  const quiet = /^\/(vote|launch|t|m)(\/|$)/.test(path)
 
   useEffect(() => {
-    if (!LIVE || path.startsWith('/vote')) return
+    if (!LIVE || !me || quiet) return
     let gone = false
     const seen = (id: string) => {
       try {
@@ -53,22 +57,9 @@ export function GovPopup() {
     return () => {
       gone = true
     }
-    // only on the first page of a visit
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [me, quiet])
 
-  useEffect(() => {
-    if (show === null) return
-    closeRef.current?.focus()
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [show])
-
-  if (show === null) return null
+  if (show === null || !me || quiet) return null
   function close() {
     try {
       if (show !== null) localStorage.setItem(seenKey(show.key), '1')
@@ -78,58 +69,26 @@ export function GovPopup() {
   const p = show.open
 
   return (
-    <div className="gov-pop-back" onClick={close}>
-      <div className="gov-pop" role="dialog" aria-modal="true" aria-labelledby="gov-pop-title" onClick={(e) => e.stopPropagation()}>
-        <button ref={closeRef} type="button" className="gov-pop-x" onClick={close} aria-label="Close">
-          ×
-        </button>
-        <p className="gov-pop-kick">
-          <i aria-hidden /> {p === null ? 'Governance has started' : 'Vote open'}
-        </p>
-        {p === null ? (
-          <>
-            <h2 id="gov-pop-title">
-              $QWOOP holders now <span>steer Qwoop.</span>
-            </h2>
-            <p>
-              Lock $QWOOP in the Locker to get vote power: the amount times how long the lock still runs, after a 14-day warm-up. Voting is a free wallet signature,
-              no transaction.
-            </p>
-            <p className="gov-pop-next">
-              <b>First vote:</b> how big a launch&apos;s pool should be before it bonds. Lock before it opens to take part.
-            </p>
-          </>
-        ) : (
-          <>
-            <h2 id="gov-pop-title">{p.title}</h2>
-            <p>
-              Open until {ends(p.endsAt)}. Wallets with $QWOOP locked at the snapshot can vote with a free wallet signature, no transaction.
-            </p>
-          </>
+    <aside className="gov-note" aria-label="Governance">
+      <button type="button" className="gov-note-x" onClick={close} aria-label="Close">
+        ×
+      </button>
+      <p className="gov-note-t">{p === null ? 'Lock $QWOOP to vote' : p.title}</p>
+      <p className="gov-note-s">
+        {p === null
+          ? 'The first vote sets how big a launch’s pool gets before it bonds. Locks made before it opens count.'
+          : `Open until ${ends(p.endsAt)}. Voting is a free wallet signature.`}
+      </p>
+      <p className="gov-note-a">
+        <Link className="btn btn-sm" href={p === null ? LOCK_HREF : '/vote'} onClick={close}>
+          {p === null ? 'Lock $QWOOP' : 'See the vote'}
+        </Link>
+        {p === null && (
+          <Link className="linkish" href="/vote" onClick={close}>
+            How voting works
+          </Link>
         )}
-        <div className="gov-pop-act">
-          {p === null ? (
-            <>
-              <Link className="btn btn-brand" href={LOCK_HREF} onClick={close}>
-                Lock $QWOOP
-              </Link>
-              <Link className="btn gov-pop-ghost" href="/vote" onClick={close}>
-                How voting works
-              </Link>
-            </>
-          ) : (
-            <>
-              <Link className="btn btn-brand" href={`/vote/${p.id}`} onClick={close}>
-                Vote now
-              </Link>
-              <Link className="btn gov-pop-ghost" href={LOCK_HREF} onClick={close}>
-                Lock for the next vote
-              </Link>
-            </>
-          )}
-        </div>
-        <p className="gov-pop-fine">Locking gives vote power, not rewards. Not investment advice.</p>
-      </div>
-    </div>
+      </p>
+    </aside>
   )
 }

@@ -4,7 +4,7 @@ import { Carousel } from '@/components/Carousel'
 import { Sparkline } from '@/components/Chart'
 import { Label, NotOfficial, OfficialQwoop } from '@/components/NotOfficial'
 import { Creator, DemoNote, ScoreBadge, TokenImage } from '@/components/bits'
-import { fmtAge, fmtPct } from '@/lib/format'
+import { fmtAge, fmtPct, signClass } from '@/lib/format'
 import type { TokenView } from '@/lib/view'
 import { UsdCompact, UsdUnit } from '@/components/Usd'
 
@@ -27,7 +27,7 @@ const href = (sort: SortKey, view: ViewKey) => {
 }
 
 export function Change({ v }: { v: number }) {
-  return <span className={`chg ${v >= 0 ? 'up' : 'dn'}`}>{fmtPct(v)}</span>
+  return <span className={`chg ${signClass(v)}`}>{fmtPct(v)}</span>
 }
 
 function Badges({ t }: { t: TokenView }) {

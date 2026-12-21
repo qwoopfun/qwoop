@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useEffect, useId, useMemo, useState } from 'react'
 import { api, roundOf } from '@/lib/api'
 import { type CoinRow, TABS, TAB_SOURCE, type Tab, liveCoinRow, tabRows } from '@/lib/coins'
-import { fmtAge, fmtPct, fmtPrice } from '@/lib/format'
+import { fmtAge, fmtPct, fmtPrice, signClass } from '@/lib/format'
 import { Label, NotOfficial, OfficialQwoop } from './NotOfficial'
 import { FeedState, Icon, ScoreBadge, TokenImage } from './bits'
 import { anchors } from './TokenLinks'
@@ -93,7 +93,7 @@ export function CoinListRow({ r, now }: { r: CoinRow; now: number }) {
           <UsdCompact algo={t.marketCap} unit={false} />
         </b>
         <span className="fine tnum">{fmtPrice(t.price)}</span>
-        <span className={`chg tnum ${change >= 0 ? 'up' : 'dn'}`}>{fmtPct(change)}</span>
+        <span className={`chg tnum ${signClass(change)}`}>{fmtPct(change)}</span>
       </span>
     </Link>
   )

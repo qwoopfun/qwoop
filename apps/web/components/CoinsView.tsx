@@ -8,7 +8,7 @@ import { DemoNote, ScoreBadge, TokenImage } from '@/components/bits'
 import { TokenCard } from '@/components/LaunchesView'
 import { Label, NotOfficial, OfficialQwoop } from '@/components/NotOfficial'
 import { COLUMNS, type CoinRow, type CoinsQuery, type Column, FIRST_DIR, INTERVALS, type SortDir, TABS, type Tab, columnHref, coinsHref, parseAlgo, quickBuyBlocked, sortByColumn, tabRows } from '@/lib/coins'
-import { fmtAge, fmtCompact, fmtPct } from '@/lib/format'
+import { fmtAge, fmtCompact, fmtPct, signClass } from '@/lib/format'
 import { Bolt, useQuickBuy } from './QuickAmount'
 import { UsdCompact, UsdUnit } from './Usd'
 
@@ -62,10 +62,11 @@ function CoinSpark({ points, iv }: { points: readonly number[]; iv: string }) {
   const line = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p).toFixed(1)}`).join(' ')
   const first = points[0]!
   const last = points[points.length - 1]!
-  const up = last >= first
   const pct = first > 0 ? (last / first - 1) * 100 : 0
+  // flat is neither up nor down: neutral, so green keeps meaning a rise
+  const tone = signClass(pct)
   return (
-    <svg className={`cspark ${up ? 'up' : 'dn'}`} viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={`Price ${up ? 'up' : 'down'} ${fmtPct(pct)} over the last ${iv}`}>
+    <svg className={`cspark ${tone}`} viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={`Price ${tone === '' ? 'flat' : `${tone === 'up' ? 'up' : 'down'} ${fmtPct(pct)}`} over the last ${iv}`}>
       <path className="area" d={`${line} L${W} ${H} L0 ${H} Z`} />
       <path className="line" d={line} />
     </svg>
@@ -251,7 +252,7 @@ export function CoinsView({ rows, query, now, demo, notice, buy, toast, search }
                 now={now}
                 change={
                   s ? (
-                    <span className={`chg ${s.changePct >= 0 ? 'up' : 'dn'}`} title={`Change over the last ${iv}`}>
+                    <span className={`chg ${signClass(s.changePct)}`} title={`Change over the last ${iv}`}>
                       {fmtPct(s.changePct)} <span className="chg-iv">{iv}</span>
                     </span>
                   ) : (
@@ -290,7 +291,7 @@ export function CoinsView({ rows, query, now, demo, notice, buy, toast, search }
                     Change {iv}
                   </SortTh>
                   <SortTh col="ath" query={query}>
-                    ATH <span className="unit">(ALGO)</span>
+                    ATH <span className="unit">(<UsdUnit />)</span>
                   </SortTh>
                   <SortTh col="age" query={query} right>
                     Age
@@ -358,7 +359,7 @@ export function CoinsView({ rows, query, now, demo, notice, buy, toast, search }
                           <UsdCompact algo={t.marketCap} unit={false} />
                         </b>
                       </td>
-                      <td className="r num c-chg">{inWindow ? <Missing label="Window" why={windowWhy} /> : s ? <span className={s.changePct >= 0 ? 'up' : 'dn'}>{fmtPct(s.changePct)}</span> : noStats}</td>
+                      <td className="r num c-chg">{inWindow ? <Missing label="Window" why={windowWhy} /> : s ? <span className={signClass(s.changePct)}>{fmtPct(s.changePct)}</span> : noStats}</td>
                       <td className="c-ath">
                         {r.ath !== null ? (
                           <span className="ath" title={`Now at ${athShare}% of its all-time high market cap`}>

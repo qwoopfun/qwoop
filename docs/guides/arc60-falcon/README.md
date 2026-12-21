@@ -9,6 +9,10 @@ Since consensus v42 an account's authorizing key can be Falcon-1024. ARC-60 cove
 - The address isn't the public key. algosdk 3.9 derives it from the scheme, a canonical salt and the 1,793-byte key (`addressFromPQKey`). Before the user signs, a dApp only has the 32-byte address.
 - A verifier needs the scheme and the key to check the signature and to tie it to the account's authorizing address.
 
+## Relation to ARCs#494
+
+[ARCs#494](https://github.com/algorandfoundation/ARCs/pull/494) (open) adds an optional `scheme` to the request, with `falcon-1024-det` among its values, and makes `signer` the public key in that scheme's format. This code was written against the text on main and differs in one point: `signer` stays the 32-byte address and the response returns the scheme and the key, because a dApp holds only the address of a Falcon account before the first signature.
+
 ## What the code does
 
 | File | What it is |
@@ -49,7 +53,7 @@ Result on 20 Dec 2026, Node 24: 35 of 35 pass; `npm audit --omit=dev`: 0 vulnera
 
 ## Open questions
 
-- Flat `scheme` + `publicKey`, as here, or a nested object mirroring algosdk's `pqsig` (with `salt`)? A verifier must enforce the canonical salt either way.
+- A `pqSigner` object, as here, flat `scheme` + `publicKey` fields, or an object mirroring algosdk's `pqsig` (with `salt`)? A verifier must enforce the canonical salt either way.
 - Which AUTH payload is final: the hashed `authenticatorData` of the reference code or the raw one of #357.
 - While ARC-60 is Draft, one domain-separation prefix for all key types (for example `"ARC60" || scope || ...`), so a signature can't be replayed across scopes or protocols.
 

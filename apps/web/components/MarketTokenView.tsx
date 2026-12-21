@@ -8,8 +8,9 @@ import { useLiveTitle } from '@/lib/useLiveTitle'
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type MarketCandle, type MarketHolders, type MarketToken, type MarketTrade, NETWORK, api } from '@/lib/api'
-import { fmtAge, fmtAlgo, fmtCompact, fmtPct, fmtPrice, fmtUsd, fmtUsdCompact, shortAddress } from '@/lib/format'
-import { TERMINAL_FEE_BPS, bpsText, estimateBuy, estimateSell, explorer, fromBase, priceImpactBps, readTinymanFeeBps, routeText, toBase, tokenLabel, tokenWarnings, wholeTokens } from '@/lib/market'
+import { fmtAge, fmtAlgo, fmtCompact, fmtPct, fmtPrice, fmtUsd, fmtUsdCompact, shortAddress, signClass } from '@/lib/format'
+import { MAINNET_USDC, TERMINAL_FEE_BPS, bpsText, estimateBuy, estimateSell, explorer, fromBase, priceImpactBps, readTinymanFeeBps, routeText, toBase, tokenLabel, tokenWarnings, usdChangeBps, wholeTokens } from '@/lib/market'
+import { usdConverter } from '@/lib/usdHistory'
 import { KNOWN_APPS } from '@/lib/apps'
 import { maxBuyText, useAlgoBalance } from '@/lib/useAlgoBalance'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
@@ -56,6 +57,9 @@ export function MarketTokenView({ asset }: { asset: string }) {
   const [iv, setIv] = useState<IntervalName>('15m')
   const [rev, setRev] = useState(0)
   const [usd, setUsd] = useState<number | null>(null)
+  // USDC's candles (ALGO per dollar), by interval: they turn the token's history into dollars at each candle's own time
+  const [usdc, setUsdc] = useState<Partial<Record<IntervalName, Candle[]>>>({})
+  const [usdcBps, setUsdcBps] = useState<number | null>(null)
   const [alarm, setAlarm] = useState(false)
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000))
   // the limit order being written: the form and the chart's draggable line share it
@@ -128,6 +132,35 @@ export function MarketTokenView({ asset }: { asset: string }) {
     }
   }, [asset, iv, rev])
 
+  // USDC moves with ALGO only: its candles once per interval and its day's change, then once a minute
+  useEffect(() => {
+    let alive = true
+    const load = () => {
+      for (const span of new Set<IntervalName>([iv, '1d'])) {
+        api
+          .marketCandles(MAINNET_USDC, span, 1500)
+          .then((r) => alive && setUsdc((c) => ({ ...c, [span]: r.candles.map(toCandle) })))
+          .catch(() => alive && setUsdc((c) => ({ ...c, [span]: c[span] ?? [] })))
+      }
+      api
+        .marketToken(MAINNET_USDC)
+        .then((r) => alive && setUsdcBps(r.token.change24hBps))
+        .catch(() => undefined)
+    }
+    load()
+    const id = setInterval(() => document.visibilityState === 'visible' && load(), 60_000)
+    return () => {
+      alive = false
+      clearInterval(id)
+    }
+  }, [iv])
+  const usdFine = usdc[iv]
+  const usdDaily = usdc['1d']
+  const usdOf = useMemo(() => (usd !== null && usdFine !== undefined && usdDaily !== undefined && usdFine.length + usdDaily.length > 0 ? usdConverter(usdFine, usdDaily, usd) : undefined), [usd, usdFine, usdDaily])
+  // the token's candles wait for the rates (both are asked together), so the chart never shows the wrong dollars first
+  const usdReady = usdFine !== undefined && usdDaily !== undefined
+  const chartCandles = useMemo(() => (usdReady ? candles : {}), [usdReady, candles])
+
   // phones open on the token's header once it has loaded (lib/landOnHeader)
   useLandOnHeader(t !== null)
 
@@ -155,6 +188,13 @@ export function MarketTokenView({ asset }: { asset: string }) {
   const label = tokenLabel(t)
   const price = t.price !== null ? Number(t.price) : 0
   const warnings = tokenWarnings(t.flags)
+  // next to a price in dollars, the change in dollars (USDC itself reads 0%, not ALGO's fall)
+  const inUsdBps = usd !== null ? usdChangeBps(t.change24hBps, usdcBps) : null
+  const changeBps = inUsdBps ?? t.change24hBps
+  const changeNote = usd !== null && t.change24hBps !== null ? (inUsdBps !== null ? `In dollars. In ALGO: ${fmtPct(t.change24hBps / 100)}` : 'In ALGO') : undefined
+  // most of the supply still in the reserve (USDC's was never issued): price x total says nothing
+  const fdvAlgo = t.total !== null && t.decimals !== null && t.price !== null ? wholeTokens(t.total, t.decimals) * price : null
+  const unissued = fdvAlgo !== null && t.marketCapAlgo != null && Number(t.marketCapAlgo) > 0 && fdvAlgo / Number(t.marketCapAlgo) > 1_000
   // the Tinyman alarm reads Tinyman pools only: it does not hold a token that trades on Pact
   const buyHeld = t.poolAlert ? 'Buys paused: pool alert' : alarm && t.amm !== 'pact' ? 'Buys paused: Tinyman alarm' : null
   // limit orders fill on the token's Tinyman v2 pool: none on a Pact-only token
@@ -194,7 +234,7 @@ export function MarketTokenView({ asset }: { asset: string }) {
               </b>
             )}
             <span className="tbar-chg">
-              {t.change24hBps !== null ? <span className={`tnum ${t.change24hBps >= 0 ? 'up' : 'dn'}`}>{fmtPct(t.change24hBps / 100)}</span> : <Missing label="No trades" why="No trade in the last 24 hours" />} 24h
+              {changeBps !== null ? <span className={`tnum ${signClass(changeBps / 100)}`} title={changeNote}>{fmtPct(changeBps / 100)}</span> : <Missing label="No trades" why="No trade in the last 24 hours" />} 24h
             </span>
           </div>
           <div className="tbar-tags">
@@ -228,7 +268,7 @@ export function MarketTokenView({ asset }: { asset: string }) {
           </div>
           <div>
             <dt title="Fully diluted value: the price times the total supply">FDV</dt>
-            <dd className="num">{t.total !== null && t.decimals !== null && t.price !== null ? (usd !== null ? fmtUsdCompact(wholeTokens(t.total, t.decimals) * price * usd) : `${fmtCompact(wholeTokens(t.total, t.decimals) * price)} ALGO`) : <Missing label="n/a" why="Asset parameters or price not read yet" />}</dd>
+            <dd className="num">{unissued ? <Missing label="n/a" why="Almost all of the total supply sits in the reserve address and was never issued" /> : fdvAlgo !== null ? (usd !== null ? fmtUsdCompact(fdvAlgo * usd) : `${fmtCompact(fdvAlgo)} ALGO`) : <Missing label="n/a" why="Asset parameters or price not read yet" />}</dd>
             {t.total !== null && t.decimals !== null && <dd className="fine num">Supply {fmtCompact(wholeTokens(t.total, t.decimals))}</dd>}
           </div>
         </dl>
@@ -256,7 +296,7 @@ export function MarketTokenView({ asset }: { asset: string }) {
         store="qwoop-split-terminal"
         chartLabel="Price chart"
         chart={
-          <Chart prints={[]} firstOpen={0} price={price} change24h={(t.change24hBps ?? 0) / 100} candles={candles} onInterval={setIv} defaultInterval="15m" usdPerAlgo={usd} emptyText="No trades in this interval yet. Pick a longer one." tall fill noPrice limit={limitLine} mine={mine} />
+          <Chart prints={[]} firstOpen={0} price={price} change24h={(t.change24hBps ?? 0) / 100} candles={chartCandles} onInterval={setIv} defaultInterval="15m" usdPerAlgo={usd} usdOf={usdOf} emptyText="No trades in this interval yet. Pick a longer one." tall fill noPrice limit={limitLine} mine={mine} />
         }
         sideLabel="Trade"
         side={

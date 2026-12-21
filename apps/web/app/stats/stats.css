@@ -94,7 +94,10 @@
 .st-days-table .st-cohort-wrap { max-height: 280px; overflow-y: auto; margin-top: 8px; }
 .st-days-table thead th { position: sticky; top: 0; z-index: 2; background: var(--s1); }
 #st-users-t:focus { outline: none; }
-.st-users-wait { min-height: 560px; }
+/* as tall as when the numbers arrive, so nothing under them jumps */
+.st-users-wait { min-height: 660px; }
+.st-net-wait { min-height: 806px; }
+@media (max-width: 720px) { .st-users-wait { min-height: 1160px; } .st-net-wait { min-height: 1516px; } }
 .st-retry { margin-left: 4px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line2); background: var(--s2); color: var(--tx); font: inherit; cursor: pointer; }
 .st-retry:hover { border-color: var(--brand); }
 @media (pointer: coarse) {

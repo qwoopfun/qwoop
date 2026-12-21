@@ -2,10 +2,11 @@
 
 import { type Candle, INTERVALS, type IntervalName, buildCandles } from '@qwoop/market'
 import type { AutoscaleInfo, IChartApi, IPriceLine, ISeriesApi, ISeriesPrimitive, MouseEventParams, Time, UTCTimestamp } from 'lightweight-charts'
-import { type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Slot } from '@/lib/chart'
 import { type LimitOrderLine, type PriceAxis, priceToY, yToPrice } from '@/lib/limitLine'
-import { fmtAlgo, fmtPct, fmtPrice, fmtUsd } from '@/lib/format'
+import { fmtAlgo, fmtPct, fmtPrice, fmtUsd, signClass } from '@/lib/format'
+import type { UsdCandle } from '@/lib/usdHistory'
 import { useLayoutMode } from '@/lib/layoutMode'
 import { WalletDot } from './bits'
 import { Icon } from './Icon'
@@ -58,6 +59,8 @@ interface ChartProps extends Props {
   readonly emptyText?: string
   /** USD per ALGO (from the USDC pool): with it the chart can show dollars. */
   readonly usdPerAlgo?: number | null
+  /** A candle in dollars at the ALGO price of its own time (lib/usdHistory.ts); without it, today's price for every candle. */
+  readonly usdOf?: ((c: Candle) => UsdCandle) | undefined
   readonly defaultInterval?: IntervalName
   /** Calls to draw on the candles (several in one candle make one marker with a count). */
   readonly markers?: readonly ChartMarker[]
@@ -103,7 +106,7 @@ const cssVar = (name: string, fallback: string) => getComputedStyle(document.doc
  * stretch it, double-click the axis to reset it; the OHLC of the candle under the pointer above it.
  * Calls sit on their candles as the writers' pictures.
  */
-export function Chart({ prints, firstOpen, price, change24h, candles: given, onInterval, emptyText, usdPerAlgo, defaultInterval = '5m', markers, onMarker, tall = false, fill = false, limit, noPrice = false, mine }: ChartProps) {
+export function Chart({ prints, firstOpen, price, change24h, candles: given, onInterval, emptyText, usdPerAlgo, usdOf, defaultInterval = '5m', markers, onMarker, tall = false, fill = false, limit, noPrice = false, mine }: ChartProps) {
   const [iv, setIvState] = useState<IntervalName>(defaultInterval)
   const [mode, setMode] = useState<'line' | 'candles'>('candles')
   const [unit, setUnit] = useState<'usd' | 'algo'>('usd')
@@ -209,6 +212,11 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
     for (const c of raw) seen.set(c.time, { ...c, gap: false })
     return [...seen.values()].sort((a, b) => a.time - b.time).slice(-MAX_SLOTS)
   }, [raw])
+  // each candle in the unit shown: dollars at its own time, not today's rate on the whole history
+  const inUnit = useCallback(
+    (s: Slot): UsdCandle => (inUsd && usdOf ? usdOf(s) : { open: s.open * k, high: s.high * k, low: s.low * k, close: s.close * k, k }),
+    [inUsd, usdOf, k],
+  )
   const byTimeRef = useRef(new Map<number, Slot>())
   byTimeRef.current = useMemo(() => new Map(slots.map((s) => [s.time, s])), [slots])
 
@@ -501,11 +509,12 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
     const up = cssVar('--up', '#3dffb0')
     const dn = cssVar('--dn', '#ff4d7a')
     const t = (s: Slot) => s.time as UTCTimestamp
-    candleS.current.setData(slots.map((s) => ({ time: t(s), open: s.open * k, high: s.high * k, low: s.low * k, close: s.close * k })))
-    lineS.current.setData(slots.map((s) => ({ time: t(s), value: s.close * k })))
-    volS.current.setData(slots.map((s) => ({ time: t(s), value: (Number(s.volume) / 1e6) * k, color: `${s.close >= s.open ? up : dn}66` })))
+    const shown = slots.map((s) => ({ s, u: inUnit(s) }))
+    candleS.current.setData(shown.map(({ s, u }) => ({ time: t(s), open: u.open, high: u.high, low: u.low, close: u.close })))
+    lineS.current.setData(shown.map(({ s, u }) => ({ time: t(s), value: u.close })))
+    volS.current.setData(shown.map(({ s, u }) => ({ time: t(s), value: (Number(s.volume) / 1e6) * u.k, color: `${u.close >= u.open ? up : dn}66` })))
     setView((v) => v + 1)
-  }, [ready, slots, k])
+  }, [ready, slots, inUnit])
 
   // the wallet on this token (D2): the AVG line and one B / S mark per candle it traded in, on the series shown
   const mineKey = mine ? `${mine.avg ?? ''}|${mine.trades.map((x) => `${x.time}${x.side}`).join(',')}` : ''
@@ -685,9 +694,9 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
         {!inUsd && <small> ALGO</small>}
       </b>
       <span className="chart-sub">
-        <span className={change24h >= 0 ? 'up' : 'dn'}>{fmtPct(change24h)}</span> 24h
+        <span className={signClass(change24h)}>{fmtPct(change24h)}</span> 24h
         {usd !== null && <span className="fine tnum"> · {inUsd ? `${fmtPrice(price)} ALGO` : fmtUsd(price * usd)}</span>}
-        {inUsd && <span className="fine" title="The candles are traded in ALGO; in USD every one of them is shown at today's ALGO price, not the price of its day."> · USD at today's ALGO price</span>}
+        {inUsd && !usdOf && <span className="fine" title="The candles are traded in ALGO; in USD every one of them is shown at today's ALGO price, not the price of its day."> · USD at today's ALGO price</span>}
       </span>
     </div>
   )
@@ -699,12 +708,13 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
           {price > 0 && !noPrice && head}
           {given && controls}
         </div>
-        <p className="chart-none">{emptyText ?? 'No trades yet. The first candle prints when the Window closes.'}</p>
+        <p className="chart-none">{given && given[iv] === undefined ? 'Loading the chart…' : (emptyText ?? 'No trades yet. The first candle prints when the Window closes.')}</p>
       </div>
     )
   }
 
   const shown = hover ?? slots[slots.length - 1]!
+  const now = inUnit(shown)
 
   // calls by candle: each goes on the slot its time falls in (one after the last slot, on the last)
   const marks: { s: Slot; list: ChartMarker[]; x: number; top: number }[] = []
@@ -721,7 +731,7 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
     for (const [i, list] of bySlot) {
       const s = slots[i]!
       const x = chart.current.timeScale().timeToCoordinate(s.time as UTCTimestamp)
-      const y = series?.priceToCoordinate((mode === 'candles' ? s.high : s.close) * k)
+      const y = series?.priceToCoordinate(mode === 'candles' ? inUnit(s).high : inUnit(s).close)
       if (x === null || y == null || x < 0 || x > W - 70) continue
       marks.push({ s, list: [...list].sort((a, b) => b.time - a.time), x, top: Math.max(14, y - 18) })
     }
@@ -732,14 +742,14 @@ export function Chart({ prints, firstOpen, price, change24h, candles: given, onI
     <div className="ohlc tnum">
       <span className="ohlc-t">{fullFmt(!local).format(new Date(shown.time * 1000))}</span>
       {shown.gap ? (
-        <span>No trades · {money(shown.close * k)}</span>
+        <span>No trades · {money(now.close)}</span>
       ) : (
         <>
-          <span>O {money(shown.open * k)}</span>
-          <span>H {money(shown.high * k)}</span>
-          <span>L {money(shown.low * k)}</span>
-          <span className={shown.close >= shown.open ? 'up' : 'dn'}>C {money(shown.close * k)}</span>
-          <span>Vol {inUsd ? fmtUsd((Number(shown.volume) / 1e6) * k) : `${fmtAlgo(Number(shown.volume) / 1e6)} ALGO`}</span>
+          <span>O {money(now.open)}</span>
+          <span>H {money(now.high)}</span>
+          <span>L {money(now.low)}</span>
+          <span className={now.close >= now.open ? 'up' : 'dn'}>C {money(now.close)}</span>
+          <span>Vol {inUsd ? fmtUsd((Number(shown.volume) / 1e6) * now.k) : `${fmtAlgo(Number(shown.volume) / 1e6)} ALGO`}</span>
         </>
       )}
     </div>

@@ -102,6 +102,9 @@ export function fmtPct(v: number): string {
   return `${sign}${new Intl.NumberFormat('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }).format(a)}%`
 }
 
+/** The colour of a change: green up, red down, none when it reads 0.0%. */
+export const signClass = (pct: number): 'up' | 'dn' | '' => (fmtPct(pct) === '0.0%' ? '' : pct > 0 ? 'up' : 'dn')
+
 /** A whole count with thousands separators: 5638 is "5,638". */
 export function fmtInt(v: number): string {
   return nf(0).format(Math.round(v))

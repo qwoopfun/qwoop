@@ -129,3 +129,20 @@
 /* /leaderboard: the full list on its own page, a little more air than the home panel */
 .lb-page .lead-bar { margin-bottom: 8px; }
 .lb-page .lead { background: var(--s1); border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px; }
+
+/* the list's place while it loads: the footer and the method note do not start up here and jump */
+.lb-page .lead-wait { min-height: 2300px; }
+/* a phone keeps the numbers on one line: "+6,044 ALGO" */
+@media (max-width: 720px) { .lb-page .mh-v, .lb-page .mh-lead .mh-v { font-size: 18px; white-space: nowrap; } }
+/* two lines from the start: the notes arrive with the numbers */
+.bn .mh-note { min-height: 2.9em; }
+
+/* /market on a phone: the list starts in the first half of the screen (Coins is in the bottom bar already) */
+@media (max-width: 720px) {
+  .market .page-head { margin-bottom: 8px; }
+  .market .page-head .btn { display: none; }
+  .market .page-head .lead { font-size: 14px; line-height: 1.45; }
+  .market .coins-ctl .coins-sort, .market .coins-ctl .qb-field { flex: 1 1 150px; min-width: 0; }
+  .market .coins-ctl .coins-sort select { width: 100%; min-width: 0; }
+  .market .coins-ctl .qb-field input { min-width: 28px; }
+}

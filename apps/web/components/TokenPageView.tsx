@@ -8,7 +8,7 @@ import { Label, NotOfficial, OfficialQwoop } from '@/components/NotOfficial'
 import { Creator, DemoNote, Progress, SafetyCard, StageBadge, TokenImage } from '@/components/bits'
 import { SafeProof } from '@/components/SafeProof'
 import type { Thesis } from '@/lib/api'
-import { fmtAge, fmtAlgo, fmtCompact, fmtInt, fmtPct, fmtPrice } from '@/lib/format'
+import { fmtAge, fmtAlgo, fmtCompact, fmtInt, fmtPct, fmtPrice, signClass } from '@/lib/format'
 import type { CallItem } from '@/lib/social'
 import type { TokenView } from '@/lib/view'
 import { vestingWords } from '@/lib/vesting'
@@ -185,7 +185,7 @@ export function TokenPageView({ t, now, demo, panel, theses, graduating, calls, 
             </b>
             {t.stage !== 'window' && (
               <span className="tbar-chg">
-                <span className={`tnum ${t.change24h >= 0 ? 'up' : 'dn'}`}>{fmtPct(t.change24h)}</span> 24h
+                <span className={`tnum ${signClass(t.change24h)}`}>{fmtPct(t.change24h)}</span> 24h
               </span>
             )}
           </div>
