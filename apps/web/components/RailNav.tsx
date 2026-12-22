@@ -27,6 +27,7 @@ const MORE: readonly Entry[] = [
   { key: 'burn', href: '/burn', label: 'Burn' },
   { key: 'vote', href: '/vote', label: 'Vote' },
   { key: 'referral', href: '/referral', label: 'Referrals' },
+  { key: 'embed', href: '/embed', label: 'Embed a token' },
   { key: 'compete', href: '/compete', label: 'Competition' },
   { key: 'docs', href: '/docs', label: 'Docs' },
   { key: 'me', href: '/me', label: 'Your tokens' },

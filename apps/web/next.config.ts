@@ -12,7 +12,6 @@ if (process.env.VERCEL_ENV === 'production' && process.env.NEXT_PUBLIC_QWOOP_NET
 const securityHeaders = [
   { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
-  { key: 'X-Frame-Options', value: 'DENY' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()' },
 ]
@@ -47,6 +46,9 @@ const config: NextConfig = {
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },
+      // no page of the site may be framed, except the card made for it (/embed/<asset id>: no script, no wallet,
+      // nothing to sign; its own policy is in app/embed/[asset]/route.ts)
+      { source: '/((?!embed/\\d{1,20}$).*)', headers: [{ key: 'X-Frame-Options', value: 'DENY' }] },
       // the wallet pictures never change in place: a new drawing goes in a new folder (/pfp/72 → /pfp/<n>)
       { source: '/pfp/72/:file*', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
     ]

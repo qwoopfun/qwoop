@@ -622,12 +622,13 @@ a.lrow:hover { background: var(--s1); }
 /* the home's link to /about, on the ticker band's row so the panels keep their height */
 .term-top { display: flex; align-items: center; gap: 10px; }
 .term-top > .tickerband { flex: 1; min-width: 0; }
-.newhere { display: none; }
+.newhere { flex: none; display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: var(--r-sm); border: 1px solid var(--line2); color: var(--tx2); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.newhere:hover { color: var(--tx); border-color: var(--mut); }
 @media (max-width: 760px) {
   .newhere { flex: none; display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: var(--r-sm); border: 1px solid var(--line2); color: var(--tx2); font-size: 13px; font-weight: 500; white-space: nowrap; }
   .term-top { flex-wrap: wrap; row-gap: 8px; }
   .term-top > .tickerband { order: 3; flex: 1 0 100%; }
-  .term-top > .tickerband.empty-band { display: none; }
+  .term-top > .tickerband.empty-band:not(.band-wait) { display: none; }
   .term-top > .newhere { flex: 1; justify-content: center; }
   .term-top .tb-long { display: none; }
   .term-top .tickerband { padding-left: 12px; gap: 8px; }

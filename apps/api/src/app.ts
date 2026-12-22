@@ -43,6 +43,7 @@ import { fundRoutes } from './routes/fund.js'
 import type { SideShift } from './sideshift.js'
 import type { FactoryVersions } from './factories.js'
 import { locksRoutes } from './routes/locks.js'
+import { controlRoutes } from './routes/control.js'
 import { mcpRoutes } from './routes/mcp.js'
 import { ordersRoutes } from './routes/orders.js'
 import type { Pause } from './pause.js'
@@ -409,6 +410,7 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   await app.register(publicRoutes, { prefix: '/v1' })
   await app.register(authRoutes, { prefix: '/v1/auth' })
   await app.register(meRoutes, { prefix: '/v1/me' })
+  await app.register(controlRoutes, { prefix: '/v1' })
   await app.register(callsRoutes, { prefix: '/v1' })
   await app.register(leaderboardRoutes, { prefix: '/v1' })
   await app.register(profileRoutes, { prefix: '/v1' })

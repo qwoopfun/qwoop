@@ -7,7 +7,7 @@ import { useId, useState } from 'react'
 import { DemoNote, ScoreBadge, TokenImage } from '@/components/bits'
 import { TokenCard } from '@/components/LaunchesView'
 import { Label, NotOfficial, OfficialQwoop } from '@/components/NotOfficial'
-import { COLUMNS, type CoinRow, type CoinsQuery, type Column, FIRST_DIR, INTERVALS, type SortDir, TABS, type Tab, columnHref, coinsHref, parseAlgo, quickBuyBlocked, sortByColumn, tabRows } from '@/lib/coins'
+import { COLUMNS, type CoinRow, type CoinsQuery, type Column, FIRST_DIR, INTERVALS, type SortDir, TABS, type Tab, columnHref, coinsHref, parseAlgo, quickBuyBlocked, sortByColumn, splitQuiet, tabRows } from '@/lib/coins'
 import { fmtAge, fmtCompact, fmtPct, signClass } from '@/lib/format'
 import { Bolt, useQuickBuy } from './QuickAmount'
 import { UsdCompact, UsdUnit } from './Usd'
@@ -117,7 +117,13 @@ export function CoinsView({ rows, query, now, demo, notice, buy, toast, search }
   const [copied, setCopied] = useState<string | null>(null)
   const amountId = useId()
   const { tab, iv, view } = query
-  const shown = sortByColumn(tabRows(rows, tab, iv), query.by, query.dir, iv)
+  const listed = sortByColumn(tabRows(rows, tab, iv), query.by, query.dir, iv)
+  // Trending with no other sort or search: the coins nobody traded in the interval fold under one line, so the
+  // list opens on what moves; every one of them is one press away (or in Top, New and the search)
+  const [quietOpen, setQuietOpen] = useState(false)
+  const { active, quiet } = splitQuiet(listed, iv)
+  const folds = tab === 'trending' && !query.by && !query.q && active.length > 0 && quiet.length > 3
+  const shown = folds && !quietOpen ? active : listed
   const sortValue = query.by ? `${query.by}:${query.dir ?? FIRST_DIR[query.by]}` : ''
   const micro = parseAlgo(amount)
 
@@ -402,6 +408,11 @@ export function CoinsView({ rows, query, now, demo, notice, buy, toast, search }
             </table>
           </div>
         )
+      )}
+      {folds && (
+        <button type="button" className="btn coins-quiet" aria-expanded={quietOpen} onClick={() => setQuietOpen((v) => !v)}>
+          {quietOpen ? 'Hide the quiet coins' : `Show ${quiet.length} more with no trade in the last ${iv}`}
+        </button>
       )}
       <p className="sr-only" aria-live="polite">
         {copied ? 'Asset ID copied' : ''}

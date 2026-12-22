@@ -22,6 +22,7 @@ import { Name } from './Name'
 import { Flags, TokenAvatar } from './MarketView'
 import { CopyAsa } from './CopyAsa'
 import { AwardBadge } from './AwardBadge'
+import { ControlHistory } from './ControlHistory'
 import { PeraBadge } from './PeraBadge'
 import { QwoopBadge } from './QwoopBadge'
 import { PriceIn, UnitName, UnitSwitch, Worth } from './Usd'
@@ -280,6 +281,9 @@ export function MarketTokenView({ asset }: { asset: string }) {
             <a className="linkish" href={explorer(NETWORK, 'account', t.pool)} target="_blank" rel="noopener noreferrer">
               Pool
             </a>
+            <Link prefetch={false} className="linkish" href={`/embed?asset=${t.assetId}`}>
+              Embed
+            </Link>
             {/* set by the ASA's creator (a Qwoop launch redirects to its own page) */}
             <TokenLinks key={t.assetId} asset={t.assetId} links={t.links} editor={t.creator} />
           </div>
@@ -335,6 +339,7 @@ export function MarketTokenView({ asset }: { asset: string }) {
               ) : null}
               . They are not a verdict and not advice. <Link href="/risks">Risks</Link>
             </p>
+            <ControlHistory asset={asset} />
           </details>
           {/* token locks for any Algorand token (QwoopLocker takes any ASA; the panel warns on clawback and freeze) */}
           {LOCKER_ON && <LocksPanel asset={asset} ticker={t.unitName ?? ''} rev={String(rev)} />}

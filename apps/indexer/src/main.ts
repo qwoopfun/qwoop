@@ -11,6 +11,7 @@ import { type KeeperSigner, QwoopKeeper, buybackV2Problem } from './keeper.js'
 import { Leader } from './leader.js'
 import { OrdersKeeper, ordersProblem, pausedFromDb } from './orders.js'
 import { LogoFinder } from './logos.js'
+import { AssetWatch } from './assetwatch.js'
 import { MARKET_MAX_ROUNDS, MarketIndexer, SwapFeed, pruneMarket, roundsAgo } from './market.js'
 import { alertSinkFromEnv } from './alert.js'
 import { PactIndexer } from './pact.js'
@@ -341,6 +342,10 @@ const afterIndexed: SideLoop[] = []
 const afterEvery: SideLoop[] = []
 
 let reservesAt = 0
+let controlAt = 0
+let controlFailed = 0
+// who controls each listed ASA (assetwatch.ts): one search every 30 s, and two assets' histories a run until all are read
+const control = market !== undefined ? new AssetWatch({ db, indexer, tipLagRounds: Number(env('QWOOP_TIP_LAG', '2')) }) : undefined
 // the Terminal's pools, then the reserve watch: a few pools read from the chain, once every QWOOP_WATCH_EVERY_S
 const m = market
 if (m !== undefined) {
@@ -374,6 +379,23 @@ if (m !== undefined) {
         } catch (e) {
           console.error('reserve watch failed:', (e as Error).message)
         }
+      }
+    }),
+  )
+}
+if (control !== undefined) {
+  afterIndexed.push(
+    new SideLoop('control', marketEveryMs, async () => {
+      try {
+        if (Date.now() - controlAt >= 30_000) {
+          controlAt = Date.now()
+          for (const c of await control.pass()) console.info(`control: asset ${c.asset_id} ${c.field} ${c.old ?? '-'} -> ${c.new ?? 'none'} (${c.txid})`)
+        }
+        await control.backfill(2)
+        controlFailed = 0
+      } catch (e) {
+        // Nodely refusing a search now and then is ordinary; the same failure for minutes is not
+        if (++controlFailed % 20 === 1) console.error(`asset watch failed (${controlFailed} in a row):`, (e as Error).message)
       }
     }),
   )

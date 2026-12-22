@@ -385,6 +385,25 @@ export interface MarketTrade {
   via: 'qwoop' | 'extern'
 }
 
+/** One change of who controls an asset (GET /v1/assets/<id>/control). */
+export interface ControlChange {
+  field: 'manager' | 'reserve' | 'freeze' | 'clawback' | 'destroyed'
+  from: string | null
+  /** null: dropped for good (or the asset destroyed). */
+  to: string | null
+  final: boolean
+  round: number
+  time: string
+  txid: string
+  sender: string
+}
+export interface AssetControl {
+  assetId: string
+  now: { creator: string | null; manager: string | null; reserve: string | null; freeze: string | null; clawback: string | null; defaultFrozen: boolean; destroyed: boolean }
+  complete: boolean
+  changes: ControlChange[]
+}
+
 export interface MarketCandle {
   t: number
   o: string
@@ -522,6 +541,8 @@ export const api = {
   marketTrades: (asset: string, limit = 50) => call<{ trades: MarketTrade[] }>(`/v1/market/tokens/${encodeURIComponent(asset)}/trades?limit=${limit}`, fresh),
   marketHolders: (asset: string) => call<MarketHolders>(`/v1/market/tokens/${encodeURIComponent(asset)}/holders`, fresh),
   marketCandles: (asset: string, span: string, limit = 500) => call<{ candles: MarketCandle[] }>(`/v1/market/tokens/${encodeURIComponent(asset)}/candles?span=${encodeURIComponent(span)}&limit=${limit}`, fresh),
+  /** Who controls the asset: its four addresses now and every change since it was made. */
+  assetControl: (asset: string, signal?: AbortSignal) => call<AssetControl>(`/v1/assets/${encodeURIComponent(asset)}/control`, signal ? { ...fresh, signal } : fresh),
   /** Every launch with this ticker, oldest first. */
   ticker: (ticker: string, signal?: AbortSignal) => call<{ ticker: string; launches: TickerLaunch[] }>(`/v1/tickers/${encodeURIComponent(ticker)}`, signal ? { ...fresh, signal } : fresh),
   build: (method: string, body: Record<string, unknown>) => call<TxQuote>(`/v1/tx/${method}`, { method: 'POST', body: JSON.stringify(body), credentials: 'include' }),

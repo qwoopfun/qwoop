@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import '../docs.css'
 import './api.css'
+import { embedSnippet } from '@/lib/embed'
 
 export const metadata: Metadata = {
   title: 'Public API',
@@ -134,6 +135,15 @@ const GROUPS: { id: string; title: string; intro: string; base?: string; routes:
     ],
   },
   {
+    id: 'control',
+    title: 'Who controls an asset',
+    intro: 'An ASA’s manager can move or drop its manager, reserve, freeze and clawback addresses. Every change since the asset was made, read from the chain, for every token on the Terminal. An address that was dropped can never be set again.',
+    routes: [
+      { path: '/assets/:assetId/control', what: 'The addresses now, and every change with its transaction, newest first. complete is false while the history is still being read.', returns: '{ assetId, now: { creator, manager, reserve, freeze, clawback, defaultFrozen, destroyed }, complete, changes: [{ field, from, to, final, round, time, txid, sender }] }' },
+      { path: '/control/changes', what: 'The latest changes over every token.', params: 'limit (up to 100); beforeRound', returns: '{ changes: [{ assetId, name, unitName, field, from, to, final, round, time, txid, sender }] }' },
+    ],
+  },
+  {
     id: 'platform',
     title: 'Platform',
     intro: 'Totals and health.',
@@ -144,12 +154,15 @@ const GROUPS: { id: string; title: string; intro: string; base?: string; routes:
   },
 ]
 
+const EMBED = embedSnippet('31566704', { theme: 'dark', view: 'card', ref: null })
+
 const TOC: [string, string][] = [
   ['basics', 'Basics'],
   ['numbers', 'Numbers'],
   ...GROUPS.map((g): [string, string] => [g.id, g.title]),
   ['agents', 'AI agents'],
   ['stream', 'Event stream'],
+  ['embed', 'Embed a token'],
   ['limits', 'Limits'],
   ['trading', 'Trading'],
 ]
@@ -288,10 +301,11 @@ export default function ApiDocsPage() {
                 <b>Events:</b> <code className="api-inline">launch.created</code>, <code className="api-inline">launch.window_settled</code>, <code className="api-inline">launch.curve_completed</code>,{' '}
                 <code className="api-inline">launch.graduated</code>, <code className="api-inline">trade</code> (Qwoop&apos;s curves, and every swap the Terminal indexes on Tinyman v2 and Pact from 5 ALGO),{' '}
                 <code className="api-inline">creator.trade</code> (a token&apos;s creator buying or selling it, with the same txid as its trade), <code className="api-inline">lock.created</code>,{' '}
-                <code className="api-inline">lock.extended</code>, <code className="api-inline">lock.unlocked</code>, and <code className="api-inline">reset</code>.
+                <code className="api-inline">lock.extended</code>, <code className="api-inline">lock.unlocked</code>, <code className="api-inline">asset.changed</code> (an ASA&apos;s manager, reserve, freeze or clawback moved or was dropped, or the asset destroyed), and{' '}
+                <code className="api-inline">reset</code>. A swap made inside a contract call has its place in <code className="api-inline">inner</code>, next to the <code className="api-inline">txid</code> an explorer finds.
               </li>
               <li>
-                <b>Filters:</b> <code className="api-inline">topics</code> = launch, trade, creator, lock (all by default); <code className="api-inline">assets</code>, up to 50 asset ids;{' '}
+                <b>Filters:</b> <code className="api-inline">topics</code> = launch, trade, creator, lock, asset (all by default); <code className="api-inline">assets</code>, up to 50 asset ids;{' '}
                 <code className="api-inline">minAlgo</code>, the smallest trade sent: 25 ALGO by default and at least 10 for every token, down to 5 when you name the assets.
               </li>
               <li>
@@ -306,6 +320,18 @@ export default function ApiDocsPage() {
             </ul>
             <pre className="api-code">{STREAM}</pre>
             <pre className="api-code">{STREAM_EVENT}</pre>
+          </section>
+
+          <section id="embed" className="dc-sec">
+            <h2>Embed a token</h2>
+            <p>
+              A card with a token&apos;s price, 7-day chart, liquidity and who controls it, for any website: one <code className="api-inline">&lt;iframe&gt;</code>, no key. It runs no JavaScript and never connects a wallet; its button opens Qwoop in a new
+              tab. <Link href="/embed">Build yours</Link>.
+            </p>
+            <pre className="api-code">{EMBED}</pre>
+            <p className="fine">
+              Options: <code className="api-inline">theme=dark|light</code>, <code className="api-inline">view=card|line</code>, <code className="api-inline">ref=</code> your referral code. Allow scripts for it nowhere: it needs none.
+            </p>
           </section>
 
           <section id="limits" className="dc-sec">

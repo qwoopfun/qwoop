@@ -20,7 +20,7 @@ const ok = (q: Record<string, unknown>) => {
 describe('parseStreamQuery', () => {
   it('takes every topic by default, 25 ALGO for every token and 5 for named ones', () => {
     const all = ok({})
-    expect([...all.topics]).toEqual(['launch', 'trade', 'creator', 'lock'])
+    expect([...all.topics]).toEqual(['launch', 'trade', 'creator', 'lock', 'asset'])
     expect(all.assets).toBeNull()
     expect(all.minAlgoMicro).toBe(25_000_000n)
     const named = ok({ topics: 'trade', assets: '501, 0502' })
@@ -28,7 +28,7 @@ describe('parseStreamQuery', () => {
     expect(named.minAlgoMicro).toBe(5_000_000n)
     expect(ok({ minAlgo: '12.5' }).minAlgoMicro).toBe(12_500_000n)
     expect(ok({ assets: '1', minAlgo: '5' }).minAlgoMicro).toBe(5_000_000n)
-    expect(ok({ lastEventId: '1-2' }).topics.size).toBe(4)
+    expect(ok({ lastEventId: '1-2' }).topics.size).toBe(5)
   })
 
   it('refuses what it cannot take, saying why', () => {
@@ -66,7 +66,7 @@ describe('toEvents', () => {
   it('a Terminal swap: whole units at the token\'s decimals, the price per whole token, the venue and the page', () => {
     const [e] = toEvents(row('market.trade', { ...base, assetId: '501', side: 'sell', algo: '25000000', tokens: '5000000000', amm: 'pact', via: 'extern', trader: A('T'), priceAfter: '0.005' }), info)
     expect(e!.body).toEqual({
-      v: 1, type: 'trade', round: 68100000, ts: '2026-12-21T18:00:00.000Z', txid: 'TX1',
+      v: 1, type: 'trade', round: 68100000, ts: '2026-12-21T18:00:00.000Z', txid: 'TX1', inner: null,
       data: { assetId: '501', name: 'Outside Cat', unitName: 'OCAT', decimals: 8, side: 'sell', algo: '25', tokens: '50', priceAlgo: '0.5', venue: 'pact', viaQwoopTerminal: false, trader: A('T'), isCreator: false, url: 'https://qwoop.fun/m/501' },
     })
     expect(e!.algoMicro).toBe(25_000_000n)
@@ -121,5 +121,21 @@ describe('forStream', () => {
     const both = forStream(f({ topics: new Set(['trade', 'creator']) }), big)
     expect(both.map((b) => b.type)).toEqual(['trade', 'creator.trade'])
     expect(both[0]!.txid).toBe(both[1]!.txid)
+  })
+})
+
+describe('toEvents: contracts and control', () => {
+  const info = (a: string) => ({ name: 'Cat', unitName: 'CAT', decimals: 6, creator: null, launched: false, hidden: a === '9', deleted: a === '8' })
+  const row = (topic: string, payload: Record<string, unknown>) => ({ id: 1n, xid: '1', topic, payload, created_at: new Date() })
+  it('a swap made by a contract: the transaction an explorer finds, the inner one apart', () => {
+    const [e] = toEvents(row('market.trade', { ...base, txid: 'ABC/inner/4', assetId: '7', side: 'buy', algo: '9000000', tokens: '1' }), info)
+    expect(e!.body).toMatchObject({ txid: 'ABC', inner: '4' })
+  })
+  it('an address of an ASA that moved or was dropped; a destroyed asset is told, its trades are not, a hidden one never', () => {
+    const c = (assetId: string, o = {}) => toEvents(row('market.asset_changed', { ...base, assetId, field: 'freeze', from: 'F', to: null, sender: 'M', ...o }), info)
+    expect(c('7')[0]).toMatchObject({ type: 'asset.changed', topic: 'asset', body: { data: { assetId: '7', unitName: 'CAT', field: 'freeze', from: 'F', to: null, sender: 'M', url: 'https://qwoop.fun/m/7' } } })
+    expect(c('8', { field: 'destroyed', from: null })).toHaveLength(1)
+    expect(toEvents(row('market.trade', { ...base, assetId: '8', algo: '9000000', tokens: '1' }), info)).toEqual([])
+    expect(c('9')).toEqual([])
   })
 })

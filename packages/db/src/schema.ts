@@ -777,6 +777,22 @@ export interface MarketAssetsTable {
   /** What the reserve address holds, in base units (0026): total minus this is the supply in circulation. Null until read. */
   reserve_balance: ColumnType<string | null, string | null | undefined, string | null>
   reserve_balance_at: ColumnType<Date | null, Date | null | undefined, Date | null>
+  /** When the asset's whole configuration history was last read from the chain (0039); null: not yet. */
+  history_at: ColumnType<Date | null, Date | null | undefined, Date | null>
+}
+
+/** One address of an ASA changed, or the ASA destroyed (0039); `new` null is final. */
+export interface MarketAssetChangesTable {
+  asset_id: bigint
+  round: bigint
+  intra: number
+  step: number
+  field: 'manager' | 'reserve' | 'freeze' | 'clawback' | 'destroyed'
+  old: string | null
+  new: string | null
+  txid: string
+  sender: string
+  block_time: Timestamp
 }
 
 export interface MarketPoolsTable {
@@ -935,6 +951,7 @@ export interface Database {
   market_candles: MarketCandlesTable
   market_logos: MarketLogosTable
   market_pool_watch: MarketPoolWatchTable
+  market_asset_changes: MarketAssetChangesTable
   referral_codes: ReferralCodesTable
   referrals: ReferralsTable
   referral_payouts: ReferralPayoutsTable
@@ -1001,6 +1018,7 @@ export const TABLE_WRITERS: Record<keyof Database, 'indexer' | 'api' | 'both'> =
   // the indexer finds the logos, the API keeps the thumbnails
   market_logos: 'both',
   market_pool_watch: 'indexer',
+  market_asset_changes: 'indexer',
   referral_codes: 'api',
   referrals: 'api',
   referral_payouts: 'api',

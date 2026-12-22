@@ -33,7 +33,8 @@ export function buildCsp({ nonce, api: rawApi = '', dev = false }: CspInput): st
     "font-src 'self' https://fonts.gstatic.com",
     // data: because the wallet library reads its own inline SVG icons with fetch (it cannot send anything)
     list('connect-src', "'self'", 'data:', api, apiWs, 'https://*.perawallet.app', 'wss://*.perawallet.app', 'wss://*.walletconnect.org', 'https://*.algonode.cloud', 'https://*.nodely.dev', 'https://*.nodely.io'),
-    'frame-src https://lute.app',
+    // 'self': the embed builder shows the site's own card (/embed/<asset id>)
+    "frame-src 'self' https://lute.app",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

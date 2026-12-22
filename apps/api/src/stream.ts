@@ -7,7 +7,7 @@ import type { ServerResponse } from 'node:http'
  * on-chain events only, read from the outbox the indexer writes in the same transaction as the data.
  * Launches (created, Window settled, curve completed, graduated), trades (Qwoop's curves and every
  * swap the Terminal indexes on Tinyman v2 and Pact, from 5 ALGO), the creator's own trades, and the
- * Qwoop Locker's locks. No key; amounts in whole units as plain decimal strings, as on the MCP server.
+ * Qwoop Locker's locks, and every change of an ASA's manager, reserve, freeze or clawback. No key; amounts in whole units as plain decimal strings, as on the MCP server.
  *
  * One poller reads the outbox for every stream and fans out in memory. A reconnect with Last-Event-ID
  * gets what it missed, back to REPLAY_MS and REPLAY_MAX events; past that, an `event: reset` and the
@@ -18,7 +18,7 @@ import type { ServerResponse } from 'node:http'
  * nothing. A ping carries data because several SSE clients keep only the ids of blocks that have some.
  */
 
-export const STREAM_TOPICS = ['launch', 'trade', 'creator', 'lock'] as const
+export const STREAM_TOPICS = ['launch', 'trade', 'creator', 'lock', 'asset'] as const
 export type StreamTopic = (typeof STREAM_TOPICS)[number]
 
 /** The outbox's own floor (packages/db market.ts): no swap under it is ever published. */
@@ -85,8 +85,10 @@ export interface AssetInfo {
   decimals: number | null
   creator: string | null
   launched: boolean
-  /** Hidden by moderation, or deleted on chain: its events are left out. */
+  /** Hidden by moderation: its events are left out. */
   hidden: boolean
+  /** Destroyed on chain: only that is told. */
+  deleted?: boolean
 }
 
 /** One event as the stream sends it, before the filter of each stream. */
@@ -96,7 +98,7 @@ export interface StreamEvent {
   assetId: string | null
   algoMicro: bigint | null
   isCreator: boolean
-  body: { v: 1; type: string; round: number | null; ts: string | null; txid: string | null; data: Record<string, unknown> }
+  body: { v: 1; type: string; round: number | null; ts: string | null; txid: string | null; inner: string | null; data: Record<string, unknown> }
 }
 
 /** `v` base units in whole units of `decimals`, a plain decimal string; null when unknown. */
@@ -144,11 +146,14 @@ export function assetsOf(row: OutboxRow): string[] {
 export function toEvents(row: OutboxRow, info: (assetId: string) => AssetInfo | undefined, lockAsset?: (lockId: string) => string | undefined): StreamEvent[] {
   const p = row.payload
   const round = big(p.round)
-  const head = { round: round === null || round > BigInt(Number.MAX_SAFE_INTEGER) ? null : Number(round), ts: isoOf(p.time), txid: str(p.txid) }
+  // a swap made by a contract is named "<txid>/inner/<n>" in our tables: the stream gives the transaction an
+  // explorer finds, and the inner one's place apart
+  const [txid = null, inner = null] = (str(p.txid) ?? '').split('/inner/')
+  const head = { round: round === null || round > BigInt(Number.MAX_SAFE_INTEGER) ? null : Number(round), ts: isoOf(p.time), txid: txid || null, inner }
   const name = row.topic.startsWith('chain.') ? row.topic.slice(6) : row.topic
   const ev = (type: string, topic: StreamEvent['topic'], assetId: string, data: Record<string, unknown>, algoMicro: bigint | null = null, isCreator = false): StreamEvent[] => {
     const i = info(assetId)
-    if (i?.hidden) return []
+    if (i?.hidden || (i?.deleted && topic !== 'asset')) return []
     return [{ type, topic, assetId, algoMicro, isCreator, body: { v: 1, type, ...head, data: { assetId, ...data, url: pageOf(assetId, i) } } }]
   }
   const launchRef = { launchId: str(p.launchId), factoryAppId: str(p.factoryAppId) }
@@ -179,6 +184,13 @@ export function toEvents(row: OutboxRow, info: (assetId: string) => AssetInfo | 
       isCreator,
       ...(curve ? launchRef : {}),
     }, algo, isCreator)
+  }
+  if (name === 'market.asset_changed') {
+    const id = str(p.assetId)
+    if (id === null) return []
+    const i = info(id)
+    // null in `to` is final: the protocol never lets that address be set again
+    return ev('asset.changed', 'asset', id, { name: i?.name ?? null, unitName: i?.unitName ?? null, field: str(p.field), from: str(p.from), to: str(p.to), sender: str(p.sender) })
   }
   const assetId = str(p.asset)
   switch (name) {
@@ -440,11 +452,11 @@ export class StreamHub {
     }
     if (want.size === 0) return
     const ids = [...want].map(BigInt)
-    const r = await sql<{ asset_id: string; name: string | null; unit_name: string | null; decimals: number | null; creator: string | null; launched: boolean; hidden: boolean }>`
+    const r = await sql<{ asset_id: string; name: string | null; unit_name: string | null; decimals: number | null; creator: string | null; launched: boolean; hidden: boolean; deleted: boolean }>`
       select x.asset_id::text as asset_id, coalesce(l.name, a.name) as name, coalesce(l.unit_name, a.unit_name) as unit_name,
         case when l.asset_id is not null then ${LAUNCH_DECIMALS} else a.decimals end as decimals,
         coalesce(l.creator, a.creator) as creator, (l.asset_id is not null) as launched,
-        (coalesce(a.deleted, false) or exists (
+        coalesce(a.deleted, false) as deleted, (exists (
           select 1 from (
             select m.action from qwoop.moderation m
             where m.target = 'launch' and m.target_id = x.asset_id::text and m.action in ('hide', 'unhide')
@@ -454,7 +466,7 @@ export class StreamHub {
       left join qwoop.launches l on l.asset_id = x.asset_id
       left join qwoop.market_assets a on a.asset_id = x.asset_id`.execute(this.db)
     for (const row of r.rows) {
-      const v: AssetInfo = { name: row.name ?? '', unitName: row.unit_name ?? '', decimals: row.decimals, creator: row.creator, launched: row.launched, hidden: row.hidden }
+      const v: AssetInfo = { name: row.name ?? '', unitName: row.unit_name ?? '', decimals: row.decimals, creator: row.creator, launched: row.launched, hidden: row.hidden, deleted: row.deleted }
       // an asset whose parameters are not read yet is asked again on its next event
       this.info.set(row.asset_id, { at: v.decimals === null ? 0 : now, v })
     }

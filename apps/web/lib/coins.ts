@@ -302,3 +302,14 @@ export function algoToBond(r: CoinRow, p: C.CurveParams = C.DEFAULT_PARAMS): num
   const left = p.targetAlgo - BigInt(r.t.curve.realAlgo)
   return left <= 0n ? 0 : Number((left + 999_999n) / 1_000_000n)
 }
+
+/**
+ * The coins somebody traded in the interval (or whose Window is open), and the quiet rest, each in the
+ * order given. A row without interval numbers counts as active: nothing is known against it.
+ */
+export function splitQuiet(rows: readonly CoinRow[], iv: Interval): { active: CoinRow[]; quiet: CoinRow[] } {
+  const active: CoinRow[] = []
+  const quiet: CoinRow[] = []
+  for (const r of rows) (r.status !== 'window' && r.stats !== null && r.stats[iv].txns === 0 ? quiet : active).push(r)
+  return { active, quiet }
+}

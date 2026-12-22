@@ -146,3 +146,15 @@
   .market .coins-ctl .coins-sort select { width: 100%; min-width: 0; }
   .market .coins-ctl .qb-field input { min-width: 28px; }
 }
+
+/* who controlled an asset, over time (components/ControlHistory.tsx) */
+.ctl-h { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.ctl-h h3 { font-size: 13px; font-weight: 600; }
+.ctl-h ol { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.ctl-h li { display: flex; gap: 10px; font-size: 13px; line-height: 1.45; }
+.ctl-h li > .tnum { flex: none; width: 84px; color: var(--mut); }
+.ctl-h .fine { margin-top: 6px; }
+.ctl-h > .linkish { margin-top: 6px; font-size: 13px; }
+
+/* Coins: the ones nobody traded lately, under one line */
+.coins-quiet { display: flex; margin: 14px auto 0; }

@@ -2,7 +2,7 @@ import * as C from '@qwoop/curve'
 import { describe, expect, it } from 'vitest'
 import { activeEntry } from '../lib/nav'
 import type { LaunchSummary } from '../lib/api'
-import { INTERVALS, type CoinRow, algoToBond, columnHref, columnValue, coinsHref, demoCoinRow, liveCoinRow, nextToBond, parseAlgo, parseCoinsQuery, quickBuyBlocked, sortByColumn, tabRows } from '../lib/coins'
+import { INTERVALS, type CoinRow, algoToBond, columnHref, columnValue, coinsHref, demoCoinRow, liveCoinRow, nextToBond, parseAlgo, parseCoinsQuery, quickBuyBlocked, sortByColumn, splitQuiet, tabRows } from '../lib/coins'
 import { demoTokens } from '../lib/demo'
 import { tokenView } from '../lib/view'
 
@@ -224,5 +224,15 @@ describe('next to bond', () => {
     expect(algoToBond(row({ asset: '1', real: 12_966_000_000n }))).toBe(27_034)
     expect(algoToBond(row({ asset: '1', real: 39_999_000_001n }))).toBe(1)
     expect(algoToBond(row({ asset: '1', real: 40_000_000_000n }))).toBe(0)
+  })
+})
+
+describe('the quiet coins', () => {
+  const row = (txns: number | null, status = 'curve') => ({ status, stats: txns === null ? null : Object.fromEntries(INTERVALS.map((i) => [i, { changePct: 0, volume: 0, traders: 0, txns }])) }) as unknown as CoinRow
+  it('are the ones with no trade in the interval; an open Window or an unknown count is not quiet', () => {
+    const rows = [row(3), row(0), row(0, 'window'), row(null), row(0)]
+    const s = splitQuiet(rows, '24h')
+    expect(s.active).toEqual([rows[0], rows[2], rows[3]])
+    expect(s.quiet).toEqual([rows[1], rows[4]])
   })
 })

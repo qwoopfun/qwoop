@@ -349,6 +349,14 @@ export const TOOLS: Tool[] = [
     },
   },
   {
+    name: 'get_token_control',
+    title: 'Who controls a token',
+    description: `Who can change an Algorand asset, and every change since it was made: the manager, reserve, freeze and clawback addresses now, and each time one moved or was dropped, with the date and the transaction. An address dropped (to: null) can never be set again. complete false means the history is still being read. Facts from the chain, not a verdict. ${UNTRUSTED}`,
+    inputSchema: { type: 'object', properties: { assetId: assetIdSchema }, required: ['assetId'] },
+    args: z.object({ assetId }),
+    run: async (a: { assetId: string }, read) => ({ ...(await ok(read, `/v1/assets/${a.assetId}/control`)), url: `${SITE}/m/${a.assetId}` }),
+  },
+  {
     name: 'scan_token_risk',
     title: 'Risk facts',
     description:

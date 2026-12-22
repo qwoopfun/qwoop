@@ -46,7 +46,8 @@ function TickerBand({ period, demo }: { period: Period; demo?: HomeDemo['leaders
   const rows = useLeaders('traders', period, demo)
   const top = Array.isArray(rows) ? rows.filter((r) => BigInt(r.profit) > 0n).slice(0, 12) : []
   const label = PERIODS.find((p) => p.id === period)!.label
-  if (top.length === 0) return <div className="tickerband empty-band" aria-hidden />
+  // while it loads, or cannot be read, the band keeps its place on a phone; an empty period gives it back
+  if (top.length === 0) return <div className={Array.isArray(rows) ? 'tickerband empty-band' : 'tickerband empty-band band-wait'} aria-hidden />
   // a short list repeats so one half of the track is always wider than the band
   const loop = Array.from({ length: Math.ceil(10 / top.length) }, () => top).flat()
   const items = (hidden: boolean) =>
@@ -107,7 +108,6 @@ export function HomeTerminal({ demo }: { demo?: HomeDemo | undefined }) {
       <h1 className="sr-only">Qwoop terminal</h1>
       <div className="term-top">
         <TickerBand period={period} demo={demo?.leaders} />
-        {/* phones only: on desktop the bar's "?" leads there */}
         <Link href="/about" className="newhere">
           What&apos;s Qwoop?
         </Link>
