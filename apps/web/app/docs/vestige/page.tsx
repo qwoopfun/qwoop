@@ -132,7 +132,7 @@ const NOT_COVERED: [string, string][] = [
   ['/pools, /swaps, /assets/{id}/history, /assets/{id}/composition', 'Not served. Our own API has per-token trades and pools: see the public API.'],
   ['/wallets/{address}/value and /pnl, /marks, /balances, /vaults', 'Not served.'],
   ['/notes, /notes/first, /notes/count, /protocols/volume, /usage', 'Not served.'],
-  ['Assets without an ALGO pool on Tinyman v2 or Pact', 'Vestige listed about 17,000 assets. We list every token with a Tinyman v2 pool against ALGO (or a Pact pool when it has none) and Qwoop launches on their curve: /assets/list\'s count says how many right now.'],
+  ['Assets without an ALGO pool on Tinyman v2 or Pact, or whose pool has not traded lately', 'Vestige listed about 17,000 assets. We list a token once its ALGO pool on Tinyman v2 (or on Pact, when it has none) has traded since 5 December 2026, when our indexer started, and Qwoop launches on their curve: /assets/list\'s count says how many right now. Any other asset comes back with price 0 and confidence 0.'],
   ['Other networks and denominations', 'Algorand mainnet only (network_id 0); prices in ALGO or USDC only.'],
 ]
 
@@ -313,7 +313,7 @@ export default function VestigeMigrationPage() {
             <h2>Coverage</h2>
             <ul className="dc-list">
               <li>
-                <b>Tinyman v2</b> (protocol 2): every pool against ALGO.
+                <b>Tinyman v2</b> (protocol 2): every pool against ALGO that has traded since 5 December 2026, when our indexer started. Pools against other tokens are not read.
               </li>
               <li>
                 <b>Pact weighted pools</b> (protocol 100): a token&apos;s Pact pool is used when it has no Tinyman v2 pool.

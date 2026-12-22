@@ -560,7 +560,7 @@ export const api = {
       `/v1/quote?${[`launchId=${encodeURIComponent(r.launchId)}`, factoryParam(r), `side=${side}`, `amount=${amount}`].filter(Boolean).join('&')}`,
       signal ? { ...fresh, signal } : fresh,
     ),
-  marketTokens: (q: string) => call<{ tokens: MarketToken[]; algoUsd?: number | null; alarm?: boolean }>(`/v1/market/tokens${q ? `?${q}` : ''}`, fresh),
+  marketTokens: (q: string, revalidate?: number) => call<{ tokens: MarketToken[]; algoUsd?: number | null; alarm?: boolean }>(`/v1/market/tokens${q ? `?${q}` : ''}`, cached(revalidate)),
   marketToken: (asset: string, revalidate?: number) => call<{ token: MarketToken; algoUsd?: number | null; alarm?: boolean }>(`/v1/market/tokens/${encodeURIComponent(asset)}`, cached(revalidate)),
   marketTrades: (asset: string, limit = 50) => call<{ trades: MarketTrade[] }>(`/v1/market/tokens/${encodeURIComponent(asset)}/trades?limit=${limit}`, fresh),
   marketHolders: (asset: string) => call<MarketHolders>(`/v1/market/tokens/${encodeURIComponent(asset)}/holders`, fresh),

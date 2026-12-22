@@ -1,11 +1,15 @@
 import { cleanLabel } from '@qwoop/market'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
+import { Suspense } from 'react'
 import { BuyPanel } from '@/components/BuyPanel'
 import { DemoCalls } from '@/components/DemoCalls'
 import { LiveToken } from '@/components/LiveToken'
+import { TokenAbout } from '@/components/TokenAbout'
 import { TokenPageView } from '@/components/TokenPageView'
+import { aboutLaunch } from '@/lib/about'
 import { LIVE, api } from '@/lib/api'
+import type { LaunchRef } from '@/lib/launch'
 import { DEMO_NOW, demoToken } from '@/lib/demo'
 import { demoCallsFor } from '@/lib/demoSocial'
 import { launchShareText, shareMetadata, withTimeout } from '@/lib/shareMeta'
@@ -35,7 +39,11 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       )
       const l = d.launch
       // a tab title shows no bidi override or zero-width character from the chain
-      return shareMetadata(path, `${cleanLabel(l.name)} ($${cleanLabel(l.ticker)})`, launchShareText(l))
+      const a = aboutLaunch(l)
+      return shareMetadata(path, `${a.name} ($${a.label}) price and chart on Algorand`, launchShareText(l), {
+        description: `${a.paragraphs[0]} Live price, chart, holders and trades.`,
+        index: a.fake === null,
+      })
     } catch {
       return { alternates: { canonical: path } }
     }
@@ -49,6 +57,12 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   )
 }
 
+/** The token in words, in the same HTML but after the page: read now, never from a cache that may be days old. */
+async function Words({ launch }: { launch: LaunchRef }) {
+  const d = await withTimeout(api.launch(launch), 4_000).catch(() => null)
+  return d && <TokenAbout a={aboutLaunch(d.launch)} at={Date.now()} />
+}
+
 export default async function TokenPage({ params }: Params) {
   const asset = (await params).asset
   if (!valid(asset)) notFound()
@@ -56,7 +70,18 @@ export default async function TokenPage({ params }: Params) {
     // the same day-cached read as the metadata: the browser starts its six reads at once instead of
     // asking which launch made this asset first
     const ref = await api.launchOfAsset(asset, 86_400).catch(() => null)
-    return <LiveToken key={asset} asset={asset} initialRef={ref ? { factoryAppId: String(ref.factoryAppId), launchId: String(ref.launchId) } : null} />
+    // the metadata's own read, for the name alone
+    const named = ref ? await withTimeout(api.launch(ref, 60), 2_500).catch(() => null) : null
+    return (
+      <>
+        <LiveToken key={asset} asset={asset} title={named ? cleanLabel(named.launch.name) : null} initialRef={ref ? { factoryAppId: String(ref.factoryAppId), launchId: String(ref.launchId) } : null} />
+        {ref && (
+          <Suspense>
+            <Words launch={ref} />
+          </Suspense>
+        )}
+      </>
+    )
   }
   const t = loadDemo(asset)
   if (!t) notFound()

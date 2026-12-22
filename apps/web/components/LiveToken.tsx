@@ -36,7 +36,7 @@ const SLOW_MS = 10_000
  * (`launch:<factory>:<id>`) and reloads when a trade, a claim or the graduation lands. Each reload is a
  * handful of cached GETs; nothing runs on our servers per viewer beyond the socket.
  */
-export function LiveToken({ asset, initialRef = null }: { asset: string; initialRef?: LaunchRef | null }) {
+export function LiveToken({ asset, initialRef = null, title = null }: { asset: string; initialRef?: LaunchRef | null; title?: string | null }) {
   const [data, setData] = useState<{ view: TokenView; extras: LiveExtras; round: string | null } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000))
@@ -182,7 +182,8 @@ export function LiveToken({ asset, initialRef = null }: { asset: string; initial
   }
   if (!data) {
     return (
-      <main className="wrap">
+      <main className="wrap t-wait">
+        {title !== null && <h1><bdi>{title}</bdi></h1>}
         <p className="empty" role={error && error !== 'indexing' ? 'alert' : undefined}>
           {error === 'indexing'
             ? 'Finding this launch on chain… a new launch shows up here within a few seconds.'

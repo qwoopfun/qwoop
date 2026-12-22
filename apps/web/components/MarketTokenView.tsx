@@ -50,7 +50,7 @@ const int = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
 const toCandle = (c: MarketCandle): Candle => ({ time: c.t, open: Number(c.o), high: Number(c.h), low: Number(c.l), close: Number(c.c), volume: BigInt(c.v), trades: c.buys + c.sells })
 
 /** The Terminal's page for one token launched anywhere on Algorand: chart, trades, the facts, buy and sell. */
-export function MarketTokenView({ asset }: { asset: string }) {
+export function MarketTokenView({ asset, title = null }: { asset: string; title?: string | null }) {
   const [t, setT] = useState<MarketToken | null>(null)
   const [missing, setMissing] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -179,7 +179,8 @@ export function MarketTokenView({ asset }: { asset: string }) {
   }
   if (t === null) {
     return (
-      <main className="wrap wide">
+      <main className="wrap wide t-wait">
+        {title !== null && <h1><bdi>{title}</bdi></h1>}
         <p className="empty" role={failed ? 'alert' : undefined}>
           {failed ? "Can't reach the Qwoop API right now. The chain is fine; this page will retry by itself." : 'Loading…'}
         </p>

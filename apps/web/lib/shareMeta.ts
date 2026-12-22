@@ -55,12 +55,14 @@ export function marketShareText(t: Pick<MarketToken, 'assetId' | 'name' | 'unitN
 /**
  * The page metadata for a shared token: tab title, description, canonical URL and the Open Graph and
  * X fields. `openGraph` is set whole here because a page's object replaces the layout's; the card
- * image comes from the route's opengraph-image file, which Next.js adds on top.
+ * image comes from the route's opengraph-image file, which Next.js adds on top. `search`: the longer
+ * description a search result shows, and whether the page is offered to search engines at all.
  */
-export function shareMetadata(path: string, tabTitle: string, s: ShareText): Metadata {
+export function shareMetadata(path: string, tabTitle: string, s: ShareText, search?: { description?: string; index?: boolean }): Metadata {
   return {
     title: tabTitle,
-    description: s.description,
+    description: search?.description ?? s.description,
+    ...(search?.index === false ? { robots: { index: false, follow: true } } : {}),
     alternates: { canonical: path },
     openGraph: { siteName: 'Qwoop', type: 'website', url: `${SITE}${path}`, title: s.title, description: s.description },
     twitter: { card: 'summary_large_image', site: '@qwoopfun', title: s.title, description: s.description },
