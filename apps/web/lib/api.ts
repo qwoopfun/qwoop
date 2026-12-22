@@ -405,6 +405,12 @@ export interface AssetControl {
   /** What was done with the freeze and the clawback; null: it never had either (absent: an API from before 22 Dec). */
   used?: AssetUsed | null
 }
+/** A change in the feed over every asset the Terminal lists (GET /v1/control/changes), latest first. */
+export interface FeedChange extends ControlChange {
+  assetId: string
+  name: string
+  unitName: string
+}
 export interface AssetUsed {
   complete: boolean
   readAt: string | null
@@ -561,6 +567,8 @@ export const api = {
   marketCandles: (asset: string, span: string, limit = 500) => call<{ candles: MarketCandle[] }>(`/v1/market/tokens/${encodeURIComponent(asset)}/candles?span=${encodeURIComponent(span)}&limit=${limit}`, fresh),
   /** Who controls the asset: its four addresses now and every change since it was made. */
   assetControl: (asset: string, signal?: AbortSignal) => call<AssetControl>(`/v1/assets/${encodeURIComponent(asset)}/control`, signal ? { ...fresh, signal } : fresh),
+  /** The latest changes of who controls a listed asset, over all of them. */
+  controlChanges: (limit = 100, signal?: AbortSignal) => call<{ changes: FeedChange[] }>(`/v1/control/changes?limit=${limit}`, signal ? { ...fresh, signal } : fresh),
   /** Every launch with this ticker, oldest first. */
   ticker: (ticker: string, signal?: AbortSignal) => call<{ ticker: string; launches: TickerLaunch[] }>(`/v1/tickers/${encodeURIComponent(ticker)}`, signal ? { ...fresh, signal } : fresh),
   build: (method: string, body: Record<string, unknown>) => call<TxQuote>(`/v1/tx/${method}`, { method: 'POST', body: JSON.stringify(body), credentials: 'include' }),

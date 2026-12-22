@@ -1,19 +1,9 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { type AssetControl, type ControlChange, NETWORK, api } from '@/lib/api'
-import { shortAddress } from '@/lib/format'
-import { useLines } from '@/lib/controlUse'
+import { useEffect, useRef, useState } from 'react'
+import { type AssetControl, NETWORK, api } from '@/lib/api'
+import { changeText, day, useLines } from '@/lib/controlUse'
 import { explorer } from '@/lib/market'
-
-const ROLE = { manager: 'Manager', reserve: 'Reserve', freeze: 'Freeze', clawback: 'Clawback' } as const
-const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
-
-/** What one change did, in words. */
-export function changeText(c: Pick<ControlChange, 'field' | 'from' | 'to'>): string {
-  if (c.field === 'destroyed') return 'Asset destroyed'
-  return c.to === null ? `${ROLE[c.field]} dropped for good` : `${ROLE[c.field]} moved from ${shortAddress(c.from ?? '')} to ${shortAddress(c.to)}`
-}
 
 /**
  * Every time an asset's manager, reserve, freeze or clawback address moved or was dropped, each with its
@@ -29,12 +19,21 @@ export function ControlHistory({ asset, decimals, unit }: { asset: string; decim
     api.assetControl(asset, ac.signal).then(setD, () => undefined)
     return () => ac.abort()
   }, [asset])
+  // a link to #control (the wallet's note, "Your tokens") lands here once the history is read, its panel open
+  const box = useRef<HTMLDivElement>(null)
+  const ready = d !== null
+  useEffect(() => {
+    if (!ready || window.location.hash !== '#control') return
+    const panel = box.current?.closest('details')
+    if (panel) panel.open = true
+    box.current?.scrollIntoView({ block: 'center' })
+  }, [ready])
   if (d === null) return null
   const uses = useLines(d.used, { decimals, unit, defaultFrozen: d.now.defaultFrozen })
   const last = d.used?.latest?.[0]
   const shown = all ? d.changes : d.changes.slice(0, 4)
   return (
-    <div className="ctl-h">
+    <div className="ctl-h" id="control" ref={box}>
       <h3>Control history</h3>
       {d.changes.length === 0 ? (
         <p className="fine">{d.complete ? 'None of its addresses has changed since the asset was made.' : 'Being read from the chain: back in a few minutes.'}</p>

@@ -12,6 +12,7 @@ import { useWallet, useWalletPreload } from '@/lib/wallet'
 import { AccountLocks } from './AccountLocks'
 import { AccountTrades } from './AccountTrades'
 import { Cashback } from './Cashback'
+import { ControlOfWallet } from './ControlNote'
 import { MyTokens, PositionsTable } from './MyTokens'
 import { Name } from './Name'
 import { PageHero } from './PageHero'
@@ -54,6 +55,7 @@ export function MeView() {
         <>
           <Cashback />
           <MyTokens steps={<FirstSteps address={activeAddress} />} />
+          <ControlOfWallet address={activeAddress} />
         </>
       ) : (
         <FirstSteps address={null} />
@@ -196,6 +198,7 @@ function WatchView({ address }: { address: string }) {
         <PositionsTable pos={pos} />
       )}
       {LOCKER_ON && <AccountLocks address={address} me={false} />}
+      <ControlOfWallet address={address} mine={false} />
       <h2 className="watch-h">Trades</h2>
       <AccountTrades address={address} />
     </>

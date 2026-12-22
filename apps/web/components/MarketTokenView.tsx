@@ -39,6 +39,7 @@ import { useSwipe } from '@/lib/useSwipe'
 import { stepTab } from '@/lib/gesture'
 import { tick } from '@/lib/haptics'
 import { useLandOnHeader } from '@/lib/landOnHeader'
+import { notFound } from '@/lib/nodes'
 import { Icon, type IconName } from './Icon'
 import { type TapeTrade, TradeTape } from './TradeTape'
 import { PresetRow, TradeHead } from './SwapSettings'
@@ -615,6 +616,8 @@ function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: str
     setAmount(p.amount)
   })
   const [held, setHeld] = useState<bigint | null>(null)
+  // frozen in this wallet by the token's freeze address: the chain refuses to move it in or out
+  const [frozen, setFrozen] = useState(false)
   // the wallet's spendable ALGO, shown on the buy side
   const { spendable, reload: reloadAlgo } = useAlgoBalance()
   const decimals = t.decimals ?? 0
@@ -634,15 +637,17 @@ function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: str
   }, [t.amm, t.pool, t.assetId])
 
   const loadBalance = useCallback(async () => {
+    setFrozen(false)
     if (!activeAddress) return setHeld(null)
     // the wallet stack (and its algod client) loads after the page: read again once it is there
     if (!algodClient) return
     try {
       const r = await algodClient.accountAssetInformation(activeAddress, BigInt(t.assetId)).do()
       setHeld(r.assetHolding?.amount ?? 0n)
-    } catch {
-      // not opted in: holds none
-      setHeld(0n)
+      setFrozen(r.assetHolding?.isFrozen === true)
+    } catch (e) {
+      // not opted in: holds none. A node that did not answer says nothing about the balance, so none is shown
+      setHeld(notFound(e) ? 0n : null)
     }
   }, [activeAddress, algodClient, t.assetId])
   useEffect(() => {
@@ -667,7 +672,7 @@ function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: str
 
   const submit = async () => {
     if (!activeAddress) return openWallet()
-    if (inBase === 0n || over || unknown || paused !== null) return
+    if (inBase === 0n || over || unknown || paused !== null || frozen) return
     // expectOut: the estimate on screen, which the browser's guard holds a Pact-only trade to (lib/txGuard.ts)
     const expectOut = (est?.out ?? 0n).toString()
     const r =
@@ -775,9 +780,14 @@ function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: str
         </dd>
       </dl>
       {side === 'buy' && held === 0n && <p className="fine">Your first buy of {label} also opts your wallet in to it: Algorand keeps 0.1 ALGO of yours as the deposit for holding a token.</p>}
+      {frozen && (
+        <p className="fine dn" role="alert">
+          {label} is frozen in your wallet. You cannot buy or sell it until its freeze address opens it.
+        </p>
+      )}
       {impact >= 500 && <p className="fine dn">This trade moves the price by {(impact / 100).toFixed(1)}%: the pool is small for this amount.</p>}
-      <button type="button" className="btn btn-brand wide" disabled={busy || inBase === 0n || over || unknown || noLiquidity || paused !== null} onClick={() => void submit()}>
-        {busy ? PHASE_LABEL[tx.phase] : paused !== null ? paused : !activeAddress ? 'Connect wallet' : over ? `More than you hold` : unknown ? 'Reading the token…' : noLiquidity ? 'No liquidity' : side === 'buy' ? `Buy ${label}` : `Sell ${label}`}
+      <button type="button" className="btn btn-brand wide" disabled={busy || inBase === 0n || over || unknown || noLiquidity || paused !== null || frozen} onClick={() => void submit()}>
+        {busy ? PHASE_LABEL[tx.phase] : paused !== null ? paused : !activeAddress ? 'Connect wallet' : frozen ? 'Frozen in your wallet' : over ? `More than you hold` : unknown ? 'Reading the token…' : noLiquidity ? 'No liquidity' : side === 'buy' ? `Buy ${label}` : `Sell ${label}`}
       </button>
       {tx.phase === 'error' && (
         <p className="fine dn" role="alert">

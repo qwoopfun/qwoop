@@ -5,7 +5,7 @@ import type { SignalView, TokenView } from '@/lib/view'
 import { NETWORK } from '@/lib/api'
 import { fmtBps } from '@/lib/format'
 import { CompetitionBanner } from './CompetitionBanner'
-import { GovPopup } from './GovPopup'
+import { CornerNote } from './ControlNote'
 import { Icon } from './Icon'
 import { PauseBanner } from './PauseBanner'
 import { PhoneBar, RailNav, TopSearch } from './RailNav'
@@ -122,7 +122,7 @@ export function Shell({ children, wallet, canLaunch }: { children: React.ReactNo
       <div className="page" id="content" tabIndex={-1}>
         <PauseBanner />
         <CompetitionBanner />
-        <GovPopup />
+        <CornerNote />
         {/* at least a screen tall: while a page loads its data the footer waits below the fold instead of
             showing up top and being pushed down (9 Dec: most of the layout shift on /t, /coins, /stats, /market) */}
         <div className="page-body">{children}</div>

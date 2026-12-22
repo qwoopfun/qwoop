@@ -16,3 +16,9 @@ export const GENESIS: Readonly<Record<string, string>> = {
   mainnet: 'wGHE2Pwdvd7S12BL5FaOP20EGYesN73ktiC1qzkkit8=',
   testnet: 'SGO1GKSzyE7IEPItTxCByw9x8FmnrCDexi9/cOUJOiI=',
 }
+
+/** The node answered that there is no such thing (404), as algosdk throws it; any other failure says nothing. */
+export function notFound(e: unknown): boolean {
+  const x = e as { status?: unknown; response?: { status?: unknown } } | null
+  return x?.status === 404 || x?.response?.status === 404
+}

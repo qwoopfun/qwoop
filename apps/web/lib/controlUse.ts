@@ -1,8 +1,15 @@
-import type { AssetUsed } from './api'
-import { fmtTokens } from './format'
+import type { AssetUsed, ControlChange } from './api'
+import { fmtTokens, shortAddress } from './format'
 
 const n = (v: number, one: string, many = `${one}s`) => `${v.toLocaleString('en-US')} ${v === 1 ? one : many}`
-const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+export const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+const ROLE = { manager: 'Manager', reserve: 'Reserve', freeze: 'Freeze', clawback: 'Clawback' } as const
+
+/** What one change did, in words. */
+export function changeText(c: Pick<ControlChange, 'field' | 'from' | 'to'>): string {
+  if (c.field === 'destroyed') return 'Asset destroyed'
+  return c.to === null ? `${ROLE[c.field]} dropped for good` : `${ROLE[c.field]} moved from ${shortAddress(c.from ?? '')} to ${shortAddress(c.to)}`
+}
 
 /**
  * What was done with an asset's freeze and clawback, in plain words and without a guess at why: one line

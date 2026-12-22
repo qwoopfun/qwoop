@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { assetIn } from '../components/EmbedBuilder'
-import { changeText } from '../components/ControlHistory'
+import { changeText } from '../lib/controlUse'
 import { type EmbedData, controlLine, embedCsp, embedHtml, embedOptions, embedSnippet } from '../lib/embed'
 
 const d: EmbedData = { assetId: '246516580', name: 'Meld Gold (g)', unitName: 'GOLD$', price: 1_000, change24hBps: 1_000, usdcChangeBps: 1_000, algoUsd: 0.1, liquidityAlgo: 126_922, volume24hAlgo: 15_969, qwoop: false, week: [99, 100, 98], control: { manager: true, freeze: true, clawback: true, lastChange: null }, logo: 'https://api.qwoop.fun/v1/market/logo/246516580?s=128' }
