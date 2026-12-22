@@ -72,7 +72,7 @@ export function EmbedBuilder() {
           <span className={refOk ? 'fine' : 'fine dn'}>
             {refOk ? (
               <>
-                Trades that come through your card pay your wallet 20% of the Terminal fee, inside the trade itself. The trader pays the same 1%. <Link href="/referral">Get your code</Link>
+                Trades that come through your card pay your wallet 20% of the Terminal fee, inside the trade itself. The trader pays no extra fee. <Link href="/referral">Get your code</Link>
               </>
             ) : (
               'A code is 8 letters and digits, like the end of your qwoop.fun/?ref= link.'

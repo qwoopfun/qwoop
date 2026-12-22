@@ -1,6 +1,6 @@
 import { cleanLabel } from '@qwoop/market'
 import type { Metadata } from 'next'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { Suspense } from 'react'
 import { MarketTokenView } from '@/components/MarketTokenView'
 import { TokenAbout } from '@/components/TokenAbout'
@@ -41,7 +41,13 @@ export default async function MarketTokenPage({ params }: Params) {
   const asset = (await params).asset
   if (!valid(asset) || !LIVE) notFound()
   // the metadata's own read, for the name alone
-  const named = await withTimeout(api.marketToken(asset, 60), 2_500).catch(() => null)
+  let none = false
+  const named = await withTimeout(api.marketToken(asset, 60), 2_500).catch((e: unknown) => {
+    none = e instanceof ApiError && e.status === 404
+    return null
+  })
+  // no pool yet, but launched on Qwoop: it trades on its curve, on its own page (an old Vestige link lands here)
+  if (none && (await withTimeout(api.launchOfAsset(asset, 60), 2_500).catch(() => null)) !== null) redirect(`/t/${asset}`)
   return (
     <>
       <MarketTokenView asset={asset} title={named ? cleanLabel(named.token.name?.trim() || tokenLabel(named.token)) : null} />

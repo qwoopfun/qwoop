@@ -35,7 +35,7 @@ const STEPS = [
     n: '1',
     title: 'Launch',
     time: 'one transaction',
-    body: `Pick a name, a ticker and an image, and pay 10 ALGO plus the minimum balances. All ${SUPPLY} tokens are created inside the contract, and the token's manager, freeze and clawback stay empty for good. The creator can make a first buy in the same transaction, before the Window, on the fresh curve from the start price: at most 2% of the supply, locked until graduation.`,
+    body: `Pick a name, a ticker and an image, and pay 10 ALGO plus the minimum balances. All ${SUPPLY} tokens are created inside the contract, and the token's manager, freeze and clawback stay empty permanently. The creator can make a first buy in the same transaction, before the Window, on the fresh curve from the start price: at most 2% of the supply, locked until graduation.`,
   },
   {
     n: '2',

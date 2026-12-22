@@ -20,9 +20,9 @@ const EXAMPLE = 1_000
 const FEE = EXAMPLE / 100
 
 const RULES = [
-  ['Same price for them', 'The trader pays the same 1% Qwoop fee with or without your link.'],
-  ['Paid in the swap', 'Your share is one more small payment in their transaction, straight to your wallet. Qwoop covers its network fee on most trades.'],
-  ['The first link stays', 'A trader belongs to the first link they traded through, for good. A link opened in a browser is remembered there for 30 days.'],
+  ['Same price for them', 'The trader pays the same Qwoop fee with or without your link.'],
+  ['Paid in the swap', 'Your share is sent as an extra payment inside their transaction, straight to your wallet. On most trades, Qwoop covers the extra network fee for that payment.'],
+  ['The first link stays', 'A trader is permanently tied to the first referral link they trade through. A link opened in a browser is remembered there for 30 days.'],
   ['Three levels, then it stops', 'You get 20% from the traders you bring in, 3% from the ones they bring in and 2% one level further.'],
   ['When nothing is paid', 'A share under about 0.002 ALGO, or due to a wallet with under 0.1 ALGO in it, stays in the Qwoop fee.'],
 ] as const

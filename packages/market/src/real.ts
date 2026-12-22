@@ -43,7 +43,7 @@ export const REAL_ASSETS: readonly RealAsset[] = [
   },
   {
     id: 312_769n, kind: 'dollar', issuer: 'Tether', stands: '1 US dollar, while it was redeemed', status: 'ended',
-    note: 'Tether no longer issues USDt on Algorand and is not obliged to redeem it. It can still be sent and swapped, but only for what someone else pays.',
+    note: 'Tether no longer issues or redeems USDt on Algorand. It can still be sent and swapped, but only for what another trader pays.',
     idSource: { label: 'Tether’s supported protocols, under deprecated', url: 'https://tether.to/en/supported-protocols/', byIssuer: true },
     factsUrl: 'https://tether.io/news/tether-provides-update-on-transition-plan-for-legacy-blockchains/', checkedOn: CHECKED,
   },

@@ -28,7 +28,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ asset: s
   // the token first: an id nobody trades costs one read, not five
   const t = await read<Tok>(`/v1/market/tokens/${asset}`)
   if (t.status === 404) return say(404, 'This asset has no pool with ALGO.')
-  if (t.body === null) return say(503, 'The price could not be read. It is tried again shortly.')
+  if (t.body === null) return say(503, 'Price unavailable. Try again shortly.')
   const [usdc, week, usdcWeek, control] = await Promise.all([
     read<Tok>(`/v1/market/tokens/${MAINNET_USDC}`),
     o.view === 'card' ? read<Can>(`/v1/market/tokens/${asset}/candles?span=1h&limit=168`) : null,

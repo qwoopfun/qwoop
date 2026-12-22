@@ -199,7 +199,7 @@ export function factLine(f: RiskFact, decimals: number): string {
     }
     case 'supply': {
       const parts = [`${units(v.total, decimals)} in total`, `${units(v.circulatingSupply, decimals)} in circulation`]
-      if (v.burnedPermanent !== '0') parts.push(`${units(v.burnedPermanent, decimals)} burned for good`)
+      if (v.burnedPermanent !== '0') parts.push(`${units(v.burnedPermanent, decimals)} permanently burned`)
       if (v.burnedRevocable !== '0') parts.push(`${units(v.burnedRevocable, decimals)} in a burn place a clawback can still empty`)
       return `${parts.join(', ')}.`
     }
@@ -219,7 +219,7 @@ export function factLine(f: RiskFact, decimals: number): string {
     case 'lpLock': {
       const b = v.bps
       const parts: string[] = []
-      if (b.burnedPermanent) parts.push(`${pct(b.burnedPermanent)} burned for good`)
+      if (b.burnedPermanent) parts.push(`${pct(b.burnedPermanent)} permanently burned`)
       if (b.burnedRevocable) parts.push(`${pct(b.burnedRevocable)} burned but revocable`)
       const next = day(v.nextUnlockAt)
       if (b.timeLocked) parts.push(`${pct(b.timeLocked)} locked${next ? `, the first release ${next}` : ''}`)

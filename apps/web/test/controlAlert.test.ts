@@ -13,7 +13,7 @@ describe('byToken', () => {
   it('groups by asset, latest first, and names the note after the latest change', () => {
     const r = byToken([c({ round: 12, to: null, final: true, time: '2026-12-03T00:00:00.000Z' }), c({ assetId: '2', unitName: '', round: 11 }), c({ field: 'manager', round: 9 })], 0)
     expect(r.map((t) => [t.assetId, t.id, t.changes.length])).toEqual([['1', '1.12', 2], ['2', '2.11', 1]])
-    expect(r[0]!.changes[0]!.text).toBe('Freeze dropped for good')
+    expect(r[0]!.changes[0]!.text).toBe('Freeze permanently removed')
     expect(labelOf(r[1]!)).toBe('One')
   })
   it('leaves out the reserve, what is older than asked, and the changes a wallet signed itself', () => {

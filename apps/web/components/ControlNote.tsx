@@ -91,10 +91,10 @@ function TokenNote() {
       <p className="gov-note-t">
         {one ? (
           <>
-            <Label s={labelOf(one)} /> changed who controls it
+            Control changed for <Label s={labelOf(one)} />
           </>
         ) : (
-          `${list.length} of your tokens changed who controls them`
+          `Control changed for ${list.length} of your tokens`
         )}
       </p>
       <p className="gov-note-s">
@@ -111,7 +111,7 @@ function TokenNote() {
                 <Label s={labelOf(t)} />
               </span>
             ))}
-            {list.length > 3 && ` and ${list.length - 3} more`}: a manager, freeze or clawback address moved or was dropped.
+            {list.length > 3 && ` and ${list.length - 3} more`} had a manager, freeze or clawback address changed or removed.
           </>
         )}
       </p>
@@ -167,7 +167,7 @@ export function ControlOfWallet({ address, mine = true }: { address: string; min
         {mine ? 'Who controls your tokens' : 'Who controls these tokens'}
       </h2>
       <p className="fine">
-        Some tokens have a manager, a freeze or a clawback address. When one moves or is dropped, it shows here. We follow the tokens listed on the{' '}
+        Some tokens have a manager, a freeze or a clawback address. When one changes or is removed, it appears here. We track the tokens listed on the{' '}
         <Link className="linkish" href="/market">
           Market
         </Link>
@@ -188,7 +188,7 @@ export function ControlOfWallet({ address, mine = true }: { address: string; min
                 <b>
                   <Label s={f.name} /> is frozen in {mine ? 'your' : 'this'} wallet
                 </b>
-                <p>It cannot be sent or sold until its freeze address opens it.</p>
+                <p>It cannot be sent, bought or sold until its freeze address unfreezes it.</p>
               </div>
               <a className="linkish" href={explorer(NETWORK, 'asset', f.assetId)} target="_blank" rel="noopener noreferrer">
                 Asset ↗
@@ -225,7 +225,7 @@ export function ControlOfWallet({ address, mine = true }: { address: string; min
               All {d.rows.length} tokens
             </button>
           )}
-          {d.rows.length === 0 && <p className="empty">No token in {mine ? 'your' : 'this'} wallet changed who controls it since {day(new Date(d.from).toISOString())}.</p>}
+          {d.rows.length === 0 && <p className="empty">None of {mine ? 'your' : 'this wallet’s'} Market-listed tokens changed control since {day(new Date(d.from).toISOString())}.</p>}
         </>
       )}
     </section>

@@ -137,11 +137,11 @@ const GROUPS: { id: string; title: string; intro: string; base?: string; routes:
   {
     id: 'control',
     title: 'Who controls an asset',
-    intro: 'An ASA’s manager can move or drop its manager, reserve, freeze and clawback addresses. Every change since the asset was made, read from the chain, for every token on the Terminal. An address that was dropped can never be set again.',
+    intro: 'An ASA’s manager can reassign or clear its manager, reserve, freeze and clawback addresses. Every change since creation, read from the chain, for every token on the Terminal. An address that was cleared can never be set again.',
     routes: [
-      { path: '/assets/:assetId/control', what: 'The addresses now, and every change with its transaction, newest first. complete is false while the history is still being read.', returns: '{ assetId, now: { creator, manager, reserve, freeze, clawback, defaultFrozen, destroyed }, complete, changes: [{ field, from, to, final, round, time, txid, sender }], used: null | { complete, freezes, unfreezes, clawbacks, byContract, clawedBack, walletsFrozen, walletsFrozenNow, first, last, latest: [{ kind, wallet, to, amount, byContract, time, txid }] } }' },
-      { path: '/control/uses', what: 'Every token whose freeze or clawback was used, the latest first: how many times, on how many wallets, how many are frozen now. byContract: made by a program, by its own rules. Read again every six hours.', params: 'limit (up to 200)', returns: '{ assets: [{ assetId, name, unitName, decimals, now: { freeze, clawback, defaultFrozen }, used }] }' },
-      { path: '/real-assets', what: 'Real-world assets on Algorand: who issues each, what it stands for, whether it is still redeemed, with the sources; and from the chain the supply in circulation, who controls it and how often a wallet was frozen.', returns: '{ assets: [{ assetId, kind, issuer, stands, status: active | ending | ended, note, idSource, factsUrl, checkedOn, chain: { circulating, now, lastChange, pool, used } | null }] }' },
+      { path: '/assets/:assetId/control', what: 'Current control addresses and every change with its transaction, newest first. complete is false while the history is still being indexed.', returns: '{ assetId, now: { creator, manager, reserve, freeze, clawback, defaultFrozen, destroyed }, complete, changes: [{ field, from, to, final, round, time, txid, sender }], used: null | { complete, freezes, unfreezes, clawbacks, byContract, clawedBack, walletsFrozen, walletsFrozenNow, first, last, latest: [{ kind, wallet, to, amount, byContract, time, txid }] } }' },
+      { path: '/control/uses', what: 'Every token whose freeze or clawback was used, latest first: how many times, on how many wallets, and how many are frozen now. byContract: executed by a smart contract, not signed directly. Refreshed every 6 hours; used.readAt says when.', params: 'limit (up to 200)', returns: '{ assets: [{ assetId, name, unitName, decimals, now: { freeze, clawback, defaultFrozen }, used }] }' },
+      { path: '/real-assets', what: 'Real-world assets on Algorand: who issues each, what it represents, whether it is still redeemed, and the sources. From the chain: circulating supply, control addresses and freeze history.', returns: '{ assets: [{ assetId, kind, issuer, stands, status: active | ending | ended, note, idSource, factsUrl, checkedOn, chain: { circulating, now, lastChange, pool, used } | null }] }' },
       { path: '/control/changes', what: 'The latest changes over every token.', params: 'limit (up to 100); beforeRound', returns: '{ changes: [{ assetId, name, unitName, field, from, to, final, round, time, txid, sender }] }' },
     ],
   },
@@ -332,7 +332,7 @@ export default function ApiDocsPage() {
             </p>
             <pre className="api-code">{EMBED}</pre>
             <p className="fine">
-              Options: <code className="api-inline">theme=dark|light</code>, <code className="api-inline">view=card|line</code>, <code className="api-inline">ref=</code> your referral code. Allow scripts for it nowhere: it needs none.
+              Options: <code className="api-inline">theme=dark|light</code>, <code className="api-inline">view=card|line</code>, <code className="api-inline">ref=</code> your referral code. Do not enable allow-scripts: the card runs no JavaScript. If you write your own sandbox attribute, keep allow-popups, or its button cannot open Qwoop.
             </p>
           </section>
 

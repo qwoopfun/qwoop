@@ -19,11 +19,12 @@ export class ChainUnreadable extends Error {
  * moment" is wrong for a node that refuses their whole network until tomorrow: that one says what helps.
  */
 export function chainRefusal(e: unknown, what: string): unknown {
+  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
   if (!(e instanceof ChainUnreadable)) return e
   return new GroupRefused(
     e.status === 403
-      ? `The public Algorand node is refusing your network for now, most likely past its free daily limit, so ${what} could not be checked. Nothing was sent. Use another network, such as mobile data, or try again later.`
-      : `${what.charAt(0).toUpperCase()}${what.slice(1)} could not be read from the chain to check this. Nothing was sent; try again in a moment.`,
+      ? `The public Algorand node is blocking requests from your network right now, most likely because of its free daily limit. ${cap(what)} could not be checked, and nothing was sent. Switch networks, such as to mobile data, or try again later.`
+      : `${cap(what)} could not be read from the chain. Nothing was sent. Try again in a moment.`,
   )
 }
 

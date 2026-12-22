@@ -783,7 +783,7 @@ function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: str
       {side === 'buy' && held === 0n && <p className="fine">Your first buy of {label} also opts your wallet in to it: Algorand keeps 0.1 ALGO of yours as the deposit for holding a token.</p>}
       {frozen && (
         <p className="fine dn" role="alert">
-          {label} is frozen in your wallet. You cannot buy or sell it until its freeze address opens it.
+          {label} is frozen in your wallet. You cannot send, buy or sell it until its freeze address unfreezes it.
         </p>
       )}
       {impact >= 500 && <p className="fine dn">This trade moves the price by {(impact / 100).toFixed(1)}%: the pool is small for this amount.</p>}

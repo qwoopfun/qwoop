@@ -11,9 +11,9 @@ export const FIRST_VOTE = {
   id: 'launch-24dec',
   opensAt: Date.UTC(2026, 11, 24, 16) / 1000,
   days: 7,
-  question: 'How big should a launch’s pool be before it bonds?',
+  question: 'How much ALGO should a launch’s curve raise before it graduates?',
   // word for word what the proposal will offer
-  options: ['Keep 40,000 ALGO for every launch', 'One lower size for every launch: 20,000 ALGO', 'The creator picks a size, from sizes set by governance'],
+  options: ['Keep 40,000 ALGO for every launch', 'Lower it to 20,000 ALGO for every launch', 'Let the creator pick from sizes set by governance'],
 }
 /** The last moment a new lock can be made and still be a day old when it opens. */
 export const LOCK_BY = FIRST_VOTE.opensAt - WARMUP_MIN_AGE_SECONDS
@@ -38,14 +38,18 @@ const day = (t: number) => new Date(t * 1000).toLocaleDateString('en-GB', { day:
 
 /**
  * A lock's vote power in words, for the lock forms: for the first vote until it opens, then for a vote
- * opening now. Only the time left counts here; the first 14 days' warm-up is said, not multiplied in.
+ * opening now. A new lock (`lockedAt` is now) is told both numbers: what it really has in that vote, a day
+ * or two into its 14-day warm-up, and what it can have once the warm-up is over.
  */
-export function votePowerText(unlockAt: number, now: number): { none: boolean; text: string } {
+export function votePowerText(unlockAt: number, now: number, lockedAt = now): { none: boolean; text: string } {
   const first = now < FIRST_VOTE.opensAt
-  const { time } = voteWeight({ unlockAt, lockedAt: 0 }, first ? FIRST_VOTE.opensAt : now)
-  if (time <= 0) return { none: true, text: `none${first ? ' in the 24 Dec vote' : ''}: it needs over 30 days left when a vote opens` }
-  const pct = time * 100
-  return { none: false, text: `${pct >= 99.95 ? '100' : pct < 1 ? 'under 1' : pct.toFixed(0)}% of the amount${first ? ' in the 24 Dec vote' : ' today'}, once the lock is 14 days old (less before)` }
+  const { time, age, total } = voteWeight({ unlockAt, lockedAt }, first ? FIRST_VOTE.opensAt : now)
+  const pct = (x: number) => `${x >= 0.9995 ? '100' : x < 0.01 ? 'under 1' : (x * 100).toFixed(0)}%`
+  if (time <= 0) return { none: true, text: `none${first ? ' in the 24 Dec vote' : ''} (needs over 30 days left when a vote opens)` }
+  if (age >= 1) return { none: false, text: `${pct(time)} of the amount${first ? ' in the 24 Dec vote' : ' today'}` }
+  const later = `up to ${pct(time)} of the amount once the lock is 14 days old`
+  if (age <= 0) return { none: first, text: first ? `none in the 24 Dec vote (the lock will be under a day old), then ${later}` : later }
+  return { none: false, text: `${pct(total)} of the amount${first ? ' in the 24 Dec vote' : ' today'}, ${later.replace(' of the amount', '')}` }
 }
 
 export interface VoteNote {
@@ -71,11 +75,11 @@ export function firstVoteNote(now: number, locks: readonly VoteLock[] = []): Vot
     return {
       id: `${id}-extend`,
       title: 'Extend your lock to vote',
-      text: `The first vote opens ${when(opensAt)}. Your $QWOOP lock ends ${day(last)}: under 30 days will be left, so it has no vote power. Extend it before then and it counts. It keeps its age.`,
+      text: `The first vote opens ${when(opensAt)}. Your $QWOOP lock ends ${day(last)}: 30 days or less will be left, so it has no vote power. Extend it before then and it counts. It keeps its age.`,
       act: 'Extend my lock',
     }
   }
   if (old.some((l) => voteWeight(l, opensAt).total > 0)) return { id: `${id}-ready`, title: 'Your lock counts in the first vote', text: `It opens ${when(opensAt)}, for ${days} days. Voting is a free wallet signature. More time left on a lock means more vote power.`, act: null }
-  if (now < LOCK_BY) return { id, title: 'First vote opens 24 Dec', text: `To take part, lock $QWOOP by ${when(LOCK_BY)}. A lock has vote power only with over 30 days left when the vote opens; more time left means more power.`, act: 'Lock $QWOOP' }
-  return { id: `${id}-soon`, title: 'First vote opens soon', text: `It opens ${when(opensAt)}, for ${days} days. Locks made by ${when(LOCK_BY)} count in it, later ones from the next vote.`, act: null }
+  if (now < LOCK_BY) return { id, title: 'First vote opens 24 Dec, 16:00 UTC', text: `To take part, lock $QWOOP by ${when(LOCK_BY)}. A lock has vote power only with over 30 days left when the vote opens; more time left means more power.`, act: 'Lock $QWOOP' }
+  return { id: `${id}-soon`, title: 'First vote opens soon', text: `It opens ${when(opensAt)} and stays open for ${days} days. Locks made by ${when(LOCK_BY)} count in this vote; later locks count from the next one.`, act: null }
 }

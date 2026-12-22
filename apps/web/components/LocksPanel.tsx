@@ -72,9 +72,9 @@ export function TxNote({ tx }: { tx: Tx }) {
 }
 
 /** What a lock of $QWOOP until this date is worth in a vote; nothing for any other token. */
-function VotePower({ asset, until, now }: { asset: string; until: number; now: number }) {
+function VotePower({ asset, until, now, lockedAt = now }: { asset: string; until: number; now: number; lockedAt?: number }) {
   if (asset !== VOTE_ASSET || until <= now) return null
-  const v = votePowerText(until, now)
+  const v = votePowerText(until, now, lockedAt)
   return <p className={v.none ? 'warn-note fine' : 'fine'}>Vote power: {v.text}.</p>
 }
 
@@ -149,7 +149,7 @@ function dateProblem(t: number | null, from: number, now: number, maxSeconds: nu
  */
 export function OwnLockActions({ lock, now, tx, onDone, maxSeconds = FALLBACK_MAX_SECONDS }: {
   /** `assetId` and `amount` as the screen shows them: the guard checks the lock's box on chain against them. */
-  lock: { lockId: string; assetId: string; amount: string; unlockAt: number }
+  lock: { lockId: string; assetId: string; amount: string; unlockAt: number; lockedAt: number }
   now: number
   tx: Tx
   onDone?: () => void
@@ -175,7 +175,7 @@ export function OwnLockActions({ lock, now, tx, onDone, maxSeconds = FALLBACK_MA
   }
   return (
     <div className="locks-own">
-      {!extending && <VotePower asset={lock.assetId} until={lock.unlockAt} now={now} />}
+      {!extending && <VotePower asset={lock.assetId} until={lock.unlockAt} now={now} lockedAt={lock.lockedAt} />}
       <div className="locks-own-btns">
         {due && (
           <button type="button" className="btn btn-sm btn-brand" disabled={busy} onClick={() => void withdraw()}>
@@ -191,7 +191,7 @@ export function OwnLockActions({ lock, now, tx, onDone, maxSeconds = FALLBACK_MA
           <p className="fine">A lock can only be extended to a later date, never shortened. Counted from {due ? 'now' : 'the current unlock date'}:</p>
           <DatePick from={from} value={until} onChange={setUntil} idPrefix={`ext-${lock.lockId}`} />
           {until !== null && problem === null && <p className="fine">New unlock date: {fmtUnlock(until)}</p>}
-          {until !== null && problem === null && <VotePower asset={lock.assetId} until={until} now={now} />}
+          {until !== null && problem === null && <VotePower asset={lock.assetId} until={until} now={now} lockedAt={lock.lockedAt} />}
           {until !== null && problem !== null && <p className="fine dn">{problem}</p>}
           <button type="button" className="btn btn-brand wide" disabled={busy || problem !== null} onClick={() => void extend()}>
             {busy ? PHASE_LABEL[tx.phase] : 'Extend the lock'}
@@ -435,7 +435,7 @@ export function LocksPanel({ asset, ticker, rev }: { asset: string; ticker: stri
                   {l.extended && <span className="tag">extended</span>}
                   {own && <span className="tag">yours</span>}
                 </p>
-                {own && <OwnLockActions lock={{ lockId: l.lockId, assetId: asset, amount: l.amount, unlockAt: l.unlockAt }} now={now} tx={tx} onDone={refresh} maxSeconds={maxSeconds} />}
+                {own && <OwnLockActions lock={{ lockId: l.lockId, assetId: asset, amount: l.amount, unlockAt: l.unlockAt, lockedAt: l.createdAt }} now={now} tx={tx} onDone={refresh} maxSeconds={maxSeconds} />}
               </li>
             )
           })}

@@ -393,7 +393,7 @@ export function TradePanel({ launchId, factoryAppId, ticker, name = '', asset, s
       {stage === 'curve' && !exitOpen && mine && activeAddress === creator && big(mine.locked) > 0n && (
         // the balance above and "You have 0" below disagree for a creator unless this is said
         <p className="fine warn-line" role="status">
-          You launched this token. Your first buy, {fmtTokens(Number(big(mine.locked)) / 1e6)} {shown}, is locked: you cannot sell or claim it until the token graduates. If its curve never fills, it stays locked for good.{' '}
+          You launched this token. Your first buy, {fmtTokens(Number(big(mine.locked)) / 1e6)} {shown}, is locked: you cannot sell or claim it until the token graduates. If its curve never fills, it stays locked permanently.{' '}
           <Link href="/docs">Rules</Link>
         </p>
       )}

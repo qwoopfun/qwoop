@@ -29,7 +29,7 @@ describe('firstVoteNote', () => {
   })
   it('asks the others for a lock while a new one still counts, then says it is too late, then nothing', () => {
     const a = firstVoteNote(now)!
-    expect([a.act, a.title]).toEqual(['Lock $QWOOP', 'First vote opens 24 Dec'])
+    expect([a.act, a.title]).toEqual(['Lock $QWOOP', 'First vote opens 24 Dec, 16:00 UTC'])
     expect(a.text).toContain('23 Dec, 16:00 UTC')
     const b = firstVoteNote(LOCK_BY)!
     expect(b.act).toBeNull()
@@ -44,7 +44,14 @@ describe('votePowerText', () => {
     const now = LOCK_BY - 3_600
     expect(votePowerText(now + 30 * d, now)).toMatchObject({ none: true })
     expect(votePowerText(OPEN + 30 * d, OPEN + d)).toMatchObject({ none: true })
-    expect(votePowerText(OPEN + 195 * d, now).text).toMatch(/^50% of the amount in the 24 Dec vote/)
-    expect(votePowerText(OPEN + 400 * d, OPEN + 1).text).toMatch(/^100% of the amount today/)
+    expect(votePowerText(OPEN + 195 * d, now, OPEN - 20 * d).text).toBe('50% of the amount in the 24 Dec vote')
+    expect(votePowerText(OPEN + 400 * d, OPEN + 1, OPEN - 20 * d).text).toBe('100% of the amount today')
+  })
+  it('tells a new lock what it really has in the first vote, not what it will have at 14 days', () => {
+    // made an hour before the deadline: 25 hours old when the vote opens, 7% of its way
+    expect(votePowerText(OPEN + 400 * d, LOCK_BY - 3_600).text).toBe('7% of the amount in the 24 Dec vote, up to 100% once the lock is 14 days old')
+    // too late for this one
+    expect(votePowerText(OPEN + 400 * d, LOCK_BY + 60)).toMatchObject({ none: true, text: expect.stringContaining('under a day old') })
+    expect(votePowerText(OPEN + 400 * d, OPEN + d).text).toBe('up to 100% of the amount once the lock is 14 days old')
   })
 })

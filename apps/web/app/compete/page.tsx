@@ -68,7 +68,7 @@ export default function CompetePage() {
           {closed && (
             <section className="panel" aria-labelledby="next-title">
               <h2 id="next-title">The next round</h2>
-              <p className="fine">There is no date yet. When there is one, we post it on Telegram and X first. Any token launched on Qwoop can enter, old or new.</p>
+              <p className="fine">There is no date yet. When there is one, we will post it on Telegram and X first. Any token launched on Qwoop can enter, old or new.</p>
               <Link href="/launch" className="btn btn-brand wide">
                 Launch a token
               </Link>
@@ -84,7 +84,7 @@ export default function CompetePage() {
                 <b>One entry per creator</b>, for a token launched on Qwoop, from the wallet that launched it.
               </li>
               <li>
-                <b>No creator sells.</b> A creator who sells their own token is out.
+                <b>No creator sells.</b> A creator who sells any of their own token is disqualified.
               </li>
               <li>
                 <b>A 15-minute video call</b> with every finalist. Never recorded, no documents copied. No call, no prize.
@@ -93,7 +93,7 @@ export default function CompetePage() {
                 <b>Volume alone wins nothing.</b> We look at what was built, real holders and the community.
               </li>
               <li>
-                <b>Paid within 48 hours</b>, with the transaction posted in public.
+                <b>Paid within 48 hours</b> of announcing the winners, with the transaction posted in public.
               </li>
             </ul>
             <p className="fine">A prize is not an audit or an endorsement of a token, and it says nothing about its price or future. Not investment advice.</p>

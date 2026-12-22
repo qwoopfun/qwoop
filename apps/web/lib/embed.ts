@@ -60,8 +60,9 @@ function line(points: readonly number[], w: number, h: number): string {
 /** One sentence on who controls the asset: only what the chain says. */
 export function controlLine(c: EmbedData['control']): string {
   if (c === null) return ''
-  const can = [c.freeze && 'freeze it', c.clawback && 'take it back'].filter(Boolean) as string[]
-  const now = can.length > 0 ? `Its issuer can ${can.join(' and ')}.` : c.manager ? 'No freeze and no clawback. A manager address is set.' : 'No freeze, no clawback, no manager: nobody can change its rules.'
+  const can = [c.freeze && 'freeze', c.clawback && 'clawback'].filter(Boolean) as string[]
+  const on = can.join(' and ')
+  const now = can.length > 0 ? `${on.charAt(0).toUpperCase()}${on.slice(1)} ${can.length > 1 ? 'are' : 'is'} enabled.` : c.manager ? 'No freeze or clawback. A manager address is set.' : 'No freeze, clawback or manager: control is locked.'
   return c.lastChange === null ? now : `${now} Control last changed ${new Date(c.lastChange).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}.`
 }
 

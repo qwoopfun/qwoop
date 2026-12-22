@@ -78,7 +78,7 @@ export default function TermsPage() {
         <li>
           <b>The creator.</b> The creator may make a first buy inside the launch transaction, before the Window opens: on the fresh curve, starting at the start price, with the normal 1% fee, from 0.1 to {CAP}
           ALGO, so at most 2% of the supply. Those tokens are locked until graduation, when they unlock in full. If the curve fills but does not graduate, they can be sold when sells reopen; if the curve never
-          fills, they stay locked for good. The creator cannot change anything, pause trading or touch the liquidity.
+          fills, they stay locked permanently. The creator cannot change anything, pause trading or touch the liquidity.
         </li>
         <li>
           <b>Graduation.</b> When the curve completes, anyone can graduate the token to a Tinyman v2 pool at exactly the curve&apos;s final price. The LP tokens stay in the contract forever, so the liquidity can

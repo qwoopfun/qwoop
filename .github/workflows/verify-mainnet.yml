@@ -1,0 +1,44 @@
+name: verify-mainnet
+
+# The six live contracts against this repository (contracts/deploy/verify-mainnet.mjs): the programs on
+# chain, their wiring and their accounts. Once a week, and whenever the compiled contracts, the deploy
+# records or the script change. It reads a public node, so a read that fails is tried again before the
+# run is red.
+on:
+  schedule:
+    - cron: '11 5 * * 1' # Mondays 05:11 UTC, once a week
+  push:
+    branches: [main]
+    paths:
+      - contracts/deploy/deployments/**
+      - contracts/deploy/verify-mainnet.mjs
+      - contracts/smart_contracts/artifacts/**
+      - .github/workflows/verify-mainnet.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-mainnet
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Compare mainnet with this repository
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            if node contracts/deploy/verify-mainnet.mjs | tee result.txt; then ok=1; break; fi
+            ok=0
+            [ "$attempt" = 3 ] || sleep 60
+          done
+          { echo '### Mainnet against this repository'; echo '```'; cat result.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          [ "$ok" = 1 ]

@@ -102,7 +102,7 @@ const FAQ = [
   ['Is this the official $QWOOP?', `Only asset id ${QWOOP_ASA}. Any other id with the same name is a copy.`],
   [
     'Why isn’t my token on DEX Screener or Tinyman yet?',
-    'Before graduation a Qwoop token trades only on its bonding curve, inside the Qwoop contract. There is no Tinyman pool yet, and on Algorand DEX Screener lists Tinyman pools, so the token shows on qwoop.fun and nowhere else. When the curve fills, the liquidity moves to a Tinyman v2 pool, locked for good, and DEX Screener can pick it up from its first trades there. A logo and links on DEX Screener are set on DEX Screener itself.',
+    'Before graduation a Qwoop token trades only on its bonding curve, inside the Qwoop contract. There is no Tinyman pool yet, and on Algorand DEX Screener lists Tinyman pools, so the token shows on qwoop.fun and nowhere else. When the curve fills, the liquidity moves to a Tinyman v2 pool, permanently locked, and DEX Screener can pick it up from its first trades there. A logo and links on DEX Screener are set on DEX Screener itself.',
   ],
   [
     'Why does my token have no verified badge?',
@@ -215,7 +215,7 @@ export default function DocsPage() {
                 <b>Pick a name, a ticker and an image</b> on the <Link href="/launch">Launch</Link> page.
               </li>
               <li>
-                <b>Pay 10 ALGO plus the minimum balances</b>, in one transaction. All {SUPPLY} tokens are created inside the contract. Manager, freeze and clawback stay empty for good: nobody can mint, freeze or take tokens.
+                <b>Pay 10 ALGO plus the minimum balances</b>, in one transaction. All {SUPPLY} tokens are created inside the contract. Manager, freeze and clawback stay empty permanently: nobody can mint, freeze or take tokens.
               </li>
               <li>
                 <b>Make your first buy, if you want</b>, in the same transaction: before the Window, from the start price, at most 2% of the supply. It stays locked until graduation.

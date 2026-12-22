@@ -45,7 +45,7 @@ export function searchTitle(t: Pick<MarketToken, 'assetId' | 'unitName' | 'name'
 
 export function searchDescription(t: Pick<MarketToken, 'assetId' | 'unitName' | 'name' | 'amm'>): string {
   const label = cleanLabel(tokenLabel(t))
-  return `Live ${label} price, chart, trades and top holders on Algorand (asset ID ${t.assetId}), and who can freeze it or take it back. Swap it on ${t.amm === 'pact' ? 'Pact' : 'Tinyman'} from your own wallet.`
+  return `Live ${label} price, chart, trades and top holders on Algorand (asset ID ${t.assetId}), and who can freeze it or take it back. Swap it directly from your own wallet.`
 }
 
 /** Who can still act on the token, in one sentence. */
@@ -69,14 +69,14 @@ export function aboutToken(t: MarketToken, algoUsd: number | null, control: Asse
   // the flag is also set for an asset whose wallets start frozen with no freeze address left to open them
   const stuck = t.flags.freeze && control !== null && control.now.freeze === null
   const f = { ...t.flags, freeze: t.flags.freeze && !stuck }
-  const can = [f.freeze && 'The freeze address can stop a wallet from moving it.', f.clawback && 'The clawback address can take it out of any wallet.', f.manager && (f.freeze || f.clawback) && 'The manager can hand those roles to another address.'].filter(Boolean)
-  paragraphs.push([powers(f), stuck ? 'Every wallet starts frozen in it, and no freeze address is left to open one.' : '', ...can, !stuck && f.known && !f.manager && !f.freeze && !f.clawback ? 'Those stay empty for good, so nobody can freeze it, take it back or change it.' : ''].filter(Boolean).join(' '))
+  const can = [f.freeze && 'The freeze address can block any wallet from sending or receiving it.', f.clawback && 'The clawback address can take it out of any wallet.', f.manager && (f.freeze || f.clawback) && `The manager can reassign or remove ${f.freeze && f.clawback ? 'these controls' : 'this control'}.`].filter(Boolean)
+  paragraphs.push([powers(f), stuck ? 'Every wallet starts frozen for this token, and no freeze address is left to unfreeze them.' : '', ...can, !stuck && f.known && !f.manager && !f.freeze && !f.clawback ? 'Those stay empty permanently, so nobody can freeze it, take it back or change its control addresses.' : ''].filter(Boolean).join(' '))
   if (control !== null && control.complete) {
     const last = control.changes[0]
     paragraphs.push(
       last === undefined
-        ? 'Who controls it has not changed since it was made.'
-        : `Who controls it changed ${control.changes.length === 1 ? 'once' : control.changes.length === 2 ? 'twice' : `${control.changes.length} times`} since it was made, last on ${day(last.time)}: ${changeText(last).replace(/^./, (c) => c.toLowerCase())}.`,
+        ? 'Control has not changed since creation.'
+        : `Control changed ${control.changes.length === 1 ? 'once' : control.changes.length === 2 ? 'twice' : `${control.changes.length} times`} since creation, last on ${day(last.time)}: ${changeText(last).replace(/^./, (c) => c.toLowerCase())}.`,
     )
   }
   const facts: [string, string][] = [['Asset ID', t.assetId]]
@@ -100,20 +100,20 @@ export function aboutLaunch(l: Launch): TokenAbout & { fake: string | null } {
   const fake = notOfficial(l.ticker, l.name, l.assetId, undefined, { creator: l.creator, factoryAppId: l.factoryAppId })
   const stage =
     l.status === 'graduated'
-      ? 'It graduated: it trades on its Tinyman v2 pool, and the liquidity from graduation is locked for good.'
+      ? 'It graduated: it trades on its Tinyman v2 pool, and the liquidity from graduation is permanently locked.'
       : l.status === 'completed'
         ? 'Its bonding curve is full, and it moves to a Tinyman v2 pool next.'
         : l.status === 'window'
-          ? 'Its launch Window is open: everyone who deposits in it pays the same price.'
+          ? 'Its launch Window is open: everyone who deposits before it closes pays the same price.'
           : `It trades on its bonding curve, ${l.progressBps < 100 ? 'less than 1' : Math.min(99, Math.floor(l.progressBps / 100))}% of the way to graduation. When the curve is full, it moves to a Tinyman v2 pool.`
   return {
     name,
     label,
     fake,
     paragraphs: [
-      `${name} ($${label}) is a token on Algorand with asset ID ${l.assetId}, launched on Qwoop on ${day(new Date(l.launchedAt * 1000).toISOString())}.${fake ? ` It is not the official ${fake}: only the name looks like it.` : ''}`,
+      `${name} (${label}) is a token on Algorand with asset ID ${l.assetId}, launched on Qwoop on ${day(new Date(l.launchedAt * 1000).toISOString())}.${fake ? ` It is not the official ${fake}: only the name looks like it.` : ''}`,
       stage,
-      'It has no manager, no freeze and no clawback address, so nobody can freeze it, take it back or change it. The creator\'s first buy, if there was one, stays locked until graduation.',
+      'It has no manager, no freeze and no clawback address, so nobody can freeze it, take it back or change its control addresses. The creator\'s first buy, if there was one, stays locked until graduation, or permanently if it never graduates.',
     ],
     facts: [
       ['Asset ID', l.assetId],

@@ -66,7 +66,7 @@ export function LeaderboardPage() {
         kicker={`Leaderboard · ${long}`}
         live={list !== null && list.length > 0}
         title="Who traded best on Qwoop"
-        sub="Traders by estimated profit, creators by the fees their tokens earned. Every trade made through Qwoop counts, read from the chain every 30 seconds."
+        sub="Traders by estimated profit, creators by the fees their tokens generated. Every trade made through Qwoop counts, read from the chain every 30 seconds."
         figures={[
           { k: 'Top trader', v: top ? `${signedAlgo(top.profit)} ALGO` : list ? '—' : wait, note: 'estimated profit in the period' },
           { k: 'Traders ranked', v: list ? String(list.length) : wait, note: 'the top 50 at most' },
@@ -87,7 +87,7 @@ export function LeaderboardPage() {
                 <b>Traders:</b> what they sold minus what they bought in the period, plus what they still hold at the last price.
               </li>
               <li>
-                <b>Creators:</b> the fees their launches earned in the period.
+                <b>Creators:</b> the fees their launches generated in the period.
               </li>
               <li>
                 <b>Only trades through Qwoop.</b> The same wallet may have done better or worse elsewhere.

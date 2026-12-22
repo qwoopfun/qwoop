@@ -14,7 +14,7 @@ type Item = { icon: Icon; title: string; body: string }
 const LIVE: Item[] = [
   { icon: 'window', title: 'Launchpad + the Window', body: 'A new token in one transaction. For the first ~28 seconds every buy is a deposit, filled at one price.' },
   { icon: 'terminal', title: 'Qwoop Terminal', body: 'Every Algorand token with a Tinyman v2 pool: charts, top holders, logos and safety checks.' },
-  { icon: 'burn', title: 'Buyback and burn', body: "80% of the platform's fees buy $QWOOP and lock it for good. Written into the contract." },
+  { icon: 'burn', title: 'Buyback and burn', body: "80% of the platform's fees buy $QWOOP and lock it permanently. Written into the contract." },
   { icon: 'gas', title: 'Gas on us', body: 'We cover the network fee on most trades, within daily caps.' },
   { icon: 'referral', title: 'Referrals', body: '20% / 3% / 2% of the Qwoop fee to the people who brought a trader, paid in the same transaction.' },
   { icon: 'code', title: 'Open and immutable', body: 'All the code is public. No update, no delete, no admin key over the funds.' },

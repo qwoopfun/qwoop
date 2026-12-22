@@ -230,7 +230,7 @@ export function StageBadge({ stage, progress, secondsLeft }: { stage: TokenView[
   }
   if (stage === 'graduated') {
     return (
-      <span className="hbadge" title="The curve filled: the token trades on its Tinyman v2 pool, liquidity locked for good.">
+      <span className="hbadge" title="The curve filled: the token trades on its Tinyman v2 pool, liquidity permanently locked.">
         <Icon name="graduated" size={14} />
         GRADUATED
       </span>

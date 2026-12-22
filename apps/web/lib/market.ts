@@ -230,7 +230,7 @@ export function tokenWarnings(f: MarketToken['flags']): { code: 'unknown' | 'cla
       long:
         f.clawback || f.freeze
           ? 'A manager address is set: it can hand the clawback or freeze role to another address, and change the reserve address.'
-          : 'A manager address is set: it can change the reserve address (some tokens keep their logo and metadata there) and hand the role on. It cannot add a clawback or a freeze: once empty, those stay empty for good.',
+          : 'A manager address is set: it can change the reserve address (some tokens keep their logo and metadata there) and hand the role on. It cannot add a clawback or a freeze: once empty, those stay empty permanently.',
     })
   return out
 }

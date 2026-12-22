@@ -30,7 +30,7 @@ export function ControlHistory({ asset, decimals, unit }: { asset: string; decim
     <div className="ctl-h" id="control">
       <h3>Control history</h3>
       {d.changes.length === 0 ? (
-        <p className="fine">{d.complete ? 'None of its addresses has changed since the asset was made.' : 'Being read from the chain: back in a few minutes.'}</p>
+        <p className="fine">{d.complete ? 'Control has not changed since creation.' : 'Reading control history from the chain. Check back in a few minutes.'}</p>
       ) : (
         <ol>
           {shown.map((c) => (

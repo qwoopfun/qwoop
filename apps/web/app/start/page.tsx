@@ -15,7 +15,7 @@ const FEE_PCT = `${Number(TERMINAL_FEE_BPS) / 100}%`
 const FIGURES = [
   { k: 'Qwoop fee', v: FEE_PCT, note: 'per swap on the Terminal' },
   { k: 'To final', v: '~2.8 s', note: 'one Algorand round, no waiting for confirmations' },
-  { k: 'Per token held', v: '0.1 ALGO', note: "Algorand's minimum balance, freed when you remove it" },
+  { k: 'Per token held', v: '0.1 ALGO', note: "Algorand's minimum balance, unlocked when you remove the token." },
   { k: 'Wallets', v: 'Pera · Lute', note: 'you keep the keys' },
 ]
 
@@ -34,7 +34,7 @@ const STEPS: Step[] = [
         <p>Your address is the 58 capital letters and digits. Share it freely: it is where people send you ALGO.</p>
       </>
     ),
-    watch: <>Whoever has your recovery words has your money. Qwoop never asks for them and never messages you first. A site or a “support” account that does is stealing.</>,
+    watch: <>Whoever has your recovery words has your money. Qwoop never asks for them and never messages you first. Any site or “support” account that does is trying to steal your funds.</>,
     actions: [
       { href: 'https://perawallet.app', label: 'Get Pera', external: true },
       { href: 'https://lute.app', label: 'Open Lute', external: true },
@@ -47,7 +47,7 @@ const STEPS: Step[] = [
     body: (
       <ul className="st-ways">
         <li>
-          <b>From another chain.</b> <Link href="/fund">Fund</Link> takes USDC, ETH, SOL or USDT from six networks and delivers ALGO to your address. SideShift does the swap; Qwoop adds no fee. With a new wallet pick <b>ALGO</b>, not USDC: an address needs
+          <b>From another chain.</b> Our <Link href="/fund">Fund</Link> page takes USDC, ETH, SOL or USDT from six networks and delivers ALGO to your address. SideShift, an outside service, does the swap; Qwoop adds no fee. With a new wallet, pick <b>ALGO</b>, not USDC: an address needs
           some ALGO before it can hold anything else.
         </li>
         <li>
@@ -86,18 +86,18 @@ const STEPS: Step[] = [
     short: 'See every cost, sign once, done in ~2.8 s',
     body: (
       <>
-        <p>Connect your wallet on the token page and type an amount. You see what you receive, the {FEE_PCT} Qwoop fee, the price impact and your slippage limit before you press Buy. Sign it in your wallet and it is final in about 2.8 seconds.</p>
+        <p>Connect your wallet on the token page and type an amount. You see the estimated amount you will receive, the Qwoop fee ({FEE_PCT} or less), the price impact and your slippage limit before you press Buy. Sign it in your wallet and it is final in about 2.8 seconds.</p>
         <p>The first time you buy a token, 0.1 ALGO of yours is set aside for it. It stays aside even after you sell everything: remove the token in your wallet (opt out) to get it back.</p>
       </>
     ),
-    watch: <>Your ALGO goes to the pool and the tokens come back in the same step: no Qwoop account holds them in between. A big order moves a small pool a lot, and small tokens can go to zero. Swap only what you can afford to lose.</>,
+    watch: <>Your ALGO goes to the pool and the tokens come back in the same step: no Qwoop account holds them in between. A big order moves a small pool a lot, and any token can go to zero. Swap only what you can afford to lose.</>,
     actions: [{ href: '/market', label: 'Choose a token', brand: true }],
   },
 ]
 
 const NEXT: { href: string; title: string; text: string }[] = [
   { href: '/vestige', title: 'Coming from Vestige', text: 'Your watchlist in one paste, the charts you used, and an API with the same paths.' },
-  { href: '/coins', title: 'Tokens launched on Qwoop', text: 'Fair launches on a bonding curve, then a locked Tinyman pool.' },
+  { href: '/coins', title: 'Tokens launched on Qwoop', text: 'One price for everyone in the opening Window, then a bonding curve, then a locked Tinyman pool.' },
   { href: '/docs', title: 'How Qwoop works', text: 'The contracts, the fees and the treasury, with the transactions to check them.' },
 ]
 
@@ -156,7 +156,7 @@ export default function StartPage() {
         </nav>
         <section className="panel" aria-labelledby="st-have">
           <h2 id="st-have">Already have a wallet and ALGO?</h2>
-          <p className="fine">Go straight to the Market. Every Algorand token with a Tinyman or Pact pool is there.</p>
+          <p className="fine">Go straight to the Market. Every Algorand token whose Tinyman v2 or Pact ALGO pool has traded since 5 December 2026 is there.</p>
           <Link href="/market" className="btn btn-soft wide">
             Open the Market
           </Link>

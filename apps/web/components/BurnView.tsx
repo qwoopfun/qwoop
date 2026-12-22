@@ -80,7 +80,7 @@ function LockedLiquidity({ lq, usd, price }: { lq: Liquidity; usd: number | null
   return (
     <section className="bn-lq" aria-labelledby="bn-lq-title">
       <div className="pv-sec-head">
-        <h2 id="bn-lq-title">Liquidity locked for good</h2>
+        <h2 id="bn-lq-title">Permanently locked liquidity</h2>
         <span className="pv-links">
           {poolUrl && (
             <a href={poolUrl} target="_blank" rel="noopener noreferrer">
@@ -192,7 +192,7 @@ export function BurnView() {
         sub="Part of the fees from Qwoop launches buys $QWOOP on the open market and burns it. A contract does it by fixed rules that nobody can change. Every burn is below, with its transaction."
         figures={[
           {
-            k: 'Burned for good',
+            k: 'Permanently burned',
             v: data ? `${fmtCompact(shown)} QWOOP` : '…',
             note: !data ? '\u00a0' : `${pct.toFixed(2)}% of the supply${inVault !== null && inVault > burned ? ` · ${fmtCompact(burned)} by buybacks, ${fmtCompact(inVault - burned)} at graduation` : ''}`,
           },
@@ -291,9 +291,9 @@ export function BurnView() {
         <section className="panel" aria-labelledby="bn-how">
           <h2 id="bn-how">How a burn happens</h2>
           <ol className="mp-mini">
-            <li>Every trade on a launch&apos;s curve pays 1%. 30% of that, and every 10 ALGO launch fee, goes to the buyback contract.</li>
-            <li>About every 14 minutes we check what has gathered. When there is enough, the contract spends 80% on $QWOOP from the Tinyman pool and pays 20% to the treasury.</li>
-            {lq && <li>The newer buyback puts half of what it spends into the pool, as liquidity it keeps for good.</li>}
+            <li>Every trade on a launch&apos;s bonding curve pays 1%. 30% of that fee, plus the whole 10 ALGO launch fee, goes to the buyback contract.</li>
+            <li>About every 14 minutes we check the balance. When it reaches the minimum, the contract spends 80% on $QWOOP from the Tinyman pool and pays 20% to the treasury.</li>
+            {lq && <li>The newer buyback puts half of what it spends into the pool, as liquidity it keeps permanently.</li>}
             <li>What it buys goes to the BurnVault, a contract with no way out. Not even for us.</li>
           </ol>
           <p className="mp-links">
@@ -313,8 +313,8 @@ export function BurnView() {
         <section className="panel" aria-labelledby="bn-count">
           <h2 id="bn-count">What the numbers mean</h2>
           <p className="fine">
-            &quot;Burned for good&quot; is what the BurnVault holds on chain: the buybacks, plus the tokens burned when $QWOOP graduated.
-            {data && Number(data.totals.treasuryCut) > 0 && <> The {lq ? 'buybacks' : 'buyback'} also paid {fmtAlgo(algo(data.totals.treasuryCut))} ALGO to the treasury, a share fixed in the contract.</>} Past burns say nothing about future prices.
+            &quot;Permanently burned&quot; is what the BurnVault holds on chain: the buybacks, plus the tokens burned when $QWOOP graduated.
+            {data && Number(data.totals.treasuryCut) > 0 && <> The buyback {lq ? 'contracts' : 'contract'} also paid {fmtAlgo(algo(data.totals.treasuryCut))} ALGO to the treasury, a share fixed in the contract.</>} Past burns say nothing about future prices.
           </p>
         </section>
       </aside>

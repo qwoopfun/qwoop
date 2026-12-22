@@ -287,7 +287,7 @@ spot price = x / y ALGO per token`}
             <h3>Harvest</h3>
             <p>
               Tinyman pays 0.25% of every swap to the pool’s liquidity, almost all of it the factory’s. Anyone can call <code>harvest</code>. It removes only the LP that fees added: the value of one LP token (√(reserve
-              product) / LP issued) only grows with fees, and the contract keeps enough LP that the locked value never falls below what graduation locked. Of that growth 10% stays in the pool for good. The ALGO that comes
+              product) / LP issued) only grows with fees, and the contract keeps enough LP that the locked value never falls below what graduation locked. Of that growth 10% stays in the pool permanently. The ALGO that comes
               out goes half to the creator and half to the platform fees; the tokens go to BurnVault. A harvest must be called directly and alone in its group, so no swap can wrap it in the same group.
             </p>
             <h3>The exit if graduation never comes</h3>
@@ -546,7 +546,7 @@ warmupFactor:   0 for a lock under 1 day old, rising linearly to 1 at 14 days ol
                 </tr>
                 <tr>
                   <td>Cashback guardian (the treasury)</td>
-                  <td>cancel a waiting root, retire the poster for good</td>
+                  <td>cancel a waiting root, retire the poster permanently</td>
                   <td>post roots or send ALGO</td>
                 </tr>
                 <tr>

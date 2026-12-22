@@ -188,7 +188,7 @@ export function LaunchForm() {
         required={!uploads?.uploads}
       />
       <span className="fine">
-        An IPFS link to the image (ipfs://&lt;CID&gt;, or a gateway link ending in /ipfs/&lt;CID&gt;). It becomes the token&apos;s URL on chain for good, the way explorers and Haystack read it; Qwoop shows images from IPFS only.{' '}
+        An IPFS link to the image (ipfs://&lt;CID&gt;, or a gateway link ending in /ipfs/&lt;CID&gt;). It becomes the token&apos;s URL on chain permanently, the way explorers and Haystack read it; Qwoop shows images from IPFS only.{' '}
         <span className={urlBytes > URL_MAX_BYTES ? 'dn' : ''}>
           {urlBytes}/{URL_MAX_BYTES} bytes.
         </span>
@@ -266,7 +266,7 @@ export function LaunchForm() {
           <span className="fine" role="status">
             {picked && !tx.address
               ? 'Only you see it for now. Connect a wallet to put it on IPFS; the launch needs that.'
-              : `PNG, JPEG, GIF or WebP, up to ${uploads.maxBytes / 1_000_000} MB. It goes on IPFS for good${tx.address && !session.address ? '; your wallet signs in first (no transaction)' : ''}.`}
+              : `PNG, JPEG, GIF or WebP, up to ${uploads.maxBytes / 1_000_000} MB. It goes on IPFS permanently${tx.address && !session.address ? '; your wallet signs in first (no transaction)' : ''}.`}
           </span>
           {upload.error && (
             <span className="fine dn" role="alert">
@@ -312,11 +312,11 @@ export function LaunchForm() {
         <input inputMode="decimal" value={firstBuy} onChange={(e) => setFirstBuy(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="0" />
         <span className={`fine ${buyOk ? '' : 'dn'}`}>
           Bought in the launch transaction, before the Window opens, on the fresh curve from the start price, with the normal 1% fee. 0.1 to {CAP_TEXT} ALGO, so at most 2% of the supply. These tokens stay
-          locked until the token graduates (for good if its curve never fills), and you cannot deposit in the Window.
+          locked until the token graduates (permanently if its curve never fills), and you cannot deposit in the Window.
         </span>
         {buyQuote && (
           <span className="fine">
-            You get about {fmtTokens(Number(buyQuote.tokensOut) / 1e6)} {ticker || 'tokens'} ({fmtBps(Number((buyQuote.tokensOut * 10_000n) / C.DEFAULT_PARAMS.supply))} of the supply), locked until graduation.
+            You get about {fmtTokens(Number(buyQuote.tokensOut) / 1e6)} {ticker || 'tokens'} ({fmtBps(Number((buyQuote.tokensOut * 10_000n) / C.DEFAULT_PARAMS.supply))} of the supply). <b>They stay locked until graduation. If the bonding curve never fills, they stay locked permanently.</b>
           </span>
         )}
       </label>

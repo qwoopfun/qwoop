@@ -28,7 +28,7 @@ export default async function Image() {
       <PageCard
         kicker="BURN · ON ALGORAND"
         title={`${fmtCompact(shown / 1e6)} $QWOOP`}
-        accent="burned for good."
+        accent="permanently burned."
         at={ogDay()}
         cells={[
           { label: 'OF THE SUPPLY', value: `${pct.toFixed(2)}%` },

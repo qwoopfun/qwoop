@@ -7,7 +7,7 @@ import { countStates, filterVaults, leftPct, leftTokens, ownerQuery, SNAPSHOT, s
 import './vaults.css'
 
 const DESCRIPTION =
-  'Every token vault created with Vestige, read from Algorand: what is left in each, who can claim it, when it next releases, and which ones are burned for good. Search by token, owner or vault.'
+  'Every token vault created with Vestige, read from Algorand: what is left in each, who can claim it, when it next releases, and which ones are permanently burned. Search by token, owner or vault.'
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>
 
@@ -53,7 +53,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 
 function Status({ v, now }: { v: Vault; now: number }) {
   const s = vaultState(v, now)
-  if (s === 'burned') return <span className="vv-st vv-burned">Burned for good</span>
+  if (s === 'burned') return <span className="vv-st vv-burned">Permanently burned</span>
   if (s === 'empty') return <span className="vv-st vv-empty">Empty</span>
   if (s === 'claimable') return <span className="vv-st vv-claim">Claimable{v.nextRelease ? ` since ${day(v.nextRelease)}` : ''}</span>
   // a vault that releases in steps is not locked until then: only its next step is
@@ -127,7 +127,7 @@ export default async function VaultsPage({ searchParams }: { searchParams: Searc
           <dd className="pv-note">past their release, not yet claimed</dd>
         </div>
         <div className="pv-tile">
-          <dt>Burned for good</dt>
+          <dt>Permanently burned</dt>
           <dd>{fmtInt(all.burned)}</dd>
           <dd className="pv-note">nobody can take these out</dd>
         </div>

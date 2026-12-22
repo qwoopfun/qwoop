@@ -333,7 +333,7 @@ export function LimitOrderPanel({ t, buyHeld, onDone, limit }: { t: MarketToken;
         <dd>{fmtAlgo(Number(PLACE_COST) / 1e6)} ALGO, mostly back</dd>
         {firstOnToken && (
           <>
-            <dt title="The orders contract must hold a token before it can take orders on it. Algorand keeps 0.1 ALGO in the contract for that holding, for good: it does not come back when the order closes">First order on this token</dt>
+            <dt title="The orders contract must hold a token before it can take orders on it. Algorand keeps 0.1 ALGO in the contract for that holding, permanently: it does not come back when the order closes">First order on this token</dt>
             <dd>+{fmtAlgo(Number(OPT_IN_COST) / 1e6)} ALGO, once, not refunded</dd>
           </>
         )}
@@ -350,7 +350,7 @@ export function LimitOrderPanel({ t, buyHeld, onDone, limit }: { t: MarketToken;
       {tooSmall && <p className="fine dn">This token&apos;s price is under 0.000000000001 ALGO per token, too small to type exactly. Limit orders are off for it; a Market trade still works.</p>}
       {firstOnToken && (
         <p className="fine">
-          No limit order has been placed on {label} yet. Yours also pays {fmtAlgo(Number(OPT_IN_COST) / 1e6)} ALGO, once, for the Qwoop orders contract to hold {label}. That 0.1 ALGO stays in the contract for good (Algorand keeps it for the holding), and it opens {label} to limit orders for everyone after you.
+          No limit order has been placed on {label} yet. Yours also pays {fmtAlgo(Number(OPT_IN_COST) / 1e6)} ALGO, once, for the Qwoop orders contract to hold {label}. That 0.1 ALGO stays in the contract permanently (Algorand keeps it for the holding), and it opens {label} to limit orders for everyone after you.
         </p>
       )}
       {side === 'buy' && held === 0n && <p className="fine">Your first order on {label} also opts your wallet in to it: Algorand keeps 0.1 ALGO of yours as the deposit for holding a token.</p>}

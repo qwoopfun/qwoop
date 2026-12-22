@@ -339,7 +339,7 @@ function BondCard({ row, quick }: { row: CoinRow | null; quick: Quick }) {
           </span>
           <span className="pc-id">
             <b>No curve past {NEXT_TO_BOND_MIN_PCT}% yet</b>
-            <span className="mut">A full curve moves to Tinyman with its liquidity locked for good.</span>
+            <span className="mut">A full curve moves to Tinyman with its liquidity permanently locked.</span>
           </span>
         </div>
         <span className="pc-bar" aria-hidden>

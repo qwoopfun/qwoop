@@ -66,19 +66,19 @@ function Rules({ cfg }: { cfg: GovConfig }) {
       </h2>
       <div className="mp-faq">
         <details>
-          <summary>What is my lock worth?</summary>
+          <summary>How much vote power does a lock have?</summary>
           <ul className="mp-list">
             <li>
-              <b>Time left.</b> With {r.minDays} days or less left when a vote opens, a lock has no power. From there it grows in a straight line, up to the full amount at {r.fullDays} days.
+              <b>Time left.</b> With {r.minDays} days or less left when a vote opens, a lock has no power. Above that, it grows evenly up to the full amount at {r.fullDays} days.
             </li>
             <li>
-              <b>Age.</b> A new lock has no power in its first {r.warmMin === 1 ? 'day' : `${r.warmMin} days`}, then grows evenly until it is {r.warmFull} days old. Locking right before a vote does not buy it.
+              <b>Age.</b> A new lock has no power in its first {r.warmMin === 1 ? 'day' : `${r.warmMin} days`}, then grows evenly until it is {r.warmFull} days old. Locking right before a vote gives little or no power.
             </li>
             <li>
-              <b>Still locked at the end.</b> Only locks that run past the end of the vote count. For a critical proposal, {r.critLock} days past it.
+              <b>Still locked at the end.</b> Only locks that run past the end of the vote count. For a critical proposal, {r.critLock} days past the end.
             </li>
             <li>
-              <b>No bonus for splitting.</b> Two locks count exactly what one lock of the same total counts.
+              <b>No bonus for splitting.</b> Two locks with the same dates count the same as one lock of the same total.
             </li>
           </ul>
         </details>
@@ -90,13 +90,13 @@ function Rules({ cfg }: { cfg: GovConfig }) {
                 <tr>
                   <th scope="col">Kind</th>
                   <th scope="col">Needed to win</th>
-                  <th scope="col">Turnout</th>
+                  <th scope="col">Minimum turnout</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
                   <th scope="row">Poll</th>
-                  <td>The option with the most power. A tie has no winner</td>
+                  <td>The option with the most vote power. A tie has no winner</td>
                   <td>{bpsPct(r.poll)}</td>
                 </tr>
                 <tr>
@@ -107,24 +107,24 @@ function Rules({ cfg }: { cfg: GovConfig }) {
                 <tr>
                   <th scope="row">Critical</th>
                   <td>
-                    At least {bpsPct(r.critPass)} For, carried out {r.critCool} days later at the earliest
+                    At least {bpsPct(r.critPass)} For, carried out at least {r.critCool} days later
                   </td>
                   <td>{bpsPct(r.crit)}</td>
                 </tr>
               </tbody>
             </table>
           </div>
-          <p className="fine">Turnout is the power that voted, Abstain included, out of all the power counted when the vote opened. For is measured against For plus Against.</p>
+          <p className="fine">Turnout is all vote power cast, Abstain included, out of all eligible vote power when the vote opened. For is measured against For plus Against.</p>
         </details>
         <details>
           <summary>Who can post a proposal?</summary>
           <ul className="mp-list">
             <li>
-              <b>The Qwoop team.</b> Its proposals open at once.
+              <b>The Qwoop team.</b> Its proposals open right away.
             </li>
             <li>
               <b>Any wallet with {min ? `${fmtPower(min)} $QWOOP` : `${share} of the supply`} locked</b>
-              {min ? ` (${share} of the supply)` : ''} until after the vote would end. The team reviews it first; if it says no, you see why on this page.
+              {min ? ` (${share} of the supply)` : ''} past the end of the vote. The team reviews it first; if we reject it, we post the reason on this page.
             </li>
             <li>
               <b>Limits.</b> One proposal per wallet per day, and at most {r.maxOpen} open at a time.
@@ -134,8 +134,8 @@ function Rules({ cfg }: { cfg: GovConfig }) {
         <details>
           <summary>Can someone cheat?</summary>
           <p className="fine">
-            Voting needs no ID, so nothing can stop one holder from using several wallets. It gains them nothing: power follows the amount and the time locked, not the number of wallets. New locks start slow, big decisions need more turnout and a bigger majority, and every
-            proposal shows how concentrated its votes are. The list of who had power and every signed vote are public, so anyone can recount.
+            Voting needs no ID, so nothing can stop one holder from using several wallets. It gives them no extra vote power: power follows the amount and the time locked, not the number of wallets. New locks start slow, big decisions need more turnout and a bigger majority, and every
+            proposal shows how concentrated its votes are. The list of eligible wallets and every signed vote are public, so anyone can recount.
           </p>
         </details>
       </div>
@@ -150,15 +150,15 @@ function HowTo({ cfg }: { cfg: GovConfig }) {
     <ol className="mh-steps" aria-label="How voting works">
       <li>
         <b>Lock $QWOOP</b>
-        <span>For more than {r.minDays} days. The longer it stays locked, the more it counts. It always comes back to you.</span>
+        <span>For more than {r.minDays} days. Longer locks count more. After the unlock date, only your wallet can withdraw it.</span>
       </li>
       <li>
         <b>Vote</b>
         <span>A free signature in your wallet. Nothing is sent and nothing is paid.</span>
       </li>
       <li>
-        <b>We do what wins</b>
-        <span>And post the proof. Anyone can recount the votes.</span>
+        <b>We carry out what passes</b>
+        <span>Within what the contracts allow, and we post the proof. Anyone can recount the votes.</span>
       </li>
     </ol>
   )
@@ -175,7 +175,7 @@ function PowerCalc({ fullAge }: { fullAge: number }) {
   const w = voteWeight({ unlockAt: months * 30 * day, lockedAt: 0 }, fullAge * day)
   return (
     <section className="panel gov-calc" aria-labelledby="calc-title">
-      <h2 id="calc-title">What would a lock be worth?</h2>
+      <h2 id="calc-title">How much vote power would a lock give?</h2>
       <label>
         <span className="fine">$QWOOP to lock</span>
         <input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9]/g, '').slice(0, 10))} />
@@ -191,7 +191,7 @@ function PowerCalc({ fullAge }: { fullAge: number }) {
         {Math.floor(n * w.total).toLocaleString('en-US')}
       </p>
       <p className="fine">
-        vote power, {(w.total * 100).toFixed(0)}% of the amount, in a vote that opens {fullAge} days after you lock. It shrinks as the unlock date gets closer; extending the lock brings it back.
+        vote power, {(w.total * 100).toFixed(0)}% of the amount, in a vote that opens {fullAge} days after you lock. It shrinks as the unlock date gets closer; extending the lock raises it again.
       </p>
     </section>
   )
@@ -235,7 +235,7 @@ function FirstVote() {
   // read in the browser, for the connected wallet's own locks: the page itself is static
   const note = useFirstVote(useWallet().activeAddress)
   if (note === undefined) return <p className="empty">Loading…</p>
-  if (note === null) return <p className="empty none" data-glyph="ballot">No open proposal right now. When one opens, it shows here first.</p>
+  if (note === null) return <p className="empty none" data-glyph="ballot">No open proposal right now. When one opens, it appears here first.</p>
   return (
     <section className="panel pv-first" aria-labelledby="first-title">
       <p className="mh-kicker">24 Dec, 16:00 UTC · {FIRST_VOTE.days} days · poll</p>
@@ -330,7 +330,7 @@ export function VoteHome() {
             <FirstVote />
           ) : (
             <p className="empty none" data-glyph="ballot">
-              Nothing to vote on right now. When a proposal opens, it shows here first.
+              Nothing to vote on right now. When a proposal opens, it appears here first.
             </p>
           )}
         </section>
@@ -352,7 +352,7 @@ export function VoteHome() {
           <h2 id="power-title">Your vote power</h2>
           {!activeAddress ? (
             <>
-              <p className="fine">Connect your wallet to see what your locks are worth.</p>
+              <p className="fine">Connect your wallet to see your vote power.</p>
               <ConnectButton />
             </>
           ) : mine === null ? (

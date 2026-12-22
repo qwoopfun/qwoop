@@ -47,10 +47,10 @@ describe('the embed card', () => {
 
 describe('who controls it, in words', () => {
   it('says only what the chain says', () => {
-    expect(controlLine({ manager: true, freeze: true, clawback: true, lastChange: null })).toBe('Its issuer can freeze it and take it back.')
-    expect(controlLine({ manager: false, freeze: false, clawback: false, lastChange: '2022-12-02T10:00:00.000Z' })).toBe('No freeze, no clawback, no manager: nobody can change its rules. Control last changed 2 Dec 2022.')
+    expect(controlLine({ manager: true, freeze: true, clawback: true, lastChange: null })).toBe('Freeze and clawback are enabled.')
+    expect(controlLine({ manager: false, freeze: false, clawback: false, lastChange: '2022-12-02T10:00:00.000Z' })).toBe('No freeze, clawback or manager: control is locked. Control last changed 2 Dec 2022.')
     expect(controlLine(null)).toBe('')
-    expect(changeText({ field: 'freeze', from: 'A'.repeat(58), to: null })).toBe('Freeze dropped for good')
+    expect(changeText({ field: 'freeze', from: 'A'.repeat(58), to: null })).toBe('Freeze permanently removed')
     expect(changeText({ field: 'destroyed', from: null, to: null })).toBe('Asset destroyed')
   })
   it('finds the asset id in an id or a link', () => {

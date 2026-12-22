@@ -55,7 +55,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'n
 function powers(n: Chain['now']): string {
   const can = [n.freeze && 'freeze a wallet', n.clawback && 'take tokens back'].filter(Boolean)
   if (can.length > 0) return `The issuer can ${can.join(' and ')}.`
-  return n.manager ? 'Nobody can freeze a wallet or take tokens back. A manager address is set.' : 'Nobody can freeze a wallet, take tokens back or change its rules.'
+  return n.manager ? 'Nobody can freeze a wallet or take tokens back. A manager address is still set, but it cannot add freeze or clawback again.' : 'Nobody can freeze a wallet, take tokens back or change its control addresses.'
 }
 
 /**
@@ -77,12 +77,12 @@ export default async function RealAssetsPage() {
         art="real"
         kicker="Real assets · Algorand"
         live={d !== null}
-        title="Dollars, gold and shares on Algorand"
-        sub="Who stands behind each one, how much of it is on the chain, whether you can still redeem it, and who can freeze it or take it back."
+        title="Dollars, euros, gold and shares on Algorand"
+        sub="Who issues each one, how much of it is on the chain, whether you can still redeem it, and who can freeze it or take it back."
         figures={[
           { k: 'Digital dollars', v: dollars > 0 ? `$${fmtCompact(dollars)}` : '—', note: 'on Algorand, from active issuers' },
-          { k: 'Assets listed', v: String(all.length), note: 'each id confirmed by a source' },
-          { k: 'Ending or ended', v: String(all.filter((a) => a.status !== 'active').length), note: 'the issuer is leaving, or left' },
+          { k: 'Assets listed', v: String(all.length), note: 'each ID confirmed by a source' },
+          { k: 'Ending or ended', v: String(all.filter((a) => a.status !== 'active').length), note: 'the issuer is leaving or has left' },
           { k: 'Wallets frozen now', v: d !== null ? frozen.toLocaleString('en-US') : '—', note: 'by issuers, across these assets' },
         ]}
       />
@@ -134,7 +134,7 @@ export default async function RealAssetsPage() {
                             <p>
                               <b>{powers(c.now)}</b> {useLines(c.used, { decimals: c.decimals, unit: name, defaultFrozen: c.now.defaultFrozen }).join(' ')}
                             </p>
-                            {c.historyRead && <p className="fine">{c.lastChange ? `Its control last changed on ${day(c.lastChange)}.` : 'Its control has never changed since it was made.'}</p>}
+                            {c.historyRead && <p className="fine">{c.lastChange ? `Control last changed on ${day(c.lastChange)}.` : 'Control has not changed since creation.'}</p>}
                           </div>
                         )}
                         <p className="mp-links">
@@ -158,7 +158,7 @@ export default async function RealAssetsPage() {
         <aside className="mp-side">
           <section className="panel" aria-labelledby="ra-copy">
             <h2 id="ra-copy">Check the number, not the name</h2>
-            <p className="fine">Anyone can make an asset called USDC or Gold and paste a real company&apos;s web address in it. The asset ID is the only part nobody can copy. Compare it before you buy or accept one.</p>
+            <p className="fine">Anyone can make an asset called USDC or Gold and paste a real company&apos;s web address in it. The asset ID is the only part nobody can copy. Check it against the issuer&apos;s site before you buy or accept one.</p>
           </section>
           <section className="panel" aria-labelledby="ra-rule">
             <h2 id="ra-rule">How an asset gets listed</h2>
