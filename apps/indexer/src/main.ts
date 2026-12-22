@@ -2,7 +2,7 @@ import { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import lockerSpec from '@qwoop/contracts/artifacts/qwoop_locker/QwoopLocker.arc56.json' with { type: 'json' }
 import rewardsV2Spec from '@qwoop/contracts/artifacts/qwoop_rewards_v2/QwoopRewardsV2.arc56.json' with { type: 'json' }
 import { createDb, createPool, parseFactoryAppIds } from '@qwoop/db'
-import { MAINNET_GENESIS_HASH, NODE_WAIT_TIMEOUT_MS, nodeClient, publicCommitUrl, railwayCommit, withRetry } from '@qwoop/market'
+import { MAINNET_GENESIS_HASH, NODE_WAIT_TIMEOUT_MS, REAL_ASSETS, nodeClient, publicCommitUrl, railwayCommit, withRetry } from '@qwoop/market'
 import algosdk from 'algosdk'
 import { CashbackJob, adoptLegacyRewardRows, factoryRewardsAddress, groupFactoriesByRewards } from './cashback.js'
 import { HolderSync } from './holders.js'
@@ -237,7 +237,7 @@ if (marketOn) {
     : roundsAgo(BigInt((await withRetry(() => indexer.makeHealthCheck().do())).round), Number(process.env.QWOOP_MARKET_DAYS ?? '7'))
   const marketMaxRounds = Number(process.env.QWOOP_MARKET_MAX_ROUNDS ?? MARKET_MAX_ROUNDS)
   if (!Number.isInteger(marketMaxRounds) || marketMaxRounds < 1) throw new Error('QWOOP_MARKET_MAX_ROUNDS must be a whole number of rounds, at least 1')
-  market = new MarketIndexer({ db, algod, indexer, tinyman: apps.tinyman, startRound, maxIndexerRoundsToSync: marketMaxRounds, ...(swapFeed !== undefined ? { feed: swapFeed } : {}), tipLagRounds: Number(env('QWOOP_TIP_LAG', '2')), rescanRounds: Number(env('QWOOP_RESCAN_ROUNDS', '8')) })
+  market = new MarketIndexer({ db, algod, indexer, tinyman: apps.tinyman, startRound, ...(onMainnet ? { tracked: REAL_ASSETS.map((a) => a.id) } : {}), maxIndexerRoundsToSync: marketMaxRounds, ...(swapFeed !== undefined ? { feed: swapFeed } : {}), tipLagRounds: Number(env('QWOOP_TIP_LAG', '2')), rescanRounds: Number(env('QWOOP_RESCAN_ROUNDS', '8')) })
   logos = new LogoFinder({ db, algod, indexer, ...(process.env.QWOOP_IPFS_GATEWAYS ? { gateways: process.env.QWOOP_IPFS_GATEWAYS.split(',').map((g) => g.trim().replace(/\/$/, '')).filter(Boolean) } : {}) })
   const perPass = Number(process.env.QWOOP_WATCH_PER_PASS ?? '8')
   if (perPass > 0) watch = new PoolWatch({ db, algod, tinyman: apps.tinyman, perPass })

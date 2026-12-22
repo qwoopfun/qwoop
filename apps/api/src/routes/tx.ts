@@ -15,6 +15,7 @@ import { type LaunchRef, factoryField, resolveFactory } from '../launch.js'
 import { LOCKER_METHODS, isLockerMethod, lockerPlanner, lockerSpec } from '../locker.js'
 import { ORDERS_METHODS, isOrdersMethod, ordersPlanner, ordersSpec } from '../orders.js'
 import { abiReturnU64, algodStatus, appCounter, isNotFound, nodeBusy } from '../algod.js'
+import { holderTokens } from '../holderFee.js'
 import { ipGroup } from '../ip.js'
 import { hashIp } from '../session.js'
 import { poolAlert, tinymanAlarm } from '../poolwatch.js'
@@ -41,8 +42,8 @@ export type TxMethod = (typeof TX_METHODS)[number]
  */
 export const DEFAULT_TERMINAL_FEE_BPS = 100
 /**
- * The $QWOOP holders' discount (7 Dec): a wallet with at least 100,000 $QWOOP in it pays 0.8% instead
- * of 1%, split the same way. The site only says "discounted fees".
+ * The $QWOOP holders' discount (7 Dec): a wallet with at least 100,000 $QWOOP, in it or in the Qwoop
+ * Locker (22 Dec), pays 0.8% instead of 1%, split the same way. The site only says "discounted fees".
  */
 export const HOLDER_MIN_TOKENS = 100_000n * 1_000_000n
 export const HOLDER_FEE_BPS = 80n
@@ -660,15 +661,13 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
     })
     return treasury
   }
-  /** The Terminal fee for this trader: the holders' rate when their wallet holds enough $QWOOP; a failed read is the full fee. */
+  /** The Terminal fee for this trader: the holders' rate with enough $QWOOP in the wallet and the Locker; a failed read is the full fee. */
   async function feeBpsFor(trader: string): Promise<bigint> {
-    if (config.qwoopAssetId === undefined || terminalFeeBps <= HOLDER_FEE_BPS) return terminalFeeBps
-    try {
-      const held = BigInt((await algod.accountAssetInformation(trader, config.qwoopAssetId).do()).assetHolding?.amount ?? 0n)
-      return held >= HOLDER_MIN_TOKENS ? HOLDER_FEE_BPS : terminalFeeBps
-    } catch {
-      return terminalFeeBps
-    }
+    const assetId = config.qwoopAssetId
+    if (assetId === undefined || terminalFeeBps <= HOLDER_FEE_BPS) return terminalFeeBps
+    const held = await holderTokens(db, { lockerAppId: config.lockerAppId, assetId, owner: trader, enough: HOLDER_MIN_TOKENS }, async () =>
+      BigInt((await algod.accountAssetInformation(trader, assetId).do()).assetHolding?.amount ?? 0n))
+    return held >= HOLDER_MIN_TOKENS ? HOLDER_FEE_BPS : terminalFeeBps
   }
   async function terminalFeeTo(): Promise<string> {
     if (config.terminalFeeTo !== 'treasury') return buybackAddr

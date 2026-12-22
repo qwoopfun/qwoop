@@ -31,6 +31,8 @@ export interface MarketIndexerOptions {
    * the rounds it holds are taken from it, not downloaded a second time. Default: none.
    */
   feed?: SwapFeed
+  /** Assets followed whether or not they have a pool (packages/market REAL_ASSETS, mainnet only). Default: none. */
+  tracked?: readonly bigint[]
 }
 
 const roundOf = (t: ChainTxn): bigint => t.confirmedRound ?? 0n
@@ -254,7 +256,7 @@ export class MarketIndexer {
    */
   async enrich(limit = 50): Promise<number> {
     let n = 0
-    for (const id of await assetsToFetch(this.o.db, limit)) {
+    for (const id of await assetsToFetch(this.o.db, limit, this.o.tracked)) {
       let row
       try {
         const a = await this.o.algod.getAssetByID(id).do()
@@ -288,7 +290,7 @@ export class MarketIndexer {
 
   /**
    * The market cap's supply in circulation: reads what each token's reserve address holds, for the
-   * tokens traded in the last 7 days whose balance is unread or older than RESERVE_REFRESH_MS, the
+   * tokens traded in the last 7 days (and the tracked assets) whose balance is unread or older than RESERVE_REFRESH_MS, the
    * stalest first. One node call each; an address not opted in holds 0. Returns how many were read.
    */
   async refreshReserves(limit = 25, now = new Date()): Promise<number> {
@@ -298,7 +300,7 @@ export class MarketIndexer {
       .where('a.reserve', 'is not', null)
       .where('a.deleted', '=', false)
       .where((eb) => eb.or([eb('a.reserve_balance_at', 'is', null), eb('a.reserve_balance_at', '<', new Date(now.getTime() - RESERVE_REFRESH_MS))]))
-      .where((eb) => eb.exists(eb.selectFrom('market_pools as p').select('p.pool').whereRef('p.asset_id', '=', 'a.asset_id').where('p.last_trade_at', '>=', new Date(now.getTime() - 7 * 86_400_000))))
+      .where((eb) => eb.or([...(this.o.tracked?.length ? [eb('a.asset_id', 'in', [...this.o.tracked])] : []), eb.exists(eb.selectFrom('market_pools as p').select('p.pool').whereRef('p.asset_id', '=', 'a.asset_id').where('p.last_trade_at', '>=', new Date(now.getTime() - 7 * 86_400_000)))]))
       .orderBy('a.reserve_balance_at', (o) => o.asc().nullsFirst())
       .limit(limit)
       .execute()

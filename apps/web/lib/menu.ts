@@ -17,6 +17,7 @@ export const MENU: readonly { readonly title: string; readonly items: readonly M
     items: [
       { key: 'me', href: '/me', label: 'Your tokens', note: 'What you hold, your orders and your locks' },
       { key: 'fund', href: '/fund', label: 'Fund', note: 'Bring USDC, ETH or SOL from another chain', phone: true },
+      { key: 'real', href: '/real-assets', label: 'Real assets', note: 'Dollars, gold and shares, and who backs them' },
       { key: 'leaderboard', href: '/leaderboard', label: 'Leaderboard', note: 'The best traders and creators, live' },
       { key: 'referral', href: '/referral', label: 'Referrals', note: 'Your share of the fee on every swap you bring' },
     ],

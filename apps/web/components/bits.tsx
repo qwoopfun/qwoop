@@ -147,6 +147,7 @@ function SiteFoot() {
         <Link href="/compete">Competition</Link>
         <Link href="/vote">Vote</Link>
         <Link href="/verify">Get verified</Link>
+        <Link href="/real-assets">Real assets</Link>
         <Link href="/stats">Stats</Link>
         <Link href="/transparency">Transparency</Link>
         <Link href="/status">Status</Link>

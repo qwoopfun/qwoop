@@ -1,0 +1,28 @@
+/* /real-assets: one panel per asset, grouped by what it stands for (layout from pages-v4.css) */
+.ra-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.mp .ra-item { display: grid; gap: 14px; padding: 18px; scroll-margin-top: 72px; }
+.ra-item:target { border-color: var(--line2); }
+.ra-top { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.ra-mark { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--line2); border-radius: var(--r-sm); background: var(--s2); color: var(--link); font-size: 16px; font-weight: 600; }
+.ra-id h3 { font-size: 17px; font-weight: 600; line-height: 1.3; }
+.ra-id h3 .mut { font-size: 14px; font-weight: 400; }
+.ra .tag.ra-active { color: var(--tx2); background: var(--s2); }
+.ra .tag.ra-ending { color: var(--warn); background: var(--warn-bg); }
+.ra .tag.ra-ended { color: var(--dn); background: var(--dn-bg); }
+.ra-note { padding: 10px 12px; font-size: 14px; line-height: 1.5; color: var(--tx2); background: var(--s2); border-left: 2px solid var(--line2); border-radius: 0 var(--r-sm) var(--r-sm) 0; }
+.ra-note.ra-n-ending { border-left-color: var(--warn); }
+.ra-note.ra-n-ended { border-left-color: var(--dn); }
+.ra-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.ra-facts dt { font-size: 12px; color: var(--mut); }
+.ra-facts dd { margin: 2px 0 0; font-size: 15px; font-weight: 600; line-height: 1.35; }
+.ra-ctl { display: grid; gap: 4px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.55; color: var(--tx2); }
+.ra-ctl b { color: var(--tx); font-weight: 600; }
+.ra .mp-links a { display: inline-flex; align-items: center; min-height: 24px; }
+@media (max-width: 560px) {
+  .ra-top { grid-template-columns: 40px minmax(0, 1fr); }
+  .ra-top .tag { grid-column: 1 / -1; justify-self: start; margin: 0; }
+  .ra-id h3 .mut { display: block; }
+  .ra-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ra-facts > :first-child { grid-column: 1 / -1; }
+  .ra .mp-links a { min-height: 32px; }
+}

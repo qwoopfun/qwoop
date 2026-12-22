@@ -34,7 +34,7 @@ interface Row {
 const change = (r: Row) => ({ field: r.field, from: r.old, to: r.new, final: r.field === 'destroyed' || r.new === null, round: Number(r.round), time: r.block_time.toISOString(), txid: r.txid, sender: r.sender })
 const MAX_CHANGES = 200
 
-interface UseRow {
+export interface UseRow {
   read_at: Date
   complete: boolean
   freezes: string
@@ -50,7 +50,7 @@ interface UseRow {
   wallets_frozen_now: string
 }
 const NOT_READ = { complete: false, readAt: null, freezes: 0, unfreezes: 0, clawbacks: 0, byContract: { freezes: 0, unfreezes: 0, clawbacks: 0 }, clawedBack: '0', walletsFrozen: 0, walletsFrozenNow: 0, first: null, last: null }
-const used = (r: UseRow | undefined) =>
+export const used = (r: UseRow | undefined) =>
   r === undefined
     ? NOT_READ
     : {
@@ -67,7 +67,7 @@ const used = (r: UseRow | undefined) =>
         first: r.first_at?.toISOString() ?? null,
         last: r.last_at?.toISOString() ?? null,
       }
-const USE_COLUMNS = sql`u.read_at, u.complete, u.freezes::text, u.freezes_contract::text, u.unfreezes::text, u.unfreezes_contract::text, u.clawbacks::text, u.clawbacks_contract::text, u.clawed_back::text, u.first_at, u.last_at,
+export const USE_COLUMNS = sql`u.read_at, u.complete, u.freezes::text, u.freezes_contract::text, u.unfreezes::text, u.unfreezes_contract::text, u.clawbacks::text, u.clawbacks_contract::text, u.clawed_back::text, u.first_at, u.last_at,
   (select count(*) from qwoop.market_asset_wallets w where w.asset_id = u.asset_id and w.ever_frozen)::text as wallets_frozen,
   (select count(*) from qwoop.market_asset_wallets w where w.asset_id = u.asset_id and w.frozen)::text as wallets_frozen_now`
 

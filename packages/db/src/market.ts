@@ -117,7 +117,7 @@ export async function recordMarketTrade(db: QwoopDb, t: MarketTrade): Promise<bo
 }
 
 /** The assets seen in market trades whose parameters were never read (the enricher's queue). */
-export async function assetsToFetch(db: QwoopDb, limit = 50): Promise<bigint[]> {
+export async function assetsToFetch(db: QwoopDb, limit = 50, tracked: readonly bigint[] = []): Promise<bigint[]> {
   const rows = await sql<{ asset_id: bigint }>`
     select p.asset_id from qwoop.market_pools p
     left join qwoop.market_assets a on a.asset_id = p.asset_id
@@ -125,5 +125,9 @@ export async function assetsToFetch(db: QwoopDb, limit = 50): Promise<bigint[]> 
     group by p.asset_id
     order by max(p.last_trade_at) desc
     limit ${limit}`.execute(db)
-  return rows.rows.map((r) => r.asset_id)
+  // assets followed whether or not they have a pool (the real-world ones): after the traded ones
+  const ids = rows.rows.map((r) => r.asset_id)
+  if (tracked.length === 0) return ids
+  const have = new Set((await db.selectFrom('market_assets').select('asset_id').where('asset_id', 'in', [...tracked]).execute()).map((r) => r.asset_id))
+  return [...ids, ...tracked.filter((t) => !have.has(t) && !ids.includes(t))].slice(0, limit)
 }

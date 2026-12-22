@@ -5,7 +5,7 @@ import type { CSSProperties, ReactNode } from 'react'
  * one accent in the link blue (the flame in the burn colour), drawn once on load and then one small motion,
  * all in CSS (app/more-v3.css). Decoration only: hidden from screen readers.
  */
-export type ArtName = 'leaderboard' | 'burn' | 'vote' | 'referral' | 'compete' | 'docs' | 'me' | 'start'
+export type ArtName = 'leaderboard' | 'burn' | 'vote' | 'referral' | 'compete' | 'docs' | 'me' | 'start' | 'real'
 
 // every shape gets pathLength 1, so one dash rule draws a circle, a box or a path the same way
 // the draw's delay as a variable, not an inline animation-delay: that would override every animation
@@ -58,6 +58,21 @@ function Shapes({ name }: { name: ArtName }): ReactNode {
             <rect className="d" pathLength={1} style={at(5)} x="82.5" y="14.5" width="36" height="42" rx="2" />
             <path className="d a" pathLength={1} style={at(6)} d="M90.5 35.5l6 6 13-14" />
           </g>
+        </>
+      )
+    case 'real':
+      return (
+        <>
+          <path className="d" pathLength={1} style={at(0)} d="M20.5 118.5h160" />
+          <path className="d" pathLength={1} style={at(1)} d="M34.5 114.5l8-22h44l8 22z" />
+          <path className="d a" pathLength={1} style={at(2)} d="M60.5 88.5l8-22h44l8 22z" />
+          <path className="d" pathLength={1} style={at(3)} d="M102.5 114.5l8-22h44l8 22z" />
+          <g className="float">
+            <circle className="d" pathLength={1} style={at(4)} cx="148.5" cy="44.5" r="20" />
+            <circle className="d a" pathLength={1} style={at(5)} cx="148.5" cy="44.5" r="13" />
+            <circle className="dot" cx="148.5" cy="44.5" r="3" />
+          </g>
+          <path className="flow a" d="M128.5 44.5h-44M84.5 44.5v18" />
         </>
       )
     case 'referral':

@@ -257,3 +257,8 @@
 /* the token page: what was done with the freeze and the clawback (components/ControlHistory.tsx) */
 .ctl-h ol + h3, .ctl-h p + h3, .ctl-h button + h3 { margin-top: 12px; }
 .ctl-u { margin-top: 6px; font-size: 13px; line-height: 1.5; color: var(--tx2); }
+
+/* a token its issuer is winding down: amber, not the red of a drained pool */
+.mk-alert.is-ending { border-color: color-mix(in srgb, var(--warn) 45%, transparent); background: var(--warn-bg); }
+.mk-alert.is-ending > b { color: var(--warn); }
+.mk-alert a { text-decoration: underline; text-underline-offset: 2px; }

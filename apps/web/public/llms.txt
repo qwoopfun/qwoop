@@ -19,6 +19,7 @@ Rules for an agent using Qwoop:
 
 - [Public API reference](https://qwoop.fun/docs/api): every route under `https://api.qwoop.fun/v1`, with parameters, limits and what each field means.
 - Who controls an asset: `GET https://api.qwoop.fun/v1/assets/<assetId>/control` gives its manager, reserve, freeze and clawback addresses now and every change since it was made, with transactions; `used` says how often its freeze and clawback were used and how many wallets are frozen now. `/v1/control/changes` the latest changes over every token, `/v1/control/uses` every token where a wallet was frozen or tokens were taken back.
+- Real-world assets on Algorand (dollars, euros, gold, silver, shares): https://qwoop.fun/real-assets and `GET https://api.qwoop.fun/v1/real-assets`: the issuer, whether it still redeems the asset, the supply on Algorand, and who can freeze it, each with its source.
 - [Embed a token](https://qwoop.fun/embed): an iframe card (`https://qwoop.fun/embed/<assetId>`) for any website, without JavaScript.
 - [Vestige-compatible API](https://qwoop.fun/docs/vestige): Vestige v4's read routes (`/assets`, `/assets/list`, `/assets/search`, `/assets/price`, `/assets/{asset_id}/candles`, `/networks`, `/protocols`, `/ping`) at `https://vestige.api.qwoop.fun`, route by route: what matches, what differs, which fields come back null.
 - [OpenAPI 3.1 of the Vestige-compatible API](https://vestige.api.qwoop.fun/openapi.json)

@@ -1,7 +1,7 @@
 'use client'
 
 import { flushSync } from 'react-dom'
-import { type Candle, type IntervalName } from '@qwoop/market'
+import { type Candle, type IntervalName, realAsset } from '@qwoop/market'
 import { useWallet, useWalletPreload } from '@/lib/wallet'
 import { useTradePrefill } from '@/lib/tradePrefill'
 import { useLiveTitle } from '@/lib/useLiveTitle'
@@ -187,6 +187,7 @@ export function MarketTokenView({ asset }: { asset: string }) {
   }
 
   const label = tokenLabel(t)
+  const real = realAsset(t.assetId)
   const price = t.price !== null ? Number(t.price) : 0
   const warnings = tokenWarnings(t.flags)
   // next to a price in dollars, the change in dollars (USDC itself reads 0%, not ALGO's fall)
@@ -293,6 +294,16 @@ export function MarketTokenView({ asset }: { asset: string }) {
       {t.poolAlert && (
         <div className="panel mk-alert" role="alert">
           <b>Pool alert.</b> On {new Date(t.poolAlert.at * 1000).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}, the value behind each share of this token's Tinyman pool fell {(t.poolAlert.dropBps / 100).toFixed(1)}% without a matching withdrawal: value left the pool, which is what a drain looks like. Qwoop does not build buys into this pool for 7 days; selling still works. This is a reading of the chain by our reserve watch, not a verdict. <Link href="/risks">Risks</Link>
+        </div>
+      )}
+      {/* the issuer stopped, or is stopping, standing behind it: said before anyone trades it (packages/market real.ts) */}
+      {real && real.status !== 'active' && (
+        <div className={`panel mk-alert${real.status === 'ending' ? ' is-ending' : ''}`} role="note">
+          <b>{real.status === 'ended' ? 'No longer redeemed.' : 'Being phased out.'}</b> {real.note}{' '}
+          <a href={real.factsUrl} target="_blank" rel="noopener noreferrer">
+            {real.issuer}&apos;s notice
+          </a>{' '}
+          · <Link href={`/real-assets#asset-${t.assetId}`}>Real assets</Link>
         </div>
       )}
       <TradeLayout

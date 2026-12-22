@@ -44,6 +44,7 @@ import type { SideShift } from './sideshift.js'
 import type { FactoryVersions } from './factories.js'
 import { locksRoutes } from './routes/locks.js'
 import { controlRoutes } from './routes/control.js'
+import { realRoutes } from './routes/real.js'
 import { mcpRoutes } from './routes/mcp.js'
 import { ordersRoutes } from './routes/orders.js'
 import type { Pause } from './pause.js'
@@ -95,7 +96,7 @@ export interface ApiConfig {
    * QwoopBuyback pays, read from its state. The site accepts both (NEXT_PUBLIC_QWOOP_TREASURY_ADDRESS).
    */
   terminalFeeTo?: 'buyback' | 'treasury'
-  /** $QWOOP: a wallet holding at least HOLDER_MIN_TOKENS of it pays HOLDER_FEE_BPS (7 Dec); unset: no discount. */
+  /** $QWOOP: a wallet with at least HOLDER_MIN_TOKENS of it, the Qwoop Locker included, pays HOLDER_FEE_BPS; unset: no discount. */
   qwoopAssetId?: bigint
   /** QwoopRewards (the traders' cashback); unset: the rewards routes answer { enabled: false }. */
   rewardsAppId?: bigint
@@ -411,6 +412,7 @@ export async function buildApp(deps: ApiDeps): Promise<FastifyInstance> {
   await app.register(authRoutes, { prefix: '/v1/auth' })
   await app.register(meRoutes, { prefix: '/v1/me' })
   await app.register(controlRoutes, { prefix: '/v1' })
+  await app.register(realRoutes, { prefix: '/v1' })
   await app.register(callsRoutes, { prefix: '/v1' })
   await app.register(leaderboardRoutes, { prefix: '/v1' })
   await app.register(profileRoutes, { prefix: '/v1' })
