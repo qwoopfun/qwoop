@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { AssetLogo } from '@/components/AssetLogo'
 import { Icon } from '@/components/Icon'
 import { fmtInt, fmtTokens, shortAddress } from '@/lib/format'
 import { countStates, filterVaults, leftPct, leftTokens, ownerQuery, SNAPSHOT, sortVaults, unlockingWithin, type Vault, vaultAsset, type VaultState, vaultState, VAULTS } from '@/lib/vestigeVaults'
@@ -35,6 +36,19 @@ const EXPLORER = 'https://explorer.perawallet.app'
 const KIND: Record<Vault['kind'], string> = { single: 'one release', interval: 'equal steps', halving: 'halving steps' }
 
 const day = (s: number) => new Date(s * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+/** The tokens the API has a logo for; none when it does not answer: the rows then show a letter. */
+async function withLogo(): Promise<ReadonlySet<string>> {
+  const api = (process.env.NEXT_PUBLIC_QWOOP_API ?? '').replace(/\/$/, '')
+  if (api === '') return new Set()
+  try {
+    const r = await fetch(`${api}/v1/market/logos`, { next: { revalidate: 3_600 }, signal: AbortSignal.timeout(3_000) })
+    return new Set(r.ok ? ((await r.json()) as { assetIds: string[] }).assetIds : [])
+  } catch {
+    return new Set()
+  }
+}
+/** The letter shown for a token without a logo. */
+const mark = (name: string | undefined) => /[\p{L}\p{N}]/u.exec(name ?? '')?.[0].toUpperCase() ?? '?'
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? ''
 
 function Status({ v, now }: { v: Vault; now: number }) {
@@ -77,6 +91,7 @@ export default async function VaultsPage({ searchParams }: { searchParams: Searc
   const pages = Math.max(1, Math.ceil(found.length / PER_PAGE))
   const page = Math.min(pages, Math.max(1, Number.parseInt(one(sp.page), 10) || 1))
   const shown = found.slice((page - 1) * PER_PAGE, page * PER_PAGE)
+  const logos = await withLogo()
 
   return (
     <main className="wrap vv">
@@ -189,10 +204,13 @@ export default async function VaultsPage({ searchParams }: { searchParams: Searc
               return (
                 <div key={v.appId} className="vv-row" role="row">
                   <span role="cell" className="vv-tok">
-                    <Link href={`/asset/${v.assetId}`} title="Open on the Qwoop Market">
-                      {a ? a.unit || a.name || `#${v.assetId}` : `#${v.assetId}`}
-                    </Link>
-                    <small>{a ? `${a.name || 'no name'} · ${v.assetId}` : `asset ${v.assetId}, deleted`}</small>
+                    <AssetLogo assetId={logos.has(v.assetId) ? v.assetId : null} mark={mark(a?.unit || a?.name)} size={28} />
+                    <div>
+                      <Link href={`/asset/${v.assetId}`} title="Open on the Qwoop Market">
+                        {a ? a.unit || a.name || `#${v.assetId}` : `#${v.assetId}`}
+                      </Link>
+                      <small>{a ? `${a.name || 'no name'} · ${v.assetId}` : `asset ${v.assetId}, deleted`}</small>
+                    </div>
                   </span>
                   <span role="cell" className="r tnum">
                     {v.left === 0n ? '0' : fmtTokens(leftTokens(v))}

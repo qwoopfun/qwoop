@@ -262,3 +262,8 @@
 .mk-alert.is-ending { border-color: color-mix(in srgb, var(--warn) 45%, transparent); background: var(--warn-bg); }
 .mk-alert.is-ending > b { color: var(--warn); }
 .mk-alert a { text-decoration: underline; text-underline-offset: 2px; }
+
+/* a token's logo, or a letter when it has none (components/AssetLogo.tsx) */
+.a-logo, .a-mark { flex: none; border-radius: 50%; background: var(--s2); }
+.a-logo { object-fit: cover; }
+.a-mark { display: grid; place-items: center; border: 1px solid var(--line2); color: var(--mut); font-weight: 600; }

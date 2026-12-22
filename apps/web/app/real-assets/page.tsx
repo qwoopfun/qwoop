@@ -1,6 +1,7 @@
 import { REAL_ASSETS, type RealKind, type RealStatus } from '@qwoop/market'
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { AssetLogo } from '@/components/AssetLogo'
 import { PageHero } from '@/components/PageHero'
 import type { AssetUsed } from '@/lib/api'
 import { useLines } from '@/lib/controlUse'
@@ -102,9 +103,7 @@ export default async function RealAssetsPage() {
                     return (
                       <li key={a.assetId} id={`asset-${a.assetId}`} className="panel ra-item">
                         <div className="ra-top">
-                          <span className="ra-mark" aria-hidden>
-                            {MARK[a.kind]}
-                          </span>
+                          <AssetLogo assetId={a.assetId} mark={MARK[a.kind]} />
                           <div className="ra-id">
                             <h3>
                               {name} <span className="mut">by {a.issuer}</span>

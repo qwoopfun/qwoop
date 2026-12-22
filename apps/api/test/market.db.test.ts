@@ -156,6 +156,11 @@ describe('token logos', () => {
     expect([...png.rawPayload.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47])
     expect((await app.inject({ method: 'GET', url: '/v1/market/logo/501?format=gif' })).statusCode).toBe(400)
     expect((await app.inject({ method: 'GET', url: '/v1/market/logo/503' })).statusCode).toBe(404)
+    // the list of tokens with a picture: not the one without a location, nor one whose picture failed
+    expect((await get('/v1/market/logos')).body).toEqual({ assetIds: ['501', USDC.toString()] })
+    await db.updateTable('market_logos').set({ thumb_of: 'https://asa-list.tinyman.org/assets/31566704/icon.png', thumb_at: new Date() }).where('asset_id', '=', USDC).execute()
+    expect((await get('/v1/market/logos')).body).toEqual({ assetIds: ['501'] })
+    await db.updateTable('market_logos').set({ thumb_of: null, thumb_at: null }).where('asset_id', '=', USDC).execute()
     expect((await app.inject({ method: 'GET', url: '/v1/market/logo/999' })).statusCode).toBe(404)
   })
 
@@ -164,6 +169,7 @@ describe('token logos', () => {
     await db.insertInto('moderation').values({ ...mod, action: 'hide', created_at: new Date(Date.now() - 2_000) }).execute()
     expect(((await get('/v1/market/tokens?q=OCAT')).body.tokens as Json[])[0]!.logo).toBeNull()
     expect((await app.inject({ method: 'GET', url: '/v1/market/logo/501' })).statusCode).toBe(404)
+    expect((await get('/v1/market/logos')).body).toEqual({ assetIds: [USDC.toString()] })
     await db.insertInto('moderation').values({ ...mod, action: 'unhide', created_at: new Date() }).execute()
     expect(((await get('/v1/market/tokens?q=OCAT')).body.tokens as Json[])[0]!.logo).toBe('/v1/market/logo/501')
   })

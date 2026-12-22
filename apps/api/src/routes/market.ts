@@ -660,6 +660,17 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
     return reply.type('image/webp').header('cache-control', 'public, max-age=86400').send(small === null ? thumb : await smallCopy(`logo:${assetId}`, thumb, small))
   })
 
+  // The tokens GET /v1/market/logo/:assetId has a picture for: a page with a long list of tokens asks for
+  // those only, instead of finding out with a 404 each. Hidden tokens and pictures that failed are left out.
+  app.get('/market/logos', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (_req, reply) => {
+    const r = await sql<{ asset_id: string }>`
+      select p.asset_id::text from qwoop.market_logos p
+      where p.location is not null and (p.thumb_of is distinct from p.location or p.thumb is not null) and not exists (${HIDDEN_SQL})
+      order by p.asset_id`.execute(db)
+    reply.header('cache-control', 'public, max-age=600, s-maxage=600')
+    return { assetIds: r.rows.map((x) => x.asset_id) }
+  })
+
   /**
    * Wallets that traded each token in the last 24 hours. The count over every trade of the day was
    * most of each list query's time and grows with the volume, so it runs once every 30 s per process
