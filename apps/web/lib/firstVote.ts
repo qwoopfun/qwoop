@@ -12,7 +12,7 @@ export const FIRST_VOTE = {
   opensAt: Date.UTC(2026, 11, 24, 16) / 1000,
   days: 7,
   question: 'How big should a launch’s pool be before it bonds?',
-  // as in the proposal (docs/marketing/postari/gov)
+  // word for word what the proposal will offer
   options: ['Keep 40,000 ALGO for every launch', 'One lower size for every launch: 20,000 ALGO', 'The creator picks a size, from sizes set by governance'],
 }
 /** The last moment a new lock can be made and still be a day old when it opens. */
