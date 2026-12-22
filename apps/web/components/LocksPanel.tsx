@@ -27,6 +27,7 @@ import {
   tokens,
 } from '@/lib/locker'
 import { VOTE_ASSET, votePowerText } from '@/lib/firstVote'
+import { useLandOnHash } from '@/lib/landOnHash'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
 import { Creator } from './bits'
 
@@ -360,6 +361,9 @@ export function LocksPanel({ asset, ticker, rev }: { asset: string; ticker: stri
     setTimeout(() => setBump((n) => n + 1), 4_000)
   }, [])
 
+  // the vote's "Lock $QWOOP" and "Extend my lock" lead here
+  useLandOnHash('locks', data !== null && data !== 'failed' && data.enabled)
+
   if (data === null) return null
   if (data === 'failed' || !data.enabled) return null
 
@@ -367,7 +371,9 @@ export function LocksPanel({ asset, ticker, rev }: { asset: string; ticker: stri
   const lockDecimals = NETWORK === 'localnet' ? (data.asset?.decimals ?? null) : chainFacts ? chainFacts.decimals : null
   // the list and the totals only display: the chain's decimals when read, else the API's (0 for a destroyed ASA)
   const decimals = lockDecimals ?? data.asset?.decimals ?? 0
-  const locks = data.locks ?? []
+  // the wallet's own locks first: theirs are the ones with something to do
+  const mine = (l: { owner: string; withdrawnAt: string | number | null }) => (activeAddress !== null && l.owner === activeAddress && l.withdrawnAt === null ? 0 : 1)
+  const locks = [...(data.locks ?? [])].sort((a, b) => mine(a) - mine(b))
   const unit = cleanLabel(ticker)
   const maxSeconds = config?.maxLockSeconds !== undefined ? Number(config.maxLockSeconds) : FALLBACK_MAX_SECONDS
   const facts = data.asset

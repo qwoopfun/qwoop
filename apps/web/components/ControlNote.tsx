@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { LIVE, NETWORK, api } from '@/lib/api'
 import { DAY_MS, LIST_DAYS, NOTE_DAYS, type TokenChange, byToken, coveredFrom, labelOf, readHeld, readName } from '@/lib/controlAlert'
 import { day } from '@/lib/controlUse'
+import { useLandOnHash } from '@/lib/landOnHash'
 import { explorer } from '@/lib/market'
 import { useWallet } from '@/lib/wallet'
 import { AssetLogo } from './AssetLogo'
@@ -54,23 +55,23 @@ function useControlNote(address: string | null, off: boolean): TokenChange[] | u
 }
 
 /**
- * The one note in the corner, for a connected wallet: a token it holds changed who controls it, or else the
- * governance note. Neither covers the page or takes the focus, and both stay off the trading pages, the
- * vote and the launch form.
+ * The one note in the corner, for a connected wallet: the vote's, which has a deadline, or else a token it
+ * holds that changed who controls it. Neither covers the page or takes the focus, and both stay off the
+ * trading pages, the vote and the launch form.
  */
 export function CornerNote() {
+  return <GovPopup otherwise={<TokenNote />} />
+}
+
+function TokenNote() {
   const path = usePathname()
   const me = useWallet().activeAddress ?? null
-  const quiet = /^\/(vote|launch|t|m)(\/|$)/.test(path)
-  const list = useControlNote(me, quiet || path === '/me')
+  const off = /^\/(vote|launch|t|m|me)(\/|$)/.test(path)
+  const list = useControlNote(me, off)
   const [closed, setClosed] = useState(false)
   useEffect(() => setClosed(false), [me])
-  // "Your tokens" says it in full, so the note does not repeat it there: the corner is the vote's
-  if (path === '/me') return <GovPopup />
-  if (me !== null && LIVE && list === undefined) return null
-  if (list === undefined || list.length === 0) return <GovPopup />
-  // once closed the corner stays empty: the governance note waits for the next visit
-  if (closed || quiet) return null
+  // "Your tokens" says it in full, so the note does not repeat it there
+  if (list === undefined || list.length === 0 || closed || off) return null
   const close = () => {
     for (const t of list) {
       try {
@@ -156,10 +157,7 @@ export function ControlOfWallet({ address, mine = true }: { address: string; min
     )
     return () => ac.abort()
   }, [address])
-  const ready = d !== null
-  useEffect(() => {
-    if (ready && window.location.hash === '#control') document.getElementById('control')?.scrollIntoView({ block: 'start' })
-  }, [ready])
+  useLandOnHash('control', d !== null)
 
   if (!LIVE) return null
   const rows = d !== null && d !== 'failed' ? (all ? d.rows : d.rows.slice(0, ROWS_SHOWN)) : []

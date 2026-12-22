@@ -6,7 +6,7 @@ import * as C from '@qwoop/curve'
 import { type PactPool, type ThesisKind, bestSplit, pactLeg, pactSwapOut, thesisNote, tinymanLeg } from '@qwoop/market'
 import algosdk from 'algosdk'
 import { NETWORK } from './api'
-import { type ChainPool, ChainUnreadable, GENESIS, readAssetDecimals, readAssetLabels, readCurve, readLockBox, readPactPool, readPool, readPoolOrNull, readRound, tradeState } from './chain'
+import { type ChainPool, ChainUnreadable, GENESIS, chainRefusal, readAssetDecimals, readAssetLabels, readCurve, readLockBox, readPactPool, readPool, readPoolOrNull, readRound, tradeState } from './chain'
 import { GroupRefused, type Intent, KNOWN_APPS, type SplitLegs, checkGroup, minOutFloor, tinymanPool } from './guard'
 import { rewardsAppsOf } from './apps'
 import { LOCKER_APP, isLockerMethod } from './locker'
@@ -184,7 +184,7 @@ export async function checkBuilt(method: string, req: Record<string, unknown>, g
 function currentRound(): Promise<bigint | undefined> {
   if (NETWORK === 'localnet') return Promise.resolve(undefined)
   return twice(() => readRound(NETWORK)).catch((e) => {
-    throw e instanceof ChainUnreadable ? new GroupRefused('The current round could not be read from the chain to check this. Nothing was sent; try again in a moment.') : e
+    throw chainRefusal(e, 'the current round')
   })
 }
 
@@ -196,7 +196,8 @@ async function twice<T>(read: () => Promise<T>): Promise<T> {
   try {
     return await read()
   } catch (e) {
-    if (!(e instanceof ChainUnreadable)) throw e
+    // a refusal of the whole network does not pass in half a second
+    if (!(e instanceof ChainUnreadable) || e.status === 403) throw e
     await new Promise((r) => setTimeout(r, 500))
     return read()
   }
@@ -217,7 +218,7 @@ async function pactPoolInGroup(method: string, group: Uint8Array[], assetId: big
   }
   if (others.size !== 1) return null
   return readPactPool(NETWORK, [...others][0]!, assetId).catch((e) => {
-    throw e instanceof ChainUnreadable ? unreadable() : e
+    throw chainRefusal(e, 'the price')
   })
 }
 
@@ -226,13 +227,12 @@ const big = (v: unknown, what: string): bigint => {
   if ((typeof v === 'string' && /^\d+$/.test(v)) || (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0)) return BigInt(v)
   throw new GroupRefused(`The site could not read the ${what} of this trade. Nothing was sent.`)
 }
-const unreadable = () => new GroupRefused('The price could not be read from the chain to check this trade. Nothing was sent; try again in a moment.')
 const lockOrRefuse = (e: unknown): never => {
-  throw e instanceof ChainUnreadable ? new GroupRefused('The lock could not be read from the chain to check this. Nothing was sent; try again in a moment.') : e
+  throw chainRefusal(e, 'the lock')
 }
 
 const chainOrRefuse = (e: unknown): never => {
-  throw e instanceof ChainUnreadable ? new GroupRefused('The token could not be read from the chain to check this. Nothing was sent; try again in a moment.') : e
+  throw chainRefusal(e, 'the token')
 }
 
 /**
@@ -272,7 +272,7 @@ export async function intentFor(method: string, body: Record<string, unknown>, a
       // A buy pays the Terminal fee (at most 1%) out of the ALGO given; a sell's swap minimum is the gross ALGO out
       const toPool = side === 'buy' ? amountIn - amountIn / 100n : amountIn
       const tm = await readPoolOrNull(NETWORK, KNOWN_APPS.tinyman, tinymanPool(KNOWN_APPS.tinyman, assetId), assetId).catch((e) => {
-        throw e instanceof ChainUnreadable ? unreadable() : e
+        throw chainRefusal(e, 'the price')
       })
       // routing v2: a group that calls both the token's Tinyman pool and its Pact pool is one trade in two legs
       const legs = pact !== null ? splitInputs(group, KNOWN_APPS.tinyman, pact.app) : null
@@ -311,7 +311,7 @@ export async function intentFor(method: string, body: Record<string, unknown>, a
       outEstimate = est
     } else if (chain) {
       const p = await readPool(NETWORK, KNOWN_APPS.tinyman, tinymanPool(KNOWN_APPS.tinyman, assetId), assetId).catch((e) => {
-        throw e instanceof ChainUnreadable ? unreadable() : e
+        throw chainRefusal(e, 'the price')
       })
       // a buy pays the Terminal fee (at most 1%) out of the ALGO given; the swap's minimum is in tokens.
       // a sell's swap minimum is the gross ALGO out, before the fee. A graduated launch's pool is
@@ -354,7 +354,7 @@ export async function intentFor(method: string, body: Record<string, unknown>, a
   const curve = async (k: { factory: bigint; launchId: bigint }) => {
     if (!chain) return null
     const c = await twice(() => readCurve(NETWORK, k.factory, k.launchId)).catch((e) => {
-      throw e instanceof ChainUnreadable ? unreadable() : e
+      throw chainRefusal(e, 'the price')
     })
     if (assetId !== undefined && c.asset !== assetId) throw new GroupRefused('This launch is for another token than the one on screen. Nothing was sent.')
     return c
@@ -368,7 +368,7 @@ export async function intentFor(method: string, body: Record<string, unknown>, a
         // until the $QWOOP id is set, a launch whose ticker reads as QWOOP takes deposits only if the team made it;
         // its ticker and name are read from the ASA itself, not from the API
         const labels = await twice(() => readAssetLabels(NETWORK, c.asset)).catch((e) => {
-          throw e instanceof ChainUnreadable ? unreadable() : e
+          throw chainRefusal(e, 'the price')
         })
         if (qwoopDepositRefused(labels.unitName, labels.name, { creator: c.creator, factoryAppId: k.factory.toString() })) {
           throw new GroupRefused('This is not the official $QWOOP launch. Nothing was sent.')

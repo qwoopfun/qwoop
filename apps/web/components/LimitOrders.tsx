@@ -78,8 +78,9 @@ async function readMarket(t: MarketToken, algod?: Algodv2 | null): Promise<Order
     return { decimals: t.decimals, pool, ...(appOptedIn !== undefined ? { appOptedIn } : {}) }
   }
   const { readOrdersMarket } = await import('@/lib/ordersGuard')
-  return readOrdersMarket(NETWORK, BigInt(t.assetId)).catch((e) => {
-    throw e instanceof GroupRefused ? e : new GroupRefused('The token could not be read from the chain. Nothing was sent; try again in a moment.')
+  return readOrdersMarket(NETWORK, BigInt(t.assetId)).catch(async (e: unknown) => {
+    const said = (await import('@/lib/chain')).chainRefusal(e, 'the token')
+    throw said instanceof GroupRefused ? said : new GroupRefused('The token could not be read from the chain. Nothing was sent; try again in a moment.')
   })
 }
 

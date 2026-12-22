@@ -269,7 +269,7 @@
 .a-mark { display: grid; place-items: center; border: 1px solid var(--line2); color: var(--mut); font-weight: 600; }
 
 /* "Your tokens": which of them changed who controls them, which are frozen (components/ControlNote.tsx) */
-.ctl-w { margin-top: 28px; scroll-margin-top: calc(var(--topbar-h) + 16px); }
+.ctl-w { margin-top: 28px; }
 .ctl-w > .fine { margin-bottom: 10px; }
 .ctl-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.5; }
 .ctl-row b { font-size: 14px; color: var(--tx); }

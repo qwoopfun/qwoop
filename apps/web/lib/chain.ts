@@ -7,7 +7,25 @@ import { GroupRefused } from './refused'
 // re-exported: the guards and the tests read them from here
 export { ALGOD, GENESIS } from './nodes'
 
-export class ChainUnreadable extends Error {}
+export class ChainUnreadable extends Error {
+  /** The node's own answer, when it gave one (403: it refuses this network, as past its free daily limit). */
+  constructor(message: string, readonly status?: number) {
+    super(message)
+  }
+}
+
+/**
+ * What to tell the person when something could not be read from the node before a signature. "Try again in a
+ * moment" is wrong for a node that refuses their whole network until tomorrow: that one says what helps.
+ */
+export function chainRefusal(e: unknown, what: string): unknown {
+  if (!(e instanceof ChainUnreadable)) return e
+  return new GroupRefused(
+    e.status === 403
+      ? `The public Algorand node is refusing your network for now, most likely past its free daily limit, so ${what} could not be checked. Nothing was sent. Use another network, such as mobile data, or try again later.`
+      : `${what.charAt(0).toUpperCase()}${what.slice(1)} could not be read from the chain to check this. Nothing was sent; try again in a moment.`,
+  )
+}
 
 async function get(network: string, path: string, o: { missingIsNull?: boolean } = {}): Promise<unknown> {
   const base = ALGOD[network]
@@ -18,7 +36,7 @@ async function get(network: string, path: string, o: { missingIsNull?: boolean }
     const r = await fetch(base + path, { signal: ctrl.signal, cache: 'no-store' })
     // a box that is not there (algod answers 404) is an answer, not a failure, when the caller says so
     if (r.status === 404 && o.missingIsNull === true) return null
-    if (!r.ok) throw new ChainUnreadable(`algod ${r.status}`)
+    if (!r.ok) throw new ChainUnreadable(`algod ${r.status}`, r.status)
     return await r.json()
   } catch (e) {
     throw e instanceof ChainUnreadable ? e : new ChainUnreadable((e as Error).message)

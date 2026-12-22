@@ -234,6 +234,7 @@ function MyRequests({ items }: { items: ProposalRequest[] }) {
 function FirstVote() {
   // read in the browser, for the connected wallet's own locks: the page itself is static
   const note = useFirstVote(useWallet().activeAddress)
+  if (note === undefined) return <p className="empty">Loading…</p>
   if (note === null) return <p className="empty none" data-glyph="ballot">No open proposal right now. When one opens, it shows here first.</p>
   return (
     <section className="panel pv-first" aria-labelledby="first-title">
