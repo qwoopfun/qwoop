@@ -8,7 +8,7 @@ import { CompetitionBanner } from './CompetitionBanner'
 import { GovPopup } from './GovPopup'
 import { Icon } from './Icon'
 import { PauseBanner } from './PauseBanner'
-import { RailNav, TopSearch } from './RailNav'
+import { PhoneBar, RailNav, TopSearch } from './RailNav'
 import { TxToast } from './TxToast'
 import { FeedIndicator } from './FeedIndicator'
 import { Name } from './Name'
@@ -115,6 +115,7 @@ export function Shell({ children, wallet, canLaunch }: { children: React.ReactNo
               Launch
             </Link>
           )}
+          <PhoneBar />
           {wallet}
         </div>
       </header>

@@ -795,6 +795,46 @@ export interface MarketAssetChangesTable {
   block_time: Timestamp
 }
 
+/** Migration 0040: how often an asset's freeze and clawback were used. */
+export interface MarketAssetUseTable {
+  asset_id: bigint
+  read_to: bigint
+  read_at: Timestamp
+  complete: boolean
+  freezes: Generated<bigint>
+  freezes_contract: Generated<bigint>
+  unfreezes: Generated<bigint>
+  unfreezes_contract: Generated<bigint>
+  clawbacks: Generated<bigint>
+  clawbacks_contract: Generated<bigint>
+  clawed_back: Generated<string>
+  first_at: Timestamp | null
+  last_at: Timestamp | null
+}
+
+export interface MarketAssetWalletsTable {
+  asset_id: bigint
+  wallet: string
+  frozen: boolean
+  ever_frozen: boolean
+  round: bigint
+}
+
+export interface MarketAssetUseLogTable {
+  asset_id: bigint
+  round: bigint
+  intra: number
+  step: number
+  kind: 'freeze' | 'unfreeze' | 'clawback'
+  wallet: string
+  receiver: string | null
+  amount: string | null
+  contract: boolean
+  sender: string
+  txid: string
+  block_time: Timestamp
+}
+
 export interface MarketPoolsTable {
   pool: string
   asset_id: bigint
@@ -952,6 +992,9 @@ export interface Database {
   market_logos: MarketLogosTable
   market_pool_watch: MarketPoolWatchTable
   market_asset_changes: MarketAssetChangesTable
+  market_asset_use: MarketAssetUseTable
+  market_asset_wallets: MarketAssetWalletsTable
+  market_asset_use_log: MarketAssetUseLogTable
   referral_codes: ReferralCodesTable
   referrals: ReferralsTable
   referral_payouts: ReferralPayoutsTable
@@ -1019,6 +1062,9 @@ export const TABLE_WRITERS: Record<keyof Database, 'indexer' | 'api' | 'both'> =
   market_logos: 'both',
   market_pool_watch: 'indexer',
   market_asset_changes: 'indexer',
+  market_asset_use: 'indexer',
+  market_asset_wallets: 'indexer',
+  market_asset_use_log: 'indexer',
   referral_codes: 'api',
   referrals: 'api',
   referral_payouts: 'api',

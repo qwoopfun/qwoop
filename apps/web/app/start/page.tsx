@@ -19,71 +19,63 @@ const FIGURES = [
   { k: 'Wallets', v: 'Pera · Lute', note: 'you keep the keys' },
 ]
 
-type Step = { id: string; title: string; body: React.ReactNode; watch: React.ReactNode; actions: { href: string; label: string; external?: boolean; brand?: boolean }[] }
+type Step = { id: string; title: string; short: string; body: React.ReactNode; watch: React.ReactNode; actions: { href: string; label: string; external?: boolean; brand?: boolean }[] }
 
 const STEPS: Step[] = [
   {
     id: 'wallet',
     title: 'Get a wallet',
+    short: 'Pera on a phone, Lute in a browser',
     body: (
       <>
         <p>
-          Install <b>Pera Wallet</b> on your phone (iOS or Android), or use <b>Lute</b> in your browser. Create an account: the wallet shows you a recovery phrase of 24 or 25 words (new Pera accounts use 24). Write it on paper and keep it offline.
+          Install <b>Pera</b> on your phone, or open <b>Lute</b> in your browser, and create an account. It shows you 24 or 25 recovery words: write them on paper and keep them offline.
         </p>
-        <p>Your address is 58 capital letters and digits. It is safe to share: that is where people send you ALGO.</p>
+        <p>Your address is the 58 capital letters and digits. Share it freely: it is where people send you ALGO.</p>
       </>
     ),
-    watch: (
-      <>
-        Anyone who has those words owns the account. Qwoop never asks for them, and no one from Qwoop will message you first. A site or a “support” account that asks for your phrase is stealing.
-      </>
-    ),
+    watch: <>Whoever has your recovery words has your money. Qwoop never asks for them and never messages you first. A site or a “support” account that does is stealing.</>,
     actions: [
-      { href: 'https://perawallet.app', label: 'Get Pera Wallet', external: true },
+      { href: 'https://perawallet.app', label: 'Get Pera', external: true },
       { href: 'https://lute.app', label: 'Open Lute', external: true },
     ],
   },
   {
     id: 'algo',
     title: 'Get your first ALGO',
+    short: 'From another chain, an exchange or a friend',
     body: (
-      <>
-        <p>Three ways, whichever you have:</p>
-        <ul className="st-ways">
-          <li>
-            <b>From another chain.</b> Send USDC, ETH, SOL or USDT from Base, Arbitrum, Ethereum, Polygon, Solana or Tron through <Link href="/fund">Fund</Link>. SideShift swaps it and pays your Algorand address. Qwoop adds no fee. On a new
-            wallet, pick <b>ALGO</b>: an address needs ALGO before it can opt in to USDC or any other token.
-          </li>
-          <li>
-            <b>From an exchange.</b> Buy ALGO where you already trade and withdraw it to your address. Pick <b>Algorand</b> as the network; your own wallet needs no memo.
-          </li>
-          <li>
-            <b>From someone you know.</b> Send them your address.
-          </li>
-        </ul>
-      </>
+      <ul className="st-ways">
+        <li>
+          <b>From another chain.</b> <Link href="/fund">Fund</Link> takes USDC, ETH, SOL or USDT from six networks and delivers ALGO to your address. SideShift does the swap; Qwoop adds no fee. With a new wallet pick <b>ALGO</b>, not USDC: an address needs
+          some ALGO before it can hold anything else.
+        </li>
+        <li>
+          <b>From an exchange.</b> Buy ALGO where you already trade and withdraw it to your address, on the <b>Algorand</b> network. Your own wallet needs no memo.
+        </li>
+        <li>
+          <b>From someone you know.</b> Send them your address.
+        </li>
+      </ul>
     ),
-    watch: (
-      <>
-        Every Algorand account keeps 0.1 ALGO it cannot spend, plus 0.1 ALGO for each token it holds, so the first transfer to a new address must be at least 0.1 ALGO: a small test amount below that fails. Start with a few ALGO more than you plan to swap. A withdrawal on another network than Algorand can be lost.
-      </>
-    ),
+    watch: <>An account always keeps 0.1 ALGO, plus 0.1 for each token it holds. A first transfer under 0.1 ALGO fails, so send a few ALGO more than you plan to swap. Coins sent on the wrong network can be lost.</>,
     actions: [{ href: '/fund', label: 'Fund from another chain', brand: true }],
   },
   {
     id: 'check',
     title: 'Find the token, check its asset ID',
+    short: 'Names can be copied, the ID cannot',
     body: (
       <>
         <p>
-          Open the <Link href="/market">Market</Link> and search by name, ticker or asset ID. Every Algorand token has an ID, a number that no one else can take. Names are not like that: anyone can create a token with any name.
+          Search the <Link href="/market">Market</Link> by name, ticker or asset ID. Anyone can give a token any name. The asset ID is a number that belongs to one token only.
         </p>
-        <p>Before you buy, look at the token page: its liquidity, its holders, who created it and whether anyone can freeze it, claw it back out of your wallet or change it.</p>
+        <p>The token page shows how deep its pool is, who holds it, who made it, and whether anyone can freeze it or take it out of your wallet.</p>
       </>
     ),
     watch: (
       <>
-        Copy the asset ID from the project&apos;s own site or account and compare it with the token page. A token page that says <b>Not the official</b> is a look-alike. Read <Link href="/risks">Risks</Link> once before your first trade.
+        Copy the ID from the project&apos;s own site and compare. <b>Not the official</b> on a token page means a look-alike. Read <Link href="/risks">Risks</Link> once before your first trade.
       </>
     ),
     actions: [{ href: '/market', label: 'Open the Market', brand: true }],
@@ -91,21 +83,14 @@ const STEPS: Step[] = [
   {
     id: 'swap',
     title: 'Make your first swap',
+    short: 'See every cost, sign once, done in ~2.8 s',
     body: (
       <>
-        <p>
-          On the token page, connect your wallet and type an amount. Before you press Buy, the Terminal shows what you receive, the {FEE_PCT} Qwoop fee, the price impact and your maximum slippage. Your wallet then shows the transaction: sign
-          it, and it is final in about 2.8 seconds.
-        </p>
-        <p>Algorand asks every account to opt in to a token before it can hold it. On your first buy of a token, the opt-in goes in the same group you sign, and 0.1 ALGO of yours stays in the account as its deposit. Selling all of a token does not give it back: remove the token in your wallet (opt out) and the 0.1 ALGO is free again.</p>
+        <p>Connect your wallet on the token page and type an amount. You see what you receive, the {FEE_PCT} Qwoop fee, the price impact and your slippage limit before you press Buy. Sign it in your wallet and it is final in about 2.8 seconds.</p>
+        <p>The first time you buy a token, 0.1 ALGO of yours is set aside for it. It stays aside even after you sell everything: remove the token in your wallet (opt out) to get it back.</p>
       </>
     ),
-    watch: (
-      <>
-        Your ALGO goes to the pool and the tokens come back in the one group you sign: no Qwoop account holds them in between. A small pool moves a lot on a big order (the price impact turns red from 5%), and small tokens can go to
-        zero. Swap only what you can afford to lose.
-      </>
-    ),
+    watch: <>Your ALGO goes to the pool and the tokens come back in the same step: no Qwoop account holds them in between. A big order moves a small pool a lot, and small tokens can go to zero. Swap only what you can afford to lose.</>,
     actions: [{ href: '/market', label: 'Choose a token', brand: true }],
   },
 ]
@@ -122,14 +107,15 @@ const NEXT: { href: string; title: string; text: string }[] = [
  */
 export default function StartPage() {
   return (
-    <main className="wrap narrow st">
+    <main className="wrap mp st">
       <PageHero
         art="start"
         kicker="New to Algorand · 4 steps"
         title="From no wallet to your first swap on Algorand"
-        sub="A wallet you hold the keys to, some ALGO and one swap on the Qwoop Terminal. Each step says what it costs and what to watch for."
+        sub="You need a wallet, a little ALGO and one swap. Each step says what to do, what it costs and what can go wrong."
         figures={FIGURES}
       />
+      <div className="mp-grid">
       <ol className="st-steps">
         {STEPS.map((s) => (
           <li key={s.id} id={s.id} className="st-step">
@@ -154,7 +140,30 @@ export default function StartPage() {
           </li>
         ))}
       </ol>
-      <h2 className="st-next-h">Next</h2>
+      <aside className="mp-side">
+        <nav className="panel mp-toc" aria-label="The four steps">
+          <h2>In short</h2>
+          <ol>
+            {STEPS.map((s) => (
+              <li key={s.id}>
+                <a href={`#${s.id}`}>
+                  <b>{s.title}</b>
+                  <span>{s.short}</span>
+                </a>
+              </li>
+            ))}
+          </ol>
+        </nav>
+        <section className="panel" aria-labelledby="st-have">
+          <h2 id="st-have">Already have a wallet and ALGO?</h2>
+          <p className="fine">Go straight to the Market. Every Algorand token with a Tinyman or Pact pool is there.</p>
+          <Link href="/market" className="btn btn-soft wide">
+            Open the Market
+          </Link>
+        </section>
+      </aside>
+      </div>
+      <h2 className="st-next-h">Where to go next</h2>
       <ul className="mh-cards st-next">
         {NEXT.map((n) => (
           <li key={n.href} className="mh-card">

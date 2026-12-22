@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { type AssetControl, type ControlChange, NETWORK, api } from '@/lib/api'
 import { shortAddress } from '@/lib/format'
+import { useLines } from '@/lib/controlUse'
 import { explorer } from '@/lib/market'
 
 const ROLE = { manager: 'Manager', reserve: 'Reserve', freeze: 'Freeze', clawback: 'Clawback' } as const
@@ -19,7 +20,7 @@ export function changeText(c: Pick<ControlChange, 'field' | 'from' | 'to'>): str
  * transaction (the API's /v1/assets/<id>/control). Nothing is shown when it cannot be read: the facts
  * above it stand on their own.
  */
-export function ControlHistory({ asset }: { asset: string }) {
+export function ControlHistory({ asset, decimals, unit }: { asset: string; decimals: number | null; unit: string }) {
   const [d, setD] = useState<AssetControl | null>(null)
   const [all, setAll] = useState(false)
   useEffect(() => {
@@ -29,6 +30,8 @@ export function ControlHistory({ asset }: { asset: string }) {
     return () => ac.abort()
   }, [asset])
   if (d === null) return null
+  const uses = useLines(d.used, { decimals, unit, defaultFrozen: d.now.defaultFrozen })
+  const last = d.used?.latest?.[0]
   const shown = all ? d.changes : d.changes.slice(0, 4)
   return (
     <div className="ctl-h">
@@ -51,6 +54,21 @@ export function ControlHistory({ asset }: { asset: string }) {
         <button type="button" className="linkish" onClick={() => setAll(true)}>
           All {d.changes.length} changes
         </button>
+      )}
+      {uses.length > 0 && (
+        <>
+          <h3>Freeze and clawback, used</h3>
+          {uses.map((t) => (
+            <p key={t} className="ctl-u">
+              {t}
+            </p>
+          ))}
+          {last && (
+            <a className="linkish" href={explorer(NETWORK, 'transaction', last.txid)} target="_blank" rel="noopener noreferrer">
+              The last one on chain ↗
+            </a>
+          )}
+        </>
       )}
     </div>
   )

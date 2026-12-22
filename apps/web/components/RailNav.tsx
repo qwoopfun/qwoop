@@ -4,7 +4,10 @@ import { shortcutQuiet } from '@/lib/keys'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
+import { MENU } from '@/lib/menu'
 import { type NavKey, activeEntry } from '@/lib/nav'
+import { useFocusTrap } from '@/lib/useFocusTrap'
+import { openPalette } from './CommandPalette'
 import { Icon, type IconName } from './Icon'
 
 interface Entry {
@@ -21,18 +24,6 @@ const PRIMARY: readonly Entry[] = [
   { key: 'fund', href: '/fund', label: 'Fund' },
   { key: 'stats', href: '/stats', label: 'Stats' },
 ]
-const MORE: readonly Entry[] = [
-  { key: 'start', href: '/start', label: 'Start on Algorand' },
-  { key: 'leaderboard', href: '/leaderboard', label: 'Leaderboard' },
-  { key: 'burn', href: '/burn', label: 'Burn' },
-  { key: 'vote', href: '/vote', label: 'Vote' },
-  { key: 'referral', href: '/referral', label: 'Referrals' },
-  { key: 'embed', href: '/embed', label: 'Embed a token' },
-  { key: 'compete', href: '/compete', label: 'Competition' },
-  { key: 'docs', href: '/docs', label: 'Docs' },
-  { key: 'me', href: '/me', label: 'Your tokens' },
-]
-
 /** Reads the URL's hash (the leaderboard is /#leaderboard) and the Fund page's "swap running" flag. */
 function useNavState() {
   const pathname = usePathname()
@@ -105,7 +96,7 @@ function MoreMenu({ on, pathname, onPick }: { on: NavKey | null; pathname: strin
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const btn = useRef<HTMLButtonElement>(null)
-  const inMore = MORE.some((e) => e.key === on)
+  const inMore = MENU.some((g) => g.items.some((e) => !e.phone && e.key === on))
 
   useEffect(() => setOpen(false), [pathname])
   useEffect(() => {
@@ -134,23 +125,84 @@ function MoreMenu({ on, pathname, onPick }: { on: NavKey | null; pathname: strin
         <Icon name="chevron" size={14} />
       </button>
       {open && (
-        <ul className="more-list">
-          {MORE.map((e) => (
+        <div className="more-panel">
+          <MenuGroups
+            on={on}
+            onPick={(href) => {
+              onPick(href)
+              setOpen(false)
+            }}
+          />
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** The three groups of pages, each with a line on what it is for; the current one marked. */
+function MenuGroups({ on, phone = false, onPick }: { on: NavKey | null; phone?: boolean; onPick: (href: string) => void }) {
+  return MENU.map((g) => (
+    <section key={g.title} className="menu-g">
+      <h2>{g.title}</h2>
+      <ul>
+        {g.items
+          .filter((e) => phone || !e.phone)
+          .map((e) => (
             <li key={e.key}>
-              <Link
-                href={e.href}
-                className={on === e.key ? 'on' : undefined}
-                aria-current={on === e.key ? 'page' : undefined}
-                onClick={() => {
-                  onPick(e.href)
-                  setOpen(false)
-                }}
-              >
-                {e.label}
+              <Link href={e.href} className={on === e.key ? 'on' : undefined} aria-current={on === e.key ? 'page' : undefined} onClick={() => onPick(e.href)}>
+                <b>{e.label}</b>
+                <span>{e.note}</span>
               </Link>
             </li>
           ))}
-        </ul>
+      </ul>
+    </section>
+  ))
+}
+
+/** The phone's top bar: search any token, and the menu with every page that is not a tab. */
+export function PhoneBar() {
+  const { pathname, on, setHash } = useNavState()
+  const [open, setOpen] = useState(false)
+  const close = () => setOpen(false)
+  const box = useFocusTrap<HTMLDivElement>(open, { onEscape: close, initial: '.menu-x' })
+  useEffect(() => setOpen(false), [pathname])
+  // the page under the sheet stays where it was
+  useEffect(() => {
+    if (!open) return
+    const was = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = was
+    }
+  }, [open])
+  return (
+    <div className="phone-bar">
+      <button type="button" className="pb-btn" onClick={openPalette} aria-label="Search tokens and pages">
+        <Icon name="search" size={20} />
+      </button>
+      <button type="button" className="pb-btn" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(true)} aria-label="Menu">
+        <Icon name="menu" size={20} />
+      </button>
+      {open && (
+        <div className="menu-back" onClick={(e) => e.target === e.currentTarget && close()}>
+          <div className="menu-sheet" ref={box} role="dialog" aria-modal="true" aria-label="Menu">
+            <div className="menu-top">
+              <b>Menu</b>
+              <button type="button" className="menu-x pb-btn" onClick={close} aria-label="Close the menu">
+                <Icon name="close" size={20} />
+              </button>
+            </div>
+            <MenuGroups
+              on={on}
+              phone
+              onPick={(href) => {
+                setHash(hashOf(href))
+                close()
+              }}
+            />
+          </div>
+        </div>
       )}
     </div>
   )

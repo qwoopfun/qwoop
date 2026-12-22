@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 export default function Page() {
   if (!LIVE) {
     return (
-      <main className="wrap narrow lb-page">
+      <main className="wrap mp lb-page">
         <PageHero art="leaderboard" kicker="Leaderboard" title="Who traded best on Qwoop" />
         <p className="empty none" data-glyph="trophy">This copy of the site is not connected to the Qwoop indexer, so it has no leaderboard to show.</p>
       </main>

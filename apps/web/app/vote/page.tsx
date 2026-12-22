@@ -9,15 +9,13 @@ export const metadata: Metadata = {
 
 export default function VotePage() {
   return (
-    <main className="wrap narrow gov">
+    <main className="wrap mp gov">
       <PageHero
         art="vote"
         kicker="Governance · $QWOOP"
-        title="Qwoop governance"
-        sub="Lock $QWOOP for vote power, then vote with a free wallet signature. Every vote and the snapshot behind it are public."
-      >
-        <p className="fine">Locking gives vote power, not rewards. Nothing here says anything about the price of $QWOOP. Not investment advice.</p>
-      </PageHero>
+        title="Holders decide what Qwoop does next"
+        sub="Lock $QWOOP to get vote power, then vote with a free signature. Every vote is public. Locking gives a say, not rewards."
+      />
       <VoteHome />
     </main>
   )

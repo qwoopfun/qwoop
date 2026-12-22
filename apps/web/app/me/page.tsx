@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: 'Your tokens', robots: { index: false
 
 export default function MePage() {
   return (
-    <main className="wrap narrow">
+    <main className="wrap mp">
       {LIVE ? (
         // ?watch= is read in the browser (useSearchParams): the page around it renders without it
         <Suspense fallback={<p className="empty">Loading…</p>}>

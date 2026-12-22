@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { PageHero } from './PageHero'
 import { useCallback, useEffect, useState } from 'react'
 import { API, NETWORK } from '@/lib/api'
@@ -117,12 +118,16 @@ function LockedLiquidity({ lq, usd, price }: { lq: Liquidity; usd: number | null
   )
 }
 
+/** Burns shown at first, and added by each tap on "Show older burns". */
+const STEP = 20
+
 /** /burn: the $QWOOP buyback's burns, from GET /v1/burns. */
 export function BurnView() {
   const usd = useAlgoUsd()
   const [data, setData] = useState<BurnsResponse | null>(null)
   const [error, setError] = useState(false)
   const [more, setMore] = useState(false)
+  const [rows, setRows] = useState(STEP)
   const [price, setPrice] = useState<number | null>(null)
   const [now, setNow] = useState(() => Date.now() / 1000)
 
@@ -178,19 +183,13 @@ export function BurnView() {
   const lpSpent = data?.totals.lpSpend ? algo(data.totals.lpSpend) : 0
 
   return (
-    <main className="wrap bn">
+    <main className="wrap mp bn">
       <PageHero
         art="burn"
         kicker="$QWOOP buyback and burn"
         live={data !== null}
         title="$QWOOP burn"
-        sub={
-          <>
-            Every ~14 minutes the buyback checks for platform fees and, when there are enough, spends them on $QWOOP from the Tinyman pool and sends what it buys to the BurnVault, an app nobody can take tokens out of, the team included.
-            {lq && ' The newer buyback adds half of what it spends to the pool as liquidity it keeps for good: only the trading fees that liquidity earns come out, the ALGO to the treasury and the $QWOOP burned.'} Every
-            number here is read from the chain.
-          </>
-        }
+        sub="Part of the fees from Qwoop launches buys $QWOOP on the open market and burns it. A contract does it by fixed rules that nobody can change. Every burn is below, with its transaction."
         figures={[
           {
             k: 'Burned for good',
@@ -213,8 +212,10 @@ export function BurnView() {
 
       {error && !data && <p className="bn-error">The burns could not be loaded. Try again in a moment.</p>}
 
+      
+      <div className="mp-grid">
+      <div className="mp-main">
       {lq && <LockedLiquidity lq={lq} usd={usd} price={price} />}
-
       {/* the card is there while loading, at the chart's height, so the table under it does not jump (9 Dec: CLS 0.46) */}
       {(!data || data.hourly.length >= 2) && (
         <section className="panel bn-chart-panel" aria-label="Burned over time">
@@ -226,18 +227,7 @@ export function BurnView() {
       <section className="panel bn-list" aria-label="Every burn">
         <div className="panel-head">
           <h2>Every burn</h2>
-          <span className="pv-links">
-            {vault && (
-              <a href={vault} target="_blank" rel="noopener noreferrer">
-                BurnVault ↗
-              </a>
-            )}
-            {app && (
-              <a href={app} target="_blank" rel="noopener noreferrer">
-                Buyback app ↗
-              </a>
-            )}
-          </span>
+          {data && <span className="tag">{data.totals.burns} so far</span>}
         </div>
         {data && data.burns.length === 0 && <p className="fine">No burns yet.</p>}
         {data && data.burns.length > 0 && (
@@ -254,7 +244,7 @@ export function BurnView() {
                 Tx
               </span>
             </div>
-            {data.burns.map((b) => {
+            {data.burns.slice(0, rows).map((b) => {
               const link = txLink(b.txid)
               return (
                 <div key={b.txid} className="bn-row" role="row">
@@ -271,7 +261,7 @@ export function BurnView() {
                   <span role="cell" className="r">
                     {link ? (
                       <a href={link} target="_blank" rel="noopener noreferrer">
-                        {b.txid.slice(0, 6)}… ↗
+                        <span className="bn-id">{b.txid.slice(0, 6)}… </span>↗<span className="sr-only"> the transaction</span>
                       </a>
                     ) : (
                       <span className="tnum">{b.txid.slice(0, 6)}…</span>
@@ -282,16 +272,53 @@ export function BurnView() {
             })}
           </div>
         )}
-        {data?.next && (
-          <button type="button" className="btn btn-sm bn-more" disabled={more} onClick={() => void loadMore()}>
-            {more ? 'Loading…' : 'Older burns'}
+        {data && (data.burns.length > rows || data.next) && (
+          <button
+            type="button"
+            className="btn btn-soft wide bn-more"
+            disabled={more}
+            onClick={() => {
+              if (rows + STEP > data.burns.length && data.next) void loadMore()
+              setRows((n) => n + STEP)
+            }}
+          >
+            {more ? 'Loading…' : 'Show older burns'}
           </button>
         )}
-        <p className="fine bn-note">
-          {data && Number(data.totals.treasuryCut) > 0 && <>Besides the ALGO spent on $QWOOP{lpSpent > 0 ? ' and on liquidity' : ''}, the {lq ? 'buybacks' : 'buyback'} paid {fmtAlgo(algo(data.totals.treasuryCut))} ALGO to the treasury, a share fixed in the contract when it was made. </>}
-          &quot;Burned for good&quot; is what the BurnVault holds on chain. Past burns say nothing about future prices.
-        </p>
       </section>
+      </div>
+      <aside className="mp-side">
+        <section className="panel" aria-labelledby="bn-how">
+          <h2 id="bn-how">How a burn happens</h2>
+          <ol className="mp-mini">
+            <li>Every trade on a launch&apos;s curve pays 1%. 30% of that, and every 10 ALGO launch fee, goes to the buyback contract.</li>
+            <li>About every 14 minutes we check what has gathered. When there is enough, the contract spends 80% on $QWOOP from the Tinyman pool and pays 20% to the treasury.</li>
+            {lq && <li>The newer buyback puts half of what it spends into the pool, as liquidity it keeps for good.</li>}
+            <li>What it buys goes to the BurnVault, a contract with no way out. Not even for us.</li>
+          </ol>
+          <p className="mp-links">
+            {vault && (
+              <a href={vault} target="_blank" rel="noopener noreferrer">
+                BurnVault ↗
+              </a>
+            )}
+            {app && (
+              <a href={app} target="_blank" rel="noopener noreferrer">
+                Buyback contract ↗
+              </a>
+            )}
+            <Link href="/transparency">Transparency</Link>
+          </p>
+        </section>
+        <section className="panel" aria-labelledby="bn-count">
+          <h2 id="bn-count">What the numbers mean</h2>
+          <p className="fine">
+            &quot;Burned for good&quot; is what the BurnVault holds on chain: the buybacks, plus the tokens burned when $QWOOP graduated.
+            {data && Number(data.totals.treasuryCut) > 0 && <> The {lq ? 'buybacks' : 'buyback'} also paid {fmtAlgo(algo(data.totals.treasuryCut))} ALGO to the treasury, a share fixed in the contract.</>} Past burns say nothing about future prices.
+          </p>
+        </section>
+      </aside>
+      </div>
     </main>
   )
 }

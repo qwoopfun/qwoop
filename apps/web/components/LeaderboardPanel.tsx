@@ -69,11 +69,19 @@ interface Props {
   readonly onPeriod: (p: Period) => void
   readonly demo?: Record<LeaderKind, Record<Period, LeaderRow[]>> | undefined
   readonly hues?: Record<string, readonly [number, number]> | undefined
+  /** On its own page: the first three as cards, then the list, folded after SHORT rows. */
+  readonly page?: boolean
 }
 
+/** Rows shown on /leaderboard before "Show all". */
+const SHORT = 25
+
+const countOf = (kind: LeaderKind, n: number) => (kind === 'traders' ? `${n} ${n === 1 ? 'trade' : 'trades'}` : `${n} ${n === 1 ? 'coin' : 'coins'}`)
+
 /** Traders by profit, creators by fees, over a period. The header lives in the panel. */
-export function LeaderboardBody({ period, onPeriod, demo, hues }: Props) {
+export function LeaderboardBody({ period, onPeriod, demo, hues, page = false }: Props) {
   const [kind, setKind] = useState<LeaderKind>('traders')
+  const [all, setAll] = useState(false)
   const rows = useLeaders(kind, period, demo)
   const long = PERIODS.find((p) => p.id === period)!.long
   return (
@@ -98,9 +106,28 @@ export function LeaderboardBody({ period, onPeriod, demo, hues }: Props) {
       {rows === null && <FeedState state="loading" what="the leaderboard" />}
       {rows === 'failed' && <FeedState state="failed" what="leaderboard" />}
       {Array.isArray(rows) && rows.length === 0 && <p className="empty none" data-glyph="list">{kind === 'traders' ? `Nobody traded in ${long}.` : `No creator earned fees in ${long}.`}</p>}
+      {page && Array.isArray(rows) && rows.length >= 3 && (
+        <ol className="podium" aria-label="The first three">
+          {rows.slice(0, 3).map((r) => (
+            <li key={r.address} className={`podium-${r.rank}`}>
+              <span className="podium-rank tnum">{r.rank}</span>
+              <WalletDot address={r.address} />
+              <b>
+                <Link prefetch={false} href={`/u/${r.address}`}>
+                  <Name address={r.address} />
+                </Link>
+              </b>
+              <span className={`podium-v tnum ${kind === 'creators' || micro(r.profit) > 0 ? 'up' : micro(r.profit) < 0 ? 'dn' : ''}`}>
+                {kind === 'creators' ? `+${fmtAlgo(micro(r.profit))}` : signedAlgo(r.profit)} <small>ALGO</small>
+              </span>
+              <span className="fine">{countOf(kind, r.trades)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
       {Array.isArray(rows) && rows.length > 0 && (
         <ol className="lead-list" aria-label={`${kind === 'traders' ? 'Traders by profit' : 'Creators by fees earned'}, ${long}`}>
-          {rows.map((r) => {
+          {(page ? rows.slice(rows.length >= 3 ? 3 : 0, all ? undefined : SHORT) : rows).map((r) => {
             const v = micro(r.profit)
             return (
               <li key={r.address} className="lead-row">
@@ -120,7 +147,7 @@ export function LeaderboardBody({ period, onPeriod, demo, hues }: Props) {
                         <TokenImage t={{ hue: hues?.[c.assetId] ?? hueOf(c.assetId), ticker: c.ticker, name: c.name, imageCid: c.imageCid ?? null, ...(hues?.[c.assetId] ? { image: demoImage(c.ticker) } : {}) }} size={18} />
                       </Link>
                     ))}
-                    <span className="fine">{kind === 'traders' ? `${r.trades} ${r.trades === 1 ? 'trade' : 'trades'}` : `${r.trades} ${r.trades === 1 ? 'coin' : 'coins'}`}</span>
+                    <span className="fine">{countOf(kind, r.trades)}</span>
                   </span>
                 </span>
                 <span className={`lead-pnl tnum ${kind === 'creators' || v > 0 ? 'up' : v < 0 ? 'dn' : ''}`}>
@@ -131,13 +158,20 @@ export function LeaderboardBody({ period, onPeriod, demo, hues }: Props) {
           })}
         </ol>
       )}
+      {page && !all && Array.isArray(rows) && rows.length > SHORT && (
+        <button type="button" className="btn btn-soft wide lead-all" onClick={() => setAll(true)}>
+          Show all {rows.length}
+        </button>
+      )}
       {/* the method in one hover or tap, not a paragraph under the list (Neon, 18 Dec) */}
-      <details className="fine lead-foot">
-        <summary>How this is counted</summary>
-        {kind === 'traders'
-          ? 'Profit over the period from indexed trades: sells minus buys, plus what is still held at the last indexed price (est.). Past results say nothing about the future.'
-          : 'Creator fees earned by each creator’s launches over the period, from indexed trades and harvests.'}
-      </details>
+      {!page && (
+        <details className="fine lead-foot">
+          <summary>How this is counted</summary>
+          {kind === 'traders'
+            ? 'Profit over the period from indexed trades: sells minus buys, plus what is still held at the last indexed price (est.). Past results say nothing about the future.'
+            : 'Creator fees earned by each creator’s launches over the period, from indexed trades and harvests.'}
+        </details>
+      )}
     </div>
   )
 }

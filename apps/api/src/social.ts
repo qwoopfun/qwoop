@@ -34,7 +34,7 @@ export type NoProfit = 'window_open' | 'no_indexed_buys' | 'no_position'
 
 /**
  * One wallet's position on one launch, from the indexed chain tables only:
- * - tokens: what it holds now (in the app, in the wallet, locked) plus its share of a Window it has
+ * - tokens: what it holds now (in the app, in the wallet, in the Qwoop Locker) plus its share of a Window it has
  *   not claimed yet;
  * - spent / received: ALGO paid on buys and Window shares (deposit less refund), ALGO got on sells;
  * - value: the tokens bought through trades still held, at the last indexed price. It is an estimate:
@@ -149,7 +149,7 @@ export async function positionsFor(db: QwoopDb, pairs: readonly { address: strin
       group by d.depositor, d.factory_app_id, d.launch_id
     )
     select p.address, p.factory_app_id, p.launch_id, l.status, c.price::text as price,
-      coalesce(h.balance + h.balance_asa + h.locked, 0)::bigint as held,
+      (coalesce(h.balance + h.balance_asa + h.locked, 0) + coalesce(lk.locked, 0))::bigint as held,
       coalesce(t.spent, 0)::bigint as spent, coalesce(t.bought, 0)::bigint as bought,
       coalesce(t.received, 0)::bigint as received, coalesce(t.sold, 0)::bigint as sold,
       coalesce(wc.spent, 0)::bigint as wc_spent, coalesce(wc.tokens, 0)::bigint as wc_tokens,
@@ -159,6 +159,7 @@ export async function positionsFor(db: QwoopDb, pairs: readonly { address: strin
     join qwoop.launches l on l.factory_app_id = p.factory_app_id and l.launch_id = p.launch_id
     join qwoop.curves c on c.factory_app_id = p.factory_app_id and c.launch_id = p.launch_id
     left join qwoop.holders h on h.factory_app_id = p.factory_app_id and h.launch_id = p.launch_id and h.address = p.address
+    left join lateral (select sum(k.amount) as locked from qwoop.locks k where k.owner = p.address and k.asset_id = l.asset_id and k.withdrawn_at is null) lk on true
     left join t on t.address = p.address and t.factory_app_id = p.factory_app_id and t.launch_id = p.launch_id
     left join wc on wc.address = p.address and wc.factory_app_id = p.factory_app_id and wc.launch_id = p.launch_id
     left join wd on wd.address = p.address and wd.factory_app_id = p.factory_app_id and wd.launch_id = p.launch_id

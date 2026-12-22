@@ -130,6 +130,25 @@ describe('calls', () => {
     expect(valueMicro(600_000_000_000n, PRICE)).toBe(12_000_000n)
   })
 
+  it('counts what the wallet keeps in the Qwoop Locker: it can post, and its profit is on everything it bought', async () => {
+    // Bob locks all 600k: his wallet is empty, the tokens are still his
+    await db.updateTable('holders').set({ balance: 0n }).where('address', '=', BOB).execute()
+    const lock = { locker_app_id: 9n, lock_id: 1n, owner: BOB, asset_id: 5n, amount: '600000000000', unlock_at: ago(-86_400), created_at: ago(60), lock_txid: 'L1', lock_round: 300n }
+    const { asset_id } = await db.selectFrom('launches').select('asset_id').where('launch_id', '=', 1n).executeTakeFirstOrThrow()
+    await db.insertInto('locks').values({ ...lock, asset_id }).execute()
+    const post = (body: string) => app.inject({ method: 'POST', url: '/v1/me/calls', payload: { launchId: '1', body }, remoteAddress: '10.9.9.8', headers: { origin: ORIGIN, cookie: cookie[BOB]! } })
+    const r = await post('Locked mine for a day.')
+    expect(r.statusCode).toBe(200)
+    const call = (r.json() as { call: Json }).call
+    expect(call.position).toMatchObject({ tokens: '600000000000', profit: '1000000', profitBps: 500 })
+    // withdrawn and gone: nothing held, no call
+    await db.updateTable('locks').set({ withdrawn_at: new Date(), withdraw_txid: 'W1', withdraw_round: 301n }).execute()
+    expect((await post('And now?')).statusCode).toBe(403)
+    await db.deleteFrom('posts').where('id', '=', call.id as string).execute()
+    await db.deleteFrom('locks').execute()
+    await db.updateTable('holders').set({ balance: 600_000_000_000n }).where('address', '=', BOB).execute()
+  })
+
   it('refuses insults, slurs, bare links and a repeat of the same call within a day, saving nothing', async () => {
     // from another address, so these four don't use up the hourly post limit the other tests share
     const post = async (body: string) => {

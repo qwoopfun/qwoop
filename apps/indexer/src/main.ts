@@ -11,6 +11,7 @@ import { type KeeperSigner, QwoopKeeper, buybackV2Problem } from './keeper.js'
 import { Leader } from './leader.js'
 import { OrdersKeeper, ordersProblem, pausedFromDb } from './orders.js'
 import { LogoFinder } from './logos.js'
+import { AssetUses } from './assetuse.js'
 import { AssetWatch } from './assetwatch.js'
 import { MARKET_MAX_ROUNDS, MarketIndexer, SwapFeed, pruneMarket, roundsAgo } from './market.js'
 import { alertSinkFromEnv } from './alert.js'
@@ -396,6 +397,22 @@ if (control !== undefined) {
       } catch (e) {
         // Nodely refusing a search now and then is ordinary; the same failure for minutes is not
         if (++controlFailed % 20 === 1) console.error(`asset watch failed (${controlFailed} in a row):`, (e as Error).message)
+      }
+    }),
+  )
+}
+// what was done with those addresses (assetuse.ts): one asset a run, each read again every six hours
+if (market !== undefined) {
+  const uses = new AssetUses({ db, indexer })
+  let failed = 0
+  afterIndexed.push(
+    new SideLoop('uses', marketEveryMs, async () => {
+      try {
+        const u = await uses.pass()
+        if (u !== null && u.added > 0) console.info(`uses: asset ${u.assetId} +${u.added}${u.complete ? '' : ' (catching up)'}`)
+        failed = 0
+      } catch (e) {
+        if (++failed % 20 === 1) console.error(`asset uses failed (${failed} in a row):`, (e as Error).message)
       }
     }),
   )

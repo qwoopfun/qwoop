@@ -339,7 +339,7 @@ export function MarketTokenView({ asset }: { asset: string }) {
               ) : null}
               . They are not a verdict and not advice. <Link href="/risks">Risks</Link>
             </p>
-            <ControlHistory asset={asset} />
+            <ControlHistory asset={asset} decimals={t.decimals} unit={label} />
           </details>
           {/* token locks for any Algorand token (QwoopLocker takes any ASA; the panel warns on clawback and freeze) */}
           {LOCKER_ON && <LocksPanel asset={asset} ticker={t.unitName ?? ''} rev={String(rev)} />}

@@ -26,6 +26,7 @@ import {
   toLocalInput,
   tokens,
 } from '@/lib/locker'
+import { VOTE_ASSET, votePowerText } from '@/lib/firstVote'
 import { PHASE_LABEL, useTx } from '@/lib/useTx'
 import { Creator } from './bits'
 
@@ -67,6 +68,13 @@ export function TxNote({ tx }: { tx: Tx }) {
       </p>
     )
   return null
+}
+
+/** What a lock of $QWOOP until this date is worth in a vote; nothing for any other token. */
+function VotePower({ asset, until, now }: { asset: string; until: number; now: number }) {
+  if (asset !== VOTE_ASSET || until <= now) return null
+  const v = votePowerText(until, now)
+  return <p className={v.none ? 'warn-note fine' : 'fine'}>Vote power: {v.text}.</p>
 }
 
 /** A date choice: the presets (counted from `from`) or a date and time of one's own. */
@@ -166,6 +174,7 @@ export function OwnLockActions({ lock, now, tx, onDone, maxSeconds = FALLBACK_MA
   }
   return (
     <div className="locks-own">
+      {!extending && <VotePower asset={lock.assetId} until={lock.unlockAt} now={now} />}
       <div className="locks-own-btns">
         {due && (
           <button type="button" className="btn btn-sm btn-brand" disabled={busy} onClick={() => void withdraw()}>
@@ -181,6 +190,7 @@ export function OwnLockActions({ lock, now, tx, onDone, maxSeconds = FALLBACK_MA
           <p className="fine">A lock can only be extended to a later date, never shortened. Counted from {due ? 'now' : 'the current unlock date'}:</p>
           <DatePick from={from} value={until} onChange={setUntil} idPrefix={`ext-${lock.lockId}`} />
           {until !== null && problem === null && <p className="fine">New unlock date: {fmtUnlock(until)}</p>}
+          {until !== null && problem === null && <VotePower asset={lock.assetId} until={until} now={now} />}
           {until !== null && problem !== null && <p className="fine dn">{problem}</p>}
           <button type="button" className="btn btn-brand wide" disabled={busy || problem !== null} onClick={() => void extend()}>
             {busy ? PHASE_LABEL[tx.phase] : 'Extend the lock'}
@@ -253,6 +263,7 @@ function LockForm({ asset, ticker, decimals, holding, config, tx, onDone }: {
         <dt>Network fee</dt>
         <dd>{tx.quote ? (tx.quote.sponsored ? 'paid by Qwoop' : algo(tx.quote.userFeeMicro)) : 'paid by Qwoop on most transactions'}</dd>
       </dl>
+      {until !== null && problem === null && <VotePower asset={asset} until={until} now={now} />}
       <p className="warn-note fine">
         Nobody can unlock these tokens before the date: not you, not Qwoop, not anyone. The locker contract has no admin and cannot be changed. After the date, only this wallet can withdraw them.
       </p>

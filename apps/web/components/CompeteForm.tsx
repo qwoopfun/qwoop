@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { type Category, type Entry, PRIZES, ROUND, competition, utc } from '@/lib/competition'
+import { awardOf } from '@/lib/awards'
 import { shortAddress } from '@/lib/format'
 import { useSession } from '@/lib/useSession'
 import { type MyLaunch, verify } from '@/lib/verify'
@@ -14,6 +15,8 @@ type Field = 'project' | 'pitch' | 'demo' | 'xPost' | 'x' | 'telegram' | 'contac
 const EMPTY: Record<Field, string> = { project: '', pitch: '', demo: '', xPost: '', x: '', telegram: '', contact: '', timezone: '' }
 
 const STATUS: Record<Entry['status'], string> = { entered: 'Entered', finalist: 'Finalist', winner: 'Winner', out: 'Out' }
+
+const statusOf = (e: Entry): Entry['status'] | null => (awardOf(e.assetId) !== undefined ? 'winner' : e.status === 'entered' && Date.now() >= ROUND.closesAt ? null : e.status)
 
 /** The public list of entries in the open round: project, links and creator wallet (never the contact). */
 export function CompetitionEntries({ refresh }: { refresh?: number }) {
@@ -37,10 +40,13 @@ export function CompetitionEntries({ refresh }: { refresh?: number }) {
           <div className="comp-row">
             <b>{e.project}</b>
             <span className={`tag comp-${e.category}`}>{PRIZES[e.category].title}</span>
-            <span className={`tag ${e.status}`}>
-              {e.status === 'winner' && <Icon name="trophy" size={12} />}
-              {STATUS[e.status]}
-            </span>
+            {/* a paid prize (lib/awards.ts) says winner whatever the entry's own row says; "Entered" is news only while the round is open */}
+            {statusOf(e) !== null && (
+              <span className={`tag ${statusOf(e)}`}>
+                {statusOf(e) === 'winner' && <Icon name="trophy" size={12} />}
+                {STATUS[statusOf(e)!]}
+              </span>
+            )}
           </div>
           <p className="fine">
             <Link href={`/t/${e.assetId}`}>${e.ticker || e.assetId}</Link> · creator <Link href={`/u/${e.creator}`}>{shortAddress(e.creator)}</Link>
@@ -258,17 +264,20 @@ export function CompeteForm({ onSent }: { onSent?: () => void }) {
 /** The form and the public list together: the list reloads once an entry is sent. */
 export function CompeteBody() {
   const [n, setN] = useState(0)
+  const closed = Date.now() >= ROUND.closesAt
   return (
     <>
-      <section aria-labelledby="enter-title">
-        <h2 id="enter-title" className="pv-h2">
-          Enter
-        </h2>
-        <CompeteForm onSent={() => setN((x) => x + 1)} />
-      </section>
+      {!closed && (
+        <section aria-labelledby="enter-title">
+          <h2 id="enter-title" className="mp-h">
+            Enter
+          </h2>
+          <CompeteForm onSent={() => setN((x) => x + 1)} />
+        </section>
+      )}
       <section aria-labelledby="list-title">
-        <h2 id="list-title" className="pv-h2">
-          Who&apos;s in
+        <h2 id="list-title" className="mp-h">
+          {closed ? 'Everyone who entered' : 'Who’s in'}
         </h2>
         <CompetitionEntries refresh={n} />
       </section>

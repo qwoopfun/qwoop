@@ -15,32 +15,68 @@ const FIGURES = [
   { k: 'Paid', v: 'In the swap', note: 'to your wallet, nothing to claim' },
 ]
 
+// what the shares come to on one swap: arithmetic on the rates above, not a forecast
+const EXAMPLE = 1_000
+const FEE = EXAMPLE / 100
+
+const RULES = [
+  ['Same price for them', 'The trader pays the same 1% Qwoop fee with or without your link.'],
+  ['Paid in the swap', 'Your share is one more small payment in their transaction, straight to your wallet. Qwoop covers its network fee on most trades.'],
+  ['The first link stays', 'A trader belongs to the first link they traded through, for good. A link opened in a browser is remembered there for 30 days.'],
+  ['Three levels, then it stops', 'You get 20% from the traders you bring in, 3% from the ones they bring in and 2% one level further.'],
+  ['When nothing is paid', 'A share under about 0.002 ALGO, or due to a wallet with under 0.1 ALGO in it, stays in the Qwoop fee.'],
+] as const
+
 export default function ReferralPage() {
   return (
-    <main className="wrap narrow">
+    <main className="wrap mp">
       <PageHero
         art="referral"
         kicker="Referrals · 3 levels"
         title="Bring traders in, get a share of every swap's fee"
-        sub="A trader who comes through your link pays the same 1% Qwoop fee as anyone else. Part of that fee goes to you, inside their own transaction, on every swap they make through the Qwoop Terminal."
+        sub="Share your link. When someone swaps through it, part of our 1% fee goes to you, in the same transaction. They pay nothing extra, and there is nothing to claim."
         figures={FIGURES}
       />
-      <ol className="mh-steps" aria-label="How it works">
-        <li>
-          <b>Get your link</b>
-          <span>Connect a wallet and sign in once. No transaction.</span>
-        </li>
-        <li>
-          <b>Someone trades through it</b>
-          <span>They swap on the Qwoop Terminal and stay linked to you: a trader's link is set once and never changed.</span>
-        </li>
-        <li>
-          <b>Your share lands at once</b>
-          <span>One more small payment in their swap&apos;s group, straight to your wallet.</span>
-        </li>
-      </ol>
-      {LIVE ? <Referral /> : <p className="empty none" data-glyph="tree">Referral links open with the app on chain.</p>}
-      <RefKit />
+      <div className="mp-grid">
+        <aside className="mp-side mp-first">{LIVE ? <Referral /> : <p className="empty none" data-glyph="tree">Referral links open with the app on chain.</p>}</aside>
+        <div className="mp-main">
+          <section className="panel" aria-labelledby="ex-title">
+            <div className="panel-head">
+              <h2 id="ex-title">What one {EXAMPLE.toLocaleString('en-US')} ALGO swap pays</h2>
+              <span className="tag">1% fee = {FEE} ALGO</span>
+            </div>
+            <ul className="ref-ex">
+              {REF_LEVELS.map((l) => (
+                <li key={l.level}>
+                  <span className="ref-ex-who">
+                    <b>{l.who}</b>
+                    <span>{l.pct}% of the fee</span>
+                  </span>
+                  <span className="ref-ex-bar" aria-hidden>
+                    <i style={{ width: `${(l.pct / REF_LEVELS[0].pct) * 100}%` }} />
+                  </span>
+                  <b className="tnum">{((FEE * l.pct) / 100).toLocaleString('en-US')} ALGO</b>
+                </li>
+              ))}
+            </ul>
+            <p className="fine">An example of how the fee is split, not an estimate of what you will get. It depends on what people trade, and it can be nothing.</p>
+          </section>
+          <section className="panel" aria-labelledby="rr-title">
+            <div className="panel-head">
+              <h2 id="rr-title">How it works</h2>
+            </div>
+            <dl className="pv-rules">
+              {RULES.map(([k, v]) => (
+                <div key={k}>
+                  <dt>{k}</dt>
+                  <dd>{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+          <RefKit />
+        </div>
+      </div>
     </main>
   )
 }

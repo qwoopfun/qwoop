@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 export default function BurnPage() {
   if (!LIVE) {
     return (
-      <main className="wrap bn">
+      <main className="wrap mp bn">
         <PageHero art="burn" kicker="$QWOOP buyback and burn" title="$QWOOP burn" />
         <p className="empty none" data-glyph="flame">This copy of the site is not connected to the Qwoop indexer, so it has no burns to show.</p>
       </main>

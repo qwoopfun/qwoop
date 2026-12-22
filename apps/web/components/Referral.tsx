@@ -94,23 +94,29 @@ export function Referral() {
 
   if (!activeAddress)
     return (
-      <div className="empty none" data-glyph="tree">
-        <p>Connect a wallet to get your referral link.</p>
+      <section className="panel mp-cta" aria-labelledby="ref-get">
+        <h2 id="ref-get">Get your link</h2>
+        <ol className="mp-mini">
+          <li>Connect a wallet and sign in once. No transaction.</li>
+          <li>Post your link, or send it to a friend.</li>
+          <li>Your share arrives in your wallet with each of their swaps.</li>
+        </ol>
         <ConnectButton />
-      </div>
+      </section>
     )
   if (failed && (view === null || view.code === null)) return <p className="empty">Your referral link could not load. Try again in a moment.</p>
   if (view === null) return <p className="empty">Loading your link…</p>
   if (view.code === null) {
     if (signedIn) return <p className="empty">Making your link…</p>
     return (
-      <div className="empty">
-        <p>Sign in with your wallet to get your referral link (no transaction).</p>
-        <button className="btn btn-brand" onClick={() => void session.signIn()} disabled={session.busy || !session.loaded}>
+      <section className="panel mp-cta" aria-labelledby="ref-sign">
+        <h2 id="ref-sign">One signature, then your link</h2>
+        <p className="fine">It proves the wallet is yours. It is a message, not a transaction, and costs nothing.</p>
+        <button className="btn btn-brand wide" onClick={() => void session.signIn()} disabled={session.busy || !session.loaded}>
           {session.busy ? 'Check your wallet…' : 'Sign in'}
         </button>
-        {session.error && <p className="fine">{session.error}</p>}
-      </div>
+        {session.error && <p className="fine dn">{session.error}</p>}
+      </section>
     )
   }
 
@@ -181,9 +187,6 @@ export function Referral() {
         </ul>
       )}
 
-      <p className="fine cb-rules">
-        Share your link. On every swap a trader you brought in makes through the Qwoop Terminal, you get 20% of the 1% Qwoop fee, straight to your wallet, in the same transaction. When they bring in others, you get 3% of those traders&apos; fee, and 2% one level further. The trader pays the same 1% Qwoop fee with or without a link; each share is one more small payment in their group, and its network fee is covered by Qwoop on most trades. A trader stays with the first link they traded through, for good; a link opened in a browser is kept there for 30 days. Shares worth under about 0.002 ALGO, or due to a wallet holding under 0.1 ALGO, stay in the Qwoop fee instead.
-      </p>
     </section>
   )
 }

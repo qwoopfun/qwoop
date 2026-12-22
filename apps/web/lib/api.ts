@@ -402,6 +402,24 @@ export interface AssetControl {
   now: { creator: string | null; manager: string | null; reserve: string | null; freeze: string | null; clawback: string | null; defaultFrozen: boolean; destroyed: boolean }
   complete: boolean
   changes: ControlChange[]
+  /** What was done with the freeze and the clawback; null: it never had either (absent: an API from before 22 Dec). */
+  used?: AssetUsed | null
+}
+export interface AssetUsed {
+  complete: boolean
+  readAt: string | null
+  freezes: number
+  unfreezes: number
+  clawbacks: number
+  /** Of those, made by a program inside a call. */
+  byContract: { freezes: number; unfreezes: number; clawbacks: number }
+  /** Base units. */
+  clawedBack: string
+  walletsFrozen: number
+  walletsFrozenNow: number
+  first: string | null
+  last: string | null
+  latest?: { kind: 'freeze' | 'unfreeze' | 'clawback'; wallet: string; to: string | null; amount: string | null; byContract: boolean; round: number; time: string; txid: string; sender: string }[]
 }
 
 export interface MarketCandle {
