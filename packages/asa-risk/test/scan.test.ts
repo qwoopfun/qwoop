@@ -75,6 +75,32 @@ describe('scan, replayed from mainnet', () => {
     })
   }
 
+  it('$QWOOP: the LP its factory keeps is not free to withdraw, and only the verified program earns that', async () => {
+    const ok = fact((await run('3802719869')).report, 'lpLock')
+    const v = ok.value as LpLockValue
+    expect(v.bps.keptByContract).toBe(9850)
+    expect(v.bps.smartContractUnclassified).toBe(145)
+    // the treasury's lock sits in the shared Locker: its end is not known without the list of locks
+    expect(ok.degraded).toBe(true)
+    // what is left is under the holder threshold: no one to name
+    expect(v.largestWallet).toBeNull()
+    expect(ok.evidence).toContainEqual({ kind: 'registry', ref: 'dex-factories.json#qwoop-factory' })
+
+    // the same account behind another program, or one someone else can sign for, is just a contract
+    const rec = fixtures['3802719869']!
+    const swap = (find: (k: string) => boolean, edit: (b: string) => string) => ({ ...rec, responses: Object.fromEntries(Object.entries(rec.responses).map(([k, b]) => [k, find(k) && b ? edit(b) : b])) })
+    const otherProgram = swap((k) => k === 'algod:/v2/applications/3802288143', (b) => b.replace(/"clear-state-program":\s*"[^"]*"/, '"clear-state-program":"CoEBQw=="'))
+    const rekeyed = swap((k) => k.startsWith('algod:/v2/accounts/JDZGAZL') && k.endsWith('?exclude=all'), (b) => b.replace('{', '{"auth-addr":"5PDMJTSNPJT4DTQPKOYVZLXWFRV4JPRRPGSQRQSUAJXDVHRT2AJQLK2DRA",'))
+    // who signs for a rekeyed account is looked up in its transactions, which the recording never needed
+    for (const a of ['JDZGAZL644WP7MPSE3377YPFRSHKFTLOZF66KVHBCNFQE7NB4BV4AQCIW4', '5PDMJTSNPJT4DTQPKOYVZLXWFRV4JPRRPGSQRQSUAJXDVHRT2AJQLK2DRA']) rekeyed.responses[`indexer:/v2/transactions?address=${a}&address-role=sender&limit=20`] = '{"transactions":[]}'
+    for (const changed of [otherProgram, rekeyed]) {
+      expect(changed.responses).not.toEqual(rec.responses)
+      const f = fact((await scan(replay(changed).reader, '3802719869', { now: new Date(rec.now) }))!, 'lpLock').value as LpLockValue
+      expect(f.bps.keptByContract).toBe(0)
+      expect(f.bps.smartContractUnclassified).toBe(9996)
+    }
+  })
+
   it('$QWOOP: burned share, LP pool, immutable factory creator', async () => {
     const { report } = await run('3802719869')
     expect(report.assetKind).toBe('fungible')

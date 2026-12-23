@@ -221,6 +221,7 @@ export function factLine(f: RiskFact, decimals: number): string {
       const parts: string[] = []
       if (b.burnedPermanent) parts.push(`${pct(b.burnedPermanent)} permanently burned`)
       if (b.burnedRevocable) parts.push(`${pct(b.burnedRevocable)} burned but revocable`)
+      if (b.keptByContract) parts.push(`${pct(b.keptByContract)} kept for good by the launch contract, which can take out only what trading fees add`)
       const next = day(v.nextUnlockAt)
       if (b.timeLocked) parts.push(`${pct(b.timeLocked)} locked${next ? `, the first release ${next}` : ''}`)
       if (b.lockExpired) parts.push(`${pct(b.lockExpired)} in expired locks`)

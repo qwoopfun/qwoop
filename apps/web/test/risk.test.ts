@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { assetIdOk, assetTitle, disputeLink, evidenceLink, factLine, methodologyHref, ordered, type RiskFact, type RiskReport, scanLabel, servedAge, units } from '../lib/risk'
+import { assetIdOk, assetTitle, disputeLink, evidenceLink, FACT_TITLE, factLine, KIND_LABEL, methodologyHref, ordered, type RiskFact, type RiskReport, scanLabel, servedAge, units } from '../lib/risk'
 
 // real reports, recorded from mainnet by packages/asa-risk/scripts/record-scans.ts
 const scans = JSON.parse(readFileSync(new URL('../../../packages/asa-risk/test/fixtures/scans.json', import.meta.url), 'utf8')) as Record<string, { report: RiskReport }>
@@ -162,5 +162,18 @@ describe('disputeLink', () => {
     expect(disputeLink({ ...f, code: 'x&labels=admin' } as typeof f, r)).toBeNull()
     expect(disputeLink(f, { ...r, assetId: '1 OR 1' })).toBeNull()
     expect(disputeLink(f, { ...r, methodologyVersion: '0.2.0\nhello' })).toBeNull()
+  })
+})
+
+describe('the page and the asa-risk command', () => {
+  it('say the same about every recorded report', async () => {
+    const pkg = await import('../../../packages/asa-risk/src/text.js')
+    expect(FACT_TITLE).toEqual(pkg.FACT_TITLE)
+    expect(KIND_LABEL).toEqual(pkg.KIND_LABEL)
+    for (const id of Object.keys(scans)) {
+      const facts = rep(id).facts
+      expect(ordered(facts)).toEqual(pkg.orderedFacts(facts as never))
+      for (const f of facts) for (const d of [0, 6]) expect(factLine(f, d), `${id} ${f.code}`).toBe(pkg.factLine(f as never, d))
+    }
   })
 })

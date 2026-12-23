@@ -1,0 +1,28 @@
+name: "asa-risk: a wrong fact, or a missing locker or launchpad"
+description: The scanner reads a token wrongly, or does not know a contract that holds LP or tokens.
+title: "asa-risk: "
+body:
+  - type: input
+    id: asset
+    attributes:
+      label: Asset id
+      placeholder: "31566704"
+    validations:
+      required: true
+  - type: textarea
+    id: fact
+    attributes:
+      label: What does the report say, and what is true?
+      description: Paste the line from `asa-risk <id>`, then what it should say.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence on chain
+      description: Application id, account or transaction ids. For a locker or launchpad, also a link to its source and the method that enforces the lock.
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: Found a vulnerability? Please do not post it here. Report it privately, as SECURITY.md explains.

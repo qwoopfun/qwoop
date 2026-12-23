@@ -150,6 +150,8 @@ export interface LpLockValue {
   bps: {
     burnedPermanent: Bps
     burnedRevocable: Bps
+    /** Held by a launch contract from the registry that can take out only what trading fees add to the pool (dex-factories.json, `lpRule`): the liquidity itself never leaves. */
+    keptByContract: Bps
     timeLocked: Bps
     lockExpired: Bps
     stakedInFarm: Bps

@@ -148,7 +148,7 @@ export function liquidityFact(assetId: string, p: AssetParams, pools: PoolReadin
   }
 }
 
-export type LpHolderKind = 'burned_permanent' | 'burned_revocable' | 'time_locked' | 'lock_expired' | 'farm' | 'contract_unclassified' | 'wallet'
+export type LpHolderKind = 'burned_permanent' | 'burned_revocable' | 'kept_by_contract' | 'time_locked' | 'lock_expired' | 'farm' | 'contract_unclassified' | 'wallet'
 
 export interface LpHolder {
   address: string
@@ -195,9 +195,9 @@ export function lpLockFact(i: LpLockInput): Fact<'lpLock', LpLockValue> {
   const roles = i.lpParams
   const rolesExpected = roles.manager === null && roles.freeze === null && roles.clawback === null && (roles.reserve === null || roles.reserve === i.pool.address)
   const poolRef = { protocol: i.pool.protocol, address: i.pool.address, ...(i.pool.appId !== undefined ? { appId: i.pool.appId.toString() } : {}) }
-  const zero = { burnedPermanent: 0, burnedRevocable: 0, timeLocked: 0, lockExpired: 0, stakedInFarm: 0, smartContractUnclassified: 0, unlocked: 0 }
+  const zero = { burnedPermanent: 0, burnedRevocable: 0, keptByContract: 0, timeLocked: 0, lockExpired: 0, stakedInFarm: 0, smartContractUnclassified: 0, unlocked: 0 }
   if (base === 0n) return { code: 'lpLock', status: 'not_applicable', evidence, degraded: false }
-  const sums: Record<LpHolderKind, bigint> = { burned_permanent: 0n, burned_revocable: 0n, time_locked: 0n, lock_expired: 0n, farm: 0n, contract_unclassified: 0n, wallet: 0n }
+  const sums: Record<LpHolderKind, bigint> = { burned_permanent: 0n, burned_revocable: 0n, kept_by_contract: 0n, time_locked: 0n, lock_expired: 0n, farm: 0n, contract_unclassified: 0n, wallet: 0n }
   if (i.pool.protocol === 'tinyman_v2') sums[roles.clawback !== null ? 'burned_revocable' : 'burned_permanent'] += donated
   else sums.contract_unclassified += donated
   let next: bigint | null = null
@@ -208,7 +208,7 @@ export function lpLockFact(i: LpLockInput): Fact<'lpLock', LpLockValue> {
   for (const h of i.holders) {
     if (h.address === i.pool.address) continue
     // a clawback on the LP can take back what was "burned"
-    const kind = h.kind === 'burned_permanent' && roles.clawback !== null ? 'burned_revocable' : h.kind
+    const kind = roles.clawback === null ? h.kind : h.kind === 'burned_permanent' ? 'burned_revocable' : h.kind === 'kept_by_contract' ? 'contract_unclassified' : h.kind
     sums[kind] += h.amount
     if (kind === 'time_locked' && h.unlockAt !== undefined && (next === null || h.unlockAt < next)) next = h.unlockAt
     // a lock whose end is not known is not counted as lasting
@@ -220,13 +220,14 @@ export function lpLockFact(i: LpLockInput): Fact<'lpLock', LpLockValue> {
   }
   let largest: [string, bigint] | null = null
   for (const e of withdrawable) if (largest === null || e[1] > largest[1] || (e[1] === largest[1] && e[0] < largest[0])) largest = e
-  const classified = sums.burned_permanent + sums.burned_revocable + sums.time_locked + sums.lock_expired + sums.farm + sums.contract_unclassified
+  const classified = sums.burned_permanent + sums.burned_revocable + sums.kept_by_contract + sums.time_locked + sums.lock_expired + sums.farm + sums.contract_unclassified
   // more classified than exists outside the pool: the reads disagree, so no shares are given. The
   // owed LP is in the base but never classified: what holders are said to hold must fit in the rest
   if (classified + owed > base) return { code: 'lpLock', status: 'unavailable', evidence, degraded: true }
   const b = {
     burnedPermanent: bps(sums.burned_permanent, base),
     burnedRevocable: bps(sums.burned_revocable, base),
+    keptByContract: bps(sums.kept_by_contract, base),
     timeLocked: bps(sums.time_locked, base),
     lockExpired: bps(sums.lock_expired, base),
     stakedInFarm: bps(sums.farm, base),
@@ -234,12 +235,12 @@ export function lpLockFact(i: LpLockInput): Fact<'lpLock', LpLockValue> {
     unlocked: 0,
   }
   // the rest, so small holders below the threshold do not vanish and the shares add up to 10000
-  const counted = b.burnedPermanent + b.burnedRevocable + b.timeLocked + b.lockExpired + b.stakedInFarm + b.smartContractUnclassified
+  const counted = b.burnedPermanent + b.burnedRevocable + b.keptByContract + b.timeLocked + b.lockExpired + b.stakedInFarm + b.smartContractUnclassified
   b.unlocked = Math.max(0, 10_000 - counted)
-  const secured: Bps = b.burnedPermanent + b.timeLocked
+  const secured: Bps = b.burnedPermanent + b.keptByContract + b.timeLocked
   // an unlock soon matters only when what stays locked past it falls under the threshold: a speck
   // of LP locked for a day must not move the level of a pool that is almost all burned
-  const soon = next !== null && next - i.now < THRESHOLDS.lpLockSoonSeconds && bps(sums.burned_permanent + lockedPastSoon, base) < THRESHOLDS.lpSecuredNoticeBps
+  const soon = next !== null && next - i.now < THRESHOLDS.lpLockSoonSeconds && bps(sums.burned_permanent + sums.kept_by_contract + lockedPastSoon, base) < THRESHOLDS.lpSecuredNoticeBps
   const level = !rolesExpected ? 'attention' : secured < THRESHOLDS.lpSecuredNoticeBps || soon ? 'notice' : 'info'
   return {
     code: 'lpLock',

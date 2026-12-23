@@ -9,6 +9,7 @@
       "approvalSha256": "5795ebc08e816dbb69230769180e96201986de9719fd2b76c6702527d86f7224",
       "clearSha256": "ed90f0d2da1f1d1abd773c45230651a292a90edbc12a7bf859a493a12a640ce7",
       "realCreator": "the wallet that called the launch, from the factory's Launched event",
+      "lpRule": "The LP from graduation stays in the application. harvest(), which anyone may call, removes only the LP above what keeps the pool share's value at graduation (sqrt(r1*r2) per LP), leaves part of it in, and pays fixed destinations. No other method moves LP, and the application cannot be updated, deleted or rekeyed.",
       "source": "https://github.com/qwoopfun/qwoop/tree/main/contracts/smart_contracts/qwoop_factory"
     }
   ],

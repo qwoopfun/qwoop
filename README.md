@@ -45,6 +45,13 @@ git clone --depth 1 https://github.com/qwoopfun/qwoop && cd qwoop
 node contracts/deploy/verify-mainnet.mjs
 ```
 
+Who can freeze a token, and who can pull its liquidity? [`asa-risk`](packages/asa-risk) reads it from the chain for any Algorand token. The demo works offline:
+
+```sh
+npm install -w @qwoop/asa-risk && npm run build -w @qwoop/asa-risk
+node packages/asa-risk/dist/bin.js --demo
+```
+
 Building with an AI agent? Point it at the read-only MCP server:
 
 ```json
@@ -226,6 +233,7 @@ Every clear program is the same four bytes (`#pragma version 11`, `pushint 1`, `
 | `contracts/prototypes/arc89` | An ARC-89 (ASA metadata registry) prototype. |
 | `packages/curve` | The curve and Window math, the single source of truth, with property-based tests (fast-check). |
 | `packages/market` | ABI and event decoding, routing (Tinyman and Pact), candles, holders, safety signals, the cashback Merkle tree, governance counting. |
+| `packages/asa-risk` | Who controls any Algorand token and how its liquidity is held: 14 facts with their on-chain evidence, as a command and a library. |
 | `packages/db` | The Postgres schema, migrations, roles and row-level security. |
 | `apps/indexer` | Indexer, keeper and the weekly cashback job. |
 | `apps/api` | HTTP and WebSocket API, transaction builder, fee sponsor. |

@@ -128,7 +128,7 @@ describe('top10Fact', () => {
 
 describe('lpLockFact', () => {
   const pool = (issued: bigint): PoolReading => ({ protocol: 'tinyman_v2', address: ADDR(99), appId: 1n, lpAssetId: 7n, quoteAssetId: 0n, reserveToken: 1n, reserveQuote: 1n, issued })
-  const kinds: LpHolderKind[] = ['burned_permanent', 'burned_revocable', 'time_locked', 'lock_expired', 'farm', 'contract_unclassified', 'wallet']
+  const kinds: LpHolderKind[] = ['burned_permanent', 'burned_revocable', 'kept_by_contract', 'time_locked', 'lock_expired', 'farm', 'contract_unclassified', 'wallet']
   const lpHolder = fc.record({
     address: fc.integer({ min: 1, max: 50 }).map(ADDR),
     amount: fc.bigInt({ min: 1n, max: 10n ** 12n }),
@@ -157,7 +157,7 @@ describe('lpLockFact', () => {
         expect(Object.values(b).reduce((a, x) => a + x, 0)).toBe(10_000)
         expect(Object.values(b).every((x) => x >= 0 && x <= 10_000)).toBe(true)
         // a clawback on the LP makes every burn revocable
-        if (clawback) expect(b.burnedPermanent).toBe(0)
+        if (clawback) expect(b.burnedPermanent + b.keptByContract).toBe(0)
       }),
     )
   })

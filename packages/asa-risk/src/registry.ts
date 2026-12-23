@@ -30,6 +30,8 @@ export interface TokenFactoryEntry {
   appId: string
   approvalSha256: string
   clearSha256: string
+  /** Set when the factory keeps its tokens' LP and its program can take out only what trading fees add: the rule in words. */
+  lpRule?: string
 }
 
 export interface LockerEntry {

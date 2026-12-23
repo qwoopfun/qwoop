@@ -3,13 +3,18 @@
   "version": "0.0.1",
   "private": true,
   "license": "MIT",
-  "description": "Facts about the rights and concentrations of any Algorand Standard Asset, each with its on-chain evidence. No verdicts, no scores. Amounts in bigint.",
+  "description": "Who controls any Algorand token, how it is held and how much of its pool is locked: 14 facts, each with its on-chain evidence. A command and a library. No scores, no verdicts, no dependencies.",
   "keywords": [
     "algorand",
     "asa",
-    "risk",
     "token",
+    "risk",
     "security",
+    "rug-check",
+    "cli",
+    "clawback",
+    "freeze",
+    "liquidity-lock",
     "tinyman",
     "pact"
   ],
@@ -27,17 +32,25 @@
   },
   "type": "module",
   "sideEffects": false,
+  "bin": {
+    "asa-risk": "./dist/bin.js"
+  },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./text": {
+      "types": "./dist/text.d.ts",
+      "import": "./dist/text.js"
     }
   },
   "files": [
     "dist",
-    "registry"
+    "registry",
+    "demo"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -48,7 +61,8 @@
     "localnet-verdicts": "tsx scripts/localnet-verdicts.ts",
     "localnet-roles": "tsx scripts/localnet-roles.ts",
     "record-scans": "tsx scripts/record-scans.ts",
-    "calibrate": "tsx scripts/calibrate.ts"
+    "calibrate": "tsx scripts/calibrate.ts",
+    "demo-data": "node scripts/build-demo.mjs"
   },
   "devDependencies": {
     "algosdk": "3.9.0",

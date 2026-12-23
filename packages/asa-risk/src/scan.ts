@@ -439,6 +439,16 @@ export async function scan(reader: ChainReader, rawAssetId: string, opts: ScanOp
         out.push({ address: h.address, amount: h.amount, kind: ok ? 'burned_permanent' : 'contract_unclassified', evidence: { kind: 'registry', ref: `burn-vaults.json#${burn.id}` } })
         continue
       }
+      // a launch contract that keeps the LP for good, by a rule its verified program enforces
+      const keeper = reg.tokenFactories.find((x) => x.lpRule !== undefined && applicationAddress(BigInt(x.appId)) === h.address)
+      if (keeper) {
+        const app = await application(BigInt(keeper.appId))
+        const acct = await accountLight(h.address)
+        const ok = app && acct && acct.authAddr === null && sha256(app.approvalProgram) === keeper.approvalSha256 && sha256(app.clearStateProgram) === keeper.clearSha256
+        if (!app || !acct) partial = true
+        out.push({ address: h.address, amount: h.amount, kind: ok ? 'kept_by_contract' : 'contract_unclassified', evidence: { kind: 'registry', ref: `dex-factories.json#${keeper.id}` } })
+        continue
+      }
       const mine = locks.filter((l) => l.address === h.address)
       if (mine.length) {
         // what the locker records, never more than it holds
@@ -451,6 +461,13 @@ export async function scan(reader: ChainReader, rawAssetId: string, opts: ScanOp
           out.push({ address: h.address, amount, kind, ...(l.unlockAt !== null ? { unlockAt: l.unlockAt } : {}), ...(l.owner ? { owner: l.owner } : {}), evidence: { kind: 'registry', ref: `lp-lockers.json#${l.lockerId}` } })
         }
         if (left > 0n) out.push({ address: h.address, amount: left, kind: 'contract_unclassified' })
+        continue
+      }
+      // a locker many people share, and no list of its locks: in a contract, but until when is not known here
+      const locker = reg.lockers.find((l) => l.custody === 'application_account' && l.appId !== null && applicationAddress(BigInt(l.appId)) === h.address)
+      if (locker) {
+        out.push({ address: h.address, amount: h.amount, kind: 'contract_unclassified', evidence: { kind: 'registry', ref: `lp-lockers.json#${locker.id}` } })
+        partial = true
         continue
       }
       const vaultId = vestige.get(h.address)
