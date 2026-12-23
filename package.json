@@ -23,6 +23,7 @@
     "visual": "node scripts/visual-regression.mjs"
   },
   "overrides": {
+    "bowser": "2.15.1",
     "cross-spawn": "7.1.2",
     "glob": "15.0.5",
     "minimatch": "11.0.18",
