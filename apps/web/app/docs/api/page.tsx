@@ -59,13 +59,13 @@ const GROUPS: { id: string; title: string; intro: string; base?: string; routes:
   {
     id: 'terminal',
     title: 'Terminal',
-    intro: 'Every Algorand token with a Tinyman v2 pool against ALGO (or, when it has none, a Pact pool), whoever launched it, from the trades the Terminal has read.',
+    intro: 'Every Algorand token with a funded Tinyman v2 or Pact pool against ALGO, whoever launched it, one row per token: the pool its price comes from. Reserves are read after every trade and a few times a day from the pool itself; trades, volumes and candles start on 5 December 2026.',
     routes: [
       {
         path: '/market/tokens',
         what: 'The token list.',
         params: 'sort = trending | volume | new | gainers | liquidity (trending); limit 1 to 100 (50); offset up to 5,000; q (name, ticker or asset id); minLiquidity in ALGO; kind = all | memes; ids (up to 200 asset ids, comma separated: only those tokens, any pool size, limit up to 200)',
-        returns: '{ sort, algoUsd, alarm, tokens: [{ assetId, pool, amm, name, unitName, decimals, price, change24hBps, liquidityAlgo, reserveAlgo, reserveAsset, volume24hAlgo, trades24h, traders24h, flags, verified, qwoop, … }] }',
+        returns: '{ sort, algoUsd, alarm, tokens: [{ assetId, pool, amm, name, unitName, decimals, price, change24hBps, liquidityAlgo, reserveAlgo, reserveAsset, volume24hAlgo, trades24h, traders24h, marketCapAlgo, marketCapHidden, firstTradeAt, lastTradeAt, reservesReadAt, flags, verified, qwoop, … }] }. lastTradeAt is null for a pool nobody has traded since 5 December 2026; firstTradeAt also for one older than our first read of every pool. marketCapHidden says why marketCapAlgo is null: thin_pool (under 50 ALGO in the pool) or beyond_pool (over 10,000 times the ALGO in the pool)',
       },
       { path: '/market/tokens/:assetId', what: 'One token, with its links.', returns: '{ token, algoUsd, alarm }' },
       {

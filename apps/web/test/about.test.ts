@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { aboutLaunch, aboutToken, inSitemap, indexable, searchDescription, searchTitle, tokenPath } from '../lib/about'
+import { capWhy, thinPool } from '../lib/market'
 import type { AssetControl, MarketToken } from '../lib/api'
 
 const t = (o: Partial<MarketToken> = {}): MarketToken => ({ assetId: '2000002', pool: 'P', name: 'Some Token', unitName: 'SOME', decimals: 6, total: '1', url: null, creator: null, price: '0.5', change24hBps: null, liquidityAlgo: '900000000', reserveAlgo: '1', reserveAsset: '1', volume24hAlgo: '1200', trades24h: 3, traders24h: 1, firstTradeAt: 0, lastTradeAt: 1_000_000, flags: { clawback: false, freeze: false, manager: false, known: true }, qwoop: null, amm: 'tinyman', verified: false, ...o })
@@ -74,5 +75,27 @@ describe('the words about a Qwoop launch', () => {
     expect(aboutLaunch({ ...l, progressBps: 40 }).paragraphs[1]).toContain('less than 1% of the way')
     expect(aboutLaunch({ ...l, status: 'graduated' }).paragraphs[1]).toContain('It graduated')
     expect(aboutLaunch({ ...l, ticker: 'USDC', name: 'USDC' }).fake).toBe('USDC')
+  })
+})
+
+describe('a pool nobody has traded', () => {
+  it('is said as such, with no numbers about trading, and stays out of the sitemap', () => {
+    const quiet = t({ lastTradeAt: null, firstTradeAt: null, trades24h: 0, traders24h: 0, volume24hAlgo: '0' })
+    expect(inSitemap(quiet, 1_000_100)).toBe(false)
+    const facts = Object.fromEntries(aboutToken(quiet, 0.2, null).facts)
+    expect(facts['Last trade']).toBe('None since 5 Dec 2026')
+    expect(facts['Traded in 24 h']).toBeUndefined()
+  })
+
+  it('a thin pool is named, and a hidden market cap says why', () => {
+    expect(thinPool({ reserveAlgo: '49999999' })).toBeCloseTo(50, 2)
+    expect(thinPool({ reserveAlgo: '50000000' })).toBeNull()
+    expect(thinPool({ reserveAlgo: '0' })).toBeNull()
+    expect(thinPool({ reserveAlgo: null })).toBeNull()
+    expect(capWhy({ price: null })).toBe('No price yet')
+    expect(capWhy({ price: '1', marketCapHidden: 'thin_pool' })).toMatch(/^Less than 50 ALGO/)
+    expect(capWhy({ price: '1', marketCapHidden: 'beyond_pool' })).toMatch(/1\/10,000/)
+    // an older API says no reason: the one there was
+    expect(capWhy({ price: '1' })).toMatch(/being read/)
   })
 })

@@ -101,6 +101,9 @@ const isHeavy = (url: string) => /\/candles(\?|$)|\/assets\/search(\?|$)/.test(u
 
 const unixSeconds = (d: Date | null): number | null => (d === null ? null : Math.floor(d.getTime() / 1000))
 
+/** When a pool's reserves were last read: with its last trade, or from its own state. */
+const readAt = (r: { last_trade_at: Date | null; reserves_read_at: Date | null }): number => Math.max(unixSeconds(r.last_trade_at) ?? 0, unixSeconds(r.reserves_read_at) ?? 0)
+
 /** Every Qwoop launch's token has 6 decimals (the factory mints 1B with 6). */
 const QWOOP_DECIMALS = 6
 
@@ -132,7 +135,8 @@ interface BaseRow {
   decimals: number
   price: string | null
   reserve_algo: bigint | null
-  last_trade_at: Date
+  last_trade_at: Date | null
+  reserves_read_at: Date | null
   launched_at: Date | null
   launch_image: string | null
   has_logo: boolean
@@ -248,7 +252,7 @@ export const vestigeRoutes: FastifyPluginAsync = async (app) => {
           from qwoop.market_candles where span = '5m' and start_at >= now() - interval '1 hour'
           group by asset_id
         )
-        select p.asset_id, p.amm, p.reserve_asset::text as reserve_asset, a.name, a.unit_name, a.decimals, p.price::text as price, p.reserve_algo, p.last_trade_at,
+        select p.asset_id, p.amm, p.reserve_asset::text as reserve_asset, a.name, a.unit_name, a.decimals, p.price::text as price, p.reserve_algo, p.last_trade_at, p.reserves_read_at,
           l.launched_at, case when hidden.asset_id is null then l.image_cid end as launch_image,
           (hidden.asset_id is null and g.location is not null) as has_logo,
           trim_scale(h.v1h / 1000000)::text as v1h, h.n1h, trim_scale(w.v1d / 1000000)::text as v1d, w.n1d,
@@ -326,7 +330,8 @@ export const vestigeRoutes: FastifyPluginAsync = async (app) => {
       bondProgress: progressOf(x.status, x.real_algo),
       supply,
       image: publicUrl === null || x.image_cid === null ? null : `${publicUrl}/v1/img/${x.image_cid}`,
-      lastTradeAt: Math.floor(x.last_trade_at.getTime() / 1000),
+      lastTradeAt: unixSeconds(x.last_trade_at),
+      readAt: unixSeconds(x.last_trade_at)!,
     }
   }
 
@@ -359,7 +364,8 @@ export const vestigeRoutes: FastifyPluginAsync = async (app) => {
       bondProgress: null,
       supply: null,
       image: null,
-      lastTradeAt: Math.max(0, ...tokens.map((a) => a.lastTradeAt)),
+      lastTradeAt: Math.max(0, ...tokens.map((a) => a.lastTradeAt ?? 0)),
+      readAt: Math.max(0, ...tokens.map((a) => a.readAt)),
     }
   }
 
@@ -385,7 +391,8 @@ export const vestigeRoutes: FastifyPluginAsync = async (app) => {
       bondProgress: x.launched_at === null ? null : 1,
       supply,
       image: imageOf(x),
-      lastTradeAt: Math.floor(x.last_trade_at.getTime() / 1000),
+      lastTradeAt: unixSeconds(x.last_trade_at),
+      readAt: readAt(x),
     }
   }
 
@@ -415,7 +422,7 @@ export const vestigeRoutes: FastifyPluginAsync = async (app) => {
     for (const a of page) {
       const x = raw.get(a.id.toString())
       // no trade since then: the price then is the price now
-      const at = (seconds: number, close: string | null | undefined) => (a.lastTradeAt <= now - seconds ? a.priceAlgo : algoPerWhole(close ?? null, a.decimals))
+      const at = (seconds: number, close: string | null | undefined) => ((a.lastTradeAt ?? 0) <= now - seconds ? a.priceAlgo : algoPerWhole(close ?? null, a.decimals))
       out.set(a.id.toString(), { price1h: at(3_600, x?.c1h), price1d: at(86_400, x?.c1d), price7d: at(604_800, x?.c7d) })
     }
     return out
@@ -557,8 +564,8 @@ export const vestigeRoutes: FastifyPluginAsync = async (app) => {
     const d = await denomination(q)
     const prices = await memo(`price:${[...ids].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0)).join(',')}`, shared(BY_ID_TTL_MS), async () =>
       (
-        await sql<{ asset_id: bigint; decimals: number; price: string | null; reserve_algo: bigint | null; reserve_asset: string | null }>`
-          select p.asset_id, a.decimals, p.price::text as price, p.reserve_algo, p.reserve_asset::text as reserve_asset
+        await sql<{ asset_id: bigint; decimals: number; price: string | null; reserve_algo: bigint | null; reserve_asset: string | null; last_trade_at: Date | null; reserves_read_at: Date | null }>`
+          select p.asset_id, a.decimals, p.price::text as price, p.reserve_algo, p.reserve_asset::text as reserve_asset, p.last_trade_at, p.reserves_read_at
           from unnest(${ids.map(String)}::bigint[]) as i(asset_id)
           join qwoop.market_pools p on p.asset_id = i.asset_id
           join qwoop.market_assets a on a.asset_id = p.asset_id and not a.deleted
@@ -594,7 +601,7 @@ export const vestigeRoutes: FastifyPluginAsync = async (app) => {
         continue
       }
       const reserveAlgo = p.reserve_algo === null ? null : Number(p.reserve_algo) / 1e6
-      row(id, algo * d.perAlgo, confidenceOf(algo, reserveAlgo), p.reserve_asset === null ? 0 : Number(p.reserve_asset) / 10 ** p.decimals)
+      row(id, algo * d.perAlgo, confidenceOf(algo, reserveAlgo, { tradeAt: unixSeconds(p.last_trade_at), readAt: readAt(p), now: Math.floor(Date.now() / 1000) }), p.reserve_asset === null ? 0 : Number(p.reserve_asset) / 10 ** p.decimals)
     }
     cache(reply, 5)
     return out

@@ -977,6 +977,10 @@ span.pera-flag { cursor: help; }
 .mk-facts-sum.warn { color: var(--warn); }
 .mk-alert { border-color: color-mix(in srgb, var(--dn) 55%, transparent); background: color-mix(in srgb, var(--dn) 8%, transparent); margin: 0 0 16px; line-height: 1.5; }
 .mk-alert b { color: var(--dn); }
+.mk-quiet { margin: 0 0 16px; padding: 10px 14px; font-size: 14px; line-height: 1.5; color: var(--mut); }
+.mk-quiet p { margin: 0; }
+.mk-quiet p + p { margin-top: 4px; }
+.mk-quiet b { color: var(--tx); }
 .mk-facts h2, .mk-trades h2 { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
 .mk-facts p, .mk-facts li { font-size: 13px; line-height: 1.45; }
 .mk-facts ul { padding-left: 18px; display: grid; gap: 6px; margin-bottom: 8px; }
@@ -1208,7 +1212,7 @@ span.pera-flag { cursor: help; }
 .tlinks-cancel { border: 1px solid var(--line2); background: var(--s1); }
 @media (max-width: 560px) { .tlinks-fields { grid-template-columns: 1fr; } }
 .tbar-stats dd.fine { font-size: 12px; font-weight: 600; color: var(--mut); }
-.mk-token .mk-alert { margin: 14px 0 0; }
+.mk-token .mk-alert, .mk-token .mk-quiet { margin: 14px 0 0; }
 .tside .mk-facts { margin-top: 0; }
 .tbottom .mk-trades { margin-top: 0; }
 .tbottom .mk-trades .ctable-wrap, .tbottom .mk-holders .ctable-wrap { max-height: 640px; }
@@ -1665,7 +1669,7 @@ a.fund-attr:hover .fund-ss { color: var(--on-fill); }
 @media (min-width: 1024px) {
   .tpage { display: flex; flex-direction: column; padding-bottom: 0; }
   .tpage:has(> .tsplit.is-split) { height: calc(100vh - var(--topbar-h)); height: calc(100dvh - var(--topbar-h)); min-height: 620px; }
-  .tpage > .ttape, .tpage > .tbar, .tpage > .demo-note, .tpage > .mk-alert { flex: none; }
+  .tpage > .ttape, .tpage > .tbar, .tpage > .demo-note, .tpage > .mk-alert, .tpage > .mk-quiet { flex: none; }
   .tsplit { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 7px var(--side-w, 340px); gap: 0; padding: 0; }
   .tsplit-main { display: grid; grid-template-rows: minmax(0, 1fr) 7px var(--bottom-h, 45%); min-width: 0; min-height: 0; }
   /* the stacked layout's order is for phones: here the panels follow the source, handles between them */

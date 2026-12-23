@@ -2,7 +2,7 @@ import { cleanLabel } from '@qwoop/market'
 import type { AssetControl, LaunchSummary, MarketToken } from './api'
 import { changeText, day } from './controlUse'
 import { fmtCompact, fmtPrice, fmtUsd } from './format'
-import { tokenLabel } from './market'
+import { READING_SINCE, tokenLabel } from './market'
 import { marketNotOfficial, notOfficial } from './reserved'
 
 /**
@@ -31,7 +31,7 @@ export function indexable(t: Pick<MarketToken, 'assetId' | 'unitName' | 'name' |
 }
 
 export function inSitemap(t: Pick<MarketToken, 'assetId' | 'unitName' | 'name' | 'verified' | 'liquidityAlgo' | 'lastTradeAt'>, nowSeconds: number): boolean {
-  return indexable(t) && algoOf(t.liquidityAlgo) >= SITEMAP_MIN_ALGO && nowSeconds - t.lastTradeAt < WEEK_SECONDS
+  return indexable(t) && algoOf(t.liquidityAlgo) >= SITEMAP_MIN_ALGO && t.lastTradeAt !== null && nowSeconds - t.lastTradeAt < WEEK_SECONDS
 }
 
 /** The token's own page: a Qwoop launch has one, and its Terminal page points there. */
@@ -85,7 +85,8 @@ export function aboutToken(t: MarketToken, algoUsd: number | null, control: Asse
     facts.push(['Price', `${fmtPrice(p)} ALGO${algoUsd === null ? '' : `, about ${fmtUsd(p * algoUsd)}`}`])
   }
   facts.push(['In the pool', `${fmtCompact(algoOf(t.liquidityAlgo))} ALGO, both sides together`])
-  facts.push(['Traded in 24 h', `${fmtCompact(Number(t.volume24hAlgo))} ALGO by ${t.traders24h.toLocaleString('en-US')} ${t.traders24h === 1 ? 'wallet' : 'wallets'}`])
+  if (t.lastTradeAt === null) facts.push(['Last trade', `None since ${READING_SINCE}`])
+  else facts.push(['Traded in 24 h', `${fmtCompact(Number(t.volume24hAlgo))} ALGO by ${t.traders24h.toLocaleString('en-US')} ${t.traders24h === 1 ? 'wallet' : 'wallets'}`])
   if (t.marketCapAlgo != null) facts.push(['Market cap', `${fmtCompact(Number(t.marketCapAlgo))} ALGO`])
   if (t.decimals !== null) facts.push(['Decimals', String(t.decimals)])
   return { name, label, paragraphs, facts }

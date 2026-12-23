@@ -1,4 +1,4 @@
-import type { CandleSpan, QwoopDb } from '@qwoop/db'
+import { type CandleSpan, MAIN_POOL, type QwoopDb } from '@qwoop/db'
 import { DEFAULT_PARAMS } from '@qwoop/curve'
 import { DEFAULT_IPFS_GATEWAYS, MAINNET_MAJORS, fetchGateway, logoLocation } from '@qwoop/market'
 import type { FastifyPluginAsync, FastifyReply } from 'fastify'
@@ -86,12 +86,31 @@ const wholePrice = (raw: RawBuilder<unknown>) => sql<string | null>`trim_scale($
  * the ASA's total minus what its reserve address holds. A Qwoop launch counts its whole supply, as
  * on its own page. Null while the reserve balance is unread (it would overstate the cap) or with no price.
  */
-const MARKET_CAP_SQL = sql`case
+const RAW_CAP_SQL = sql`case
     when l.launch_id is not null then p.price * ${QWOOP_SUPPLY.toString()}::numeric / 1000000
     when p.price is null or a.total is null then null
     when a.reserve is not null and a.reserve_balance is null then null
     else p.price * greatest(a.total - coalesce(case when a.reserve is not null then a.reserve_balance end, 0), 0) / 1000000
   end`
+
+/**
+ * Why a market cap is not shown (22 Dec). A price is what the next small trade pays; times a whole supply
+ * it only means something when the pool could take some of that supply. Anyone can put 60 ALGO next to a
+ * few units of a token with a huge supply and read billions:
+ *  - thin_pool: under THIN_POOL_MICRO on the ALGO side, one small trade moves the price a lot;
+ *  - beyond_pool: over MAX_CAP_PER_ALGO times the ALGO in the pool. Measured on the 798 tokens listed on
+ *    22 Dec 2026: at 10,000 it hides 26 caps in the billions of ALGO and keeps the bridged coins with
+ *    small pools here (WBTC and WETH are near 1,000); at 100 those went too.
+ * No exception for a big pool: one of 11,845 ALGO read 752 billion.
+ */
+export const THIN_POOL_MICRO = 50_000_000n
+export const MAX_CAP_PER_ALGO = 10_000
+const CAP_HIDDEN_SQL = sql`case
+    when ${RAW_CAP_SQL} is null then null
+    when coalesce(p.reserve_algo, 0) < ${THIN_POOL_MICRO} then 'thin_pool'
+    when ${RAW_CAP_SQL} > p.reserve_algo::numeric / 1000000 * ${sql.lit(MAX_CAP_PER_ALGO)} then 'beyond_pool'
+  end`
+const MARKET_CAP_SQL = sql`case when ${CAP_HIDDEN_SQL} is null then ${RAW_CAP_SQL} end`
 
 export interface MarketRow {
   asset_id: bigint
@@ -116,8 +135,10 @@ export interface MarketRow {
   volume_24h: string | null
   trades_24h: number | null
   traders_24h: number | null
-  first_trade_at: Date
-  last_trade_at: Date
+  first_trade_at: Date | null
+  last_trade_at: Date | null
+  reserves_read_at: Date | null
+  known_before_trade: boolean
   launch_id: bigint | null
   factory_app_id: bigint | null
   logo_location: string | null
@@ -126,7 +147,10 @@ export interface MarketRow {
   alert_at: Date | null
   alert_drop_bps: number | null
   market_cap: string | null
+  market_cap_hidden: 'thin_pool' | 'beyond_pool' | null
 }
+
+const unix = (d: Date | null): number | null => (d === null ? null : Math.floor(d.getTime() / 1000))
 
 /**
  * Facts a buyer of an outside token should see before the price: who can still take tokens back
@@ -168,12 +192,18 @@ function view(r: MarketRow) {
     reserveAlgo: r.reserve_algo,
     reserveAsset: r.reserve_asset,
     volume24hAlgo: r.volume_24h ?? '0',
-    // price x the supply in circulation (total minus the reserve address's tokens), in ALGO; null while unknown
+    // price x the supply in circulation (total minus the reserve address's tokens), in ALGO; null while
+    // unknown, or when the pool is too small to say it (marketCapHidden then says which rule)
     marketCapAlgo: r.market_cap,
+    marketCapHidden: r.market_cap_hidden,
     trades24h: r.trades_24h ?? 0,
     traders24h: r.traders_24h ?? 0,
-    firstTradeAt: Math.floor(r.first_trade_at.getTime() / 1000),
-    lastTradeAt: Math.floor(r.last_trade_at.getTime() / 1000),
+    // the first trade the Terminal saw; null: none yet, or a pool older than its first read (not a new pair)
+    firstTradeAt: r.known_before_trade ? null : unix(r.first_trade_at),
+    // null: no trade since the Terminal started reading the chain (5 Dec 2026)
+    lastTradeAt: unix(r.last_trade_at),
+    // when the reserves (and the price they give) were last read: a trade, or the pool's own state
+    reservesReadAt: Math.max(unix(r.last_trade_at) ?? 0, unix(r.reserves_read_at) ?? 0),
     flags: flags(r),
     // a Qwoop launch's own image, through the API's pinned copy (GET /v1/img/:cid); else the API's
     // small copy of the token's logo (GET /v1/market/logo/:assetId), when one was found
@@ -215,18 +245,18 @@ function notFound(reply: FastifyReply) {
   return reply.code(404).send({ error: 'token_not_found' })
 }
 
-// one row per token: its Tinyman pool, or else its deepest Pact pool (the venue the Terminal trades on)
-export const PRIMARY_POOL = sql`not exists (select 1 from qwoop.market_pools x where x.asset_id = p.asset_id and x.pool <> p.pool
-  and ((x.amm = 'tinyman')::int, coalesce(x.reserve_algo, 0), x.pool) > ((p.amm = 'tinyman')::int, coalesce(p.reserve_algo, 0), p.pool))`
+// one row per token: its main pool (packages/db market.ts), and a pool nobody traded only once the
+// token's parameters are read (without its decimals the price would be wrong by orders of magnitude)
+export const PRIMARY_POOL = sql`(p.last_trade_at is not null or a.asset_id is not null) and ${MAIN_POOL}`
 const COLUMNS = sql`p.asset_id, p.pool, p.amm, p.app_id, a.name, a.unit_name, a.decimals, a.total::text as total, a.url, a.creator, a.reserve, a.manager, a."freeze", a.clawback,
       a.default_frozen, p.reserve_asset::text as reserve_asset, p.reserve_algo,
       ${wholePrice(sql`p.price`)} as price, ${wholePrice(sql`o.open`)} as price_24h_ago,
       trim_scale(d.volume / 1000000)::text as volume_24h, d.trades as trades_24h`
-const TAIL = sql`p.first_trade_at, p.last_trade_at, l.launch_id, l.factory_app_id,
+const TAIL = sql`p.first_trade_at, p.last_trade_at, p.reserves_read_at, p.known_before_trade, l.launch_id, l.factory_app_id,
       case when hidden.asset_id is null then g.location end as logo_location, g.verified as logo_verified,
       case when hidden.asset_id is null then l.image_cid end as launch_image,
       w.alert_at, w.alert_drop_bps,
-      trim_scale(round(${MARKET_CAP_SQL}, 6))::text as market_cap`
+      trim_scale(round(${MARKET_CAP_SQL}, 6))::text as market_cap, ${CAP_HIDDEN_SQL} as market_cap_hidden`
 
 /** The list's query: pool, asset, the last 24 hours, the Qwoop launch; `tr` is the traders memo. */
 export async function marketRows(
@@ -717,12 +747,14 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
       const like = `%${q.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
       conds.push(/^\d+$/.test(q.q) ? sql`p.asset_id = ${BigInt(q.q)}` : sql`(a.name ilike ${like} or a.unit_name ilike ${like})`)
     }
+    // a new pair is one whose first trade we saw: not a pool nobody traded, nor one older than our first read
+    if (q.sort === 'new' && ids === null) conds.push(sql`p.first_trade_at is not null and not p.known_before_trade`)
     const where = sql.join(conds, sql` and `)
     const order = {
       // the most wallets trading it in the last day: a crowd, harder to fake with one bot than volume
       trending: sql`coalesce(t.n, 0) desc, coalesce(d.volume, 0) desc, p.asset_id`,
       volume: sql`coalesce(d.volume, 0) desc, p.asset_id`,
-      new: sql`p.first_trade_at desc, p.asset_id`,
+      new: sql`case when not p.known_before_trade then p.first_trade_at end desc nulls last, p.asset_id`,
       gainers: sql`case when o.open > 0 then (p.price - o.open) / o.open end desc nulls last, p.asset_id`,
       liquidity: sql`coalesce(p.reserve_algo, 0) desc, p.asset_id`,
       mcap: sql`${MARKET_CAP_SQL} desc nulls last, p.asset_id`,
@@ -737,7 +769,7 @@ export const marketRoutes: FastifyPluginAsync = async (app) => {
 
   app.get('/market/tokens/:assetId', async (req, reply) => {
     const { assetId } = z.object({ assetId: uint }).parse(req.params)
-    // one pool per token (PRIMARY_POOL): Tinyman first, else the deepest Pact pool
+    // one pool per token (PRIMARY_POOL): the one its price comes from
     // the links are read on every request, outside the memo: a creator who just saved them sees them at once
     const [body, links] = await Promise.all([
       memo(`token:${assetId}`, shared(3_000), async () => {

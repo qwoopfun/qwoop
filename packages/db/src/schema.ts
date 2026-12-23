@@ -846,12 +846,19 @@ export interface MarketPoolsTable {
   price: string | null
   trades: Defaulted<bigint>
   volume_micro: Defaulted<string>
-  first_round: bigint
-  first_trade_at: Timestamp
-  last_round: bigint
-  last_offset: number
-  last_event: number
-  last_trade_at: Timestamp
+  /** Null, like the first and last trade, until a swap is seen (0042). */
+  first_round: bigint | null
+  first_trade_at: Timestamp | null
+  /** The last trade applied; 0: none. */
+  last_round: Defaulted<bigint>
+  last_offset: Defaulted<number>
+  last_event: Defaulted<number>
+  last_trade_at: Timestamp | null
+  /** The last read of the pool's own state (apps/indexer poolsweep.ts); null: only swaps so far. */
+  reserves_round: Defaulted<bigint | null>
+  reserves_read_at: Defaulted<Timestamp | null>
+  /** In the first full read, before any swap was seen: never a new pair. */
+  known_before_trade: Defaulted<boolean>
 }
 
 export interface MarketTradesTable {

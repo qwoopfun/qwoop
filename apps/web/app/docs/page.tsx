@@ -48,7 +48,7 @@ const MAINNET = [
 // the three ways in, under the head
 const QUICK = [
   { href: '/start', title: 'New to Algorand', line: 'A wallet, your first ALGO and a first swap, step by step' },
-  { href: '/market', title: 'Trade', line: 'Any Algorand token with a Tinyman v2 pool' },
+  { href: '/market', title: 'Trade', line: 'Any Algorand token with a funded pool' },
   { href: '/launch', title: 'Launch', line: 'A new token in one transaction, 10 ALGO' },
   { href: '/referral', title: 'Share', line: 'A part of the fee the traders you bring in pay' },
 ] as const
@@ -155,7 +155,7 @@ export default function DocsPage() {
           <section id="start" className="dc-sec">
             <h2>Start here</h2>
             <p>
-              Qwoop is two things on Algorand. The <b>Terminal</b> trades every token that has a Tinyman v2 pool, not only ours. The <b>launchpad</b> creates new tokens where everyone who buys in the first ~28 seconds pays
+              Qwoop is two things on Algorand. The <b>Terminal</b> trades every token that has a funded Tinyman v2 or Pact pool, not only ours. The <b>launchpad</b> creates new tokens where everyone who buys in the first ~28 seconds pays
               the same price, so bots have nothing to race for.
             </p>
             <p>

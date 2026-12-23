@@ -138,7 +138,7 @@ describe('GET /vestige/v4/assets/price', () => {
     for (const p of r.body) expect(schemaProblems('AssetPriceSerializer', p, PRICE_NULLABLE)).toEqual([])
     expect(r.body.map((p: Json) => [p.asset_id, p.denominating_asset_id, p.price])).toEqual([[501, 0, 0.5], [0, 0, 1], [502, 0, 0.0002], [999, 0, 0]])
     // confidence from the pool's depth (500 ALGO: 500/600); an unknown id has none
-    expect(r.body[0].confidence).toBeCloseTo(500 / 600, 12)
+    expect(r.body[0].confidence).toBeCloseTo(500 / 600, 3)
     expect(r.body[3]).toMatchObject({ confidence: 0, total_lockup: 0 })
     // lockup: the pool's tokens (OCAT: 1e13 base units at 8 decimals); ALGO: the ALGO in every pool
     expect(r.body[0].total_lockup).toBe(100_000)
@@ -261,7 +261,7 @@ describe('GET /vestige/v4/assets/:id/candles', () => {
     expect(r.body.map((c: Json) => c.close)).toEqual([0.4, 0.45, 0.5])
     // the token volume is not kept: null; the confidence is the asset's now (OCAT: 500 ALGO deep), on every candle
     expect(r.body[0]).toMatchObject({ network_id: 0, asset_id: 501, interval: 3600, denominating_asset_id: 0, volume: null })
-    for (const c of r.body) expect(c.confidence).toBeCloseTo(500 / 600, 12)
+    for (const c of r.body) expect(c.confidence).toBeCloseTo(500 / 600, 3)
     expect(r.body[1].timestamp % 3600).toBe(0)
     const vol = await get(`${V}/assets/${OCAT}/candles?interval=3600&start=${now() - 40 * 3600}&volume_in_denominating_asset=true`)
     expect(vol.body.map((c: Json) => c.volume)).toEqual([5, 10, 20])

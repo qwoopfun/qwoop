@@ -12,7 +12,7 @@ export default function NotFound() {
     <main className="wrap nf">
       <p className="nf-code tnum">404</p>
       <h1>This page is not on Qwoop.</h1>
-      <p className="lead">The link may be old, or the token may not have launched here. Any Algorand token with a Tinyman pool is on the Market.</p>
+      <p className="lead">The link may be old, or the token may not have launched here. Any Algorand token with a funded Tinyman v2 or Pact pool is on the Market.</p>
       <div className="nf-go">
         <Link href="/" className="btn btn-brand">
           Home

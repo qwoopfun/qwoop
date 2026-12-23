@@ -9,7 +9,7 @@ import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type MarketCandle, type MarketHolders, type MarketToken, type MarketTrade, NETWORK, api } from '@/lib/api'
 import { fmtAge, fmtAlgo, fmtCompact, fmtPct, fmtPrice, fmtUsd, fmtUsdCompact, shortAddress, signClass } from '@/lib/format'
-import { MAINNET_USDC, TERMINAL_FEE_BPS, bpsText, estimateBuy, estimateSell, explorer, fromBase, priceImpactBps, readTinymanFeeBps, routeText, toBase, tokenLabel, tokenWarnings, usdChangeBps, wholeTokens } from '@/lib/market'
+import { MAINNET_USDC, READING_SINCE, TERMINAL_FEE_BPS, bpsText, capWhy, estimateBuy, estimateSell, explorer, fromBase, priceImpactBps, readTinymanFeeBps, routeText, thinPool, toBase, tokenLabel, tokenWarnings, usdChangeBps, wholeTokens } from '@/lib/market'
 import { usdConverter } from '@/lib/usdHistory'
 import { KNOWN_APPS } from '@/lib/apps'
 import { maxBuyText, useAlgoBalance } from '@/lib/useAlgoBalance'
@@ -170,7 +170,7 @@ export function MarketTokenView({ asset, title = null }: { asset: string; title?
     return (
       <main className="wrap">
         <h1>No pool for this token</h1>
-        <p className="lead">The Terminal lists every token with a Tinyman v2 or Pact pool against ALGO that traded since it started reading the chain. Asset {asset} has none yet.</p>
+        <p className="lead">No funded ALGO pool found for asset {asset} on Tinyman v2 or Pact. A pool made in the last few hours shows up after its first trade, or when we next read every pool.</p>
         <Link className="btn btn-brand" href="/market">
           Back to the market
         </Link>
@@ -199,9 +199,10 @@ export function MarketTokenView({ asset, title = null }: { asset: string; title?
   // most of the supply still in the reserve (USDC's was never issued): price x total says nothing
   const fdvAlgo = t.total !== null && t.decimals !== null && t.price !== null ? wholeTokens(t.total, t.decimals) * price : null
   const unissued = fdvAlgo !== null && t.marketCapAlgo != null && Number(t.marketCapAlgo) > 0 && fdvAlgo / Number(t.marketCapAlgo) > 1_000
+  const thin = thinPool(t)
   // the Tinyman alarm reads Tinyman pools only: it does not hold a token that trades on Pact
   const buyHeld = t.poolAlert ? 'Buys paused: pool alert' : alarm && t.amm !== 'pact' ? 'Buys paused: Tinyman alarm' : null
-  // limit orders fill on the token's Tinyman v2 pool: none on a Pact-only token
+  // limit orders fill on the token's Tinyman v2 pool: none on a token that trades on Pact
   const limitsHere = ORDERS_ON && t.amm !== 'pact'
   const { draft } = limit
   const limitLine = limitsHere && draft.active ? { side: draft.side, price: draftLinePrice(draft.price), orders: draft.orders, onPrice: onLimitPrice } : undefined
@@ -253,7 +254,7 @@ export function MarketTokenView({ asset, title = null }: { asset: string; title?
         <dl className="tbar-stats">
           <div title="Price x the supply in circulation: the token's total minus what its reserve address holds">
             <dt>Market cap</dt>
-            <dd className="num">{t.marketCapAlgo != null ? (usd !== null ? fmtUsdCompact(Number(t.marketCapAlgo) * usd) : `${fmtCompact(Number(t.marketCapAlgo))} ALGO`) : <Missing label="n/a" why="The reserve address's balance is being read: back in a few minutes" />}</dd>
+            <dd className="num">{t.marketCapAlgo != null ? (usd !== null ? fmtUsdCompact(Number(t.marketCapAlgo) * usd) : `${fmtCompact(Number(t.marketCapAlgo))} ALGO`) : <Missing label="n/a" why={capWhy(t)} />}</dd>
             {t.marketCapAlgo != null && usd !== null && <dd className="fine num">{fmtCompact(Number(t.marketCapAlgo))} ALGO</dd>}
           </div>
           <div>
@@ -272,7 +273,7 @@ export function MarketTokenView({ asset, title = null }: { asset: string; title?
           </div>
           <div>
             <dt title="Fully diluted value: the price times the total supply">FDV</dt>
-            <dd className="num">{unissued ? <Missing label="n/a" why="Almost all of the total supply sits in the reserve address and was never issued" /> : fdvAlgo !== null ? (usd !== null ? fmtUsdCompact(fdvAlgo * usd) : `${fmtCompact(fdvAlgo)} ALGO`) : <Missing label="n/a" why="Asset parameters or price not read yet" />}</dd>
+            <dd className="num">{t.marketCapHidden ? <Missing label="n/a" why={capWhy(t)} /> : unissued ? <Missing label="n/a" why="Almost all of the total supply sits in the reserve address and was never issued" /> : fdvAlgo !== null ? (usd !== null ? fmtUsdCompact(fdvAlgo * usd) : `${fmtCompact(fdvAlgo)} ALGO`) : <Missing label="n/a" why="Asset parameters or price not read yet" />}</dd>
             {t.total !== null && t.decimals !== null && <dd className="fine num">Supply {fmtCompact(wholeTokens(t.total, t.decimals))}</dd>}
           </div>
         </dl>
@@ -298,6 +299,21 @@ export function MarketTokenView({ asset, title = null }: { asset: string; title?
           <b>Pool alert.</b> On {new Date(t.poolAlert.at * 1000).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}, the value behind each share of this token's Tinyman pool fell {(t.poolAlert.dropBps / 100).toFixed(1)}% without a matching withdrawal: value left the pool, which is what a drain looks like. Qwoop does not build buys into this pool for 7 days; selling still works. This is a reading of the chain by our reserve watch, not a verdict. <Link href="/risks">Risks</Link>
         </div>
       )}
+      {/* a price from the reserves alone, or from a pool one small trade can move: said in words, once */}
+      {(thin !== null || (t.lastTradeAt === null && t.price !== null)) && (
+        <div className="panel mk-quiet" role="note">
+          {thin !== null && (
+            <p>
+              <b>Very thin pool.</b> Only {fmtCompact(thin)} ALGO in the pool. Even a small trade moves the price a lot, so market cap is hidden, and Qwoop trades only in pools with at least 50 ALGO.
+            </p>
+          )}
+          {t.lastTradeAt === null && t.price !== null && (
+            <p>
+              Price from pool reserves{t.reservesReadAt ? `, checked ${fmtAge(now - t.reservesReadAt)} ago` : ''}. No trades found in this pool since {READING_SINCE}.
+            </p>
+          )}
+        </div>
+      )}
       {/* the issuer stopped, or is stopping, standing behind it: said before anyone trades it (packages/market real.ts) */}
       {real && real.status !== 'active' && (
         <div className={`panel mk-alert${real.status === 'ending' ? ' is-ending' : ''}`} role="note">
@@ -313,7 +329,7 @@ export function MarketTokenView({ asset, title = null }: { asset: string; title?
         store="qwoop-split-terminal"
         chartLabel="Price chart"
         chart={
-          <Chart prints={[]} firstOpen={0} price={price} change24h={(t.change24hBps ?? 0) / 100} candles={chartCandles} onInterval={setIv} defaultInterval="15m" usdPerAlgo={usd} usdOf={usdOf} emptyText="No trades in this interval yet. Pick a longer one." tall fill noPrice limit={limitLine} mine={mine} />
+          <Chart prints={[]} firstOpen={0} price={price} change24h={(t.change24hBps ?? 0) / 100} candles={chartCandles} onInterval={setIv} defaultInterval="15m" usdPerAlgo={usd} usdOf={usdOf} emptyText={t.lastTradeAt === null ? `No chart yet. Charts come from trades, and this pool has none since ${READING_SINCE}.` : 'No trades in this interval yet. Pick a longer one.'} tall fill noPrice limit={limitLine} mine={mine} />
         }
         sideLabel="Trade"
         side={
@@ -714,7 +730,7 @@ function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: str
     <section className="panel buy" aria-label={`Buy and sell ${label}`}>
       {t.amm === 'pact' ? (
         <>
-          <p className="buy-lead">Trades on its Pact pool: this token has no Tinyman pool. Pact takes its pool&apos;s fee, Qwoop 1%; the network fee is on us for most trades.</p>
+          <p className="buy-lead">Trades on its Pact pool, the one that holds its ALGO. Pact takes its pool&apos;s fee, Qwoop 1%; the network fee is on us for most trades.</p>
           <p className="fine">
             Pact can upgrade its contracts from its admin account. Your browser checks the pool on chain before you sign, but it cannot rule out a change Pact makes. <Link href="/risks">Risks</Link>
           </p>
@@ -786,7 +802,12 @@ function MarketTradePanel({ t, buyHeld, onDone }: { t: MarketToken; buyHeld: str
           {label} is frozen in your wallet. You cannot send, buy or sell it until its freeze address unfreezes it.
         </p>
       )}
-      {impact >= 500 && <p className="fine dn">This trade moves the price by {(impact / 100).toFixed(1)}%: the pool is small for this amount.</p>}
+      {thinPool(t) !== null && (
+        <p className="fine dn">
+          Under 50 ALGO in the pool{t.reservesReadAt != null ? ' at the last check' : ''}, too little to trade on safely. Qwoop reads the pool again before you sign, and refuses the trade if it is still under 50.
+        </p>
+      )}
+      {impact >= 500 && thinPool(t) === null && <p className="fine dn">This trade moves the price by {(impact / 100).toFixed(1)}%: the pool is small for this amount.</p>}
       <button type="button" className="btn btn-brand wide" disabled={busy || inBase === 0n || over || unknown || noLiquidity || paused !== null || frozen} onClick={() => void submit()}>
         {busy ? PHASE_LABEL[tx.phase] : paused !== null ? paused : !activeAddress ? 'Connect wallet' : frozen ? 'Frozen in your wallet' : over ? `More than you hold` : unknown ? 'Reading the token…' : noLiquidity ? 'No liquidity' : side === 'buy' ? `Buy ${label}` : `Sell ${label}`}
       </button>

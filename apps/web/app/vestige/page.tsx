@@ -71,7 +71,7 @@ export default function VestigePage() {
       <h2>What the Terminal gives you today</h2>
       <ul className="vg-list">
         <li>
-          <b>Live charts</b> in USD and ALGO, from 1 minute to 1 day candles, for every token with a Tinyman v2 pool (or a Pact pool when it has no Tinyman one).
+          <b>Live charts</b> in USD and ALGO, from 1 minute to 1 day candles, for every token with a funded Tinyman v2 or Pact pool, from the day it trades (we read trades since 5 December 2026).
         </li>
         <li>
           <b>Top holders</b>, read from the chain, with each wallet&apos;s share of the supply held outside the pool.
@@ -144,7 +144,7 @@ export default function VestigePage() {
             <b>Algorand mainnet only.</b> network_id must be 0. Prices come in ALGO (denominating_asset_id 0) or USDC (31566704); other denominations answer 422.
           </li>
           <li>
-            <b>Tokens on the Terminal and Qwoop launches.</b> Every token with a Tinyman v2 or Pact pool against ALGO, and Qwoop launches still on their curve (protocol 200). An asset we do not index prices as 0 with confidence 0.
+            <b>Tokens on the Terminal and Qwoop launches.</b> Every token with at least 1 ALGO in a Tinyman v2 or Pact pool, traded lately or not, and Qwoop launches still on their curve (protocol 200). An asset we do not index prices as 0 with confidence 0.
           </li>
           <li>
             <b>Fields we do not have come as null</b>: views, Vestige&apos;s lockup and vault figures, descriptions and replies, and the token volume of a candle (ask for volume_in_denominating_asset=true to get it in ALGO or USDC). The full list is at{' '}

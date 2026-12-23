@@ -314,7 +314,7 @@ export interface TxQuote {
 }
 
 /**
- * A token on the Terminal (GET /v1/market/tokens): any ASA with a Tinyman v2 pool against ALGO,
+ * A token on the Terminal (GET /v1/market/tokens): any ASA with a funded Tinyman v2 or Pact pool against ALGO,
  * launched on Qwoop or anywhere else. Price in ALGO per whole token; amounts of the token in base
  * units (with its decimals); ALGO amounts in micro, except the 24-hour volume (whole ALGO).
  */
@@ -335,10 +335,16 @@ export interface MarketToken {
   volume24hAlgo: string
   /** Price x the supply in circulation (total minus the reserve address's tokens), in ALGO; null while unknown, absent on an older API. */
   marketCapAlgo?: string | null
+  /** Why there is no market cap (API from 23 Dec): under 50 ALGO in the pool, or a cap over 10,000 times the pool's ALGO. */
+  marketCapHidden?: 'thin_pool' | 'beyond_pool' | null
   trades24h: number
   traders24h: number
-  firstTradeAt: number
-  lastTradeAt: number
+  /** The first trade the Terminal saw; null: none yet, or a pool older than its first read of every pool. */
+  firstTradeAt: number | null
+  /** Null: no trade since the Terminal started reading the chain (5 Dec 2026). */
+  lastTradeAt: number | null
+  /** When the pool's reserves were last read, with a trade or on their own (API from 23 Dec). */
+  reservesReadAt?: number
   /** Facts from the asset's parameters, not verdicts: who can still take, freeze or reconfigure it. */
   flags: { clawback: boolean; freeze: boolean; manager: boolean; known: boolean }
   /** Launched on Qwoop: its own page is /t/<asset>. */

@@ -109,6 +109,21 @@ describe('request parsing', () => {
     expect(confidenceOf(0.1, 1e9)).toBe(0.99)
   })
 
+  it('lowers it for an old reading of the reserves, and a little for a pool nobody trades', () => {
+    const now = 1_800_000_000
+    const c = (algo: number, tradeDays: number | null, readHours = 1) => confidenceOf(0.1, algo, { now, readAt: now - readHours * 3_600, tradeAt: tradeDays === null ? null : now - tradeDays * 86_400 })
+    expect(c(50, 1)).toBeCloseTo(0.33, 2)
+    expect(c(500, 30)).toBeCloseTo(0.75, 2)
+    // deep and quiet since June still beats thin and traded yesterday
+    expect(c(46_000, 176)).toBeCloseTo(0.76, 2)
+    expect(c(46_000, null)).toBeCloseTo(0.748, 3)
+    // a reading three days old halves it; a day old changes nothing
+    expect(c(5_000, 3, 72)).toBeCloseTo(0.48, 2)
+    expect(c(5_000, 3, 24)).toBe(c(5_000, 3, 0))
+    // clocks a little apart never raise it
+    expect(c(1e9, -1, -5)).toBe(0.99)
+  })
+
   it('maps Vestige intervals (seconds) to our candle spans', () => {
     expect(INTERVAL_SPANS.get(60)).toBe('1m')
     expect(INTERVAL_SPANS.get(3600)).toBe('1h')
@@ -151,7 +166,7 @@ const supply = (o: Partial<Supply> = {}): Supply => ({ assetId: 1n, decimals: 6,
 const asset = (o: Partial<CompatAsset> = {}): CompatAsset => ({
   rank: 2, amm: 'tinyman', reserveWhole: 400,
   id: 1n, name: 'One', ticker: 'ONE', decimals: 6, createdAt: null, priceAlgo: 0.5, volume1hAlgo: 1, volume1dAlgo: 10, volume7dAlgo: 70, swaps1h: 1, swaps1d: 5, swaps7d: 30,
-  tvlAlgo: 200, supply: supply(), image: null, lastTradeAt: 0, ...o,
+  tvlAlgo: 200, supply: supply(), image: null, lastTradeAt: Math.floor(Date.now() / 1000) + 3_600, readAt: Math.floor(Date.now() / 1000), ...o,
 })
 
 describe('the AssetDetailSerializer rows', () => {

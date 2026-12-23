@@ -24,6 +24,8 @@
   },
   "overrides": {
     "cross-spawn": "7.1.2",
+    "glob": "15.0.5",
+    "minimatch": "11.0.18",
     "tar": "8.1.12",
     "ws": "8.23.4"
   }

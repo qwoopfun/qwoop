@@ -290,7 +290,7 @@ export class MarketIndexer {
 
   /**
    * The market cap's supply in circulation: reads what each token's reserve address holds, for the
-   * tokens traded in the last 7 days (and the tracked assets) whose balance is unread or older than RESERVE_REFRESH_MS, the
+   * listed tokens never read and the ones traded in the last 7 days (and the tracked assets) whose balance is older than RESERVE_REFRESH_MS, the
    * stalest first. One node call each; an address not opted in holds 0. Returns how many were read.
    */
   async refreshReserves(limit = 25, now = new Date()): Promise<number> {
@@ -300,7 +300,7 @@ export class MarketIndexer {
       .where('a.reserve', 'is not', null)
       .where('a.deleted', '=', false)
       .where((eb) => eb.or([eb('a.reserve_balance_at', 'is', null), eb('a.reserve_balance_at', '<', new Date(now.getTime() - RESERVE_REFRESH_MS))]))
-      .where((eb) => eb.or([...(this.o.tracked?.length ? [eb('a.asset_id', 'in', [...this.o.tracked])] : []), eb.exists(eb.selectFrom('market_pools as p').select('p.pool').whereRef('p.asset_id', '=', 'a.asset_id').where('p.last_trade_at', '>=', new Date(now.getTime() - 7 * 86_400_000)))]))
+      .where((eb) => eb.or([...(this.o.tracked?.length ? [eb('a.asset_id', 'in', [...this.o.tracked])] : []), eb.exists(eb.selectFrom('market_pools as p').select('p.pool').whereRef('p.asset_id', '=', 'a.asset_id').where((w) => w.or([w('a.reserve_balance_at', 'is', null), w('p.last_trade_at', '>=', new Date(now.getTime() - 7 * 86_400_000))])))]))
       .orderBy('a.reserve_balance_at', (o) => o.asc().nullsFirst())
       .limit(limit)
       .execute()

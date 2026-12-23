@@ -124,6 +124,27 @@ export const TINYMAN_FEE_BPS = 30n
 /** The Terminal fee Qwoop adds on every swap it builds (apps/api DEFAULT_TERMINAL_FEE_BPS). */
 export const TERMINAL_FEE_BPS = 100n
 
+/** The day the Terminal started reading trades from the chain: a pool with none since says so. */
+export const READING_SINCE = '5 Dec 2026'
+
+/** Under this much ALGO in the pool (one side) a small trade moves the price a lot: said next to the price. The Terminal trades from here up (txGuard's MIN_POOL_ALGO_MICRO). */
+const THIN_POOL_ALGO = 50
+
+/** The ALGO in a pool too thin for a market cap, or null for any other pool. */
+export function thinPool(t: Pick<MarketToken, 'reserveAlgo'>): number | null {
+  if (t.reserveAlgo === null) return null
+  const algo = Number(t.reserveAlgo) / 1e6
+  return algo > 0 && algo < THIN_POOL_ALGO ? algo : null
+}
+
+/** Why a token has no market cap, in words. */
+export function capWhy(t: Pick<MarketToken, 'price' | 'marketCapHidden'>): string {
+  if (t.price === null) return 'No price yet'
+  if (t.marketCapHidden === 'thin_pool') return `Less than ${THIN_POOL_ALGO} ALGO in the pool: a small trade moves the price too much for a market cap to mean anything`
+  if (t.marketCapHidden === 'beyond_pool') return 'The pool holds less than 1/10,000 of it: price x supply is not what the token could be sold for'
+  return "The reserve address's balance is being read: back in a few minutes"
+}
+
 /**
  * About what a fixed-input swap on a Tinyman v2 pool pays out: the pool's fee comes off the input,
  * then the constant product. An estimate for the trade box; the API's simulation of the real group

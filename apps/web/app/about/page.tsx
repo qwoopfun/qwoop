@@ -10,7 +10,7 @@ import './about.css'
 export const metadata: Metadata = {
   title: 'About',
   description:
-    'Qwoop is a Terminal for every Algorand token with a Tinyman v2 pool and a launchpad where everyone who deposits in the ~28-second Window pays the same price. Immutable contracts, open source, a public team.',
+    'Qwoop is a Terminal for every Algorand token with a funded Tinyman v2 or Pact pool and a launchpad where everyone who deposits in the ~28-second Window pays the same price. Immutable contracts, open source, a public team.',
 }
 
 // every number below comes from the same math the contracts run (packages/curve) or from docs/RULES.md
@@ -70,7 +70,7 @@ export default function AboutPage() {
             <span>Launch your own.</span>
           </h1>
           <p className="ab-sub">
-            One Terminal for every token with a Tinyman v2 pool, and a launchpad where everyone who deposits in the Window, the first ~28 seconds, pays the same price. The contracts have no admin key and cannot be
+            One Terminal for every token with a funded Tinyman v2 or Pact pool, and a launchpad where everyone who deposits in the Window, the first ~28 seconds, pays the same price. The contracts have no admin key and cannot be
             changed, and all the code is public.
           </p>
           <div className="ab-cta">
@@ -93,7 +93,7 @@ export default function AboutPage() {
         <div className="ab-cards">
           <article className="ab-card">
             <h3>The Terminal</h3>
-            <p className="ab-card-lead">Every Algorand token with a Tinyman v2 pool, not only the ones launched here.</p>
+            <p className="ab-card-lead">Every Algorand token with a funded Tinyman v2 or Pact pool, not only the ones launched here.</p>
             <ul>
               <li>Real logos, from Tinyman&apos;s list and the token&apos;s own metadata</li>
               <li>Charts in USD or ALGO</li>

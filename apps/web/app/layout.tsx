@@ -23,7 +23,7 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: 'Qwoop', statusBarStyle: 'black-translucent' },
   title: { default: 'Qwoop: trade any Algorand token, launch your own', template: '%s · Qwoop' },
   description:
-    'Trade any Algorand token with a Tinyman v2 pool from one Terminal: real logos, what each token’s settings allow, and its top holders. Or launch your own in one transaction: everyone who deposits in its ~28-second Window pays the same price, and liquidity is locked forever.',
+    'Trade any Algorand token with a Tinyman v2 or Pact pool from one Terminal: real logos, what each token’s settings allow, and its top holders. Or launch your own in one transaction: everyone who deposits in its ~28-second Window pays the same price, and liquidity is locked forever.',
 }
 
 export const viewport: Viewport = { themeColor: '#000d1a', colorScheme: 'dark', viewportFit: 'cover' }

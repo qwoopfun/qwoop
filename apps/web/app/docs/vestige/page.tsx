@@ -301,7 +301,7 @@ export default function VestigeMigrationPage() {
             </p>
             <ul className="dc-list">
               <li>
-                <b>confidence</b> is ours: r / (r + 100), where r is the ALGO side of the pool the price comes from (100 ALGO gives 0.5, 10,000 ALGO gives 0.99), at most 0.99; 0 with no price; 1 for an asset in itself. Treat a low number as a thin pool.
+                <b>confidence</b> is ours: r / (r + 100), where r is the ALGO side of the pool the price comes from (100 ALGO gives 0.5, 10,000 ALGO gives 0.99), at most 0.99. It falls when our reading of the reserves is over a day old, and by up to a quarter for a pool that has not traded for a long time. 0 with no price; 1 for an asset in itself. It is not a rating of the token.
               </li>
               <li>
                 <b>bond_progress</b> is filled for Qwoop launches only: 0 to 1 along the bonding curve, 1 once the token has moved to its Tinyman pool.
@@ -313,17 +313,17 @@ export default function VestigeMigrationPage() {
             <h2>Coverage</h2>
             <ul className="dc-list">
               <li>
-                <b>Tinyman v2</b> (protocol 2): every pool against ALGO that has traded since 5 December 2026, when our indexer started. Pools against other tokens are not read.
+                <b>Tinyman v2</b> (protocol 2): every pool with at least 1 ALGO, traded lately or not: its reserves are read from the pool&apos;s own state a few times a day, and after every trade. Trades, volumes and candles start on 5 December 2026, when our indexer did. Pools against other tokens are not read.
               </li>
               <li>
-                <b>Pact weighted pools</b> (protocol 100): a token&apos;s Pact pool is used when it has no Tinyman v2 pool.
+                <b>Pact weighted pools</b> (protocol 100): 50/50 pools against ALGO. A token&apos;s Pact pool is used when it holds more than ten times the ALGO of its Tinyman v2 pool, or when it has no Tinyman pool with at least 50 ALGO. Pact&apos;s older pools are not read.
               </li>
               <li>
                 <b>Qwoop bonding curves</b> (protocol 200): tokens launched on Qwoop before they move to Tinyman, priced from the curve.
               </li>
             </ul>
             <p>
-              One row per asset: its Tinyman v2 pool, or else its deepest Pact pool. The data comes from our own indexer, a few seconds behind the chain: every answer carries <code className="api-inline">x-qwoop-last-round</code> and{' '}
+              One row per asset, from the pool its price comes from. The data comes from our own indexer, a few seconds behind the chain: every answer carries <code className="api-inline">x-qwoop-last-round</code> and{' '}
               <code className="api-inline">x-qwoop-data-age-seconds</code>. For anything that moves money, read the chain itself.
             </p>
           </section>

@@ -16,6 +16,7 @@ import { AssetWatch } from './assetwatch.js'
 import { MARKET_MAX_ROUNDS, MarketIndexer, SwapFeed, pruneMarket, roundsAgo } from './market.js'
 import { alertSinkFromEnv } from './alert.js'
 import { PactIndexer } from './pact.js'
+import { PoolSweep } from './poolsweep.js'
 import { PoolWatch } from './poolwatch.js'
 import type { FactoryVersion } from './factories.js'
 import { appProblem, factoryVersions, readStartupFacts, startupProblems } from './startup.js'
@@ -224,10 +225,13 @@ let market: MarketIndexer | undefined
 let pact: PactIndexer | undefined
 let logos: LogoFinder | undefined
 let watch: PoolWatch | undefined
+let sweep: PoolSweep | undefined
 let logoListAt = 0
 let watchAt = 0
 const marketEveryMs = Number(process.env.QWOOP_MARKET_EVERY_S ?? '10') * 1000
 const watchEveryMs = Number(process.env.QWOOP_WATCH_EVERY_S ?? '60') * 1000
+const sweepEveryMs = Number(process.env.QWOOP_POOL_SWEEP_H ?? '0') * 3_600_000
+if (!Number.isFinite(sweepEveryMs) || sweepEveryMs < 0 || (sweepEveryMs > 0 && sweepEveryMs < 3_600_000)) throw new Error('QWOOP_POOL_SWEEP_H must be 0 (off) or at least 1 hour')
 const syncEveryS = Number(process.env.QWOOP_SYNC_EVERY_S ?? '8')
 if (!Number.isFinite(syncEveryS) || syncEveryS < 0 || syncEveryS > 120) throw new Error('QWOOP_SYNC_EVERY_S must be 0..120 seconds')
 const syncEveryMs = syncEveryS * 1000
@@ -242,6 +246,11 @@ if (marketOn) {
   const perPass = Number(process.env.QWOOP_WATCH_PER_PASS ?? '8')
   if (perPass > 0) watch = new PoolWatch({ db, algod, tinyman: apps.tinyman, perPass })
   console.info(`market on: every Tinyman v2 pool of app ${apps.tinyman} (watermark ${await market.watermark()})`)
+  // every pool's own state, read again this often (hours): a price for tokens nobody trades. 0 (the default): off
+  if (sweepEveryMs > 0) {
+    sweep = new PoolSweep({ db, indexer, tinyman: apps.tinyman, ...(onMainnet && (process.env.QWOOP_PACT ?? 'on') !== 'off' ? {} : { pact: null }) })
+    console.info(`pool reads on: every ${sweepEveryMs / 3_600_000} h (last ${(await sweep.lastAt())?.toISOString() ?? 'never'})`)
+  }
   // Pact V2 pools (7 Dec), mainnet only; QWOOP_PACT=off turns them off. A fresh start reads
   // QWOOP_PACT_DAYS back (default 2): only tokens without a Tinyman pool chart from these trades
   if (onMainnet && (process.env.QWOOP_PACT ?? 'on') !== 'off') {
@@ -380,6 +389,23 @@ if (m !== undefined) {
         } catch (e) {
           console.error('reserve watch failed:', (e as Error).message)
         }
+      }
+    }),
+  )
+}
+// every pool's own state (poolsweep.ts): checked every 10 minutes against the last full read, so a restart
+// never reads them again early; a failed read is tried again 10 minutes later
+const sw = sweep
+if (sw !== undefined) {
+  afterIndexed.push(
+    new SideLoop('pools', 600_000, async () => {
+      try {
+        const last = await sw.lastAt()
+        if (last !== null && Date.now() - last.getTime() < sweepEveryMs) return
+        const s = await sw.run()
+        console.info(`pool reads: ${s.pools} pools, ${s.added} listed for the first time, ${s.requests} requests`)
+      } catch (e) {
+        console.error('pool reads failed:', (e as Error).message)
       }
     }),
   )

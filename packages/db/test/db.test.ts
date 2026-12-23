@@ -13,6 +13,8 @@ import {
   priceDecimal,
   recordTrade,
   recordMarketTrade,
+  recordPoolReads,
+  assetsToFetch,
   readOutbox,
   outboxHead,
   outboxTimeAt,
@@ -20,6 +22,7 @@ import {
   cursorText,
   after,
   type MarketTrade,
+  type PoolRead,
   type Migration,
   type QwoopDb,
   type TradeRow,
@@ -453,6 +456,69 @@ describe('the outbox', () => {
     for (const bad of ['', '812', '-44', '812-', 'a-1', '1-2-3', '99999999999999999999-1', '1-9223372036854775808', null, undefined]) expect(parseCursor(bad)).toBeNull()
     expect(after({ xid: '2', id: 1n }, { xid: '1', id: 9n })).toBe(true)
     expect(after({ xid: '1', id: 9n }, { xid: '1', id: 9n })).toBe(false)
+  })
+})
+
+describe("pools read from their own state", () => {
+  const TOKEN = 88_001n
+  const P = A('V')
+  const PACT = A('W')
+  const read = (o: Partial<PoolRead> = {}): PoolRead => ({ pool: P, app_id: 3n, amm: 'tinyman', asset_id: TOKEN, reserve_asset: 1_000n, reserve_algo: 40_000_000n, round: 500n, ...o })
+  const swap = (txid: string, round: bigint, o: Partial<MarketTrade> = {}): MarketTrade => ({
+    txid, event_index: 0, pool: P, app_id: 3n, asset_id: TOKEN, round, intra_round_offset: 1, trader: TRADER, side: 'buy', algo_micro: 1_000_000n, tokens: 10n,
+    price_after: '50000', reserve_asset: 900n, reserve_algo: 45_000_000n, via: 'extern', signer: 'sig', block_time: new Date(Number(round) * 1_000), ...o,
+  })
+  const row = (pool = P) => db.selectFrom('market_pools').selectAll().where('pool', '=', pool).executeTakeFirstOrThrow()
+  const candles = async () => (await db.selectFrom('market_candles').select(['open', 'close', 'buys']).where('asset_id', '=', TOKEN).where('span', '=', '1d').execute())
+  const reset = async () => {
+    for (const t of ['market_pools', 'market_trades', 'market_candles'] as const) await db.deleteFrom(t).where('asset_id', '=', TOKEN).execute()
+  }
+
+  it('lists a funded pool with no trade, and nothing for an emptied one', async () => {
+    expect(await recordPoolReads(db, [read(), read({ pool: PACT, app_id: 4n, amm: 'pact', reserve_algo: 999_999n }), read({ pool: A('X'), app_id: 5n, reserve_asset: 0n })], { first: true })).toBe(1)
+    expect(await row()).toMatchObject({ trades: 0n, first_trade_at: null, last_trade_at: null, first_round: null, last_round: 0n, price: '40000', reserves_round: 500n, known_before_trade: true })
+    expect(await db.selectFrom('market_pools').select('pool').where('asset_id', '=', TOKEN).execute()).toHaveLength(1)
+    // its parameters are asked for
+    expect(await assetsToFetch(db)).toContain(TOKEN)
+    // read again: nothing added, and only a newer reading counts
+    expect(await recordPoolReads(db, [read({ reserve_algo: 60_000_000n, round: 499n })], { first: false })).toBe(0)
+    expect((await row()).reserve_algo).toBe(40_000_000n)
+    expect(await recordPoolReads(db, [read({ reserve_algo: 60_000_000n, round: 600n })], { first: false })).toBe(0)
+    expect(await row()).toMatchObject({ reserve_algo: 60_000_000n, price: '60000', known_before_trade: true })
+  })
+
+  it('takes the first swap; one the reading already held changes the counts, never the reserves', async () => {
+    // applied late (the trades' indexer was behind the reading of round 600)
+    expect(await recordMarketTrade(db, swap('S1', 590n))).toBe(true)
+    expect(await row()).toMatchObject({ trades: 1n, reserve_algo: 60_000_000n, price: '60000', last_round: 590n, first_round: 590n, last_trade_at: new Date(590_000) })
+    // its candle opens at its own price, not at the later one
+    expect(await candles()).toEqual([{ open: '50000', close: '50000', buys: 1 }])
+    expect(await recordMarketTrade(db, swap('S2', 700n, { price_after: '65000', reserve_algo: 58_500_000n }))).toBe(true)
+    expect(await row()).toMatchObject({ trades: 2n, reserve_algo: 58_500_000n, price: '65000', first_round: 590n, last_round: 700n })
+    // an older reading that ends after that swap was applied does not undo it
+    await recordPoolReads(db, [read({ round: 699n })], { first: false })
+    expect((await row()).price).toBe('65000')
+    // liquidity taken out without a swap: the next reading has it, the trades stay
+    await recordPoolReads(db, [read({ reserve_asset: 0n, reserve_algo: 0n, round: 800n })], { first: false })
+    expect(await row()).toMatchObject({ trades: 2n, reserve_algo: 0n, price: null, last_trade_at: new Date(700_000) })
+  })
+
+  it('charts one pool: the deepest, Tinyman unless it holds under 50 ALGO or a Pact pool over ten times its ALGO', async () => {
+    await reset()
+    const pact = (txid: string, round: bigint, algo: bigint) => swap(txid, round, { pool: PACT, app_id: 4n, amm: 'pact', reserve_algo: algo })
+    // an almost empty Tinyman pool found by a reading does not take the chart from the Pact pool people trade
+    await recordPoolReads(db, [read({ reserve_algo: 3_000_000n })], { first: true })
+    await recordMarketTrade(db, pact('C1', 900n, 400_000_000n))
+    expect((await candles())[0]!.buys).toBe(1)
+    // just under 50 ALGO Qwoop does not trade in it, so it gets no weight
+    await recordMarketTrade(db, swap('C2', 901n, { reserve_algo: 49_999_999n }))
+    expect((await candles())[0]!.buys).toBe(1)
+    // Tinyman grows to over a tenth of it: its swaps chart again, the Pact ones no longer
+    await recordMarketTrade(db, swap('C3', 902n, { reserve_algo: 50_000_000n }))
+    expect((await candles())[0]!.buys).toBe(2)
+    await recordMarketTrade(db, pact('C4', 903n, 400_000_000n))
+    expect((await candles())[0]!.buys).toBe(2)
+    await reset()
   })
 })
 

@@ -66,7 +66,7 @@ export default function RisksPage() {
           can warn, but it cannot stop a drain on chain.
         </li>
         <li>
-          <b>Tokens from anywhere.</b> The Market lists every token with a Tinyman v2 pool, whoever created it. Anyone can create a token and a pool. The flags show what the token&apos;s settings allow (a clawback can
+          <b>Tokens from anywhere.</b> The Market lists every token with a funded Tinyman v2 or Pact pool, whoever created it. Anyone can create a token and a pool. The flags show what the token&apos;s settings allow (a clawback can
           take tokens out of any wallet, a freeze can stop them moving), and &quot;Verified&quot; means the token is in Tinyman&apos;s verified list. Neither is a judgement of the token. Trades there pay Tinyman&apos;s 0.3%
           and a 1% Qwoop fee.
         </li>

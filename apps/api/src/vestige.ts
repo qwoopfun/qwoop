@@ -140,27 +140,45 @@ export function labelsOf(id: bigint): number[] {
 }
 
 /**
- * A price confidence from the depth of the pool the price comes from (its ALGO side, r):
- * r / (r + HALF_CONFIDENCE_ALGO), so 100 ALGO gives 0.5, 1,000 ALGO 0.91, 10,000 ALGO 0.99, never
- * above MAX_CONFIDENCE (one pool's spot price can be moved in one swap); 0 when we have no price.
+ * A price confidence from the pool the price comes from, as three factors (Neon, 22 Dec):
+ *  - its depth, r the ALGO side: r / (r + HALF_CONFIDENCE_ALGO), so 100 ALGO gives 0.5, 1,000 ALGO 0.91;
+ *  - how old our reading of its reserves is: nothing for a day, then half after two more days. A price
+ *    from reserves read now is the price a trade gets now, whenever the last trade was;
+ *  - when it last traded: at most a quarter off, for a pool nobody has traded for months (or that we never
+ *    saw trade). A soft factor on purpose: a deep quiet pool still sells better than a thin busy one.
+ * Never above MAX_CONFIDENCE (one pool's spot price can be moved in one swap); 0 when we have no price.
  * Vestige's own scores ran from 0 to 1 (0.99 for USDC on 18 Dec 2026); the formula is ours.
  */
 export const HALF_CONFIDENCE_ALGO = 100
 export const MAX_CONFIDENCE = 0.99
-export function confidenceOf(price: number | null, reserveAlgo: number | null): number {
+const FRESH_READ_HOURS = 24
+const HALF_READ_HOURS = 48
+const QUIET_FACTOR = 0.75
+const QUIET_DAYS = 60
+/** Unix seconds: the pool's last trade seen (null: none), the last reading of its reserves, and now. */
+export interface PoolAges {
+  tradeAt: number | null
+  readAt: number
+  now: number
+}
+export function confidenceOf(price: number | null, reserveAlgo: number | null, ages?: PoolAges): number {
   if (price === null || price <= 0 || reserveAlgo === null || reserveAlgo <= 0) return 0
-  return Math.min(MAX_CONFIDENCE, reserveAlgo / (reserveAlgo + HALF_CONFIDENCE_ALGO))
+  const depth = reserveAlgo / (reserveAlgo + HALF_CONFIDENCE_ALGO)
+  if (ages === undefined) return Math.min(MAX_CONFIDENCE, depth)
+  const read = 1 / (1 + Math.max(0, (ages.now - ages.readAt) / 3_600 - FRESH_READ_HOURS) / HALF_READ_HOURS)
+  const trade = ages.tradeAt === null ? QUIET_FACTOR : QUIET_FACTOR + (1 - QUIET_FACTOR) * Math.exp(-Math.max(0, ages.now - ages.tradeAt) / 86_400 / QUIET_DAYS)
+  return Math.min(MAX_CONFIDENCE, depth * read * trade)
 }
 
 /**
  * One asset's price confidence, the same in every route: 1 for ALGO, else confidenceOf over the ALGO
  * side of the pool its price comes from (a pool's tvl counts both sides: half of it; a Qwoop curve
- * holds only ALGO: all of it).
+ * holds only ALGO: all of it, and its price is the contract's own at any time, so nothing there ages).
  */
-export function assetConfidence(a: Pick<CompatAsset, 'id' | 'amm' | 'priceAlgo' | 'tvlAlgo'>): number {
+export function assetConfidence(a: Pick<CompatAsset, 'id' | 'amm' | 'priceAlgo' | 'tvlAlgo' | 'lastTradeAt' | 'readAt'>, now = Math.floor(Date.now() / 1000)): number {
   if (a.id === 0n) return 1
-  const reserveAlgo = a.tvlAlgo === null ? null : a.amm === 'qwoop' ? a.tvlAlgo : a.tvlAlgo / 2
-  return confidenceOf(a.priceAlgo, reserveAlgo)
+  if (a.amm === 'qwoop') return confidenceOf(a.priceAlgo, a.tvlAlgo)
+  return confidenceOf(a.priceAlgo, a.tvlAlgo === null ? null : a.tvlAlgo / 2, { tradeAt: a.lastTradeAt, readAt: a.readAt, now })
 }
 
 /** ALGO's total supply in whole ALGO, fixed by the protocol (10 billion). */
@@ -191,7 +209,7 @@ export const NULL_FIELDS: Readonly<Record<string, string>> = {
  */
 export const FIELD_NOTES: Readonly<Record<string, string>> = {
   rank: 'position by tvl, deepest first, ALGO first, over the assets this API knows',
-  confidence: `r / (r + ${HALF_CONFIDENCE_ALGO}), r the ALGO side of the pool the price comes from (100 ALGO: 0.5, 10,000 ALGO: 0.99), at most ${MAX_CONFIDENCE}; 0 when there is no price; 1 for an asset in itself`,
+  confidence: `r / (r + ${HALF_CONFIDENCE_ALGO}), r the ALGO side of the pool the price comes from (100 ALGO: 0.5, 10,000 ALGO: 0.99), lower as our reading of the reserves gets older than a day, and up to a quarter lower for a pool that has not traded for a long time; at most ${MAX_CONFIDENCE}; 0 when there is no price; 1 for an asset in itself. Not a rating of the token`,
   'confidence (candles)': "the asset's confidence now, as /assets/price gives it, on every candle of the answer: not a per-candle measure",
   total_lockup: 'the asset held by the pool its price comes from, in whole tokens, as Vestige counted pool lockup (ALGO: the ALGO in every pool here)',
   tvl: 'both sides of the pool the price comes from, valued in the asked asset; on a Qwoop curve (protocol 200), the ALGO the curve holds (one side: its tokens are not a deposit)',
@@ -373,7 +391,10 @@ export interface CompatAsset {
   supply: Supply | null
   /** Absolute URL of the token's image, or null. */
   image: string | null
-  lastTradeAt: number
+  /** Unix seconds of the last trade seen; null: none since we started reading the chain. */
+  lastTradeAt: number | null
+  /** Unix seconds of the last reading of the pool's reserves. */
+  readAt: number
 }
 
 /** Prices N ago for one token (ALGO per whole token), read for a page of tokens only. */

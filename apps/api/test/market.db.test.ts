@@ -1,5 +1,5 @@
 import { AlgorandClient } from '@algorandfoundation/algokit-utils'
-import { type MarketTrade, type QwoopDb, createDb, createPool, loadMigrations, migrateUp, recordMarketTrade } from '@qwoop/db'
+import { type MarketTrade, type PoolRead, type QwoopDb, createDb, createPool, loadMigrations, migrateUp, recordMarketTrade, recordPoolReads } from '@qwoop/db'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../src/app.js'
@@ -103,10 +103,19 @@ describe('/v1/market/tokens', () => {
   it('gives the market cap: price x the supply in circulation, unknown while the reserve balance is unread', async () => {
     await db.updateTable('market_assets').set({ reserve: A('U') }).where('asset_id', '=', USDC).execute()
     const caps = async () => Object.fromEntries(((await get('/v1/market/tokens')).body.tokens as Json[]).map((t) => [t.unitName, t.marketCapAlgo]))
-    // OCAT has no reserve address: 1e9 whole tokens x 0.5 ALGO; KOI is a Qwoop launch: its whole supply x 0.0002;
+    // OCAT: 1e9 whole tokens x 0.5 ALGO would read 500 million ALGO over a pool of 500: not shown, and it says why;
+    // KOI is a Qwoop launch: its whole supply x 0.0002;
     // USDC's reserve address holds an unread balance: no cap rather than one that overstates
-    expect(await caps()).toEqual({ OCAT: '500000000', KOI: '200000', USDC: null })
-    expect((await get('/v1/market/tokens?sort=mcap')).body.tokens.map((t: Json) => t.unitName)).toEqual(['OCAT', 'KOI', 'USDC'])
+    expect(await caps()).toEqual({ OCAT: null, KOI: '200000', USDC: null })
+    expect((await get(`/v1/market/tokens/${OCAT}`)).body.token).toMatchObject({ marketCapAlgo: null, marketCapHidden: 'beyond_pool', price: '0.5' })
+    expect((await get(`/v1/market/tokens/${USDC}`)).body.token).toMatchObject({ marketCapAlgo: null, marketCapHidden: null })
+    // 10 ALGO in the pool: the price stays, the cap does not
+    expect((await get(`/v1/market/tokens/${DUST}`)).body.token).toMatchObject({ marketCapAlgo: null, marketCapHidden: 'thin_pool', price: '0.000001' })
+    expect((await get('/v1/market/tokens?sort=mcap')).body.tokens.map((t: Json) => t.unitName)).toEqual(['KOI', 'OCAT', 'USDC'])
+    // the same token with a supply its pool can answer for: 5 million whole tokens, 2.5 million ALGO, 5,000 times the pool
+    await db.updateTable('market_assets').set({ total: (5n * 10n ** 14n).toString() }).where('asset_id', '=', OCAT).execute()
+    expect((await get(`/v1/market/tokens/${OCAT}`)).body.token).toMatchObject({ marketCapAlgo: '2500000', marketCapHidden: null })
+    await db.updateTable('market_assets').set({ total: (10n ** 17n).toString() }).where('asset_id', '=', OCAT).execute()
     // the reserve holds all but one whole USDC: 1 x 10 ALGO
     await db.updateTable('market_assets').set({ reserve_balance: (2n ** 64n - 1n - 1_000_000n).toString(), reserve_balance_at: new Date() }).where('asset_id', '=', USDC).execute()
     expect((await caps()).USDC).toBe('10')
@@ -119,6 +128,44 @@ describe('/v1/market/tokens', () => {
     expect((await get('/v1/market/tokens?q=502')).body.tokens.map((t: Json) => t.unitName)).toEqual(['KOI'])
     // LIKE wildcards are literal
     expect((await get('/v1/market/tokens?q=%25')).body.tokens).toEqual([])
+  })
+})
+
+describe('a pool nobody has traded (read from its own state)', () => {
+  const QUIET = 601n
+  const UNREAD = 602n
+  const read = (o: Partial<PoolRead>): PoolRead => ({ pool: A('V'), app_id: 9n, amm: 'tinyman', asset_id: QUIET, reserve_asset: 10n ** 12n, reserve_algo: 46_000_000_000n, round: 9_000n, ...o })
+  const one = async (id: bigint) => (await get(`/v1/market/tokens/${id}`)).body.token as Json
+  const names = async (qs: string) => ((await get(`/v1/market/tokens?${qs}`)).body.tokens as Json[]).map((t) => t.unitName)
+
+  it('has a price, its reserves and no invented trade; it is found, listed by liquidity, and never a new pair', async () => {
+    expect(await recordPoolReads(db, [read({}), read({ pool: A('W'), asset_id: UNREAD })], { first: true })).toBe(2)
+    await db.insertInto('market_assets').values({ asset_id: QUIET, name: 'Quiet Whale', unit_name: 'QUIET', decimals: 6, total: (10n ** 13n).toString(), creator: A('Q'), manager: null, clawback: null, freeze: null }).execute()
+    const t = await one(QUIET)
+    expect(t).toMatchObject({ price: '0.046', reserveAlgo: '46000000000', firstTradeAt: null, lastTradeAt: null, trades24h: 0, traders24h: 0, volume24hAlgo: '0', change24hBps: null, marketCapAlgo: '460000' })
+    expect(Math.abs(t.reservesReadAt - Date.now() / 1000)).toBeLessThan(60)
+    expect(await names('q=whale')).toEqual(['QUIET'])
+    expect((await names('sort=liquidity')).slice(0, 2)).toEqual(['USDC', 'QUIET'])
+    expect(await names('sort=new')).not.toContain('QUIET')
+    expect((await names('sort=trending')).at(-1)).toBe('QUIET')
+    // a watchlist sorted by newest still shows it
+    expect(await names(`sort=new&ids=${QUIET},${OCAT}`)).toEqual(['OCAT', 'QUIET'])
+  })
+
+  it('is not shown before its decimals are read', async () => {
+    expect((await get(`/v1/market/tokens/${UNREAD}`)).status).toBe(404)
+    expect((await get('/v1/market/tokens?minLiquidity=0')).body.tokens.map((t: Json) => t.assetId)).not.toContain(UNREAD.toString())
+  })
+
+  it('after its first trade seen it has one, and is still not a new pair', async () => {
+    await recordMarketTrade(db, trade({ asset_id: QUIET, pool: A('V'), trader: CARL, side: 'buy', algo_micro: 2_000_000n, tokens: 43n, price_after: '0.047', block_time: ago(0.1), round: 9_500n, reserve_asset: 10n ** 12n, reserve_algo: 47_000_000_000n }))
+    const t = await one(QUIET)
+    expect(t).toMatchObject({ price: '0.047', trades24h: 1, firstTradeAt: null })
+    expect(t.lastTradeAt).toBeGreaterThan(0)
+    expect(await names('sort=new')).not.toContain('QUIET')
+    await db.deleteFrom('market_trades').where('asset_id', '=', QUIET).execute()
+    await db.deleteFrom('market_candles').where('asset_id', '=', QUIET).execute()
+    await db.deleteFrom('market_pools').where('asset_id', 'in', [QUIET, UNREAD]).execute()
   })
 })
 

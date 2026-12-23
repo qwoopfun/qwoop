@@ -102,7 +102,10 @@ function token(t: Json, algoUsd: unknown) {
     liquidityAlgo: microToAlgo(t.liquidityAlgo),
     volume24hAlgo: plain(t.volume24hAlgo),
     marketCapAlgo: plain(t.marketCapAlgo),
+    // why there is no market cap: thin_pool or beyond_pool (the pool is too small for it to mean anything)
+    ...(t.marketCapHidden == null ? {} : { marketCapHidden: t.marketCapHidden }),
     traders24h: t.traders24h ?? null,
+    lastTradeAt: typeof t.lastTradeAt === 'number' ? new Date(t.lastTradeAt * 1000).toISOString() : null,
     venue: VENUES[String(t.amm)] ?? null,
     verifiedByTinyman: t.verified === true,
     launchedOnQwoop: t.qwoop != null,

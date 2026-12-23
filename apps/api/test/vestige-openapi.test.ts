@@ -39,7 +39,7 @@ const TOKEN: CompatAsset = {
   priceAlgo: 0.0004, volume1hAlgo: 10, volume1dAlgo: 200, volume7dAlgo: 900, swaps1h: 2, swaps1d: 40, swaps7d: 300,
   tvlAlgo: 5000, reserveWhole: 6_000_000, bondProgress: null,
   supply: { total: 1_000_000_000_000_000n, circulating: 900_000_000_000_000n, burned: 1_000_000_000n, locked: 0n } as unknown as CompatAsset['supply'],
-  image: null, lastTradeAt: 1_766_000_000,
+  image: null, lastTradeAt: 1_766_000_000, readAt: Math.floor(Date.now() / 1000),
 }
 
 describe('the OpenAPI description of the Vestige-compatible API', () => {

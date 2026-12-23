@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { API, ApiError, type MarketToken, NETWORK, api } from '@/lib/api'
 import { parseAlgo } from '@/lib/coins'
 import { fmtAge, fmtCompact, fmtPct, fmtPrice, fmtUsd, fmtUsdCompact, signClass } from '@/lib/format'
-import { DEFAULT_MARKET_QUERY, MAINNET_USDC, MARKET_SORTS, MIN_LIQUIDITY_CHOICES, type MarketQuery, SORT_HINT, SORT_LABEL, estimateBuy, marketApiQuery, marketHref, parseMarketQuery, tokenLabel, tokenWarnings, usdChangeBps, watchlistApiQuery } from '@/lib/market'
+import { DEFAULT_MARKET_QUERY, MAINNET_USDC, MARKET_SORTS, MIN_LIQUIDITY_CHOICES, type MarketQuery, READING_SINCE, SORT_HINT, SORT_LABEL, capWhy, estimateBuy, marketApiQuery, marketHref, parseMarketQuery, tokenLabel, tokenWarnings, usdChangeBps, watchlistApiQuery } from '@/lib/market'
 import { sized } from '@/lib/image'
 import { marketNotOfficial } from '@/lib/reserved'
 import { social } from '@/lib/social'
@@ -278,7 +278,7 @@ export function MarketView() {
         <div>
           <h1>Market</h1>
           <p className="lead">
-            Every token with a Tinyman v2 or Pact pool on Algorand, whoever launched it. Live from the chain. Coming from Vestige? <Link href="/vestige" className="sky">Bring your watchlist</Link>.
+            Algorand tokens with a funded ALGO pool on Tinyman v2 or Pact, including inactive ones, whoever launched them. Live from the chain. Coming from Vestige? <Link href="/vestige" className="sky">Bring your watchlist</Link>.
           </p>
         </div>
         <Link className="btn" href="/coins">
@@ -445,13 +445,13 @@ export function MarketView() {
                         return <span className={signClass(bps / 100)}>{fmtPct(bps / 100)}</span>
                       })()}
                     </td>
-                    <td className="r num c-cap">{t.marketCapAlgo != null ? big(Number(t.marketCapAlgo)) : <Missing label="n/a" why={t.price === null ? 'No price yet' : "The reserve address's balance is being read: back in a few minutes"} />}</td>
+                    <td className="r num c-cap">{t.marketCapAlgo != null ? big(Number(t.marketCapAlgo)) : <Missing label="n/a" why={capWhy(t)} />}</td>
                     <td className="r num c-liq">{t.liquidityAlgo !== null ? big(Number(t.liquidityAlgo) / 1e6) : <Missing label="n/a" why="The pool's reserves are not known yet" />}</td>
                     <td className="r num c-vol">{big(Number(t.volume24hAlgo))}</td>
                     <td className="r num c-trd">{int.format(t.traders24h)}</td>
                     <td className="r num c-txn">{int.format(t.trades24h)}</td>
                     <td className="r num mut c-age" title="Since the first trade the Terminal saw on this pool">
-                      {fmtAge(now - t.firstTradeAt)}
+                      {t.firstTradeAt !== null ? fmtAge(now - t.firstTradeAt) : <Missing label="n/a" why={t.lastTradeAt === null ? `No trade in this pool since ${READING_SINCE}` : 'Older than our first read of this pool'} />}
                     </td>
                     <td className="c-buy">
                       <button
