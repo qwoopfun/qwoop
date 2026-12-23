@@ -8,19 +8,19 @@
  *    SHA256(canonical JSON of data) || SHA256(authenticatorData). Both key types sign the same bytes.
  *    If ARC-60 settles on another form (ARCs#357 uses the raw authenticatorData), only this function changes.
  *  - Arc60FalconWalletApi is the wallet side: the reference's checks and errors, in its order, with
- *    Falcon-1024 (deterministic, compressed) instead of EdDSA; the response carries the PQ signer.
+ *    Falcon-1024 (deterministic, compressed) instead of EdDSA.
  *  - verifyArc60Auth() is the dApp side, which the reference does not have: one verifier for both
  *    key types. It checks the domain against the verifier's own domain, not the one in the response.
  *
- * Request: `signer` is the 32-byte account the dApp wants (for a Falcon account, its address bytes;
- * a dApp does not hold the 1,793-byte public key before the user signs).
- * Response: when the authorizing key is Falcon-1024, `pqSigner = { scheme: "f1", publicKey }`. The
- * verifier derives the address from it (algosdk `addressFromPQKey`, canonical salt) and compares it with
- * the account's authorizing address.
+ * The shape is the one of ARCs#494: `signer` is the public key in the format of `scheme`, and `scheme` is
+ * "falcon-1024-det" (omitted: Ed25519). The response repeats both. A dApp gets the 1,793-byte key and the
+ * scheme when the wallet connects (use-wallet's `emptySignature`); it cannot work them out from the address.
+ * The verifier derives the address from the key (algosdk `addressFromPQKey`, canonical salt) and compares it
+ * with the account's authorizing address, so a valid signature by some other key proves nothing.
  *
  * What the caller still owns (as with Ed25519 today): a single-use challenge and an expiry inside
- * `data`, the account address inside `data` (CAIP-122 `account_address`), and the authorizing address
- * read from a trusted node (`auth-addr` when the account is rekeyed).
+ * `data`, the account address inside `data` (CAIP-122 `account_address`; the response names a key, not an
+ * account), and the authorizing address read from a trusted node (`auth-addr` when the account is rekeyed).
  */
 import * as crypto from 'crypto'
 import algosdk from 'algosdk'
@@ -43,8 +43,12 @@ import {
 
 const truestamp = require('@truestamp/canonify')
 
-/** The PQ signature scheme id algosdk uses for Falcon-1024 ("f1"). */
-export const PQ_SCHEME_FALCON_1024 = Buffer.from(algosdk.FALCON_1024_SCHEME).toString()
+/** The ARC-60 names of the schemes handled here (ARCs#494). */
+export const SCHEME_ED25519 = 'ed25519'
+export const SCHEME_FALCON_1024 = 'falcon-1024-det'
+
+/** ARCs#494 names this error without a number; use-wallet throws 4601 for it. */
+export const ERROR_UNSUPPORTED_SCHEME: SignDataError = new SignDataError(4601, 'Unsupported Scheme')
 
 /** Proposed: the signature does not verify for the signer it names. */
 export const ERROR_INVALID_SIGNATURE: SignDataError = new SignDataError(4611, 'Invalid Signature')
@@ -53,13 +57,13 @@ export const ERROR_INVALID_SIGNATURE: SignDataError = new SignDataError(4611, 'I
 const AUTHENTICATOR_DATA_MIN_BYTES = 37
 const FLAG_USER_PRESENT = 0x01
 
-export interface PqSigner {
-  scheme: string
-  publicKey: Uint8Array
+/** The request of ARCs#494: `signer` is the public key of `scheme`. */
+export interface StdSigDataWithScheme extends StdSigData {
+  scheme?: string
 }
 
-export interface StdSigDataPqResponse extends StdSigDataResponse {
-  pqSigner?: PqSigner
+export interface StdSigDataWithSchemeResponse extends StdSigDataResponse {
+  scheme?: string
 }
 
 const sha256 = (b: Uint8Array | string) => crypto.createHash('sha256').update(b).digest()
@@ -99,41 +103,38 @@ export function falconAddressBytes(publicKey: Uint8Array): Uint8Array {
 export class Arc60FalconWalletApi {
   private readonly publicKey: Uint8Array
   private readonly privateKey: Uint8Array
-  /** The accounts this key may sign for: its own address, plus any account rekeyed to it. */
-  private readonly accounts: Uint8Array[]
 
-  /**
-   * @param seed - seed for the deterministic Falcon-1024 key generation
-   * @param rekeyedAccounts - 32-byte addresses rekeyed to this key's address (the wallet knows them)
-   */
-  constructor(seed: Uint8Array, rekeyedAccounts: Uint8Array[] = []) {
+  /** @param seed - seed for the deterministic Falcon-1024 key generation */
+  constructor(seed: Uint8Array) {
     const { publicKey, privateKey } = falcon1024.generateKey(seed)
     this.publicKey = publicKey
     this.privateKey = privateKey
-    this.accounts = [falconAddressBytes(publicKey), ...rekeyedAccounts.map((a) => new Uint8Array(a))]
   }
 
+  /** The 1,793-byte key: what the wallet gives the dApp on connect, and what `signer` must be. */
+  getPublicKey(): Uint8Array {
+    return new Uint8Array(this.publicKey)
+  }
+
+  /** The key's own account. Accounts rekeyed to it are signed for with the same key. */
   get address(): Uint8Array {
-    return new Uint8Array(this.accounts[0])
+    return falconAddressBytes(this.publicKey)
   }
 
-  /** Same contract as Arc60WalletApi.signData; the response adds `pqSigner`. */
-  async signData(signingData: StdSigData, metadata: StdSignMetadata): Promise<StdSigDataPqResponse> {
-    if (!this.accounts.some((a) => equal(a, signingData.signer))) throw ERROR_INVALID_SIGNER
+  /** Same contract as Arc60WalletApi.signData, for `scheme: 'falcon-1024-det'` only: never another scheme instead. */
+  async signData(signingData: StdSigDataWithScheme, metadata: StdSignMetadata): Promise<StdSigDataWithSchemeResponse> {
+    if (signingData.scheme !== SCHEME_FALCON_1024) throw ERROR_UNSUPPORTED_SCHEME
+    if (!equal(this.publicKey, signingData.signer)) throw ERROR_INVALID_SIGNER
     const toSign = authMessage(signingData, metadata)
-    return {
-      ...signingData,
-      signature: falcon1024.signCompressed(this.privateKey, toSign),
-      pqSigner: { scheme: PQ_SCHEME_FALCON_1024, publicKey: new Uint8Array(this.publicKey) },
-    }
+    return { ...signingData, signature: falcon1024.signCompressed(this.privateKey, toSign) }
   }
 }
 
 export interface VerifyOptions {
   /** The verifier's own domain (its rpId). Never taken from the request or response. */
   expectedDomain: string
-  /** The account the dApp asked for (32 bytes). */
-  expectedSigner: Uint8Array
+  /** The address of the account that signs in (32 bytes). */
+  account: Uint8Array
   /**
    * The account's authorizing address, read from a trusted node: its `auth-addr` when the account is
    * rekeyed. Leaving it out is only correct for an account that is not rekeyed; otherwise the account's
@@ -155,10 +156,10 @@ function ed25519Verify(publicKey: Uint8Array, message: Uint8Array, signature: Ui
 
 /**
  * dApp side: checks an AUTH response for either key type. Resolves on success, throws a SignDataError.
- * Ed25519: the authorizing address is the public key, as ARC-60 defines it today. Falcon-1024:
- * `pqSigner` carries the key, and its derived address must be the authorizing address.
+ * The key in `signer` must be the account's authorizing key: for Ed25519 it is the authorizing address
+ * itself, for Falcon-1024 the address derived from it must be the authorizing address.
  */
-export async function verifyArc60Auth(response: StdSigDataPqResponse, metadata: StdSignMetadata, opts: VerifyOptions): Promise<void> {
+export async function verifyArc60Auth(response: StdSigDataWithSchemeResponse, metadata: StdSignMetadata, opts: VerifyOptions): Promise<void> {
   await ready // libsodium
   // read every field once, then work on copies
   const signer = response.signer
@@ -166,31 +167,29 @@ export async function verifyArc60Auth(response: StdSigDataPqResponse, metadata: 
   const data = response.data
   const authenticationData = response.authenticationData
   const signature = response.signature
-  const pq = response.pqSigner
-  const pqScheme = pq?.scheme
-  const pqKey = pq?.publicKey
-  const { expectedDomain, expectedSigner, authAddress } = opts
+  const scheme = response.scheme ?? SCHEME_ED25519
+  const { expectedDomain, account, authAddress } = opts
 
   if (typeof expectedDomain !== 'string' || expectedDomain.length === 0) throw ERROR_MISSING_DOMAIN
-  if (!isBytes(expectedSigner) || expectedSigner.byteLength !== 32) throw ERROR_INVALID_SIGNER
+  if (!isBytes(account) || account.byteLength !== 32) throw ERROR_INVALID_SIGNER
   if (authAddress !== undefined && (!isBytes(authAddress) || authAddress.byteLength !== 32)) throw ERROR_INVALID_SIGNER
-  if (!isBytes(signer) || !equal(signer, expectedSigner)) throw ERROR_INVALID_SIGNER
+  if (scheme !== SCHEME_ED25519 && scheme !== SCHEME_FALCON_1024) throw ERROR_UNSUPPORTED_SCHEME
+  if (!isBytes(signer) || signer.byteLength !== (scheme === SCHEME_ED25519 ? 32 : FALCON_DET1024_PUBKEY_SIZE)) throw ERROR_INVALID_SIGNER
+  const key = new Uint8Array(signer)
   if (domain !== expectedDomain) throw ERROR_FAILED_DOMAIN_AUTH
   if (!isBytes(authenticationData) || authenticationData.byteLength < AUTHENTICATOR_DATA_MIN_BYTES) throw ERROR_MISSING_AUTHENTICATION_DATA
   if ((opts.requireUserPresence ?? true) && (authenticationData[32] & FLAG_USER_PRESENT) === 0) throw ERROR_FAILED_DOMAIN_AUTH
-  const toSign = authMessage({ data, signer: new Uint8Array(signer), domain, authenticationData: new Uint8Array(authenticationData) }, metadata)
+  const toSign = authMessage({ data, signer: key, domain, authenticationData: new Uint8Array(authenticationData) }, metadata)
   if (!isBytes(signature) || signature.byteLength === 0) throw ERROR_INVALID_SIGNATURE
   const sig = new Uint8Array(signature)
-  const authorizer = new Uint8Array(authAddress ?? expectedSigner)
+  const authorizer = new Uint8Array(authAddress ?? account)
 
-  if (pq === undefined) {
-    if (sig.byteLength !== 64 || !ed25519Verify(authorizer, toSign, sig)) throw ERROR_INVALID_SIGNATURE
+  if (scheme === SCHEME_ED25519) {
+    if (!equal(key, authorizer)) throw ERROR_INVALID_SIGNER
+    if (sig.byteLength !== 64 || !ed25519Verify(key, toSign, sig)) throw ERROR_INVALID_SIGNATURE
     return
   }
 
-  if (pqScheme !== PQ_SCHEME_FALCON_1024) throw ERROR_INVALID_SIGNER
-  if (!isBytes(pqKey) || pqKey.byteLength !== FALCON_DET1024_PUBKEY_SIZE) throw ERROR_INVALID_SIGNER
-  const key = new Uint8Array(pqKey)
   let derived: Uint8Array
   try {
     derived = falconAddressBytes(key)
