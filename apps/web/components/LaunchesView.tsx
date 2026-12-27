@@ -3,7 +3,7 @@ import { Icon } from './Icon'
 import { Carousel } from '@/components/Carousel'
 import { Sparkline } from '@/components/Chart'
 import { Label, NotOfficial, OfficialQwoop } from '@/components/NotOfficial'
-import { Creator, DemoNote, ScoreBadge, TokenImage } from '@/components/bits'
+import { Creator, DemoNote, FlagBadge, TokenImage } from '@/components/bits'
 import { fmtAge, fmtPct, signClass } from '@/lib/format'
 import type { TokenView } from '@/lib/view'
 import { UsdCompact, UsdUnit } from '@/components/Usd'
@@ -183,7 +183,7 @@ export function LaunchesView({ all, sort, view, now, demo, notice }: Props) {
                   <Badges t={t} />
                 </span>
               </span>
-              <span>{t.stage === 'window' ? <span className="score score-wait">…</span> : <ScoreBadge score={t.safety.score} level={t.safety.level} />}</span>
+              <span>{t.stage === 'window' ? <span className="score score-wait">…</span> : <FlagBadge safety={t.safety} holders={t.holders} />}</span>
               <span className="r">{t.stage === 'window' ? <span className="fine">{t.trades === 0 ? 'first candle' : 'Window settles'} in {t.windowSecondsLeft}s</span> : <Sparkline prints={t.prints} firstOpen={t.firstOpen} />}</span>
               <span className="r lcap">
                 <b>

@@ -92,7 +92,7 @@ function position(b: Book, price: number): CallPosition {
 /** The demo writers' words: reasons and facts, never a price target. */
 const WORDS = [
   'Got in during the Window at the same price as every other depositor. Creator share is locked and the top 10 is spread out. Holding.',
-  'The creator launched nothing else today and the safety score is clean. That is why I bought.',
+  'The creator launched nothing else today and the safety checks show no flags. That is why I bought.',
   'Added after the first sellers left. Volume comes from many wallets, not one.',
   'Took some off after the run, keeping the rest. The holders list still looks healthy.',
   'Bundle check came back clean, so I added on the curve.',

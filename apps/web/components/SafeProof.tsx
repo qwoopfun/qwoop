@@ -9,9 +9,9 @@ import {
   LEVEL_WORD,
   SafeBadge,
   WHY,
-  scoreTone,
 } from "@/components/bits";
 import { NETWORK } from "@/lib/api";
+import { checksOf, checksText } from "@/lib/checks";
 import { fmtBps } from "@/lib/format";
 import { ALGOD } from "@/lib/nodes";
 import type { TokenView } from "@/lib/view";
@@ -37,7 +37,7 @@ type Roles =
   | { state: "read"; clear: boolean; set: string[] };
 
 /**
- * The safety badge as a button (D4, Neon: "4 pips = 4 proofs"): it opens the readings behind the score
+ * The safety badge as a button (D4, Neon: "4 pips = 4 proofs"): it opens the readings behind it
  * and the rules every Qwoop launch keeps, each with a link a trader can check on a public explorer. The
  * token's roles are read live from an Algorand node when the panel opens, not taken from the API.
  */
@@ -140,8 +140,7 @@ export function SafeProof({ t, demo }: { t: TokenView; demo?: boolean }) {
   }, [open, demo, roles.state, t.asset]);
 
   if (t.stage === "window")
-    return <SafeBadge safety={t.safety} stage={t.stage} />;
-  const tone = scoreTone(t.safety.score);
+    return <SafeBadge safety={t.safety} stage={t.stage} holders={t.holders} />;
   const asset = demo ? null : assetLink(t.asset);
   const factory = demo || !t.factoryAppId ? null : appLink(t.factoryAppId);
   return (
@@ -153,7 +152,7 @@ export function SafeProof({ t, demo }: { t: TokenView; demo?: boolean }) {
         aria-controls={id}
         onClick={() => setOpen((o) => !o)}
       >
-        <SafeBadge safety={t.safety} stage={t.stage} />
+        <SafeBadge safety={t.safety} stage={t.stage} holders={t.holders} />
       </button>
       {open &&
         createPortal(
@@ -162,14 +161,13 @@ export function SafeProof({ t, demo }: { t: TokenView; demo?: boolean }) {
             id={id}
             ref={pop}
             role="dialog"
-            aria-label="What the safety score is made of"
+            aria-label="What the safety checks read"
             style={
               at ? { top: at.top, right: at.right } : { visibility: "hidden" }
             }
           >
             <p className="sproof-h">
-              <b className={`tnum sproof-score is-${tone}`}>{t.safety.score}</b>
-              /100 · 100 minus 10 per caution and 25 per warning
+              {checksText(checksOf(t.safety, t.holders))}
             </p>
             <p className="sproof-t">Measured now</p>
             <ul className="sproof-list">
@@ -243,7 +241,7 @@ export function SafeProof({ t, demo }: { t: TokenView; demo?: boolean }) {
               </li>
             </ul>
             <p className="sproof-f">
-              A high score is not a promise: any token can go to zero.{" "}
+              No flag is not a promise: any token can go to zero.{" "}
               <Link href="/risks">Risks</Link>
             </p>
           </div>,

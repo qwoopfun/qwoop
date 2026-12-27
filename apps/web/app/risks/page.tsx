@@ -33,8 +33,8 @@ export default function RisksPage() {
         The site marks tokens whose ticker or name copies a well-known Algorand token as &quot;Not the official …&quot;, but the list is short and a clever lookalike can get past it. Always check the asset ID.
       </p>
       <p>
-        The safety score counts a few facts read from the chain (the top 10 holders, the creator&apos;s share, the creator&apos;s other launches). It does not yet check whether several wallets belong to one person:
-        one person can deposit from many wallets, the creator included. A high score is not a promise that a token is safe or honest.
+        The safety checks read a few facts from the chain (the top 10 holders, the creator&apos;s share, the creator&apos;s other launches). They do not yet check whether several wallets belong to one person:
+        one person can deposit from many wallets, the creator included. No flag is not a promise that a token is safe or honest.
       </p>
 
       <h2>No external audit</h2>

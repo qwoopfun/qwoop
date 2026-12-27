@@ -285,7 +285,7 @@ export function TokenPageView({ t, now, demo, panel, theses, graduating, calls, 
               <b className="tnum">{curve}</b>
             </div>
           </section>
-          <SafetyCard safety={t.safety} stage={t.stage} />
+          <SafetyCard safety={t.safety} stage={t.stage} holders={t.holders} />
           </>
         }
         bottom={

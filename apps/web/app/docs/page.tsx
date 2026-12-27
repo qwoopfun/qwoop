@@ -454,7 +454,7 @@ export default function DocsPage() {
             <h2>Safety</h2>
             <ul className="dc-list">
               <li>
-                <b>Safety score</b> on every token: top 10 holders, the creator&apos;s share and their other launches.
+                <b>Safety checks</b> on every launch: top 10 holders, the creator&apos;s share and their other launches. The badge says how many are over their limit, or that the token has too few holders to check.
               </li>
               <li>
                 <b>Lookalikes</b>: a token copying a well-known name or ticker is marked &quot;Not the official …&quot;. Always check the asset id.

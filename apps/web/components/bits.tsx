@@ -3,6 +3,7 @@ import { CommandPalette, PaletteButton } from './CommandPalette'
 import { WindowBadge } from './WindowBadge'
 import type { SignalView, TokenView } from '@/lib/view'
 import { NETWORK } from '@/lib/api'
+import { checksBadge, checksOf, checksShort, checksText } from '@/lib/checks'
 import { fmtBps } from '@/lib/format'
 import { CompetitionBanner } from './CompetitionBanner'
 import { CornerNote } from './ControlNote'
@@ -173,52 +174,40 @@ export function DemoNote() {
   return <p className="demo-note">Demo data, simulated on the real curve. Nothing here is on chain yet.</p>
 }
 
-/**
- * The badge's colour, from the score alone, one set of bands everywhere (Neon, 18 Dec: a 90 in amber read as danger):
- * 85 and up sky, 50 to 84 amber, under 50 red. Each signal keeps its own level in the breakdown.
- */
-export function scoreTone(score: number): 'ok' | 'caution' | 'warning' {
-  return score >= 85 ? 'ok' : score >= 50 ? 'caution' : 'warning'
-}
-
-/** Score badge: the number is a count of signals over their thresholds, never a verdict. */
-export function ScoreBadge({ score, level }: { score: number; level: TokenView['safety']['level'] }) {
-  const tone = scoreTone(score)
+/** The checks in a list's row: how many raised a flag, never a verdict (lib/checks.ts). */
+export function FlagBadge({ safety, holders }: { safety: TokenView['safety']; holders: number }) {
+  const c = checksOf(safety, holders)
   return (
-    <span className={`score score-${tone}`} data-level={level} title="Safety score: 100 minus 10 per caution and 25 per warning. Open the token for each signal." aria-label={`Safety score ${score} of 100`}>
-      {score}
+    <span className={`score score-${c.tone === 'none' ? 'wait' : c.tone}`} title={`${checksText(c)} Open the token for each reading.`}>
+      {checksShort(c)}
     </span>
   )
 }
 
-export const LEVEL_WORD = { ok: 'fine', caution: 'caution', warning: 'warning' } as const
+export const LEVEL_WORD = { ok: 'no flag', caution: 'caution', warning: 'warning' } as const
 
 /**
- * The token header's safety badge: the score and one pip per signal, coloured by that signal's level
- * (Neon, phase 2). The Safety panel lists the readings; this is the at-a-glance version.
+ * The token header's safety badge: how many checks raised a flag, and one pip per check, coloured by its
+ * level (Neon, phase 2). The panel it opens lists the readings; this is the at-a-glance version.
  */
-export function SafeBadge({ safety, stage }: { safety: TokenView['safety']; stage: TokenView['stage'] }) {
+export function SafeBadge({ safety, stage, holders }: { safety: TokenView['safety']; stage: TokenView['stage']; holders: number }) {
   if (stage === 'window') {
     return (
-      <span className="hbadge hb-wait" title="The safety score appears when the Window closes: until then nobody holds a token.">
-        SAFE <b>…</b>
+      <span className="hbadge hb-wait" title="The checks appear when the Window closes: until then nobody holds a token.">
+        CHECKS <b>…</b>
       </span>
     )
   }
-  const tone = scoreTone(safety.score)
+  const c = checksOf(safety, holders)
   const readout = safety.signals.map((s) => `${LABEL[s.code]}: ${LEVEL_WORD[s.level]}`).join(' · ')
   return (
-    <span className={`hbadge hb-safe hb-${tone}`} title={`Safety score ${safety.score}/100: 100 minus 10 per caution and 25 per warning. ${readout}`} aria-label={`Safety score ${safety.score} of 100. ${readout}`}>
+    <span className={`hbadge hb-safe${c.tone === 'none' ? '' : ` hb-${c.tone}`}`} title={`${checksText(c)} ${readout}`}>
       <span className="pips" aria-hidden>
         {safety.signals.map((s) => (
           <i key={s.code} data-level={s.level} />
         ))}
       </span>
-      SAFE{' '}
-      <b className="tnum">
-        {safety.score}
-        <small>/100</small>
-      </b>
+      {checksBadge(c)}
     </span>
   )
 }
@@ -265,35 +254,35 @@ export const WHY: Record<SignalView['code'], string> = {
   serialLauncher: 'Tokens this creator launched in the last 24 hours.',
 }
 
-export function SafetyCard({ safety, stage }: { safety: TokenView['safety']; stage: TokenView['stage'] }) {
+export function SafetyCard({ safety, stage, holders }: { safety: TokenView['safety']; stage: TokenView['stage']; holders: number }) {
   if (stage === 'window') {
     return (
       <section className="panel safety">
         <div className="panel-head">
-          <h2>Safety score</h2>
+          <h2>Safety checks</h2>
           <span className="score score-wait">…</span>
         </div>
-        <p className="fine">The score appears when the Window closes: until then nobody holds a single token, so there is nothing to measure yet.</p>
+        <p className="fine">The checks appear when the Window closes: until then nobody holds a single token, so there is nothing to measure yet.</p>
       </section>
     )
   }
   return (
     <section className="panel safety">
       <div className="panel-head">
-        <h2>Safety score</h2>
-        <ScoreBadge score={safety.score} level={safety.level} />
+        <h2>Safety checks</h2>
+        <FlagBadge safety={safety} holders={holders} />
       </div>
       <ul>
         {safety.signals.map((s) => (
           <li key={s.code} title={WHY[s.code]}>
             <span>{LABEL[s.code]}</span>
             <span className="tnum">{s.code === 'serialLauncher' ? s.value : fmtBps(s.value)}</span>
-            <span className={`lv lv-${s.level}`}>{s.level}</span>
+            <span className={`lv lv-${s.level}`}>{LEVEL_WORD[s.level]}</span>
           </li>
         ))}
       </ul>
       <p className="fine">
-        Facts read from the chain, each with a threshold. A high score is not a promise: any token can go to zero.
+        Facts read from the chain, each with a limit. {checksText(checksOf(safety, holders))} Any token can go to zero.
         {safety.bundleWallets > 0 ? ` The bundle is ${safety.bundleWallets} wallets.` : ''}
         {safety.signals.some((s) => s.code === 'bundle') ? '' : ' Bundled wallets are not checked yet.'}
       </p>

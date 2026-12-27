@@ -3,7 +3,7 @@ import { API, ApiError, LIVE, api, micro } from '@/lib/api'
 import { demoToken } from '@/lib/demo'
 import { fmtAlgo, fmtCompact, fmtUsdCompact } from '@/lib/format'
 import { cidOfUrl } from '@/lib/image'
-import { OG_C as C, OG_SIZE, OG_TYPE, OgPrice, SiteCard, TokenCard, card, logoData, priceChars, siteCardRedirect, type OgFact, type OgSignal, type OgStage } from '@/lib/og'
+import { OG_C as C, OG_SIZE, OG_TYPE, OgPrice, SiteCard, TokenCard, card, logoData, priceChars, siteCardRedirect, type OgFact, type OgStage } from '@/lib/og'
 import { notOfficial } from '@/lib/reserved'
 import { tokenView } from '@/lib/view'
 
@@ -35,7 +35,6 @@ interface Card {
   /** In the Window: ALGO deposited and the wallets that deposited. */
   windowAlgo: number
   windowDepositors: number
-  safety: { score: number; level: 'ok' | 'caution' | 'warning'; signals: readonly OgSignal[] } | null
   /** Dollars per ALGO, when known: amounts are then shown in dollars. */
   usd?: number | null
   /** The launch's creator and factory (live only): $QWOOP's own launch is known by them before its ASA id is set. */
@@ -69,10 +68,12 @@ function render(c: Card) {
         ? [
             { label: 'MARKET CAP', value: amount(c.marketCap, c.usd) },
             { label: 'HOLDERS', value: c.holders.toLocaleString('en-US') },
+            { label: c.stage === 'graduated' ? 'LIQUIDITY' : 'LP AT GRADUATION', value: 'Locked forever', color: C.sky, size: 36 },
           ]
         : [
             { label: 'MARKET CAP', value: amount(c.marketCap, c.usd) },
             { label: 'VOL 24H', value: amount(c.volume24h, c.usd) },
+            { label: 'HOLDERS', value: c.holders.toLocaleString('en-US') },
           ]
   return card(
     <TokenCard
@@ -87,8 +88,6 @@ function render(c: Card) {
       series={c.series}
       empty={c.trades > 0 ? 'NO TRADES IN 24H' : 'AWAITING TRADES'}
       progress={c.progress}
-      // no score while the Window is open: nobody holds a token yet
-      safety={c.safety && c.stage !== 'window' ? { score: c.safety.score, signals: c.safety.signals } : null}
       facts={facts}
       deposited={fmtAlgo(c.windowAlgo)}
     />,
@@ -120,7 +119,6 @@ export default async function Image({ params }: { params: Promise<{ asset: strin
       series: t.prints.map((p) => p.price),
       windowAlgo: t.windowAlgo,
       windowDepositors: t.windowDepositors,
-      safety: t.safety,
     })
   }
   try {
@@ -135,7 +133,7 @@ export default async function Image({ params }: { params: Promise<{ asset: strin
     let detail = await api.launch(ref, revalidate)
     // in the Window the read is kept for seconds, not an hour (it lowers this render's revalidation too)
     if (detail.launch.status === 'window') detail = await api.launch(ref, WINDOW_TTL)
-    const { launch: l, safety } = detail
+    const { launch: l } = detail
     const usd = await fetch(`${API}/v1/market/algo-usd`, { next: { revalidate } })
       .then((r) => (r.ok ? (r.json() as Promise<{ algoUsd: number | null }>) : null))
       .then((r) => r?.algoUsd ?? null)
@@ -157,7 +155,6 @@ export default async function Image({ params }: { params: Promise<{ asset: strin
       series: (l.spark ?? []).map(Number),
       windowAlgo: micro(l.windowTotal),
       windowDepositors: l.windowDepositors,
-      safety,
       creator: l.creator,
       factoryAppId: l.factoryAppId,
       usd,

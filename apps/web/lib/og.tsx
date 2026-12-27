@@ -349,35 +349,6 @@ export interface OgChip {
   tone: 'ok' | 'warn' | 'sky'
 }
 
-type Level = 'ok' | 'caution' | 'warning'
-
-/** One safety signal, in the order the token page lists them. */
-export interface OgSignal {
-  code: 'bundle' | 'top10' | 'creator' | 'serialLauncher'
-  level: Level
-}
-
-const SIGNALS: OgSignal['code'][] = ['bundle', 'top10', 'creator', 'serialLauncher']
-const LEVEL_C: Record<Level, string> = { ok: C.sky, caution: C.warn, warning: C.dn }
-/** The score's band, as on the site's badge (85 and up sky, 50 to 84 amber, under 50 red). */
-const band = (score: number): Level => (score >= 85 ? 'ok' : score >= 50 ? 'caution' : 'warning')
-
-/** The safety score as the number and four pips, one per signal, each in its own level's colour (a dark block: not checked). */
-function SafetyPips({ score, signals }: { score: number; signals: readonly OgSignal[] }) {
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
-      <span style={{ display: 'flex', color: LEVEL_C[band(score)] }}>{score}</span>
-      <div style={{ display: 'flex', gap: 10 }}>
-        {/* the checked signals first, the ones not checked yet (dark blocks) last */}
-        {[...SIGNALS].sort((a, b) => Number(!signals.some((x) => x.code === a)) - Number(!signals.some((x) => x.code === b))).map((code) => {
-          const s = signals.find((x) => x.code === code)
-          return <div key={code} style={{ display: 'flex', width: 52, height: 24, borderRadius: 5, backgroundColor: s ? LEVEL_C[s.level] : C.s3, border: s ? 'none' : '2px solid #2a4361' }} />
-        })}
-      </div>
-    </div>
-  )
-}
-
 /** The direction of the day: green up, red down, sky when flat or unknown. */
 const isFlat = (change: number | null) => change === null || Math.abs(change) < 0.005
 const trendOf = (change: number | null) => (isFlat(change) ? C.sky : (change ?? 0) > 0 ? C.up : C.dn)
@@ -493,8 +464,8 @@ function Spark({ series, change, w, h, empty }: { series: readonly number[] | nu
   )
 }
 
-/** The three-cell dock along the foot of a token card. `widths` fixes the cells' widths; else they share the row. */
-function Dock({ cells, widths }: { cells: OgFact[]; widths?: number[] | undefined }) {
+/** The three-cell dock along the foot of a token card. */
+function Dock({ cells }: { cells: OgFact[] }) {
   return (
     <div style={{ display: 'flex', height: 140, marginTop: 'auto', borderRadius: 16, overflow: 'hidden', backgroundColor: C.s1, border: `2px solid ${C.line2}` }}>
       {cells.map((f, i) => (
@@ -504,7 +475,8 @@ function Dock({ cells, widths }: { cells: OgFact[]; widths?: number[] | undefine
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'center',
-            ...(widths?.[i] ? { width: widths[i] } : { flexGrow: 1, flexBasis: 0 }),
+            flexGrow: 1,
+            flexBasis: 0,
             padding: '0 28px',
             borderLeft: i === 0 ? 'none' : `2px solid ${C.line2}`,
           }}
@@ -636,7 +608,8 @@ const STAGE_PILL: Record<Exclude<OgStage, 'window'>, string> = { curve: 'ON CURV
 /**
  * A Qwoop launch's card, one skeleton for every stage, told apart at a glance by the rail, the light
  * and the middle: the Window's panel (one price for everyone), the price over the curve's fill, or the
- * price beside its line once the curve is done. The safety score sits in the dock once anyone holds.
+ * price beside its line once the curve is done. No safety reading here: X and Telegram keep a card for days,
+ * and a reading that has changed since would vouch for a token it no longer describes (Neon, 27 Dec).
  */
 export function TokenCard(p: {
   stage: OgStage
@@ -652,17 +625,13 @@ export function TokenCard(p: {
   /** Shown on the empty chart: no point in the series. */
   empty: string
   progress: number
-  /** Two facts for the dock (the safety score is the third); in the Window, three. */
+  /** Three facts for the dock. */
   facts: OgFact[]
-  safety?: { score: number; signals: readonly OgSignal[] } | null
   /** In the Window: ALGO deposited so far, as text. */
   deposited?: string
 }) {
   const light = stageLight(p.stage, p.change)
   const pill = p.stage === 'window' ? <StagePill text="WINDOW OPEN" window /> : <StagePill text={STAGE_PILL[p.stage]} />
-  const cells: OgFact[] = [...p.facts]
-  if (p.safety && p.stage !== 'window') cells.push({ label: 'SAFETY SCORE', value: <SafetyPips score={p.safety.score} signals={p.safety.signals} /> })
-  const widths = cells.length === 3 && p.safety && p.stage !== 'window' ? [330, 278, 476] : undefined
   return (
     <OgCanvas rail={light.rail} railH={light.railH} glows={light.glows}>
       <TokenHeader src={p.src} ticker={p.ticker} name={p.name} warn={p.warn} pill={pill} tint={light.tint} />
@@ -692,7 +661,7 @@ export function TokenCard(p: {
           </div>
         )}
       </div>
-      <Dock cells={cells} widths={widths} />
+      <Dock cells={p.facts} />
     </OgCanvas>
   )
 }
@@ -706,7 +675,7 @@ function WindowPanel({ deposited }: { deposited: string }) {
         <span style={{ display: 'flex', fontFamily: OG_MONO, fontWeight: 500, fontSize: 28, letterSpacing: 1.2, color: C.up }}>FAIR LAUNCH WINDOW · OPEN</span>
         <div style={{ display: 'flex', flexDirection: 'column', marginTop: 14, fontSize: 62, fontWeight: 600, lineHeight: 1.06, letterSpacing: -1.8 }}>
           <span style={{ display: 'flex', color: C.tx }}>Same entry price</span>
-          <span style={{ display: 'flex', color: C.sky }}>for everyone.</span>
+          <span style={{ display: 'flex', color: C.sky }}>for every deposit.</span>
         </div>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', justifyContent: 'center', width: 340 }}>

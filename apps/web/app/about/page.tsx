@@ -180,8 +180,8 @@ export default function AboutPage() {
         <h2 id="ab-checks">Checks you can see</h2>
         <div className="ab-checks">
           <div>
-            <h3>Safety score</h3>
-            <p>The top 10 holders, the creator&apos;s share and the creator&apos;s other launches, read from the chain for every token.</p>
+            <h3>Safety checks</h3>
+            <p>The top 10 holders, the creator&apos;s share and the creator&apos;s other launches, read from the chain for every launch. You see which ones are over their limit.</p>
           </div>
           <div>
             <h3>Lookalikes</h3>

@@ -4,9 +4,10 @@ import { Icon } from './Icon'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useId, useState } from 'react'
-import { DemoNote, ScoreBadge, TokenImage } from '@/components/bits'
+import { DemoNote, FlagBadge, TokenImage } from '@/components/bits'
 import { TokenCard } from '@/components/LaunchesView'
 import { Label, NotOfficial, OfficialQwoop } from '@/components/NotOfficial'
+import { checksOf } from '@/lib/checks'
 import { COLUMNS, type CoinRow, type CoinsQuery, type Column, FIRST_DIR, INTERVALS, type SortDir, TABS, type Tab, columnHref, coinsHref, parseAlgo, quickBuyBlocked, sortByColumn, splitQuiet, tabRows } from '@/lib/coins'
 import { fmtAge, fmtCompact, fmtPct, signClass } from '@/lib/format'
 import { Bolt, useQuickBuy } from './QuickAmount'
@@ -345,12 +346,12 @@ export function CoinsView({ rows, query, now, demo, notice, buy, toast, search }
                                 <CopyIcon done={copied === t.asset} />
                               </button>
                               {inWindow ? (
-                                <span className="score score-wait" title="The safety score appears when the Window closes">
+                                <span className="score score-wait" title="The safety checks appear when the Window closes">
                                   …
                                 </span>
                               ) : (
-                                // only a score with something over its threshold, as on the home's list
-                                t.safety.score < 100 && <ScoreBadge score={t.safety.score} level={t.safety.level} />
+                                // only a check over its limit, as on the home's list
+                                checksOf(t.safety, t.holders).flagged > 0 && <FlagBadge safety={t.safety} holders={t.holders} />
                               )}
                               {inWindow && <span className="badge badge-window">Window · {t.windowSecondsLeft}s</span>}
                               {r.status === 'graduated' && <span className="badge" title="Trades on Tinyman v2, liquidity locked forever"><Icon name="graduated" size={12} />Graduated</span>}

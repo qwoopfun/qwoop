@@ -3,10 +3,11 @@
 import Link from 'next/link'
 import { useEffect, useId, useMemo, useState } from 'react'
 import { api, roundOf } from '@/lib/api'
+import { checksOf } from '@/lib/checks'
 import { type CoinRow, TABS, TAB_SOURCE, type Tab, liveCoinRow, tabRows } from '@/lib/coins'
 import { fmtAge, fmtPct, fmtPrice, signClass } from '@/lib/format'
 import { Label, NotOfficial, OfficialQwoop } from './NotOfficial'
-import { FeedState, Icon, ScoreBadge, TokenImage } from './bits'
+import { FeedState, FlagBadge, Icon, TokenImage } from './bits'
 import { anchors } from './TokenLinks'
 import { Upcoming } from './Upcoming'
 import { UsdCompact } from './Usd'
@@ -84,8 +85,8 @@ export function CoinListRow({ r, now }: { r: CoinRow; now: number }) {
           {r.status === 'completed' && <span className="badge">Graduating</span>}
           {r.status === 'graduated' && <span className="badge"><Icon name="graduated" size={12} />Graduated</span>}
           {r.status === 'curve' && t.progress >= 50 && <span className="badge">{t.progress}%</span>}
-          {/* only a score with something over its threshold: a row of 100s says nothing */}
-          {r.status !== 'window' && t.safety.score < 100 && <ScoreBadge score={t.safety.score} level={t.safety.level} />}
+          {/* only a check over its limit: a column of "0 flags" says nothing */}
+          {r.status !== 'window' && checksOf(t.safety, t.holders).flagged > 0 && <FlagBadge safety={t.safety} holders={t.holders} />}
         </span>
       </span>
       <span className="cp-num">

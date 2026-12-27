@@ -30,7 +30,7 @@ const ICONS = {
   // Qwoop's own domain icons (D6, Neon): drawn for what only Qwoop has, on the same grid and stroke
   /** A Falcon (post-quantum) account: a falcon's head in profile, hooked beak and eye. */
   falcon: 'M5 20c0-6.5 3.5-12 9.5-13.5L20 5l-1.8 3.4c1.2 1 1.8 2.3 1.8 3.6h-4.2c-.9 3.6-4.3 6.8-8.3 8ZM15.5 9.5h.01',
-  /** The safety score's four pips. */
+  /** The safety checks' four pips. */
   pips: 'M5.5 7v10M10 7v10M14.5 7v10M19 7v10',
   /** The bonding curve, with the point where it graduates. */
   curve: 'M3 3v18h18M6 18c5 0 8-3 9.6-8.6M19 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z',

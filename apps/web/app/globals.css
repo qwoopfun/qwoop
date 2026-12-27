@@ -1019,6 +1019,8 @@ span.pera-flag { cursor: help; }
 .hb-safe b { color: inherit; }
 .pips { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
 .pips i { width: 3px; height: 12px; border-radius: 1px; background: var(--sky); }
+/* no flag is not good news: the pips light up only for a flagged token */
+.hb-safe:not(.hb-caution):not(.hb-warning) .pips i { background: var(--mut); }
 .pips i[data-level="caution"] { background: var(--warn); }
 .pips i[data-level="warning"] { background: var(--dn); }
 .hb-wait { color: var(--mut); }
@@ -1868,10 +1870,6 @@ a.fund-attr:hover .fund-ss { color: var(--on-fill); }
 .sproof-btn[aria-expanded='true'] .hbadge { box-shadow: 0 0 0 1px currentColor inset; }
 .sproof-pop { position: fixed; z-index: 60; width: min(340px, calc(100vw - 24px)); background: var(--s2); border: 1px solid var(--line2); border-radius: var(--r-lg); padding: 12px 14px; box-shadow: 0 12px 32px rgba(0, 0, 0, .45); font-size: 13px; color: var(--tx2); text-align: left; white-space: normal; }
 .sproof-h { color: var(--mut); font-size: 12px; margin-bottom: 8px; }
-.sproof-score { font-size: 16px; color: var(--tx); }
-.sproof-score.is-ok { color: var(--sky); }
-.sproof-score.is-caution { color: var(--warn); }
-.sproof-score.is-warning { color: var(--dn); }
 .sproof-t { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--mut); margin: 10px 0 6px; }
 .sproof-list, .sproof-rules { display: grid; gap: 7px; list-style: none; margin: 0; padding: 0; }
 .sproof-list li, .sproof-rules li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
