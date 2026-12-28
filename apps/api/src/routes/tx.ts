@@ -546,6 +546,8 @@ export const txRoutes: FastifyPluginAsync = async (app) => {
     const req = new algosdk.modelsv2.SimulateRequest({
       txnGroups: [new algosdk.modelsv2.SimulateRequestTransactionGroup({ txns: txns.map((t) => new algosdk.SignedTransaction({ txn: t })) })],
       allowEmptySignatures: true,
+      // a rekeyed sender is simulated as signed by its auth address; without it the node refuses the group
+      fixSigners: true,
       allowUnnamedResources: true,
     })
     // the abort frees the slot when the node hangs: a slow node must not hold the queue for everyone

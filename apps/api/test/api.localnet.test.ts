@@ -35,6 +35,7 @@ const FIRST_BUY_IP = '192.0.2.10'
 /** The launch race test asks from its own IP too. */
 const RACE_IP = '192.0.2.11'
 const LINKS_IP = '192.0.2.13'
+const REKEY_IP = '192.0.2.14'
 
 const algorand = AlgorandClient.defaultLocalNet()
 const algod = algorand.client.algod
@@ -97,6 +98,16 @@ async function run(method: string, body: Json, who: algosdk.Account, remote?: st
   const r = await post('/v1/tx/submit', { quoteId: q.quoteId, signed: sign(q, who) }, {}, remote)
   if (r.status !== 200) throw new Error(`${method} submit: ${r.status} ${JSON.stringify(r.body)}`)
   return { ...r.body, quote: q }
+}
+
+/** An account rekeyed to a new key, before it ever used Qwoop: the key signs, the address stays the sender. */
+async function rekeyedWallet(amount: bigint): Promise<{ address: string; key: algosdk.Account; oldKey: algosdk.Account }> {
+  const a = await wallet(amount)
+  const key = algosdk.generateAccount()
+  const t = algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender: a.addr, receiver: a.addr, amount: 0, rekeyTo: key.addr, suggestedParams: await algod.getTransactionParams().do() })
+  await algod.sendRawTransaction(t.signTxn(a.sk)).do()
+  await algosdk.waitForConfirmation(algod, t.txID(), 5)
+  return { address: a.addr.toString(), key, oldKey: a }
 }
 
 beforeAll(async () => {
@@ -459,6 +470,20 @@ describe('the API on LocalNet', () => {
     expect(left.map((x) => x.nonce)).toEqual(['live-nonce-0123456789abcdefghij'])
   })
 
+  it('buys and sells on the curve from a rekeyed account: its auth key signs', async () => {
+    const r = await rekeyedWallet(algo(50).microAlgo)
+    const buy = await run('buy', { sender: r.address, launchId: launchId.toString(), algoIn: algo(5).microAlgo.toString() }, r.key, REKEY_IP)
+    expect(buy.state).toBe('confirmed')
+    const held = (await d.factory.send.balanceOf({ args: { launchId, holder: r.address } })).return!
+    expect(held).toBe(BigInt(buy.result as string))
+    // the account's old key no longer signs for it: the node refuses the group
+    const q = await quote('sell', { sender: r.address, launchId: launchId.toString(), tokensIn: held.toString() }, REKEY_IP)
+    const wrong = await post('/v1/tx/submit', { quoteId: q.quoteId, signed: sign(q, r.oldKey) }, {}, REKEY_IP)
+    expect([wrong.status, wrong.body.error]).toEqual([422, 'rejected'])
+    const sell = await run('sell', { sender: r.address, launchId: launchId.toString(), tokensIn: held.toString() }, r.key, REKEY_IP)
+    expect(sell.state).toBe('confirmed')
+  })
+
   it('graduates, then trades on Tinyman through the same endpoints and claims the tokens with the opt-in in the group', async () => {
     const s = (await d.factory.send.getCurve({ args: { launchId } })).return!
     const toComplete = C.grossForNet(P.targetAlgo - s.realAlgo, F.feeBps) + algo(10).microAlgo
@@ -653,6 +678,16 @@ describe('the API on LocalNet', () => {
     await db.insertInto('referral_codes').values({ code: 'aaaaaaaa', address: late }).execute()
     expect((await get(`/v1/referrals/${late}`)).body.code).toBe('aaaaaaaa')
     expect((await get('/v1/referrals/code/aaaaaaaa')).body.address).toBe(late)
+  })
+
+  it('buys and sells a pool token from a rekeyed account, through marketBuy and marketSell', async () => {
+    const r = await rekeyedWallet(algo(50).microAlgo)
+    const buy = await run('marketBuy', { sender: r.address, assetId: asset.toString(), algoIn: algo(5).microAlgo.toString() }, r.key, REKEY_IP)
+    expect(buy.state).toBe('confirmed')
+    const got = (await algod.accountAssetInformation(r.address, asset).do()).assetHolding?.amount ?? 0n
+    expect(got).toBe(BigInt(buy.result as string))
+    const sell = await run('marketSell', { sender: r.address, assetId: asset.toString(), tokensIn: got.toString() }, r.key, REKEY_IP)
+    expect(sell.state).toBe('confirmed')
   })
 
   it('pays the creator fees through claimCreatorFees, and builds it for the creator only', async () => {
